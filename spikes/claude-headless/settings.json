@@ -1,0 +1,25 @@
+{
+ "hooks": {
+  "PostToolUse": [
+   {
+    "matcher": "*",
+    "hooks": [
+     {
+      "type": "command",
+      "command": "python3 /home/george/dev/arpg-board/spikes/claude-headless/hook_budget.py"
+     }
+    ]
+   }
+  ],
+  "Stop": [
+   {
+    "hooks": [
+     {
+      "type": "command",
+      "command": "python3 /home/george/dev/arpg-board/spikes/claude-headless/hook_stop.py"
+     }
+    ]
+   }
+  ]
+ }
+}

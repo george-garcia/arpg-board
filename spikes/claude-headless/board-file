@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+import json, os, sys
+open("filed.txt", "a").write(" ".join(sys.argv[1:]) + "\n")
+if os.path.exists("task.json"):
+    t = json.load(open("task.json")); t["status"] = "split"; json.dump(t, open("task.json", "w"))
+print("filed as a child task")
