@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft for George's review (Phase 0) |
 | Date | 2026-12-07 |
-| Decisions behind it | `adr/0001` to `adr/0007` |
+| Decisions behind it | `adr/0001` to `adr/0008` |
 
 Lines marked **(my choice)** are things I decided while writing this that you haven't seen yet. Section 11 lists
 them together with the questions still open.
@@ -39,7 +39,8 @@ Each goal has a test that passes or fails. Phase verification runs these.
 | G9 | Share the machine safely | Of three tasks started together, one needing the editor, one batch Unity and one neither, all run; a second editor task waits |
 | G10 | Keep behaviour out of prose | The prose gate fails on a skill that contains a board command |
 | G11 | Create no bookkeeping | Every record in the store is one of the ten kinds in section 4.1. Nothing else exists to filter out |
-| G12 | Survive a crash | Killing a running session frees its seat and locks at once, and the task shows as flagged |
+| G12 | Survive a crash | Killing a session, or the runner that owns it, frees its seat and locks at once; within 5 minutes the task shows as crashed, is back to open and flagged, its workspace is intact, and George is alerted |
+| G13 | Show the true stage of every task | For each stage in section 4.5, a task put in that situation shows that stage on the board; no stage is stored |
 
 ## 3. Non-goals
 
@@ -126,8 +127,42 @@ stateDiagram-v2
 - A split or found task **waits on its parent** until the parent closes, so nothing starts before the work it
   came from is on main. **(my choice, from the old board)** A review task doesn't wait: it works on its parent's
   branch, and closes with it.
-- **Flagged** is a note on an open task, not a status: "its session ended without done, split or ask". Autopilot
-  skips a flagged task until George clears the flag.
+- **Flagged** is a note on an open task, not a status. It says why: "ended badly" (its session ended without
+  done, split or ask) or "crashed". Autopilot skips a flagged task until George clears the flag.
+
+### 4.5 Stages
+
+The six statuses are all the store holds. The **stage** the board shows is worked out each time, by one function,
+`stage_of(task)`, from the status plus what is alive right now. A stage is never stored, so it can't go stale.
+
+| Stage shown | How it's known |
+|---|---|
+| Waiting, with the reason | Open, and it waits on a task, has an open question, or is deferred |
+| Ready | Open and nothing blocks it |
+| Running | Status running, and a live session holds its lock |
+| Asking | A question is open |
+| Being reviewed | Status review, and a live review session holds its lock |
+| Fixes needed | Status review, and a fix task under it is open |
+| Waiting for CI | Status review, and CI is still running |
+| Waiting for your merge | Status review, CI green, no open P0 to P2 finding, started by George |
+| Landing | Status review, and the landing script holds its lock |
+| Done | Closed |
+
+**Every in-between stage has a live owner.** Running needs a session, being reviewed needs a review session,
+landing needs the landing script. Each owner holds a file lock for the task, which the kernel releases when the
+process ends, however it ends. So a task whose status says running while nobody holds its lock has crashed.
+Nothing inside a session has to check in.
+
+**Problems** are stages too, shown in their own group at the top of the board:
+
+| Problem | How it's known | What the watch script does |
+|---|---|---|
+| Crashed | Running, being reviewed or landing, with no live owner | Sets a running task back to open and flags it "crashed"; starts nothing; keeps the workspace; alerts George |
+| Stalled | A live session with no output for the time in settings (10 minutes to start) | Alerts George. It stops nothing |
+| Ended badly | The session exited without done, split or ask | The runner flags it and alerts George (section 5.3) |
+| CI stuck | A job has waited for a runner longer than the time in settings | Alerts George |
+
+A crashed task that is started again works in the same workspace, with its commits intact.
 
 ## 5. How a task runs
 
@@ -212,6 +247,13 @@ A script on a timer. For each free seat it takes the highest-priority ready task
 design and whose resources are free, and runs `board start` on it. It does nothing else. `board autopilot off`
 and the pause setting stop it at once. It also stops when the day's spend cap is reached.
 
+### 5.7 The watch script
+
+A script on a timer, every minute, costing no tokens. It runs `stage_of` over every task that isn't closed and
+acts on the problems in section 4.5. Each problem is alerted once, and once more as "cleared" when it ends. It is
+the only thing that changes a crashed task's status, so a crash is handled the same way whether the session, the
+runner or the whole machine went down.
+
 ## 6. Roles and skills
 
 - `roster.toml` is the one list of roles: id, status (built, planned), skill files, stand-in, model and effort.
@@ -231,7 +273,7 @@ and the pause setting stop it at once. It also stops when the day's spend cap is
 | Running work | `start`, `stop`, `talk`, `status`, `autopilot`, `tidy` |
 | Inside a session | `file`, `split`, `ask`, `done`, `check` |
 | George's records | `answer`, `decide`, `rule`, `rules`, `settings` |
-| Scripts on timers | `review`, `land`, `sync`, `notify` |
+| Scripts on timers | `review`, `land`, `watch`, `sync`, `notify` |
 
 **Hooks**: two. The budget hook (after each tool call) and the stop hook (a nudge that names the three endings).
 
@@ -253,6 +295,8 @@ Every number is a setting, and each is enforced by code.
 | Session context, stop | 200,000 tokens | Budget hook, then the turn and spend caps |
 | Spend per task and per day | set in Phase 2 from real runs | Runner, autopilot |
 | Review rounds | 5 | Review script |
+| Session silent before it counts as stalled | 10 minutes | Watch script |
+| Crash to alert | 5 minutes at most | Watch script |
 | Records that aren't one of the ten kinds | 0 | The schema has no place for them |
 | Rules without enforcing code | 0 | Prose gate |
 
