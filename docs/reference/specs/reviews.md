@@ -7,7 +7,7 @@ description: Recorded checks, the review of every pull request, what a review se
 |---|---|
 | Status | In force |
 | Last verified | 2026-12-08 |
-| Implementation | `board/reviews.py`, `board/landing.py`, `board/batch.py`, `board/tasks.py` (`check`) |
+| Implementation | `board/reviews.py`, `board/landing.py`, `board/batch.py`, `board/update.py`, `board/tasks.py` (`check`) |
 | Design | `engdocs/design/board.md`, section 5.4 |
 
 The words "must", "must not" and "may" are normative in this page.
@@ -95,3 +95,18 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 - 4.1 A task with a pull request shows where it stands: waiting for its review, being reviewed, fixes needed, review
   failed, review stuck, waiting for CI, CI failed, waiting for the next batch, landing in a batch, or waiting for
   George's merge.
+
+## 5. The board's own code
+
+- 5.1 When the board repo's main moves, by a batch landing or by George's own merge, the next landing pass
+  fast-forwards the board's checkout (the `board_repo` setting, the one its services run from) to it, then runs
+  `board migrate` from the new code.
+- 5.2 A checkout that is not on main, has uncommitted changes or has commits of its own is left as it is. The reason
+  is said once by the pass, and shown among the problems on the page until the checkout can move or has caught up.
+- 5.3 While a session is running, the checkout waits, so a running session keeps the code it started with.
+- 5.4 An update that changed the code (`board/`, `bin/`, `roster.toml`, `requirements.txt`) restarts the page's
+  service, `arpg-board-page`, if it is running. An update that changed nothing else restarts nothing. The landing
+  pass and the store push start fresh each time and are never restarted.
+- 5.5 Each update is recorded as an event, `board.updated`: the commit it moved from, the one it moved to, the
+  migrations it ran and the services it restarted. A migration or restart that fails is shown as at 5.2 and tried
+  again on the next pass.

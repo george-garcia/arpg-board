@@ -2,7 +2,7 @@
 (tests/fake_codex.py, tests/fake_gh.py)."""
 import json, os, shlex
 
-from board import batch, context, landing, locks, messages, records, reviews, runner, tasks, workspace
+from board import batch, context, landing, locks, messages, migrations, records, reviews, runner, tasks, workspace
 from board.store import Refused
 from tests.support import RunnerCase, sh
 
@@ -592,3 +592,114 @@ class Stages(ReviewCase):
         landing.land(self.store); self.assertEqual(self.stage(t), "Landing: in a batch CI is testing")
         records.set_setting(self.store, "batch_takes", "autopilot")                  # with batches only for autopilot's work, George's waits for him
         mine = self.reviewed("George's own", file="mine.txt"); self.assertEqual(self.stage(mine), "Waiting for your merge")
+
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BIN = """#!/bin/sh
+# Stands in for the board's bin/board: says which code ran it, then runs the real board.
+echo "$(cat "$(dirname "$0")/../board/VERSION") $*" >> "$BOARD_TEST_RAN"
+PYTHONPATH=%s exec %s -m board.cli "$@"
+"""
+
+
+class BoardUpdates(ReviewCase):
+    def setUp(self):
+        super().setUp()
+        import sys
+        self.ran = os.path.join(self.tmp, "ran.log"); self.restarts = os.path.join(self.tmp, "systemctl.log")
+        fake = os.path.join(self.tmp, "systemctl")
+        with open(fake, "w") as f: f.write('#!/bin/sh\necho "$*" >> %s\n' % self.restarts)
+        os.chmod(fake, 0o755)
+        os.environ.update(BOARD_TEST_RAN=self.ran, BOARD_SYSTEMCTL=fake)
+        self.bin = BIN % (shlex.quote(ROOT), shlex.quote(sys.executable))
+
+    def checkout(self, folder):
+        """Give a checkout the board's bin/board stand-in and board/VERSION, on main and pushed."""
+        os.makedirs(os.path.join(folder, "bin")); os.makedirs(os.path.join(folder, "board"))
+        with open(os.path.join(folder, "bin", "board"), "w") as f: f.write(self.bin)
+        os.chmod(os.path.join(folder, "bin", "board"), 0o755)
+        sh(folder, "echo v1 > board/VERSION && git add -A && git commit -qm 'the board' && git push -q origin main")
+
+    def schema_5(self):
+        """The store as it was before t-a8er's schema 6."""
+        cur = self.store.conn.cursor()
+        for sql in ("ALTER TABLE findings DROP CONSTRAINT finding_answer", "ALTER TABLE findings DROP CONSTRAINT answer_says_why",
+                    "ALTER TABLE findings DROP COLUMN answer", "ALTER TABLE findings DROP COLUMN answer_note",
+                    "UPDATE settings SET value = '5' WHERE name = 'schema'"): cur.execute(sql)
+        cur.close(); self.store.conn.commit()
+
+    def said(self, did): return [x for x in did if "board's own checkout" in x or x.startswith("the board runs")]
+    def ran_log(self):
+        try:
+            with open(self.ran) as f: return f.read().splitlines()
+        except OSError: return []
+    def restarted(self):
+        try:
+            with open(self.restarts) as f: return f.read().splitlines()
+        except OSError: return []
+
+    def test_a_landed_board_batch_brings_the_boards_checkout_up_to_main_and_migrates_the_store_from_the_new_code(self):
+        """spec: reviews 5.1, 5.5"""
+        records.set_setting(self.store, "board_repo", self.game); self.checkout(self.game)
+        t = self.reviewed("Speak of findings by id", by="autopilot", repo="board", file="board/VERSION", text="v2")
+        self.pr(t, files=[{"path": "board/VERSION"}])
+        landing.land(self.store); self.batch_pr(statusCheckRollup=GREEN)
+        before = sh(self.game, "git rev-parse HEAD"); self.schema_5()
+        did = landing.land(self.store)
+        self.assertIn("batch %s landed" % self.batch_pr()["branch"], did[0])
+        self.assertEqual(sh(self.game, "git rev-parse HEAD"), self.main())                       # the checkout is at the new main
+        self.assertEqual(self.said(did), ["the board's own checkout moved from %s to %s" % (before[:8], self.main()[:8]),
+                                          "the board runs %s now; board migrate ran schema 6; restarted arpg-board-page.service" % self.main()[:8]])
+        self.assertEqual(self.ran_log(), ["v2 migrate"])                                          # the new code migrated
+        self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(self.restarted(), ["--user try-restart arpg-board-page.service"])
+        e = self.store.one("SELECT details FROM events WHERE kind = 'board.updated'")
+        self.assertEqual(json.loads(e["details"]), {"from": before[:12], "to": self.main()[:12], "migrations": [6], "restarted": ["arpg-board-page.service"]})
+        self.assertEqual(self.said(landing.land(self.store)), [])                                 # caught up: nothing more to do
+        self.assertEqual(self.ran_log(), ["v2 migrate"])
+
+    def george_merges(self, path, text):
+        """Main moves on GitHub without the board: George merges a pull request himself."""
+        other = os.path.join(self.tmp, "george")
+        if not os.path.exists(other): sh(self.tmp, "git clone -q origin.git george")
+        sh(other, "git pull -q && mkdir -p %s && echo %s > %s && git add -A && git commit -qm merged && git push -q origin main"
+           % (shlex.quote(os.path.dirname(path) or "."), shlex.quote(text), shlex.quote(path)))
+        return sh(other, "git rev-parse HEAD")
+
+    def test_a_checkout_that_is_not_plainly_on_main_is_left_as_it_is_and_the_reason_is_shown_once(self):
+        """spec: reviews 5.2"""
+        from board import page
+        records.set_setting(self.store, "board_repo", self.game); self.checkout(self.game)
+        target = self.george_merges("board/VERSION", "v2")
+        for spoil, why, mend in (("echo mine >> board/VERSION", "it has uncommitted changes (board/VERSION)", "git checkout -q -- board/VERSION"),
+                                 ("git checkout -q -b mine", "it is on mine, not main", "git checkout -q main"),
+                                 ("echo mine > mine.txt && git add mine.txt && git commit -qm mine", "it has 1 commit(s) of its own that are not on main", "git reset -q --hard HEAD~1")):
+            sh(self.game, spoil); head = sh(self.game, "git rev-parse HEAD"); status = sh(self.game, "git status --porcelain")
+            self.assertEqual(self.said(landing.land(self.store)), ["the board's own checkout is not brought up to main: " + why], why)
+            self.assertEqual(self.said(landing.land(self.store)), [], why)                       # said once
+            self.assertEqual((sh(self.game, "git rev-parse HEAD"), sh(self.game, "git status --porcelain")), (head, status))
+            self.assertEqual([x for x in page.needs_you(self.store)["items"] if x["what"] == "board"], [{"what": "board", "why": why}])
+            sh(self.game, mend)
+        self.assertEqual(self.ran_log(), []); self.assertEqual(self.restarted(), [])
+        did = self.said(landing.land(self.store))                                                 # mended: it moves, and the problem is gone
+        self.assertEqual(did[-1], "the board runs %s now; the store needed no migration; restarted arpg-board-page.service" % target[:8])
+        self.assertEqual(sh(self.game, "git rev-parse HEAD"), target)
+        self.assertEqual([x for x in page.needs_you(self.store)["items"] if x["what"] == "board"], [])
+
+    def test_the_page_is_restarted_only_after_an_update_that_changed_the_code_and_a_running_session_is_waited_for(self):
+        """spec: reviews 5.3, 5.4"""
+        records.set_setting(self.store, "board_repo", self.game); self.checkout(self.game)
+        docs = self.george_merges("docs/a.md", "words")
+        self.assertEqual(self.said(landing.land(self.store))[-1], "the board runs %s now; the store needed no migration" % docs[:8])
+        self.assertEqual(sh(self.game, "git rev-parse HEAD"), docs); self.assertEqual(self.restarted(), [])
+        self.assertEqual(self.ran_log(), ["v1 migrate"])
+        t = self.task("A session running")
+        with self.store.change("test.running", t) as (cur, _): cur.execute("UPDATE tasks SET status = 'running' WHERE id = %s", (t,))
+        lock = locks.take(locks.task(t))
+        code = self.george_merges("board/VERSION", "v2")
+        self.assertEqual(self.said(landing.land(self.store)), ["the board's own checkout waits for %s to end before it moves to main (%s)" % (t, code[:8])])
+        self.assertEqual(self.said(landing.land(self.store)), []); self.assertEqual(sh(self.game, "git rev-parse HEAD"), docs)
+        lock.release()
+        self.assertEqual(self.said(landing.land(self.store))[-1], "the board runs %s now; the store needed no migration; restarted arpg-board-page.service" % code[:8])
+        self.assertEqual(self.restarted(), ["--user try-restart arpg-board-page.service"])
+        self.assertEqual(self.ran_log(), ["v1 migrate", "v2 migrate"])

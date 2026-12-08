@@ -9,7 +9,7 @@ import json, os, re, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from board import batch, landing, locks, records, roster, runlog, runner, tasks, workspace
+from board import batch, landing, locks, records, roster, runlog, runner, tasks, update, workspace
 from board.store import Refused, Store
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -116,6 +116,8 @@ def needs_you(store: Store, board=None) -> dict:
         if k in ("problem", "you"):
             items.append({"what": "problem" if k == "problem" else "merge", "task_id": tid, "task_title": t["title"], "stage": stage, "flag": t["flag"],
                           "pr_url": pr_url(store, t)})
+    held = update.state().get("held")
+    if held: items.append({"what": "board", "why": held["why"]})
     return {"items": items}
 
 

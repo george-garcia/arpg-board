@@ -101,6 +101,8 @@ def land(store: Store) -> list[str]:
         removed, _ = workspace.tidy(store)
         did += ["removed the workspace %s" % f for f in removed if not f.startswith("what ")]
     except Refused: pass
+    from board import update                       # last: it may move the code this pass runs from
+    did += update.step(store)
     return did
 
 
