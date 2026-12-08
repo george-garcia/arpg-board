@@ -80,6 +80,10 @@ class Board:
 
 def get(store: Store, task_id: str) -> dict:
     t = store.one("SELECT * FROM tasks WHERE id = %s", task_id)
+    if not t and not task_id.startswith("t-"):                 # an id from a retired board finds the task it became
+        old = [r for r in store.all("SELECT * FROM tasks WHERE source LIKE %s", "%" + task_id + "%")
+               if task_id in [s.strip() for s in r["source"].split(",")]]
+        if len(old) == 1: t = old[0]
     if not t: raise Refused("there is no task %s" % task_id)
     return t
 

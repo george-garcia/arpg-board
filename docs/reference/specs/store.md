@@ -65,5 +65,6 @@ The words "must", "must not" and "may" are normative in this page.
 
 ## 8. Import
 
-- 8.1 An import is one change. Each task keeps the ids it had on the retired boards, and a page can't be imported twice.
+- 8.1 An import is one change. Each task keeps the ids it had on the retired boards, and can be looked up by one.
+  A page can't be imported twice.
 - 8.2 An import with an owner that is not on the roster is refused before anything is written.

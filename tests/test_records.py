@@ -68,6 +68,8 @@ class Import(StoreCase):
         self.assertEqual(board.not_ready(b["id"]), ["it is flagged: old wording", "it waits on " + r["ids"]["new-x"]])
         self.assertEqual(self.store.one("SELECT COUNT(*) AS n FROM events WHERE kind = 'import'")["n"], 1)
         self.assertEqual(self.store.one("SELECT title, reason FROM decisions")["reason"], "The plan is in force.")
+        self.assertEqual(tasks.get(self.store, "rpg-1")["id"], a["id"])               # an old id finds the task it became
+        with self.assertRaises(Refused): tasks.get(self.store, "rpg-")
         with self.assertRaises(Refused) as again: importer.load(self.store, self.file())
         self.assertIn("already imported", str(again.exception))
 
