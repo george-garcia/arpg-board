@@ -94,6 +94,8 @@ def land(store: Store) -> list[str]:
     for repo, name in repos.items():
         did += batch.step(store, board, repo, name, waiting, prs, owns)
     did += _warn(still_open)
+    from board import runner
+    did += runner.loops(store)                     # a fix task that couldn't start when its review filed it starts here
     try:                                           # every pass: a closed task's workspace goes, however the task was closed
         removed, _ = workspace.tidy(store)
         did += ["removed the workspace %s" % f for f in removed if not f.startswith("what ")]

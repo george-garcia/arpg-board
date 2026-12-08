@@ -42,6 +42,9 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 - 2.9 A fix task works in the folder of the task it fixes, and only one session or review works in a folder at a
   time: a fix can't start while the task is being reviewed or another fix is running, and a review can't start
   while a fix is.
+- 2.10 A fix task of a task in review starts by itself when a seat and what it needs are free: at once after the
+  review that filed it, or on a later pass. It is started as by whoever started the task. A follow-up for minor
+  points waits for a start, like other work.
 
 ## 3. Landing
 
