@@ -13,6 +13,9 @@ from board import context, locks, records, roster, session, tasks, workspace
 from board.store import Refused, Store, now
 
 ROOT = session.ROOT
+# Keys and addresses the sessions' tools need (an API key for a program a task drives, say), one NAME=value a line.
+# George writes this file himself; the board passes it to each runner and never reads or prints it.
+ENV_FILE = os.path.join(os.path.expanduser("~"), ".config", "arpg-board", "env")
 
 
 def preflight(store: Store, task_id: str):
@@ -68,7 +71,8 @@ def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder
            "warn": int(records.setting(store, "context_warn")), "stop": int(records.setting(store, "context_stop")),
            "helper_cap": int(records.setting(store, "helper_sessions")), "sandbox": git_folder is not None,
            "command": session.command(run_id, d, records.setting(store, "model." + role_name), records.setting(store, "effort." + role_name),
-                                      records.setting(store, "max_turns"), records.setting(store, "task_spend_cap"))}
+                                      records.setting(store, "max_turns"), records.setting(store, "task_spend_cap"), git_folder is not None,
+                                      mcp if os.path.isfile(mcp := os.path.join(folder, ".mcp.json")) else None)}
     _usage(run, 0)
     with store.change("run.start", task["id"], run=run_id, role=role_name, by=by, folder=folder) as (cur, _):
         cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, workspace) VALUES (%s, %s, 'work', %s, %s, %s, %s)",
@@ -285,7 +289,8 @@ def launch(task_id: str, by: str = "george") -> list[str]:
     unit = "board-run-%s-%d" % (task_id, int(time.time()))
     keep = [k for k in os.environ if k.startswith("BOARD_") or k in ("PATH", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "LANG")]
     cmd = ["systemd-run", "--user", "--collect", "--quiet", "--unit", unit, "--working-directory", ROOT,
-           "-p", "KillMode=mixed", "-p", "TimeoutStopSec=60", *["--setenv=%s=%s" % (k, os.environ[k]) for k in keep],
+           "-p", "KillMode=mixed", "-p", "TimeoutStopSec=60", "-p", "EnvironmentFile=-" + ENV_FILE,
+           *["--setenv=%s=%s" % (k, os.environ[k]) for k in keep],
            sys.executable, "-m", "board.cli", "start", task_id, "--here", "--by", by, "--note", note]
     try: p = subprocess.run(cmd, capture_output=True, text=True)
     except OSError as e: raise Refused("systemd-run is not here (%s). Start it in this terminal with --here" % e) from e

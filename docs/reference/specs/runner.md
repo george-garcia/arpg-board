@@ -59,7 +59,8 @@ task is decided by the runner, after the session has exited.
 - 3.7 A session is started with the turn cap and spend cap in settings, and with its role's model and effort: the
   role's own setting if George set one, otherwise the default for that role, otherwise the one for every role.
 - 3.8 Helper sessions past the cap in settings are refused.
-- 3.9 With the sandbox setting on, a session's shell commands run inside Claude Code's sandbox. They may write only
+- 3.9 With the sandbox setting on, a session's shell commands run inside Claude Code's sandbox, and whatever is not
+  allowed is refused. They may write only
   to the workspace, its repo's git folder, temporary folders and the build tools' caches; they may reach only the
   listed package feeds; and they can't be run again outside it. The folders a session may only read can't be
   written. Board commands and the game's Unity launch scripts run outside it. Inside it a shell command of any shape
@@ -68,6 +69,10 @@ task is decided by the runner, after the session has exited.
 - 3.10 A sandboxed session's git ignores the placeholder files the sandbox shows in its folder. The empty files the
   runner stands in for the sandbox are never counted as uncommitted work, never pushed, and gone when the session
   ends.
+
+- 3.11 With the sandbox setting off, which is the default, a session runs in Claude Code's auto mode: each command is
+  judged as it comes, there is no list of allowed programs, and the board's deny list and the repo's own still
+  hold. Either way a session is given the programs its repo's `.mcp.json` connects, and no others.
 
 ## 4. Inside the session
 

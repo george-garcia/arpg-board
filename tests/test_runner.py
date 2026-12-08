@@ -228,7 +228,7 @@ class TheSession(RunnerCase):
         self.assertIn("Edit(/%s/**)" % os.path.join(self.workspaces, out["task"]), settings["permissions"]["allow"])
         argv = self.fake(out)["argv"]
         self.assertEqual(argv[argv.index("--append-system-prompt-file") + 1], os.path.join(self.run_dir(out), "system-prompt.md"))
-        self.assertEqual(argv[argv.index("--permission-mode") + 1], "dontAsk"); self.assertNotIn("--bare", argv)
+        self.assertNotIn("--bare", argv)
         plain = self.run_task(self.task("No kind of work"), [{"sh": DONE}])
         with open(os.path.join(self.run_dir(plain), "system-prompt.md")) as f: self.assertNotIn("work is", f.read())
 
@@ -262,7 +262,7 @@ class TheSession(RunnerCase):
         out = self.run_task(self.task(), [{"context": 50000}, {"context": 900000, "helper": True}, {"context": 61000}, {"context": 60000}, {"sh": DONE}])
         self.assertEqual(out["peak"], 61000); self.assertEqual(self.run_row(out)["context_peak"], 61000)
         with open(os.path.join(self.run_dir(out), "usage.json")) as f:
-            self.assertEqual(json.load(f), {"context": 60000, "warn": 150000, "stop": 200000, "helper_cap": 4, "sandbox": True})
+            self.assertEqual(json.load(f), {"context": 60000, "warn": 150000, "stop": 200000, "helper_cap": 4, "sandbox": False})
 
     def hook(self, what, event, tool="Edit", tool_input=None, context=None, d=None):
         d = d or os.path.join(self.tmp, "hookrun"); os.makedirs(d, exist_ok=True)
@@ -320,7 +320,9 @@ class TheSession(RunnerCase):
     def test_with_the_sandbox_on_shell_commands_are_confined_and_board_commands_run_outside_it(self):
         """spec: runner 3.9, 3.10"""
         from board import session
+        records.set_setting(self.store, "sandbox", "on")
         out = self.run_task(self.task(), [{"sh": DONE}])
+        argv = self.fake(out)["argv"]; self.assertEqual(argv[argv.index("--permission-mode") + 1], "dontAsk")     # what isn't allowed is refused
         with open(os.path.join(self.run_dir(out), "settings.json")) as f: box = json.load(f)["sandbox"]
         folder = os.path.join(self.workspaces, out["task"])
         self.assertEqual((box["enabled"], box["autoAllowBashIfSandboxed"], box["failIfUnavailable"], box["allowUnsandboxedCommands"]), (True, True, True, False))
@@ -358,6 +360,25 @@ class TheSession(RunnerCase):
         os.environ.update(BOARD_RUN="run-x", BOARD_PORT="1")                   # a board command joined to another runs inside the sandbox,
         with self.assertRaises(Refused) as r: self.store.__class__().one("SELECT 1")     # where the store can't be reached: say what to do
         self.assertIn(messages.ALONE, str(r.exception))
+
+    def test_by_default_a_session_is_judged_command_by_command_and_uses_the_repos_connected_programs(self):
+        """spec: runner 3.11"""
+        from board import session
+        self.assertEqual(records.setting(self.store, "sandbox"), "off")
+        out = self.run_task(self.task(), [{"sh": DONE}])
+        argv = self.fake(out)["argv"]
+        self.assertEqual(argv[argv.index("--permission-mode") + 1], "auto"); self.assertIn("--strict-mcp-config", argv); self.assertNotIn("--mcp-config", argv)
+        with open(os.path.join(self.run_dir(out), "settings.json")) as f: settings = json.load(f)
+        self.assertNotIn("sandbox", settings); allow, deny = settings["permissions"]["allow"], settings["permissions"]["deny"]
+        self.assertIn("mcp__*", allow); self.assertIn("Bash(board done *)", allow)
+        self.assertEqual([a for a in allow if a.startswith("Bash(") and not a.startswith("Bash(board ")], [])       # no list of programs: each command is judged
+        for rule in ("Skill", "Bash(git push*)", "Bash(gh *)", "Bash(sudo *)"): self.assertIn(rule, deny)
+        self.assertNotIn("GIT_CONFIG_COUNT", self.fake(out)["env"]); self.assertFalse(os.path.exists(os.path.join(self.workspaces, out["task"], ".gitmodules")))
+        # a repo that names the programs its work connects to: its sessions are given exactly those
+        sh(self.tmp, "cd other 2>/dev/null || git clone -q origin.git other; cd other && git pull -q && echo '{\"mcpServers\": {\"blender\": {\"command\": \"blender-mcp\"}}}' > .mcp.json && git add -A && git commit -qm mcp && git push -q origin main")
+        with_mcp = self.run_task(self.task("Model the valve wheel"), [{"sh": DONE}])
+        argv = self.fake(with_mcp)["argv"]
+        self.assertEqual(argv[argv.index("--mcp-config") + 1], os.path.join(self.workspaces, with_mcp["task"], ".mcp.json"))
 
     def test_helper_sessions_past_the_cap_are_refused(self):
         """spec: runner 3.8"""

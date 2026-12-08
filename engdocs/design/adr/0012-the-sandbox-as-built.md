@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Proposed, 2026-12-08 |
+| Status | In force for when the `sandbox` setting is on. Since `adr/0013` it is off by default |
 
 ## Context
 

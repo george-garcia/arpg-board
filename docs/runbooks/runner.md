@@ -51,9 +51,12 @@ A flagged task can't start. `board show <task>` says why; `board unflag <task>` 
 
 ## The sandbox
 
-A session's shell commands run inside Claude Code's sandbox when the `sandbox` setting is on (it is by default). They
-can write only to the workspace, its repo's git folder, `/tmp` and the build tools' caches, and can reach only the
-package feeds. Board commands and the game's Unity launch scripts run outside it.
+The `sandbox` setting is off by default: a session runs in Claude Code's auto mode, which judges each command, under
+the board's deny list and the game repo's own. `board settings sandbox on` shuts a session's shell commands inside
+Claude Code's sandbox instead. They can then write only to the workspace, its repo's git folder, `/tmp` and the build
+tools' caches, and can reach only the package feeds. Board commands and the game's Unity launch scripts run outside it.
+
+With the sandbox on:
 
 | What you see | Why | What to do |
 |---|---|---|
@@ -62,6 +65,19 @@ package feeds. Board commands and the game's Unity launch scripts run outside it
 | A session can't write a folder a build tool needs, or can't reach a package feed | The sandbox's lists are short on purpose | Add the folder or the name in `board/session.py` (`SANDBOX_WRITABLE`, `SANDBOX_DOMAINS`) |
 | "the store is not reachable" from a board command inside a session | It was joined to another command, so it ran inside the sandbox | Nothing: the message tells the session to run it alone |
 | Odd new files such as `.bashrc` in a session's `git status` | A placeholder Claude Code's sandbox shows that the board doesn't know yet | Add its name to `SANDBOX_PLACEHOLDERS` in `board/session.py` |
+
+## Other programs: Blender, Houdini and the rest
+
+A session is given the programs its repo's `.mcp.json` connects, and no others. To connect one for every task in
+the game, add it to the game repo:
+
+```
+cd ~/dev/ARPG && claude mcp add --scope project <name> -- <command and arguments>     # writes .mcp.json; commit it
+```
+
+A key or address such a program needs goes in `~/.config/arpg-board/env`, one `NAME=value` a line, and `.mcp.json`
+refers to it as `${NAME}`. You write that file yourself; the board passes it to each runner and never reads it.
+Your personal connected services (Slack, Drive and so on) are never loaded into a task's session.
 
 ## The editor's folder
 
