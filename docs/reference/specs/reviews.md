@@ -36,6 +36,9 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 - 2.6 A finding the reviewer reports resolved is fixed. One it reports still open stays open.
 - 2.7 After the number of rounds in settings, no further fix task is filed, and the task shows its review as stuck.
 - 2.8 Each review is posted on the pull request.
+- 2.9 A fix task works in the folder of the task it fixes, and only one session or review works in a folder at a
+  time: a fix can't start while the task is being reviewed or another fix is running, and a review can't start
+  while a fix is.
 
 ## 3. Landing
 
@@ -47,7 +50,8 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   the board.
 - 3.4 A pull request that changes a path only George merges is never merged by the board.
 - 3.5 A branch behind main is brought up to date before it is merged, and CI runs again on the result. One pull
-  request in a repo is moved at a time, highest priority first. A branch that conflicts with main goes back as a task.
+  request in a repo is moved at a time, highest priority first. A branch that conflicts with main goes back as a
+  task, whoever started it.
 
 ## 4. Stages
 

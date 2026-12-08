@@ -170,6 +170,19 @@ class Reviews(ReviewCase):
         self.assertEqual(len(self.store.all("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'review'", t)), 1)
         self.assertEqual(self.stage(t), "Review stuck after 2 rounds"); self.assertEqual(self.row(t)["status"], "review")
 
+    def test_one_session_or_review_at_a_time_works_in_a_branchs_folder(self):
+        """spec: reviews 2.9"""
+        t = self.pushed()
+        self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign")], "earlier": []})
+        fix = reviews.review(self.store, t)["fix_task"]
+        reviewing = locks.take(locks.task(t), task=t, what="review")              # the task is being reviewed again, say
+        with self.assertRaises(Refused) as r: self.run_task(fix, [{"sh": DONE}])
+        self.assertIn("%s's branch is in use" % t, str(r.exception)); self.assertEqual(self.row(fix)["status"], "open")
+        reviewing.release()
+        self.steps([{"sleep": 0}]); held = runner.take_locks(self.store, tasks.get(self.store, fix), t)
+        with self.assertRaises(Refused): reviews.review(self.store, t)             # and a review can't start while its fix is being made
+        for l in held: l.release()
+
     def test_the_backup_reviewer_is_used_when_the_setting_names_it(self):
         """spec: reviews 2.1"""
         from tests.support import HERE
@@ -261,19 +274,25 @@ class Landing(ReviewCase):
         tasks.set_priority(self.store, b, 0)
         self.pr(a, mergeStateStatus="BEHIND"); self.pr(c, mergeable="CONFLICTING")
         self.assertEqual([self.row(t)["pull_request"] for t in (a, b, c)], [1, 2, 3])     # tasks made in the same second go in the order their work was pushed
-        did = landing.land(self.store)                                               # one step in the repo each pass, highest priority first
-        self.assertEqual(did, ["%s: merged pull request 2: its review is clean and CI is green" % b])
-        did = landing.land(self.store)
-        self.assertIn("%s: pull request 2 is merged" % b, did[0]); self.assertIn("%s: its branch was behind main" % a, did[1]); self.assertEqual(len(did), 3)
-        self.assertEqual(self.pr(a)["did"], ["update-branch"])
-        did = landing.land(self.store)
-        self.assertEqual(did, ["%s: merged pull request 1: its review is clean and CI is green" % a])
-        did = landing.land(self.store)
-        self.assertIn("%s: its branch conflicts with main; a task to bring it up to date is filed" % c, did)
+        did = landing.land(self.store)                                               # one merge or update in the repo each pass, highest priority first
+        self.assertEqual(did, ["%s: merged pull request 2: its review is clean and CI is green" % b,
+                               "%s: its branch conflicts with main; a task to bring it up to date is filed" % c])
         fix = self.store.one("SELECT title, origin, owner FROM tasks WHERE parent_id = %s", c)
         self.assertEqual((fix["origin"], fix["owner"], fix["title"]), ("review", "qa", "Bring this branch up to date with main: Third"))
-        self.assertNotIn(c, " ".join(landing.land(self.store)))                      # and it waits for that task, filing no second one
         self.assertEqual(self.stage(c), "Fixes needed")
+        did = landing.land(self.store)
+        self.assertIn("%s: pull request 2 is merged" % b, did[0]); self.assertIn("%s: its branch was behind main" % a, did[1])
+        self.assertEqual(self.pr(a)["did"], ["update-branch"]); self.assertNotIn(c, " ".join(did))    # c waits for its task; no second one is filed
+        did = landing.land(self.store)
+        self.assertEqual(did, ["%s: merged pull request 1: its review is clean and CI is green" % a])
+        self.assertEqual(len(self.store.all("SELECT id FROM tasks WHERE parent_id = %s", c)), 1)
+        mine = self.pushed("George's own"); self.pr(mine, mergeable="CONFLICTING")    # one George started gets the same task, and is still never merged
+        self.assertIn("%s: its branch conflicts with main; a task to bring it up to date is filed" % mine, landing.land(self.store))
+        fix = self.store.one("SELECT id FROM tasks WHERE parent_id = %s", mine)["id"]
+        self.pr(mine, mergeable="MERGEABLE")
+        done = self.run_task(fix, [{"sh": FIX}, {"sh": "board done --outcome 'Merged main in; the checks pass.'"}])
+        self.assertEqual(self.fake(done)["cwd"], os.path.join(self.workspaces, mine))   # a new session, in the same folder, on the same branch
+        self.assertEqual((self.row(mine)["status"], self.pr(mine)["did"]), ("review", []))
 
 
 class Stages(ReviewCase):

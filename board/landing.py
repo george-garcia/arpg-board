@@ -67,6 +67,14 @@ def land(store: Store) -> list[str]:
             with store.change("task.unmerged", t["id"], pull_request=t["pull_request"]) as (cur, _):
                 cur.execute("UPDATE tasks SET status = 'open', flag = %s WHERE id = %s", ("closed without merging: pull request %s was closed" % t["pull_request"], t["id"]))
             did.append("%s: pull request %s was closed without merging; the task is open again and flagged" % (t["id"], t["pull_request"]))
+        elif pr.get("mergeable") == "CONFLICTING":   # whoever started it: a branch that can't merge goes back as a task
+            if not store.one("SELECT 1 AS x FROM tasks WHERE parent_id = %s AND origin = 'review' AND status NOT IN ('closed', 'review')", t["id"]):
+                with store.change("task.conflict", t["id"]) as (cur, d):
+                    tasks._insert(store, cur, dict(d, by="land"), title=("Bring this branch up to date with main: " + t["title"])[:290], owner=t["owner"],
+                                  body="Pull request %s for %s conflicts with main. Merge main into the branch, settle the conflicts keeping what both sides meant, and run the checks.\n\nDone when the branch merges cleanly and the checks pass." % (t["pull_request"], t["id"]),
+                                  origin="review", parent=t["id"], repo=t["repo"],
+                                  needs=[n for n, on in (("editor", t["needs_editor"]), ("batch-unity", t["needs_batch_unity"])) if on])
+                did.append("%s: its branch conflicts with main; a task to bring it up to date is filed" % t["id"])
         elif t["started_by"] == "autopilot" and repo not in busy:
             step = _land_one(store, t, repo, pr, checks, own)
             if step: did.append("%s: %s" % (t["id"], step)); busy.add(repo)
@@ -84,12 +92,6 @@ def _land_one(store: Store, t: dict, repo: str, pr: dict, checks: str, own: list
     if store.one("SELECT 1 AS x FROM runs WHERE task_id = %s AND kind = 'review' AND ended_at IS NULL", t["id"]) or locks.live(t["id"]): return None
     n = str(t["pull_request"])
     try:
-        if pr.get("mergeable") == "CONFLICTING":
-            with store.change("task.conflict", t["id"]) as (cur, d):
-                tasks._insert(store, cur, dict(d, by="land"), title=("Bring this branch up to date with main: " + t["title"])[:290], owner=t["owner"],
-                              body="Pull request %s for %s conflicts with main. Merge main into the branch, settle the conflicts keeping both sides' intent, and run the checks.\n\nDone when the branch merges cleanly and the checks pass." % (n, t["id"]),
-                              origin="review", parent=t["id"], repo=t["repo"])
-            return "its branch conflicts with main; a task to bring it up to date is filed"
         if pr.get("mergeStateStatus") == "BEHIND":
             workspace.git(repo, "pr", "update-branch", n, tool="gh")
             return "its branch was behind main and is being brought up to date; CI runs again on the result"

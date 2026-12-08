@@ -30,7 +30,7 @@ board settings reviewer neon    # use the backup reviewer
 
 | What a task in review shows | What it means | What to do |
 |---|---|---|
-| Fixes needed | The review sent findings back as one fix task under it | Start the fix task. When it ends, the review runs again by itself |
+| Fixes needed | The review sent findings back as one fix task under it, or its branch conflicts with main and a task to bring it up to date was filed | Start that task. It is a new session in the same folder, on the same branch. When it ends, the review runs again by itself |
 | Waiting for your merge | Reviewed, nothing holds it, and you started it | Read the pull request (the review is posted on it) and merge. The task closes within two minutes |
 | Review failed | The reviewer could not be run or did not answer in the form | `board review <task>` |
 | Review stuck after N rounds | Findings are still open after the rounds in settings | Yours to decide: merge anyway, fix it yourself, or `board review <task>` after a change |
