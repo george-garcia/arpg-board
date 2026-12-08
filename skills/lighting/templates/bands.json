@@ -1,0 +1,21 @@
+{
+  "_about": "A zone's value plan as numbers, for `measure.py --bands` (the targets, section 5). Points are display values 0-100. This example holds the starting bands for an INTERIOR from the director's two interior PoE2 target stills (metrics.md section 2). A key that is absent is not checked.",
+  "status": "uncalibrated: starting values from the director's PoE2 target stills; his pick of a value plan confirms or moves them",
+  "kind": "interior",
+  "frame_p50": [3.5, 6.0],
+  "floor_p50": [8.0, 18.0],
+  "floor_minus_edge_min": 6.0,
+  "near_black_floor_max": 0.05,
+  "over_90_max": 0.01,
+  "player_stands_off_min": 20.0,
+  "player_thumb_stands_off_min": 13.0,
+  "figure_stands_off_min": 15.0,
+  "monster_lit_ground_min": 8.0,
+  "telegraph_stands_off_min": 15.0,
+  "telegraph_over_texture_min": 2.5,
+  "telegraph_dE_min": 20.0,
+  "telegraph_dE_cvd_min": 12.0,
+  "beacon_value_gap_min": 15.0,
+  "beacon_chroma_gap_min": 15.0,
+  "decor_top_share_max": 0.5
+}

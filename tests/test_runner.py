@@ -26,7 +26,7 @@ class Starting(RunnerCase):
         t = self.task(); tasks.flag(self.store, t, "old wording")
         with self.assertRaises(Refused) as r: self.run_task(t)
         self.assertIn("can't start: it is flagged: old wording", str(r.exception))
-        p = self.task("Light the culverts", owner="lighting")                 # a role whose skill has not been brought across
+        p = self.task("Score the culverts", owner="audio")                    # a planned role whose stand-in is a person
         with self.assertRaises(Refused) as r: self.run_task(p)
         self.assertIn("nobody can work %s yet" % p, str(r.exception))
         ui = self.task("The options screen", owner="ui")                       # a planned role runs as its stand-in
@@ -528,4 +528,4 @@ class TheCommands(RunnerCase):
         with open(seen["argv"][seen["argv"].index("--append-system-prompt-file") + 1]) as f: prompt = f.read()
         self.assertTrue(prompt.startswith("You are the game designer of George's ARPG studio.")); self.assertIn("# What copy work is", prompt)
         self.assertEqual(self.run_("as", "producer", "--in", "here")[0], 0)
-        code, _, err = self.run_("as", "lighting"); self.assertEqual(code, 1); self.assertIn("lighting has no agent here yet", err)
+        code, _, err = self.run_("as", "audio"); self.assertEqual(code, 1); self.assertIn("audio has no agent here yet", err)

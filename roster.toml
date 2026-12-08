@@ -41,13 +41,19 @@ identity = "You are the producer of George's ARPG studio."
 commands = ["new", "wait", "unwait", "move", "owner", "rewrite"]
 
 [roles.lighting]
-status = "carry-over"
+status = "built"
+skills = ["skills/lighting/SKILL.md", "skills/imagegen/SKILL.md"]
+identity = "You are the lighting artist of George's ARPG studio."
 
 [roles.environment-art]
-status = "carry-over"
+status = "built"
+skills = ["skills/environment-art/SKILL.md", "skills/imagegen/SKILL.md"]
+identity = "You are the environment artist of George's ARPG studio."
 
 [roles.imagegen]
-status = "carry-over"
+status = "built"
+skills = ["skills/imagegen/SKILL.md"]
+identity = "You make images for George's ARPG studio with its image generation tool."
 
 [roles.vfx]
 status = "planned"

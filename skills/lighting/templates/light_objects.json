@@ -1,0 +1,28 @@
+{
+  "version": 2,
+  "_about": "A zone's light-only objects, each hung on a named feature of the generated layout, never on a seed's position (rig.md RG11; FeatureLights.Parse and Place, Assets/Game/Core/World/Lighting/FeatureLights.cs). on: room (a laid room by its .arm name; cell in the room's own W x 23 by H x 23 frame, as an .arm object's), point (a room's point by group and id: 8 for default, entranceN, checkpointN, telepad; 3 for a locator such as ARPG/Landmark; 10; cell along the point's direction and to its left, in the room as authored), sector (by name; cell from its centre), boss (the boss rectangle; cell from its centre), transition (every area-transition tile; cell in the tile's frame). cell is in subtile cells (23 a tile, 10.87 cm); angle is radians from +x towards +y in that frame, 0 for a light that points down. The block's own position lifts the light. A light that belongs to a room or a kit piece is better one of its own objects (an .armobj or .tmd entry, which are environment art's files: RG11), and a checkpoint's is its object's block.",
+  "objects": [
+    {
+      "id": "<room>_<what>",
+      "block": "lights/<kind>.lights.json",
+      "on": "room",
+      "name": "<.arm name>",
+      "cell": [
+        0,
+        0
+      ],
+      "angle": 0
+    },
+    {
+      "id": "<point>_<what>",
+      "block": "lights/<kind>.lights.json",
+      "on": "point",
+      "name": "entrance2",
+      "group": 8,
+      "cell": [
+        0,
+        0
+      ]
+    }
+  ]
+}
