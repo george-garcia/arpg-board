@@ -1,8 +1,9 @@
 """Lighting's game rules from the sort (A.md, B.md, C.md), as rule records: task t-b3t7.
 
-Every rule row of the sort ends as a record (RECORDS, PROPOSALS) or a pointer to the game page that already says it
-(POINTERS, or the row's own "same" page). A row is named by its file and its place among that file's table rows: A9 is
-the ninth table row of A.md. `python3 migration/lighting-sort/disposition.py` counts them against the sort.
+Every rule row of the sort ends as a record (RECORDS, PROPOSALS) or a pointer to a game page that already says all of it
+(POINTERS, or the row's own page when the sort found the same rule there with nothing missing). A row is named by its file
+and its place among that file's table rows, an escaped pipe inside a cell kept in its cell: A9 is the ninth table row of
+A.md. `python3 migration/lighting-sort/disposition.py` reconciles them against the sort's counts.
 """
 
 L = "lighting"
@@ -42,23 +43,23 @@ RECORDS = [
      "(Schneidereit's, Marra's) goes to neither the game nor an image model.",
      "Docs/Direction.md, standing rules: screenshots of other games may be quality and style reference, never "
      "copyrighted assets; the two artists' pages carry NoAI.",
-     J, ["C64", "C292", "C390", "C415"]),
+     J, ["C65", "C294", "C392", "C417"]),
     ("LK5", LOOK, "The Waterlogged Culverts start from PoE2's Cisterns and the tomb: no torch-lined walls, grate pools by "
      "day or moon, a cool key through an opening, a beacon at the way on, rare warm practicals.",
      "The Culverts' light test names the Cisterns as its model (Docs/Act 1 scenes/waterlogged culverts/30_light_test/"
      "targets.md); the Cisterns have no torch in the director's footage.",
-     J, ["C102", "C128"]),
+     J, ["C103", "C129"]),
     ("LK6", LOOK, "A zone's story comes from its own brief alone (Docs/Act 1 scenes/<zone>/00_brief.md): no other zone's "
      "brief answers for it, and Story.md, Act1.md and Act1Zones.md are retired, never an input.",
      "The briefs are where George's story for each zone is written (ArtStandards §2 EA2 asks him what is missing); the "
      "older story files are superseded by them.",
-     J, ["C278", "C391"]),
+     J, ["C280", "C393"]),
     ("LK7", LOOK, "The game's older lighting is not a model: AreaMood and CandleFlames are showcase code, LightBudget, "
      "RoomBounce and BounceLights are gone, HazePresets is inert, and none of their values is copied.",
-     "Docs/Studio/tech/rendering_design/04-area-lights-shadows.md retires them for PoE2's own systems.", J, ["C382"]),
+     "Docs/Studio/tech/rendering_design/04-area-lights-shadows.md retires them for PoE2's own systems.", J, ["C384"]),
     ("LK8", LOOK, "The earlier extract of PoE2 build 0.5.5.8 is no longer a source: a reading on it stands only while its "
      "file is unchanged in the client, and its art/ folder is mostly not PoE2's.",
-     "Docs/Reference/PoE2Sources.md (D-805).", J, ["C389"]),
+     "Docs/Reference/PoE2Sources.md (D-805).", J, ["C391"]),
 
     # 2 Readability
     ("LT2a", READ, "Light ranks by threat: a dodgeable telegraph first, then damage in progress, then characters, the way "
@@ -69,7 +70,7 @@ RECORDS = [
     ("RD1a", READ, "Decoration holds at most half of the frame's brightest 1% (uncalibrated start).",
      "Idle Diablo IV stills give decor the brightest 1% in eight of eight, the failure LT2 forbids; in PoE2's fights the "
      "effects own it (the director's stills).",
-     z(M7), ["C454"]),
+     z(M7), ["C456", "A210"]),
     ("RD4a", READ, "Darkness comes from falloff and occlusion beside the play space, never from a dim floor or dark materials.",
      "Docs/ArtStandards.md §2 EA3 (\"darkness from light, not dark paint\"); the target stills put 13-27% of a dark frame "
      "under 2 points and only 0-4% of the floor (Adam Alexander's method).",
@@ -99,7 +100,7 @@ RECORDS = [
      "obvious one such as a hole in the roof.",
      "Docs/ArtStandards.md LT4; Vivian Yen: local lights justified \"by a visible source\"; Drew Hartel: placement may be "
      "cheated, behaviour may not.",
-     J, ["A241", "C19", "C332"]),
+     J, ["A241", "C19", "C334"]),
     ("RD7a", READ, "Every light in a zone's `Lights` blocks and light_objects.json names its visible source in the lighting spec.",
      "LT4's visible sources can only be checked against a list.", None, ["A243"]),
     ("RD7b", READ, "A light-only object with no source in view is allowed only when it is too soft to read as a pool.",
@@ -128,7 +129,7 @@ RECORDS = [
      "chroma over theirs by the chroma gap (uncalibrated start: 15 points, 15 chroma).",
      "The Black Chambers still: a waypoint's bright end 63 against 34 for everything else that isn't combat, chroma 62 "
      "against 38.",
-     z(M9), ["A258"]),
+     z(M9), ["A258", "B317"]),
     ("RD9d", READ, "An exit has more light than a fight's pool, and a shape: a visible opening or a stair head.",
      "Culverts round 2: an exit at three times its opening read 16-19 clear but \"a soft pale blob\"; round 3's stair well "
      "gave it a shape.",
@@ -136,7 +137,7 @@ RECORDS = [
     ("RD10a", READ, "Every lit cue in the level spec has its light, a block or a light-only object, and no other non-combat "
      "light in its screen measures brighter: level design places the cue, lighting builds it and never outshines it.",
      "Docs/ArtStandards.md LT5 (the way on is the brightest thing that isn't combat); level design's N6.",
-     z(M9), ["A266", "C21", "C371"]),
+     z(M9), ["A266", "C21", "C373"]),
     ("RD11a", READ, "The game draws no character silhouettes through walls: a character behind a wall is hidden, and the "
      "hover outline is PoE2's.",
      "PoE2 has none; technical art's occlusion rules O4 and O5 (Docs/Studio/tech/rendering_design/08-fades-outlines-effects.md).",
@@ -144,7 +145,7 @@ RECORDS = [
     ("RD11b", READ, "The player stand-in stands off the ground in every fight area by at least 20 points, 13 on the 320-pixel "
      "thumbnail; any other figure stand-in by 15 (uncalibrated).",
      "All four target stills put the player 25-31 points off the ground round them, 17-24 on a thumbnail.",
-     z(M5), ["A277", "C452"]),
+     z(M5), ["A277", "C454", "B314"]),
     ("RD12a", READ, "The player reads in the zone's deepest walkable shadow; where light reaches them, monsters read at a fight "
      "area's far edge and in fog, and a ranged monster 8 m up-screen.",
      "Level design's C4; LT6 holds a monster to it only where light reaches it.", z(M14), ["A278"]),
@@ -155,7 +156,7 @@ RECORDS = [
      "with a hard cast shadow on a lit floor; outside the light it may be dark.",
      "Docs/ArtStandards.md LT6; the director's PoE2 stills: inside the player's light a monster box's dark end 2 against "
      "the floor's 11.5; unlit monsters 4.5-16 points off their ground.",
-     J, ["A284", "C151"]),
+     J, ["A284", "C152"]),
     ("RD12b", READ, "A monster row is held only on a body with a material, whole in frame, standing on ground at least the "
      "lit floor's lowest value (interior start: 8 points).",
      "Capsules read as \"clean dark silhouettes\" and textured bodies on the grid were lost, both misleading; M5 misleads "
@@ -166,7 +167,7 @@ RECORDS = [
      "less than one body (the glance count, hard check LH2).",
      "The director's ruling (Docs/Studio/DECISIONS.md, the LH2 rows); PoE2's reference: of 27 monsters inside the "
      "player's light every reader found 13, at least one 21 (templates/glance_reference.json); Culverts slice 43 and 46 of 52.",
-     J, ["A286", "B290", "C156"]),
+     J, ["A286", "B290", "C157"]),
     ("RD12d", READ, "A monster's stands-off (M5) is recorded and fails nothing; the 15-point band is lighting's tracking "
      "number, and level design holds a monster to \"found at a glance\" on the thumbnail.",
      "M5 does not tell a monster from its floor: a pale monster box 26.3 against an empty box 26.7, 126 of 141 empty "
@@ -195,12 +196,12 @@ RECORDS = [
      "a dressed floor is measured.",
      "PoE2's warnings mark 2.6 times the floor's texture or more; on the darkest ground beside the player's pool a 10 cm "
      "line at PoE2's median stood 2.1.",
-     z(M6), ["A381", "C453"]),
+     z(M6), ["A381", "C455", "B316"]),
     ("RD14d", READ, "A telegraph stands off its ground by at least 15 points, and its mark differs from the ground by ΔE 20 "
      "or more in normal vision and 12 or more under each simulated colour-vision deficiency (uncalibrated).",
      "The starting values are the lowest any PoE2 warning measured (the 2023 demo, 35 boxes: 14-69 over ground, ΔE 13-56 "
      "in greyscale).",
-     z(M6), ["C453"]),
+     z(M6), ["C455", "B316"]),
     ("LT7a", READ, "An arena's floor is kept grey and its palette narrow so a warning's hue has no rival.",
      "Docs/ArtStandards.md LT7 (value and shape first); GGG states no rule on warning colour, and its arenas keep the "
      "floor grey (Roberts 2026).",
@@ -220,22 +221,23 @@ RECORDS = [
      "monster's M5 passes, and again with one effect on the player.",
      "A No Rest for the Wicked burst cut the player's stand-off from 44 to 30; the Culverts effect at the player cost 4-6 "
      "of 51-61 and four lights lost no row.",
-     z(M5), ["A317", "C144"]),
+     z(M5), ["A317", "C145"]),
     ("RD17a", READ, "A small thing on dark ground that matters (an item, a lever, a body) gets its own help, an item light, "
      "an emissive or a beam, never a brighter zone.",
      "Diablo II: Resurrected lights items with their own two-light rig (Todisco, GDC 2022); Diablo IV's interactables "
      "are emissive.",
-     z(M5), ["A320", "C146"]),
+     z(M5), ["A320", "C147"]),
     ("RD18a", READ, "On wet captures with a fight running no brightest-1% highlight lies within two character heights of a "
      "character, a telegraph or a beacon, and none outranks the effect.",
      "Diablo IV's water fix took the share above 70% value from about 3% to 0.3% (Aikman, GDC 2024); wet-mud highlights "
      "hold most of PoE2's Riverbank's brightest 1%.",
      z(M7), ["A328"]),
-    ("RD19a", READ, "The Low and Default bundles agree: every M5, M6 and M9 row passes on both or fails on both, and a pass "
-     "on one with the other more than a point away fails.",
+    ("RD19a", READ, "The Low and Default bundles carry the same information: Low may look plainer, never hide or show a "
+     "monster, telegraph, item or exit that Default doesn't; every M5, M6 and M9 row passes on both or fails on both, and a "
+     "pass on one with the other more than a point away fails.",
      "D2R: a player \"never gets more or less information by toggling the graphics\"; Culverts round 3 had one monster "
      "row differ, traced to one bundle's shadow map.",
-     z(M11), ["A332"]),
+     z(M11), ["A332", "A330"]),
     ("RD19b", READ, "A pair's tolerance is one point: closer than that is \"at the line\", listed and not failed.",
      "Two bundles' frames of an unchanged row differed by up to a point; they differ in upscaler (NIS at full size on "
      "Default, FSR 3 at 1/1.7 on Low).",
@@ -248,7 +250,7 @@ RECORDS = [
      "Docs/ArtStandards.md LT8 and LT17: a line that could not be measured is never counted as met.", J, ["A375"]),
     ("LT5a", READ, "Hues are kept for telegraphs, blood, loot and beacons, and a zone's palette leaves them free.",
      "Docs/ArtStandards.md §2 EA3 (saturated red only for blood and telegraphs) and LT5 (one hue for beacons).",
-     J, ["C499"]),
+     J, ["C501"]),
 
     # 3 The rig
     ("RG1a", RIG, "No object's `Lights` block carries a `directional_limited` light: ours reads it and doesn't draw it, so "
@@ -330,11 +332,11 @@ RECORDS = [
      z(M13), ["A142"]),
     ("RG10b", RIG, "Nothing strobes or pops on the fixed walk: on a five-second static capture beside a flickering source "
      "the frame mean moves less than the zone's band allows.",
-     "Game accessibility guidelines on flashing; the shipped bounds under RG10a.", z(M13), ["A144", "C486"]),
+     "Game accessibility guidelines on flashing; the shipped bounds under RG10a.", z(M13), ["A144", "C488"]),
     ("RG11a", RIG, "A light-only object hangs on a feature the generator's result names (a room, a point of group 8, 3 or "
      "10, a sector, the boss, a transition), never on a seed's position.",
      "Zones are generated at runtime and every load lays a new seed; Assets/Tests/Core.Tests/FeatureLightsTests.cs builds this.",
-     None, ["A146", "C167", "C280", "C464"]),
+     None, ["A146", "C168", "C282", "C466"]),
     ("RG11b", RIG, "A feature the layout lacks places nothing and is reported, never guessed.",
      "A guessed place is a light placed by hand on one seed (LT16).", None, ["A153"]),
     ("RG11c", RIG, "A checkpoint's light is its object's `Lights` block; a light_objects.json row on its point stands in only "
@@ -384,7 +386,7 @@ RECORDS = [
     # 4 The ladder of light sources
     ("LT18a", LADDER, "A map's main light is the sun, the moon or the player; small flames and lamps are marks; points of "
      "interest are bright themselves.",
-     "Docs/ArtStandards.md LT18, George's ruling on eleven PoE2 stills (12 Nov 2026, task cp33).", J, ["A82", "C360"]),
+     "Docs/ArtStandards.md LT18, George's ruling on eleven PoE2 stills (12 Nov 2026, task cp33).", J, ["A82", "C362"]),
     ("LT18b", LADDER, "A zone's pools are sky light and the player's light; a warm source is a mark, and a warm pool needs a "
      "fire big enough to give one.",
      "Docs/ArtStandards.md LT18; the Culverts test's round 3 made massed candles the zone's warm pool (27 points at the "
@@ -490,10 +492,11 @@ RECORDS = [
      "half, and nothing past three.",
      "PoE2's lightning orb in the director's clips; a first reading's distances were about 1.4 times too long.",
      z(M13), ["B144"]),
-    ("GI9a", GI, "A bounce lags its source by at most one frame, on and off; a one-frame lag is accepted.",
+    ("GI9a", GI, "The GI responds in the same frame, with nothing smoothing it over frames: a bounce lags its source by at "
+     "most one frame, on and off, and a one-frame lag is accepted.",
      "Sannikov, July 2018: an alcove goes from warm orange to near black in 0.4 s as its emitter slides off; the one-frame "
-     "lag is the director's call.",
-     z(M13), ["B53", "B87"]),
+     "lag is the director's call; PoE2's GI has no memory (10-global-illumination.md §10.4).",
+     z(M13), ["B53", "B87", "B111"]),
     ("GI15a", GI, "A zone's area file always writes `gi_multiplier`, `thickness_angle` and `gi_env_occlusion`.",
      "PoE2's default `gi_multiplier` is 10, five times its areas' median (rendering/07-area-settings.md).",
      None, ["B75", "B247"]),
@@ -554,45 +557,45 @@ RECORDS = [
      "Docs/ArtStandards.md LT13; PoE2's post chain (rendering/12-post.md).", J, ["B235"]),
     ("GR2a", GRADE, "A zone with one look leaves the region fragment out and its world area names its row; each row is a "
      "line of `environments.json`, matched by id.",
-     "PoE2's environments table (rendering/07-area-settings.md §7.3).", None, ["B377"]),
+     "PoE2's environments table (rendering/07-area-settings.md §7.3).", None, ["B378"]),
     ("GR2b", GRADE, "The lighting spec's §6 lists every area file, what reaches it, the line or tag that lays it and its "
      "blend, so that no two zones share a file by accident.",
-     "A zone's look is its area file (LT13); a shared file changes two zones at once.", None, ["B379"]),
+     "A zone's look is its area file (LT13); a shared file changes two zones at once.", None, ["B380"]),
     ("GR3a", GRADE, "Walking the stand-in across a region's edge completes the blend over `blend_tiles` as the figure crosses.",
      "PoE2's region blend (rendering/07-area-settings.md §7.4); EnvironmentSettingsTests builds it. That `EnvMargin` is "
      "`blend_tiles` is our deduction from the two layouts matching.",
-     None, ["B383"]),
+     None, ["B384"]),
     ("GR4a", GRADE, "The area file's `camera.exposure` is written in the lighting spec's §6, and nothing adapts exposure at runtime.",
-     "Exposure is fixed per area (LT13); PoE2 has no auto exposure (rendering/12-post.md §12.9).", None, ["B387"]),
+     "Exposure is fixed per area (LT13); PoE2 has no auto exposure (rendering/12-post.md §12.9).", None, ["B388"]),
     ("GR5a", GRADE, "A zone's spec never names a tone curve; a proposal for one carries torch-lit and effect captures with "
      "and without it and the grade, with M1 and M4.",
      "Tonemapping is None (George, 17 Nov 2026, D-689); a rig tuned under Neutral to median 8 read 0.8 under ACES, and "
      "Diablo IV's curve pushes orange glow toward red on purpose.",
-     J, ["B397"]),
+     J, ["B398"]),
     ("GR7a", GRADE, "A zone keeps PoE2's bloom defaults; one that sets the cutoff or radius argues it in its spec.",
-     "PoE2's areas mostly keep them (rendering/12-post.md).", None, ["B409"]),
+     "PoE2's areas mostly keep them (rendering/12-post.md).", None, ["B410"]),
     ("GR7b", GRADE, "On a fight capture the share over 90 is inside the band, and M5 beside the effect stand-in passes.",
-     "Bloom spends the headroom effects need (RD15a).", z(M4), ["B411"]),
+     "Bloom spends the headroom effects need (RD15a).", z(M4), ["B412", "B409"]),
     ("GR8a", GRADE, "Our grading lookups are our own 16-cubed textures, named in the area file and resolved by "
      "`AreaFileImporter`; an empty name binds identity.",
-     "PoE2's lookups are assets (LK3); its area files name theirs (rendering/12-post.md).", None, ["B419"]),
+     "PoE2's lookups are assets (LK3); its area files name theirs (rendering/12-post.md).", None, ["B420"]),
     ("GR9a", GRADE, "The vignette is PoE2's and fixed; a zone adds no grain, chromatic aberration or lens effect of its own, "
      "and URP's Vignette no longer draws.",
      "PoE2's post chain (rendering/12-post.md; its radial blur splits colour only when `blur_params`.xy is over 0.001); "
      "RenderOptionsSetupTests asserts no URP Vignette in the fallback profile.",
-     None, ["B422"]),
+     None, ["B423"]),
     ("GR11a", GRADE, "A brightness calibration screen and HDR output come later, with the game's UI.",
-     "Docs/PARKING_LOT.md (\"A brightness calibration screen and HDR output\").", J, ["B350", "B430"]),
+     "Docs/PARKING_LOT.md (\"A brightness calibration screen and HDR output\").", J, ["B350", "B431"]),
     ("GR11b", GRADE, "The checklist's steps 1 and 4 run again at the dimmest display setting the captures are judged at.",
      "Until a calibration screen exists (GR11a) a player's display may be dimmer than the review's.",
-     z("dimmest display"), ["C487"]),
+     z("dimmest display"), ["C489"]),
 
     # 9 Measuring and review
     ("LT15a", MEASURE, "How dark a zone is, is George's call: every value band is an uncalibrated starting value, measured "
      "from his four \"right darkness\" PoE2 stills (the tomb, the Black Chambers, Clearfell by night, the Ziggurat by day) "
      "and widened a little, until his pick of a value plan confirms or moves it.",
      "Docs/ArtStandards.md LT15 and §3's header; the widening is our own judgment, not tested.",
-     J, ["B262", "B300", "C42", "C354", "C394", "C448"]),
+     J, ["B262", "B300", "C43", "C356", "C396", "C450"]),
     ("ME1", MEASURE, "The yardstick for a figure's size is PoE2's hero, never ours: today's hero model is temporary, and "
      "heroes are to be about PoE2's size.",
      "The hero in the director's capture is 184 units (178-189); a 1.84 m figure is 11.35% of screen height at the game "
@@ -604,7 +607,7 @@ RECORDS = [
      "20 or more in sun, arena 5 or more, and Docs/ArtStandards.md EA3's 10% holds as well.",
      "The director's interior targets: floor 9.5 and 16.2 points over edges of 1.6 and 2.9; PoE2's Act 5 floors stand "
      "13-22 points above their edges in ten of twelve frames.",
-     z(M2), ["B309", "C450"]),
+     z(M2), ["B309", "C452", "A220"]),
     ("ME4", MEASURE, "With a large effect in an arena the frame's p99 is 83-85, with under 1% over 90.",
      "PoE2's boss stills: effects 75-98 at the bright end on an arena floor of 23-40.", z(M4), ["B318"]),
     ("ME5", MEASURE, "The floor bands describe the floor away from the player: the player's base light is assumed on top, "
@@ -617,18 +620,137 @@ RECORDS = [
     ("ME7", MEASURE, "A scene with no area file takes PoE2's defaults: no grade, default exposure and bloom, and black cubes.",
      "Without one Unity's default sky reflects: the Culverts showcase floor read 8.5 points where its light gave 4.1.",
      None, ["B342"]),
-    ("ME8", MEASURE, "The interior starting bands are a frame median of 3.5-6.0 points and a floor median of 8.0-18.0.",
-     "The director's dark target stills have frame medians of 4-5 points; interior floors 9.5 and 16.2.", z(M1), ["C449"]),
-    ("ME9", MEASURE, "The interior starting bands keep at most 5% of the floor near black and at most 1% of the frame over 90.",
-     "The target stills: at most 4% of the floor near black; with no effect nothing near 90.", z(M3), ["C451"]),
+    # The value bands by kind of zone (metrics.md §2). The Culverts light test's targets carry the interior column only.
+    ("ME8", MEASURE, "A frame's median starts in the band 3.5-6 points for an interior, 3.5-6 for a night exterior, 17-26 by "
+     "day and 7-10 for a boss arena.",
+     "The director's stills: frame p50 tomb 4.0, Black Chambers 5.0, Clearfell by night 4.4 (4.2-5.1), the Ziggurat by day "
+     "20.5, Doryani's arena 7.8-9.6, each widened a little (LT15a).", z(M1), ["B305", "C451"]),
+    ("ME10", MEASURE, "A frame's spread, p95 minus p50, starts in the band 14-21 points for an interior, 10-15 at night, "
+     "30-45 by day and 12-17 in an arena.",
+     "The director's four stills and the arena still, widened a little (LT15a); the interiors' 17-18 with 8-10 pools on "
+     "screen (RD6a).", z(M1), ["B306"]),
+    ("ME11", MEASURE, "With no effect a frame's p99 stays under 40 points in an interior, under 30 at night (36 with a "
+     "waypoint), under 80 by day and under 40 in an arena.",
+     "Dark target stills top out at 27-36 (p99) with no effect (RD15a); the night still's waypoint lifts it to 36.",
+     z(M1), ["B307"]),
+    ("ME12", MEASURE, "The play floor's median starts in the band 8-18 points for an interior, 5.5-9 at night, 30-50 in sun "
+     "and 8-12 in shade by day, and 13-23 in an arena.",
+     "The director's stills: a torch-lit hall's floor 10-16 points, a night clearing's 6-8, interior target floors 9.5 and "
+     "16.2; the first calibration's play floor on Low 9.1 (8.0-11.2).", z(M1), ["B308", "C451"]),
+    ("ME9", MEASURE, "The floor's near-black share (under 2 points) starts at most 5% for an interior, 5% at night, none by "
+     "day and 1% in an arena.",
+     "The target stills: at most 4% of the floor near black; the first calibration's 4% on Low.", z(M3), ["B310", "C453"]),
+    ("ME13", MEASURE, "The frame's near-black share starts in the band 12-30% for an interior, 5-20% at night, under 5% by "
+     "day and under 2% in an arena.",
+     "The target stills put 13-27% of a dark frame under 2 points (RD4a); the first calibration's 20%.", z(M3), ["B311"]),
+    ("ME14", MEASURE, "A frame's lowest value is 0 in every kind, and its p5 starts in the band 0.4-1.1 points for an "
+     "interior, 1.1-1.5 at night, about 2.7 by day and 3.7-4.4 in an arena.",
+     "The director's dark PoE2 stills measure 0.0 lowest and p5 between 0.4 and 1.5 points; the planned black is LT14's.",
+     z(M3), ["B312"]),
+    ("ME15", MEASURE, "The floor's chroma and hue start at about 5 and cool 240-290 degrees for an interior, about 5 and 275 "
+     "at night, about 17 and warm 100 by day, and about 6 and 230-255 in an arena.",
+     "The director's stills: floors nearly grey and cool, candles warm (hue about 65), a waypoint the most saturated "
+     "(chroma about 30 against the floor's 5).", z(M1), ["B313"]),
+    ("ME16", MEASURE, "With no effect at most 1% of an interior frame is over 90 points.",
+     "The target stills: with no effect nothing near 90; a boss's largest effect takes the p99 to 83-85 (ME4).", z(M4), ["C453"]),
     ("LH7", MEASURE, "Level design's walk and occlusion check re-runs unchanged on the lit scene: lighting adds no collider "
      "and no camera-side mass.",
-     "Lighting's work is data on the layout (LT16); the walk is level design's.", z("level design's walk check"), ["C164"]),
+     "Lighting's work is data on the layout (LT16); the walk is level design's.", z("level design's walk check"), ["C165"]),
     ("PM14a", MEASURE, "World-space \"sparse\" radiance cascades are not a candidate inside our budget.",
      "They are not in PoE2: about 5 ms a frame with hardware ray tracing in Sannikov's research renderer (2026).",
      J, ["B208"]),
     ("PM27a", MEASURE, "The game camera's yaw is 45 degrees unless an area turns it with `camera.z_rotation`.",
      "PoE2's camera (Docs/Reference/PoE2/rendering.md); every capture is judged at it.", None, ["B238"]),
+
+    # Rows a game page held only in part: the rest of each is kept here (review round 1 of t-b3t7, f-wks3)
+    ("LK9", LOOK, "A zone may take a PoE2 area's setting numbers as content: our area file is in PoE2's keys and units, so "
+     "a copied value goes in as it stands and is checked on a capture.",
+     "LK3 lets PoE2's numbers be copied; Docs/ArtStandards.md LT13 and LT16 make the area file the zone's look; PoE2's "
+     "keys and units are technical art's lighting-support.md L9, which is no game page.", None, ["B158"]),
+    ("RD3a", READ, "A lit edge (lava, a fog bank, lit mist) may stand above the floor only as a planned exception written in "
+     "the zone's targets; solid surround stays below the floor by the zone's band.",
+     "Docs/ArtStandards.md §2 EA3 holds the floor 10% over its edges and names no lit edge; a glowing edge reads as hazard "
+     "or sky, not as walk, and counted as surround it would fail a floor that reads. EA3's measure is proposed to be taken "
+     "on solid surround (environment's area, beside this record).", J, ["A217"]),
+    ("RD9e", READ, "Exits, objectives and checkpoints carry a light, and route lights lead along the main route, never down "
+     "a branch.",
+     "Docs/ArtStandards.md LT5 makes the way on the brightest thing that isn't combat; a light down a branch draws the "
+     "player off the route.", None, ["A252"]),
+    ("RD14e", READ, "A telegraph's M6 is measured on the zone's darkest, lightest and wettest floor, in normal vision, "
+     "greyscale, protan, deutan and tritan; a view not measured fails, and a lingering hazard is measured in normal vision "
+     "only.",
+     "Docs/ArtStandards.md LT7: a warning reads by value and shape, in greyscale and under colour-vision deficiency; a "
+     "lingering hazard may read by colour (RD14b).", z(M6), ["A301"]),
+    ("RG2c", RIG, "A tilted shaft of light is the zone's: a light-only object placed after layout, its direction in world "
+     "terms beside the sun's, never on a tile.",
+     "Docs/ArtStandards.md LT9 keeps direction off tiles, which PoE2 turns and mirrors; a tilted shaft claims the zone's "
+     "sky, as the key does.", None, ["A17"]),
+    ("RG5l", RIG, "A prop's `LightSocket_<kind>` empties stay on it as mounts, each named by a block's `bone_name`; the kind "
+     "suffix picks nothing.",
+     "Docs/ArtStandards.md §2 EA27 asks for sockets by kind; PoE2's blocks name the bone they hang on, so the block, not "
+     "the socket's name, chooses the light.", None, ["A38"]),
+    ("RG5m", RIG, "A torch is a small warm point light, the ladder's step 3, and never asks for a shadow map.",
+     "Docs/ArtStandards.md LT18's step 3 (small flames are marks) and LT10 (maps are for play, never decoration).",
+     None, ["A40"]),
+    ("RG5n", RIG, "An opening is a spot_light in a cool colour or the sun's; its pattern is its own piece's shadow, and it "
+     "casts a shadow while the pick of four maps keeps it.",
+     "Docs/ArtStandards.md LT18's step 1 (sky light through an opening makes the pool) and LT10; no light carries a cookie "
+     "(RG18d), so the piece's shadow draws the pattern.", None, ["A43"]),
+    ("RG5o", RIG, "A wall lamp's block hangs the light 1.4 m up and 0.40 m off its wall's face on a short bracket, and the "
+     "prop is a bare lamp.",
+     "PoE2's bastille wall torch holds its light 1.38 m up and 0.40 m off its mount with no hood (DECISIONS.md D-730 has "
+     "the 0.40 m; the height is read from walltorch01_light01.ao, validation/torch_ratio.md §8).", None, ["A66"]),
+    ("RG11d", RIG, "A light-only object is placed one of two ways, PoE2's first: as a room's or tile's own object, or as a "
+     "row of the zone's light_objects.json v2 that FeatureLights.Place lays.",
+     "Docs/ArtStandards.md LT16 names light-only objects; PoE2 hangs its lights on objects (08-lights.md §8.4); "
+     "Assets/Game/Core/World/Lighting/FeatureLights.cs builds the second way.", None, ["A148"]),
+    ("RG17b", RIG, "A zone's base frames have the player's base light on (stat 0) and one pair has it off, for M5 and the "
+     "floor; the checklist runs at the base radius, and light_counts shows the light marched.",
+     "Docs/ArtStandards.md §3, \"The player's light\": a dark zone is lit against its base value; the pair shows what the "
+     "zone's own lights give.", z("player light pair"), ["A194"]),
+    ("LT18g", LADDER, "A big open fire or a brazier gives a local pool about 3 m in reach, up to roughly the player's light "
+     "and under it, and never asks for a shadow map; a brazier kind is set from its own reading when a zone has one.",
+     "Docs/ArtStandards.md LT18's step 2 (\"a local pool under it\", George's ruling of 12 Nov 2026); the 3 m reach is the "
+     "skill's reading of PoE2's fires, which no game page holds.", z("foot share"), ["A41", "A84", "A104"]),
+    ("LB3b", BUDGET, "No beacon, exit or fight-read light has a `usage_frequency` above 0, and the Low capture set passes the "
+     "checklist before Default is judged.",
+     "PoE2's `light_quality` drops lights by usage_frequency on Low (rendering/06-quality-settings.md §6.1); "
+     "Docs/ArtStandards.md LT17 checks both bundles, and every zone reads on Low (LT1).", None, ["A417"]),
+    ("AT3a", AIR, "The background is the camera's clear colour, the scene's zone colour that SceneBuilder.Lighting.cs sets, "
+     "never the fog's.",
+     "The rendering ledger's R-665 gives the builders' colour; fog lowers contrast behind characters (LT12) and is not the "
+     "void past the level.", None, ["A445"]),
+    ("AT3b", AIR, "An edge region showing only background measures at the zone's planned black.",
+     "Docs/ArtStandards.md LT14 sets a planned black point, and the background is part of the frame's black.",
+     z(M1), ["A449"]),
+    ("GI2b", GI, "On the GI-off frames the floor-edge gap and the frame's near-black share fall inside the zone's bands.",
+     "Every zone reads with the GI off (LT1); the bands are ME3, ME9 and ME13, which no game page holds.", z(M2), ["B27"]),
+    ("GI13a", GI, "On Default the floor round each emissive, against its `screenspace_effects` 1 frame, outshines no way on.",
+     "On Default the GI adds an emissive's emission x 20 (10-global-illumination.md §10.5.1); the way on stays the "
+     "brightest thing that isn't combat (Docs/ArtStandards.md LT5).", z(M9), ["B65"]),
+    ("GR2c", GRADE, "A place that differs is a variant file of the zone's row in `environments.json` (its base file, "
+     "variants and weights), usually a small override.",
+     "Docs/ArtStandards.md LT13 gives a room that differs a region's or marker's layer; PoE2's environments table "
+     "(rendering/07-area-settings.md §7.3).", None, ["B370"]),
+    ("GR2d", GRADE, "A boss's or event's look is an override of the zone's area file, a region's file or a timed override, "
+     "never a second zone file.",
+     "Docs/ArtStandards.md LT13; PoE2's timed overrides (rendering/07-area-settings.md §7.4).", None, ["B245"]),
+    ("GR4b", GRADE, "`camera.exposure` stays at PoE2's default 0.99 unless George says otherwise, and a zone's darkness is "
+     "built from its lights.",
+     "Docs/ArtStandards.md LT13 fixes exposure per area and names no value; 0.99 is PoE2's default "
+     "(rendering/12-post.md §12.9).", None, ["B233"]),
+    ("GR6a", GRADE, "The lighting spec's §6 states the zone's intended lowest value and p5, and the measured values match "
+     "them after the last grade change.",
+     "Docs/ArtStandards.md LT14's planned black; a grade moves the black point, so it is read after the last one (hard "
+     "check LH10).", z("black point"), ["B402"]),
+    ("GR8b", GRADE, "The frame's most saturated 1% belongs to effects, telegraphs and beacons, and the floor's chroma and hue "
+     "sit inside the targets' band.",
+     "Docs/ArtStandards.md LT2 ranks light by threat; PoE2's floors are nearly grey and cool, a waypoint the most "
+     "saturated (the director's stills).", z(M7), ["B422"]),
+    ("GR11c", GRADE, "HDR output is PoE2's `hdr` option, off on both bundles; when it comes it is HDR10 where Windows reports "
+     "it, the scene at paper white / 80 x `scene_brightness`, with dither off.",
+     "rendering/06-quality-settings.md (default `hdr` false) and 12-post.md (paper white); Docs/PARKING_LOT.md holds HDR "
+     "for later (GR11a).", None, ["B436"]),
 ]
 
 # Rules for other roles' areas: proposed, in force when this task lands.  (area, text, why, rows)
@@ -636,7 +758,7 @@ PROPOSALS = [
     ("zones", "Tall masses stand north and east of a play space, and its camera side is low.",
      "The camera looks north-east (yaw 45°); a mass on the camera side hides the fight, and a key from the far side rims "
      "characters with shadows falling toward the camera (lighting's RG3, level design's N9).",
-     ["A23", "C172"]),
+     ["A23", "C173"]),
     ("rendering", "Every rendering switch reads the option it means, never a bundle's name.",
      "Docs/Studio/tech/rendering_design/03-device-options-post.md retires RenderTier for each caller reading its option "
      "(technical art's quality-tiers ruling G1).",
@@ -648,18 +770,27 @@ PROPOSALS = [
     ("rendering", "URP's local shadow atlas of size S holds the three local maps beside the sun's "
      "(`shadow_atlas_scale` 1, `shadow_maps_dropped` 0).",
      "PoE2 picks four maps a frame (rendering/09-shadows.md §9.3); a dropped map is a light a read may depend on.",
-     ["C231"]),
+     ["C233"]),
+    ("rendering", "Shadow casters in view are held to 700, plus one per monster.",
+     "Tools/perf/perf_budgets.json holds 700 with no term for monsters; without one a pack's own casters spend the zone's "
+     "(the lighting skill's budget lines).",
+     ["A397"]),
+    ("environment", "EA3's floor-over-edge measure is taken against solid surround: a lit edge the zone's lighting targets "
+     "plan (lava, a fog bank, lit mist) is left out of the edge mask.",
+     "EA3 names no lit edge; lighting's RD3a allows one only as a planned exception, and a glowing edge counted as "
+     "surround fails a floor that reads.",
+     ["A217"]),
     ("rendering", "The project moves to Unity 6.7 when it ships final, never on the beta, and the move re-applies the URP patch.",
      "George's call, recorded in the lighting skill's toolbox (TB16); the patch is what draws PoE2's frame on URP.",
-     ["C275"]),
+     ["C277"]),
 ]
 
-# Rule rows whose game page already says it (or wins): the skill points there. Rows marked "same" not named here point at
-# the page their sort row names. (target, rows)
+# Rule rows whose game page already says all of it (or wins): the skill points there. Rows the sort marked "same", with no
+# part missing, that are not named here point at the page their sort row names. (target, rows)
 POINTERS = [
-    ("Docs/ArtStandards.md §2 EA3 (environment art's; filed: lit walls and lit edges against EA3)", ["A75", "A217"]),
+    ("Docs/ArtStandards.md §2 EA3 (environment art's; filed: lit walls against EA3)", ["A75"]),
     ("Docs/ArtStandards.md LT10; rendering_design/04-area-lights-shadows.md (EmissiveLightPool retired); filed: perf_budgets.json",
-     ["A120", "A319", "B46", "A398"]),
+     ["A120", "A319", "B46", "A398", "A418", "A428"]),
     ("Docs/ArtStandards.md LT10 and \"A zone's lights keep their shadows on Low\"; rendering/09-shadows.md §9.3; filed: perf_budgets.json",
      ["A393"]),
     ("Tools/perf/perf_budgets.json (technical art's; filed)", ["A401"]),
@@ -669,10 +800,15 @@ POINTERS = [
      ["B116", "B216"]),
     ("Docs/ArtStandards.md LT10, LT16 and LT13; filed: Docs/Project.md", ["B162", "B164", "B362"]),
     ("Docs/ArtStandards.md LT1; filed: Docs/Project.md", ["B200"]),
-    ("rendering_design/01-frame.md (TheCameraTakesTheAreaPlanes: an area's planes set the camera)", ["B268", "C444"]),
-    ("Docs/ArtStandards.md §3, \"None\" (D-689)", ["B388"]),
-    ("Docs/Reference/PoE2/rendering/08-lights.md §8.5 and Docs/ArtStandards.md LT10 (256 tiled plus 31 dynamic); filed", ["C213"]),
-    ("Docs/Reference/PoE2/rendering/09-shadows.md §9.5 (a spot's near plane 0.1 x range); filed", ["C228"]),
-    ("rendering_design/01-frame.md (URP's SSR retired in D1); filed: rendering-ledger R-567", ["C250"]),
-    ("Docs/ArtStandards.md LT6", ["C336"]),
+    ("Docs/ArtStandards.md LT1 (two bundles, D-798); filed: perf_budgets.json's Low/Medium/High keys", ["A387"]),
+    ("Docs/ArtStandards.md §3, \"The player's light\" (no shadow map; the march on channel 0) and PlayerLightMath.cs "
+     "(DistanceThreshold 130); filed: perf_budgets.json's player-light map", ["A189", "A395", "A410"]),
+    ("Docs/ArtStandards.md §3, \"The player's light\" and Docs/Reference/PoE2/rendering/08-lights.md (the blindness ramp "
+     "and the x 0.5)", ["B242"]),
+    ("rendering_design/01-frame.md (TheCameraTakesTheAreaPlanes: an area's planes set the camera)", ["B268", "C446"]),
+    ("Docs/ArtStandards.md §3, \"None\" (D-689)", ["B389"]),
+    ("Docs/Reference/PoE2/rendering/08-lights.md §8.5 and Docs/ArtStandards.md LT10 (256 tiled plus 31 dynamic); filed", ["C215"]),
+    ("Docs/Reference/PoE2/rendering/09-shadows.md §9.5 (a spot's near plane 0.1 x range); filed", ["C230"]),
+    ("rendering_design/01-frame.md (URP's SSR retired in D1); filed: rendering-ledger R-567", ["C252"]),
+    ("Docs/ArtStandards.md LT6", ["C338"]),
 ]

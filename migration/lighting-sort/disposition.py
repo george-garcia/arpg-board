@@ -1,41 +1,107 @@
-"""Where every rule row of the lighting sort went: a record, a proposal, or a pointer to the game page that says it.
+"""Where every rule row of the lighting sort went: a record, a proposal, or a pointer to a game page that says all of it.
 
-    python3 migration/lighting-sort/disposition.py            # check and write disposition.md
-    python3 migration/lighting-sort/disposition.py --apply    # also add the records and proposals not yet on the board
+    python3 migration/lighting-sort/disposition.py                          # read-only: reconcile and check, write nothing
+    python3 migration/lighting-sort/disposition.py --write                  # also write disposition.md
+    python3 migration/lighting-sort/disposition.py --apply --from t-b3t7    # also add the records and proposals, then read them back
 
-Fails when a rule row is in no place, when a row the sort found on no game page (or a judged row) is only a pointer, or
-when a record names a row that isn't a rule row of the sort.
+Reconciles the parsed rows against the sort's own counts (the README's total and each file's summary tables). Fails when a
+rule row is in no place; when a row the sort found on no game page, or only partly on one, is left to its default pointer;
+when a judged row is not a record marked judged; when a record's enforcement is not one the board takes; or when a record
+names a row that isn't a rule row of the sort. --apply refuses before any write when it has no task for the proposals, stops
+at the first board command that fails, and succeeds only when every record and proposal reads back from the board as written.
 """
 from __future__ import annotations
 
-import collections, os, subprocess, sys
+import collections, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import records as R  # noqa: E402
 
+PIPE = re.compile(r"(?<!\\)\|")
+# A game cell that starts "same:" says the page holds the rule, unless it goes on to name a part it lacks or a page it
+# disagrees with. Every other "same ..." (in part, in kind, for the interior column) holds only part of it.
+GAP = re.compile(r"in part|in kind|in substance|missing|not named|not stated|only in|differs")
 
-def rule_rows() -> dict[str, dict]:
+
+def lines(name: str) -> list[str]:
+    with open(os.path.join(HERE, name), encoding="utf-8") as f: return f.readlines()
+
+
+def cells(line: str) -> list[str]:
+    """A markdown table row's cells; an escaped pipe (\\|) is a pipe inside a cell."""
+    return [c.strip().replace("\\|", "|") for c in PIPE.split(line.strip().strip("|"))]
+
+
+def state(game: str) -> str:
+    if game.startswith("differs"): return "differs"
+    if game.startswith("missing"): return "missing"
+    if game.startswith("same:") and not GAP.search(game): return "same"
+    return "part"
+
+
+def table_rows() -> dict[str, dict]:
+    """Every row of the sort's six-column tables, named by file and place: A9 is A.md's ninth."""
     out = {}
     for f in "ABC":
         n = 0; part = None
-        for line in open(os.path.join(HERE, f + ".md"), encoding="utf-8"):
+        for line in lines(f + ".md"):
             if line.startswith("## "): part = line[3:].strip()
             if not line.startswith("|") or line.startswith("|---"): continue
-            cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            if len(cells) != 6 or cells[0] == "Where": continue
+            c = cells(line)
+            if len(c) != 6 or c[0] == "Where": continue
             n += 1
-            if cells[2] != "rule": continue
-            game = cells[5]
-            state = "differs" if game.startswith("differs") else "missing" if game.startswith("missing") else "same"
-            out[f + str(n)] = dict(part=part, where=cells[0], text=cells[1], enforced=cells[4].split(" ")[0], game=game, state=state)
+            out[f + str(n)] = dict(part=part, where=c[0], text=c[1], kind=c[2], enforced=c[4].split(" ")[0], game=c[5], state=state(c[5]))
     return out
 
 
+def rule_rows() -> dict[str, dict]:
+    return {k: r for k, r in table_rows().items() if r["kind"] == "rule"}
+
+
+def summary() -> dict[str, dict]:
+    """What the sort's summary tables say of each skill file: its rows, its rule rows and how they are enforced."""
+    out: dict[str, dict] = collections.defaultdict(dict)
+    for f in "ABC":
+        head = None
+        for line in lines(f + ".md"):
+            if line.startswith("## ") and line[3:].strip() != "Summary": break
+            if not line.startswith("|") or line.startswith("|---"): head = None if not line.startswith("|") else head; continue
+            c = cells(line)
+            if c[0] == "File": head = c; continue
+            if not head or c[0].startswith("**"): continue
+            for h, v in zip(head[1:], c[1:]):
+                m = re.match(r"\d+", v)
+                if m: out[c[0]][h.lower()] = int(m.group())
+    return out
+
+
+def reconcile(rows: dict[str, dict]) -> list[str]:
+    """The parsed rows against the sort's own counts. Every difference is a problem."""
+    bad = []
+    readme = "".join(lines("README.md"))
+    total = int(re.search(r"([\d,]+) rows:", readme).group(1).replace(",", "")); rules = int(re.search(r"(\d+) game rules", readme).group(1))
+    every = table_rows()
+    if len(every) != total: bad.append("the sort has %d rows; %d were parsed" % (total, len(every)))
+    if len(rows) != rules: bad.append("the sort has %d rule rows; %d were parsed" % (rules, len(rows)))
+    by = collections.defaultdict(collections.Counter)
+    for r in every.values(): by[r["part"]]["rows"] += 1
+    for r in rows.values():
+        by[r["part"]]["rule"] += 1; by[r["part"]][{"data": "data check"}.get(r["enforced"], r["enforced"])] += 1
+    for f, said in sorted(summary().items()):
+        rows_said = said.get("rows", said.get("total"))
+        if rows_said is not None and by[f]["rows"] != rows_said: bad.append("%s: the sort counts %d rows, %d parsed" % (f, rows_said, by[f]["rows"]))
+        for k in ("rule", "data check", "measured", "judged"):
+            if k in said and by[f][k] != said[k]: bad.append("%s: the sort counts %d %s rows, %d parsed" % (f, said[k], k, by[f][k]))
+    return bad
+
+
 def place() -> tuple[dict, dict, list[str]]:
-    rows = rule_rows(); where: dict[str, list[str]] = collections.defaultdict(list); bad = []
-    for code, _s, _t, _w, _e, rs in R.RECORDS:
-        for r in rs: where[r].append("record " + code)
+    rows = rule_rows(); where: dict[str, list[str]] = collections.defaultdict(list); bad = reconcile(rows)
+    enforced = {}
+    for code, _s, _t, _w, e, rs in R.RECORDS:
+        if not (e is None or e == R.J or re.match(r"^(zone|test):\S", e)): bad.append("%s's enforcement %r is not one the board takes" % (code, e))
+        for r in rs: where[r].append("record " + code); enforced.setdefault(r, []).append(e)
     for area, _t, _w, rs in R.PROPOSALS:
         for r in rs: where[r].append("proposal (" + area + ")")
     for target, rs in R.POINTERS:
@@ -44,18 +110,23 @@ def place() -> tuple[dict, dict, list[str]]:
         if r not in rows: bad.append("%s is named but is not a rule row of the sort" % r)
     for r, row in rows.items():
         if not where.get(r):
-            if row["state"] == "same" and row["enforced"] != "judged":
+            if row["state"] == "same":
                 where[r].append("pointer: " + row["game"].split(":", 1)[-1].strip()[:140])
             else:
                 bad.append("%s (%s, %s) has no record and no pointer" % (r, row["state"], row["enforced"]))
         kinds = {w.split(" ")[0] for w in where[r]}
-        if row["enforced"] == "judged" and "record" not in kinds and r not in ("C64", "C336"):
-            bad.append("%s is judged but is not a record" % r)
+        if row["enforced"] == "judged" and R.J not in enforced.get(r, []):
+            bad.append("%s is judged but no record of it is marked judged" % r)
+        if row["enforced"] == "measured" and r in enforced and not any(e and (e == R.J or e.startswith("zone:")) for e in enforced[r]):
+            bad.append("%s is measured but no record of it names a zone check" % r)
         if row["state"] == "missing" and kinds == {"pointer:"}:
             bad.append("%s is on no game page but only points" % r)
     codes = [c for c, *_ in R.RECORDS]
     for c, k in collections.Counter(codes).items():
         if k > 1: bad.append("code %s is used %d times" % (c, k))
+    texts = [t[:60] for _a, t, *_ in R.PROPOSALS]
+    for t, k in collections.Counter(texts).items():
+        if k > 1: bad.append("two proposals start %r" % t)
     return rows, where, bad
 
 
@@ -65,19 +136,17 @@ def write(rows, where) -> str:
         k = where[r][0].split(" ")[0].rstrip(":")
         fate[k] += 1; by_state[(row["state"], k)] += 1
     out = ["# The lighting sort's rule rows, and where each went", "",
-           "Written by `disposition.py` from `records.py` (task t-b3t7). A row is its sort file and its place among that "
-           "file's table rows. A record is a rule in force in the board's `lighting` area, written to the game's "
+           "Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is its sort file and its place among "
+           "that file's table rows. A record is a rule in force in the board's `lighting` area, written to the game's "
            "`Docs/Rules/lighting.md` by the next batch; a proposal is a rule for another role's area, in force when the "
-           "task lands; a pointer is a rule a game page already holds, which the skill now cites instead of restating.", "",
-           "%d rule rows (the sort's README counts 493: one row of its tables is not a rule row as parsed here): "
-           "%d records, %d proposals, %d pointers; %d records in all." % (
-               len(rows), fate["record"], fate["proposal"], fate["pointer"], len(R.RECORDS)), "",
+           "task lands; a pointer is a rule a game page already holds in full, which the skill cites instead of restating.", "",
+           "%d rule rows, as the sort's README counts. %d went first to a record, %d to a proposal and %d to a pointer; they "
+           "make %d records and %d proposals." % (len(rows), fate["record"], fate["proposal"], fate["pointer"], len(R.RECORDS), len(R.PROPOSALS)), "",
            "| In the game before | record | proposal | pointer |", "|---|---:|---:|---:|"]
-    for s in ("missing", "same", "differs"):
-        out.append("| %s | %d | %d | %d |" % (s, by_state[(s, "record")], by_state[(s, "proposal")], by_state[(s, "pointer")]))
+    for s in ("missing", "part", "same", "differs"):
+        out.append("| %s | %d | %d | %d |" % ({"part": "same in part"}.get(s, s), by_state[(s, "record")], by_state[(s, "proposal")], by_state[(s, "pointer")]))
     judged = [r for r in rows if rows[r]["enforced"] == "judged"]
-    out += ["", "%d rows are judged; %d of them are records marked judged (the two others point at the game page that "
-            "corrects them: C64 into LK4, C336 at LT6)." % (len(judged), sum(1 for r in judged if where[r][0].startswith("record"))), "",
+    out += ["", "%d rows are judged, and each is in a record marked judged." % len(judged), "",
             "| Row | Where in the skill | Before | Now |", "|---|---|---|---|"]
     for r, row in rows.items():
         out.append("| %s | %s %s | %s | %s |" % (r, row["part"].replace("references/", ""), row["where"].replace("|", "/"),
@@ -85,25 +154,78 @@ def write(rows, where) -> str:
     return "\n".join(out) + "\n"
 
 
-def apply() -> None:
-    have = subprocess.run(["board", "rules", "--area", R.L], capture_output=True, text=True).stdout
-    for code, section, text, why, enforced, _rows in R.RECORDS:
-        if ("%s. " % code) in have: continue
-        args = ["board", "rule", "add", "--area", R.L, "--code", code, "--section", section, "--text", text, "--why", why]
-        if enforced: args += ["--enforced", enforced]
-        p = subprocess.run(args, capture_output=True, text=True)
-        print(code, (p.stdout or p.stderr).strip())
-    proposed = subprocess.run(["board", "rules", "--proposed"], capture_output=True, text=True).stdout
-    for area, text, why, _rows in R.PROPOSALS:
-        if text[:60] in proposed: continue
-        p = subprocess.run(["board", "rule", "propose", "--area", area, "--text", text, "--why", why], capture_output=True, text=True)
-        print(area, (p.stdout or p.stderr).strip())
+# The import. A command is a list of arguments; run(args) gives (exit status, output).
+
+def _run(args: list[str]) -> tuple[int, str]:
+    p = subprocess.run(args, capture_output=True, text=True)
+    return p.returncode, (p.stdout + p.stderr).strip()
+
+
+def _how(e: str | None) -> str:
+    if not e: return "not yet named"
+    if e == R.J: return "judged"
+    kind, _, name = e.partition(":")
+    return ("test %s" if kind == "test" else "zone check %s") % name
+
+
+def expected(task: str) -> tuple[list[str], list[str]]:
+    """The lines board rules --area lighting and board rules --proposed show for each record and proposal, less the id."""
+    recs = ["%s. %s  [%s; enforced by %s]" % (code, text, R.L, _how(e)) for code, _s, text, _w, e, _r in R.RECORDS]
+    props = ["%s  [%s; enforced by not yet named]  (proposed by %s)" % (text, area, task) for area, text, _w, _r in R.PROPOSALS]
+    return recs, props
+
+
+def _listed(out: str) -> set[str]:
+    """board rules output, each rule's line without its leading id."""
+    return {line.strip().split("  ", 1)[1] for line in out.splitlines() if line.startswith("    r-") or line.startswith("r-")}
+
+
+class Failed(Exception):
+    pass
+
+
+def apply(task: str | None, board: list[str] | None = None, run=_run, say=print) -> dict:
+    """Add the records not yet in force as written and the proposals not yet made, then read both back."""
+    board = board or ["board"]
+    task = os.environ.get("BOARD_TASK") or task
+    if not task: raise Failed("the proposals need a task: run inside a board session, or name it with --from <task>")
+
+    def call(*args) -> str:
+        code, out = run(board + list(args))
+        if code != 0: raise Failed("board %s failed (exit %d): %s" % (" ".join(args[:2]), code, out[-400:]))
+        return out
+
+    recs, props = expected(task)
+    have = _listed(call("rules", "--area", R.L)); proposed = _listed(call("rules", "--proposed"))
+    done = collections.Counter()
+    for (code, section, text, why, e, _rows), line in zip(R.RECORDS, recs):
+        if line in have: done["record kept"] += 1; continue
+        args = ["rule", "add", "--area", R.L, "--code", code, "--section", section, "--text", text, "--why", why]
+        if e: args += ["--enforced", e]
+        call(*args); done["record added"] += 1
+    for (area, text, why, _rows), line in zip(R.PROPOSALS, props):
+        if line in proposed: done["proposal kept"] += 1; continue
+        call("rule", "propose", "--area", area, "--text", text, "--why", why, "--from", task); done["proposal made"] += 1
+    have = _listed(call("rules", "--area", R.L)); proposed = _listed(call("rules", "--proposed"))
+    missing = [l for l in recs if l not in have] + [l for l in props if l not in proposed]
+    if missing: raise Failed("%d rules don't read back as written, the first: %s" % (len(missing), missing[0][:200]))
+    say("; ".join("%d %s" % (n, k) for k, n in sorted(done.items())))
+    return dict(done)
+
+
+def main(argv: list[str]) -> int:
+    rows, where, bad = place()
+    for b in bad: print(b)
+    if bad: return 1
+    task = argv[argv.index("--from") + 1] if "--from" in argv else None
+    if "--apply" in argv:
+        try: apply(task)
+        except Failed as e: print("failed: %s" % e); return 1
+    if "--write" in argv or "--apply" in argv:
+        with open(os.path.join(HERE, "disposition.md"), "w", encoding="utf-8") as f: f.write(write(rows, where))
+    print("ok: %d rule rows placed, as the sort counts them; %d records, %d proposals" % (len(rows), len(R.RECORDS), len(R.PROPOSALS)))
+    return 0
 
 
 if __name__ == "__main__":
-    rows, where, bad = place()
-    for b in bad: print(b)
-    if bad: sys.exit(1)
-    if "--apply" in sys.argv: apply()
-    with open(os.path.join(HERE, "disposition.md"), "w", encoding="utf-8") as f: f.write(write(rows, where))
-    print("ok: %d rule rows placed; %d records, %d proposals" % (len(rows), len(R.RECORDS), len(R.PROPOSALS)))
+    sys.exit(main(sys.argv[1:]))
