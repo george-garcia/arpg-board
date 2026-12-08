@@ -328,7 +328,9 @@ class TheSession(RunnerCase):
         self.assertIn("/tmp", box["filesystem"]["allowWrite"]); self.assertNotIn(os.path.expanduser("~"), box["filesystem"]["allowWrite"])
         self.assertEqual(box["filesystem"]["denyWrite"], [os.path.join(ROOT, "skills")])                       # readable, never writable
         self.assertIn("board *", box["excludedCommands"]); self.assertNotIn("github.com", box["network"]["allowedDomains"])
-        self.assertEqual((box["network"]["allowAllUnixSockets"], box["filesystem"]["denyRead"]), (True, ["/run/user/%d" % os.getuid()]))
+        self.assertEqual(box["network"]["allowAllUnixSockets"], True)       # the socket filter can't run here, so service sockets are hidden instead
+        self.assertEqual(box["filesystem"]["denyRead"], ["/run/user/%d" % os.getuid()] + [p for p in session.SOCKETS_HIDDEN if os.path.exists(os.path.expanduser(p))])
+        self.assertIn("/run/docker.sock", session.SOCKETS_HIDDEN)
         records.set_setting(self.store, "sandbox_sockets", "blocked")
         with open(os.path.join(self.run_dir(self.run_task(self.task("Sockets blocked"), [{"sh": DONE}])), "settings.json")) as f: strict = json.load(f)["sandbox"]
         self.assertNotIn("allowAllUnixSockets", strict["network"]); self.assertNotIn("denyRead", strict["filesystem"])

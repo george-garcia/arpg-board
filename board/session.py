@@ -35,6 +35,12 @@ SANDBOX_WRITABLE = ("/tmp", "~/.nuget", "~/.dotnet", "~/.local/share/NuGet", "~/
 SANDBOX_DOMAINS = ("api.nuget.org", "*.nuget.org", "packages.unity.com", "*.unity3d.com", "*.unity.com")
 
 
+# With the socket filter off, the service sockets a command could do harm through are hidden from it instead: Docker
+# and containerd (as good as root), the system bus, snapd, systemd's own, the screen, and the input method's bus.
+SOCKETS_HIDDEN = ("/run/docker.sock", "/run/containerd", "/run/dbus", "/run/snapd.socket", "/run/snapd-snap.socket", "/run/systemd/private",
+                  "/run/polkit", "/tmp/.X11-unix", "~/.cache/ibus")
+
+
 def sandbox(folder: str, git_folder: str, read_folders: list[str], sockets_open: bool = True) -> dict:
     """Claude Code's sandbox for one session: its shell commands may write only the workspace, its repo's git folder
     and the folders above, may reach only the network names above, and can't be run again outside it.
@@ -49,7 +55,7 @@ def sandbox(folder: str, git_folder: str, read_folders: list[str], sockets_open:
            "network": {"allowedDomains": list(SANDBOX_DOMAINS)}}
     if sockets_open:
         out["network"]["allowAllUnixSockets"] = True
-        out["filesystem"]["denyRead"] = ["/run/user/%d" % os.getuid()]
+        out["filesystem"]["denyRead"] = ["/run/user/%d" % os.getuid()] + [p for p in SOCKETS_HIDDEN if os.path.exists(os.path.expanduser(p))]
     return out
 
 
