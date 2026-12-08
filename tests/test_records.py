@@ -40,11 +40,12 @@ class Import(StoreCase):
         return f.name
 
     def test_an_import_is_one_change_and_keeps_where_tasks_came_from(self):
-        """spec: store 8.1"""
+        """spec: store 8.1; line: importer.py SPLIT_WHY, SPLIT_CHECKED"""
         r = importer.load(self.store, self.file())
         a, b = tasks.get(self.store, r["ids"]["ar-a"]), tasks.get(self.store, r["ids"]["ar-b"])
         self.assertEqual((a["status"], a["outcome"], a["source"], a["priority"]), ("closed", "Stage A done.", "ar-a, rpg-1", 2))
         self.assertEqual((b["parent_id"], b["origin"], b["flag"], b["needs_editor"]), (a["id"], "split", "old wording", 1))
+        self.assertEqual((b["split_why"], b["split_checked"]), (importer.SPLIT_WHY, importer.SPLIT_CHECKED))
         board = tasks.Board(self.store)
         self.assertEqual(board.not_ready(b["id"]), ["it is flagged: old wording", "it waits on " + r["ids"]["new-x"]])
         self.assertEqual(self.store.one("SELECT COUNT(*) AS n FROM events WHERE kind = 'import'")["n"], 1)

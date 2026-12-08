@@ -36,7 +36,7 @@ class WhatARuleIs(RuleCase):
         self.assertIn("direction", rules.areas()); self.assertIn("lighting", rules.areas())
 
     def test_an_areas_page_is_a_view_of_its_rules_in_sections(self):
-        """spec: rules 1.2"""
+        """spec: rules 1.2; line: export.py HEADER"""
         self.rule(); self.rule(code="LT02", section="The key", text="One key per zone: the area's sun.", enforced="judged")
         self.rule(area="direction", code=None, section=None, text="Copy PoE2 before tuning.", enforced=None)
         files = export.pages(self.store)
@@ -184,7 +184,7 @@ class SessionsAndReviews(RuleCase):
         self.assertNotIn("A hit rolls once", said)
 
     def test_the_reviewer_is_given_the_rules_and_the_tasks_own_proposals(self):
-        """spec: rules 5.2"""
+        """spec: rules 5.2; line: reviews.py KEEP"""
         self.rule(); t = self.task("Light it", owner="lighting")
         self.run_task(t, [{"sh": "board rule propose --area lighting --code LT30 --text 'Candles under the player.' --why 'w'"},
                           {"sh": "echo x > x.txt && git add -A && git commit -qm x && board check -- true"}, {"sh": DONE}])

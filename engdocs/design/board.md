@@ -370,7 +370,7 @@ task per review round, listing every finding; Python with PyMySQL.
 | Q2 | Which folder does an editor task work in? | A second checkout of the game kept for the editor |
 | Q3 | With standing orders off, which PoE2 work page does a hand-started task get? | None. A task can carry a work kind (copy, design) of its own, separate from the autopilot switch |
 | Q5 | The sandbox needs a system package (`socat`) | Installed on 8 Dec 2026. The sandbox works (`adr/0012`) and is a setting, off by default: sessions run in auto mode, as on the old board (`adr/0013`) |
-| Q6 | Which paths always wait for George's merge? | ProjectSettings, Packages, `.github`, and this board's own hooks and settings |
+| Q6 | Which paths always wait for George's merge? | ProjectSettings, Packages, `.github`, and this board's own hooks (George, 8 Dec 2026: hooks wait for his merge, settings do not) |
 | Q7 | Do the old studio's 858 decisions get imported? | No. The 14 from this month are; more tasks and pages are imported later, a page at a time |
 | Q4 | Is the judge a role on the roster? | No. On the old studio it was never a skill and never owned a task: one read-only agent, started fresh by the session doing the work, given only the rubric, the captures and the last verdict, and kept blind to the author's notes. Here it is a command, `board judge`, that starts a fresh read-only session with a rubric and files and records the score on the run. Built when the first art task needs it |
 

@@ -43,9 +43,21 @@ ALONE = """\
 Inside a session, each of the board's commands goes on a line of its own, never joined to another command with &&, ; or a pipe."""
 
 UNDER = "This task sits under these, nearest first:"
-ANSWERED = "George answered a question on this task."
+ANSWERED = """\
+George answered a question on this task.
+
+The question: {title}
+
+{body}
+
+George's answer: {answer}"""
+WAITING = """\
+The question waiting for George: {title}
+
+{body}"""
 RULES = "The rules in force for this work. Each says how it is enforced; why each holds is on its area's page, Docs/Rules/<area>.md in the game repo."
 RULE_AREA = "{area}:"
+SANDBOXED = "shell commands run inside the sandbox"
 TALK = """\
 George opened this session to talk about the task below. Nothing here starts, ends or changes the task."""
 

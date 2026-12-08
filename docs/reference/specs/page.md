@@ -38,7 +38,3 @@ The page reads the store, and every button runs a board command. It decides noth
 - 3.5 The settings, and each role's model and effort, each changed through `board settings`.
 - 3.6 Each area's rules in force, how each is enforced, the proposals waiting with a button to accept each, and a
   rule's history.
-
-## 4. Stated, not yet enforced
-
-- 4.1 Moves are staged on the page and applied together (today each move is applied as it is chosen).

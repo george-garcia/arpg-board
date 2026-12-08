@@ -10,9 +10,10 @@ from board import batch, locks, records, reviews, tasks, workspace
 from board import rules as rulebook
 from board.store import Refused, Store, now
 
-# Paths whose changes always wait for George's own merge, even on a task autopilot started (design document, Q6).
+# Paths whose changes always wait for George's own merge, even on a task autopilot started (design document, Q6). A
+# hook waits for him; the settings that only point at the hooks do not.
 GEORGE_MERGES = {"game": ("ProjectSettings/", "Packages/", ".github/"),
-                 "board": ("board/hooks.py", "board/session.py", "service/", ".github/", "roster.toml")}
+                 "board": ("board/hooks.py", "board/session.py", ".claude/hooks/", "service/", ".github/", "roster.toml")}
 PASSED = ("SUCCESS", "NEUTRAL", "SKIPPED")
 
 

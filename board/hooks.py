@@ -50,7 +50,7 @@ def budget(inp: dict, run_dir: str) -> dict | None:
             return deny(messages.HELPER_CAP.format(cap=u["helper_cap"]))
         if tool == "Bash" and u.get("sandbox"):    # the sandbox is the limit on a shell command, so its shape need not be:
             return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",    # loops and pipes run
-                                           "permissionDecisionReason": "shell commands run inside the sandbox"}}
+                                           "permissionDecisionReason": messages.SANDBOXED}}
     elif event == "PostToolUse" and u["context"] >= u["warn"]:
         return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": messages.OVER_BUDGET.format(context=u["context"], limit=u["warn"])}}
     return None

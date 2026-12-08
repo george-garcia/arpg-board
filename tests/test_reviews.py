@@ -124,7 +124,7 @@ class Reviews(ReviewCase):
         self.assertFalse(locks.live(t))
 
     def test_the_reviewer_is_given_the_task_the_checks_and_what_is_still_open_and_a_bad_answer_changes_nothing(self):
-        """spec: reviews 2.2"""
+        """spec: reviews 2.2; line: reviews.py ASK, SCALE, EARLIER, ANSWERS, AGAIN"""
         t = self.pushed()
         self.answers("I looked and it seems fine.", {"summary": "s", "findings": [finding("P1", "Wrong sign")], "earlier": []},
                      {"summary": "s", "findings": [{"severity": "high", "title": "x"}], "earlier": []})
@@ -141,7 +141,8 @@ class Reviews(ReviewCase):
         self.assertIn("a severity of P0 to P3", reviews.review(self.store, t)["failed"])
         again = self.asked()[2]["prompt"]; f = self.findings(t)[0]
         self.assertIn("%s (P1): Wrong sign (Assets/Combo.cs:12)" % f["id"], again); self.assertIn("- Flipped the sign back.", again)
-        self.assertIn("This is a review after fixes.", again); self.assertIn("- passed: test -f work.txt", again)
+        self.assertIn(reviews.AGAIN, again); self.assertIn("- passed: test -f work.txt", again)
+        self.assertIn(reviews.ANSWERS.format(list="- Flipped the sign back."), again)
 
     def test_findings_are_stored_with_their_grade(self):
         """spec: reviews 2.3"""
@@ -329,8 +330,17 @@ class Landing(ReviewCase):
         self.assertEqual(landing.waits_for_george({"repo": "game"}, [{"path": "ProjectSettings/x.asset"}, {"path": ".github/workflows/ci.yml"}, {"path": "Docs/a.md"}]),
                          ["ProjectSettings/x.asset", ".github/workflows/ci.yml"])
         self.assertEqual(landing.waits_for_george({"repo": "board"}, [{"path": "board/hooks.py"}, {"path": "board/tree.py"}]), ["board/hooks.py"])
+        self.assertEqual(landing.waits_for_george({"repo": "board"}, [{"path": ".claude/hooks/prose.sh"}, {"path": ".claude/settings.json"}]), [".claude/hooks/prose.sh"])
+        self.assertEqual(landing.waits_for_george({"repo": "board"}, [{"path": ".claude/settings.json"}]), [])       # settings only point at the hooks
         self.pr(t, files=[{"path": "Assets/Game/Core/Stun.cs"}])
         self.assertIn("started with %s" % t, landing.land(self.store)[0])
+
+    def test_a_pass_runs_every_two_minutes_on_a_timer(self):
+        """spec: reviews 3.12"""
+        units = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "service")
+        with open(os.path.join(units, "arpg-board-land.timer")) as f: timer = f.read()
+        with open(os.path.join(units, "arpg-board-land.service")) as f: service = f.read()
+        self.assertIn("\nOnUnitActiveSec=2min\n", timer); self.assertRegex(service, r"\nExecStart=\S*/bin/board land\n")
 
     def test_a_batch_takes_the_highest_priority_first_and_leaves_out_what_will_not_merge(self):
         """spec: reviews 3.5"""

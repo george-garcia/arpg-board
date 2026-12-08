@@ -62,7 +62,7 @@ def task_text(store: Store, board, task: dict, role_name: str) -> str:
     if above: parts.append(messages.UNDER + "\n" + "\n".join(above))
     for q in questions.of_task(store, task["id"]):
         if q["state"] == "answered":
-            parts.append("%s\n\nThe question: %s\n\n%s\n\nGeorge's answer: %s" % (messages.ANSWERED, q["title"], q["body"].strip(), q["answer"].strip()))
+            parts.append(messages.ANSWERED.format(title=q["title"], body=q["body"].strip(), answer=q["answer"].strip()))
     rules = rulebook.in_force(store, role=role_name)
     if rules: parts.append(rule_list(rules))
     return "\n\n".join(parts)
@@ -87,5 +87,5 @@ def first_message(store: Store, board, task: dict, role_name: str, earlier: int 
 def talk_message(store: Store, board, task: dict, role_name: str) -> str:
     parts = [messages.TALK, task_text(store, board, task, role_name)]
     for q in questions.of_task(store, task["id"]):
-        if q["state"] == "open": parts.append("The question waiting for George: %s\n\n%s" % (q["title"], q["body"].strip()))
+        if q["state"] == "open": parts.append(messages.WAITING.format(title=q["title"], body=q["body"].strip()))
     return "\n\n".join(parts) + "\n"

@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""The prose gate: fails when prose is doing what only code may do. Spec: docs/reference/specs/prose.md, section 3."""
+"""The prose gate: fails when prose is doing what only code may do, and when a line of agent-facing prose is held by
+nothing. Spec: docs/reference/specs/prose.md, section 3.
+
+    prose_gate.py           every failure, one a line; exit 1 if there is any
+    prose_gate.py --lines   every line of agent-facing prose and what holds it
+"""
 from __future__ import annotations
 
-import glob, os, re, sys, tomllib
+import ast, glob, os, re, sys, tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -16,8 +21,29 @@ TASK_WORDING = [
     (r"\b(?:[tq]-[2-9a-hjkmnp-z]{4}|(?:rpg|ar)-[a-z0-9]{3,5})\b", "a task id"),
 ]
 DECISION_ID = re.compile(r"\b[Dd]-\d{1,4}\b")
-RULE = re.compile(r"^- (\d+\.\d+) ")
-NAMED = re.compile(r"spec: (\w+) ((?:\d+\.\d+(?:, )?)+)")
+NUMBER = r"(\d+\.\d+)"
+RULE = re.compile(r"^- %s " % NUMBER)                      # a spec's numbered rule
+ROW = re.compile(r"^\| %s \|" % NUMBER)                    # a numbered row of a table
+NAMED = re.compile(r"\b(spec|line): ([\w.-]+) ((?:[\w.-]*\w(?:, )?)+)")
+MAPPED = re.compile(r"^(?:judged|check prose %s)$" % NUMBER)
+SQL = re.compile(r"\s*(?:SELECT|INSERT|UPDATE|DELETE|SHOW|CREATE|ALTER)\b")
+
+# The functions that build what an agent reads: none of them may write prose inline (2.10). None means every one.
+BUILDERS = {"board/context.py": None, "board/hooks.py": None, "board/reviews.py": ("prompt",)}
+
+
+def read(root: str, rel: str) -> str:
+    path = os.path.join(root, rel)
+    if not os.path.isfile(path): return ""
+    with open(path, encoding="utf-8") as f: return f.read()
+
+
+# --- The places the board hands text to an agent ---------------------------------------------------------------
+
+def identities(root: str) -> dict[str, str]:
+    text = read(root, "roster.toml")
+    roles = tomllib.loads(text).get("roles", {}) if text else {}
+    return {n: r["identity"] for n, r in roles.items() if r.get("identity")}
 
 
 def prose_files(root: str) -> list[tuple[str, str]]:
@@ -25,12 +51,148 @@ def prose_files(root: str) -> list[tuple[str, str]]:
     out = []
     for path in sorted(glob.glob(os.path.join(root, "skills", "**", "*.md"), recursive=True)):
         with open(path, encoding="utf-8") as f: out.append((os.path.relpath(path, root), f.read()))
-    roster = os.path.join(root, "roster.toml")
-    if os.path.isfile(roster):
-        with open(roster, "rb") as f: roles = tomllib.load(f).get("roles", {})
-        out += [("roster.toml, %s's identity" % n, r["identity"]) for n, r in roles.items() if r.get("identity")]
+    return out + [("roster.toml, %s's identity" % n, t) for n, t in identities(root).items()]
+
+
+def is_prose(value: str) -> bool:
+    """Words for a reader: three or more of them, and not a query."""
+    return not SQL.match(value) and sum(1 for w in value.split() if re.search(r"[A-Za-z]{2,}", w)) >= 3
+
+
+def text_constants(root: str) -> dict[str, dict[str, str]]:
+    """The named text of every module of the board, by module: each module-level string constant that is prose."""
+    out: dict[str, dict[str, str]] = {}
+    for path in sorted(glob.glob(os.path.join(root, "board", "*.py"))):
+        with open(path, encoding="utf-8") as f: tree = ast.parse(f.read())
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str) \
+                    and is_prose(node.value.value):
+                for t in node.targets:
+                    if isinstance(t, ast.Name): out.setdefault(os.path.relpath(path, root), {})[t.id] = node.value.value
     return out
 
+
+def homes(root: str) -> dict[str, set[str]]:
+    """The rows of the prose spec's section 1, each with the places it names in backticks."""
+    out, on = {}, False
+    for line in read(root, "docs/reference/specs/prose.md").splitlines():
+        if line.startswith("## "): on = line.startswith("## 1.")
+        m = ROW.match(line)
+        if on and m: out[m.group(1)] = set(re.findall(r"`([^`]+)`", line.split("|")[3]))
+    return out
+
+
+def unhomed(root: str) -> list[str]:                              # 3.9
+    named = set().union(*homes(root).values()) if homes(root) else set()
+    places = [p for p, there in (("skills/", os.path.isdir(os.path.join(root, "skills"))),
+                                 ("roster.toml", bool(identities(root))),
+                                 ("AGENTS.md", os.path.isfile(os.path.join(root, "AGENTS.md")))) if there]
+    out = ["3.9 %s hands text to an agent and no row of prose section 1 names it" % p for p in places + sorted(text_constants(root)) if p not in named]
+    for rel, only in BUILDERS.items():
+        text = read(root, rel)
+        if not text: continue
+        for fn in ast.walk(ast.parse(text)):
+            if not isinstance(fn, ast.FunctionDef) or (only and fn.name not in only): continue
+            skip = {id(n) for r in ast.walk(fn) if isinstance(r, ast.Raise) for n in ast.walk(r)}
+            if fn.body and isinstance(fn.body[0], ast.Expr): skip |= {id(n) for n in ast.walk(fn.body[0])}      # its docstring
+            for n in ast.walk(fn):
+                if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in skip and is_prose(n.value):
+                    out.append("3.9 %s:%d writes prose inline in %s(); name it in a place section 1 names: %r" % (rel, n.lineno, fn.name, n.value[:60]))
+    return out
+
+
+# --- The lines, and what holds each -----------------------------------------------------------------------------
+
+def spec_rules(root: str) -> dict[str, list[str]]:
+    """The numbered rules of every spec, by spec name: its numbered list lines and its numbered table rows."""
+    rules: dict[str, list[str]] = {}
+    for path in sorted(glob.glob(os.path.join(root, "docs", "reference", "specs", "*.md"))):
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                m = RULE.match(line) or ROW.match(line)
+                if m: rules.setdefault(os.path.basename(path)[:-3], []).append(m.group(1))
+    return rules
+
+
+def agents_lines(root: str) -> tuple[list[str], list[str]]:
+    """AGENTS.md's line ids, and its lines that carry none. A line carries its id as a spec's rule does: '- 1.2 ' or
+    '| 1.2 |'. Headings, blank lines, a table's head and the indented rest of a line need none."""
+    ids, bare = [], []
+    for n, line in enumerate(read(root, "AGENTS.md").splitlines(), 1):
+        if not line.strip() or line.startswith(("#", "  ", "|---", "| § |")): continue
+        m = RULE.match(line) or ROW.match(line)
+        if m: ids.append(m.group(1))
+        else: bare.append("3.7 AGENTS.md:%d carries no id: %r" % (n, line[:60]))
+    return ids, bare
+
+
+def lines(root: str) -> dict[str, str]:
+    """Every line of agent-facing prose, by id, with where it is."""
+    out = {"%s %s" % (spec, n): "docs/reference/specs/%s.md" % spec for spec, ns in spec_rules(root).items() for n in ns}
+    out |= {"AGENTS.md %s" % n: "AGENTS.md" for n in agents_lines(root)[0]}
+    out |= {"roster.toml %s" % n: "roster.toml" for n in identities(root)}
+    for rel, names in text_constants(root).items():
+        out |= {"%s %s" % (os.path.basename(rel), n): rel for n in names}
+    return out
+
+
+def named_by_tests(root: str) -> dict[str, list[str]]:
+    """Each line id the tests name, in a docstring or a comment, with the tests that name it."""
+    out: dict[str, list[str]] = {}
+    for path in sorted(glob.glob(os.path.join(root, "tests", "*.py"))):
+        where = os.path.relpath(path, root)
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                m = re.match(r"\s*def (\w+)", line)
+                if m: where = "%s %s" % (os.path.relpath(path, root), m.group(1))
+                for _, name, nums in NAMED.findall(line):
+                    for n in nums.split(", "): out.setdefault("%s %s" % (name, n), []).append(where)
+    return out
+
+
+def mapping(root: str) -> dict[str, list[str]]:
+    """checks/lines.toml: each line id held by a boundary of the gate or by George's judgement."""
+    text = read(root, "checks/lines.toml")
+    return {k: v if isinstance(v, list) else [v] for k, v in (tomllib.loads(text) if text else {}).items()}
+
+
+def unheld(root: str) -> list[str]:                               # 3.5, 3.7
+    have, tested, mapped = lines(root), named_by_tests(root), mapping(root)
+    specs = set(spec_rules(root))
+    out = []
+    for lid in sorted(have):
+        spec_rule = lid.split(" ")[0] in specs
+        if spec_rule and lid not in tested: out.append("3.5 %s rule %s is named by no test" % tuple(lid.split(" ")))
+        elif lid not in tested and lid not in mapped: out.append("3.7 %s (%s) is held by no test, check or judgement" % (lid, have[lid]))
+    out += agents_lines(root)[1]
+    for spec, ns in sorted(spec_rules(root).items()):
+        out += ["3.7 %s numbers two lines %s" % (spec, n) for n in sorted({n for n in ns if ns.count(n) > 1})]
+    ids = agents_lines(root)[0]
+    out += ["3.7 AGENTS.md numbers two lines %s" % n for n in sorted({n for n in ids if ids.count(n) > 1})]
+    out += ["3.7 %s names %s, which is no line" % (where, lid) for lid, wheres in sorted(tested.items()) if lid not in have for where in wheres]
+    for lid, by in sorted(mapped.items()):
+        if lid not in have: out.append("3.7 checks/lines.toml maps %s, which is no line" % lid)
+        if lid.split(" ")[0] in specs: out.append("3.7 checks/lines.toml maps spec rule %s; a spec rule is held by a test" % lid)
+        for b in by:
+            m = MAPPED.match(b)
+            if not m: out.append("3.7 checks/lines.toml maps %s to %r; a line is held by 'judged' or 'check prose N.N'" % (lid, b))
+            elif m.group(1) and "prose " + m.group(1) not in have: out.append("3.7 checks/lines.toml holds %s by prose %s, which is no rule" % (lid, m.group(1)))
+    return out
+
+
+def held_by(root: str) -> dict[str, list[str]]:
+    tested, mapped = named_by_tests(root), mapping(root)
+    return {lid: tested.get(lid, []) + mapped.get(lid, []) for lid in lines(root)}
+
+
+def unenforced_sections(root: str) -> list[str]:                  # 3.8
+    return ["3.8 docs/reference/specs/%s:%d is a section of rules not yet enforced: give each its test, or move it to its task" % (os.path.basename(p), n)
+            for p in sorted(glob.glob(os.path.join(root, "docs", "reference", "specs", "*.md")))
+            for n, line in enumerate(read(root, os.path.relpath(p, root)).splitlines(), 1)
+            if line.startswith("#") and "not yet enforced" in line.lower()]
+
+
+# --- What prose must not say -------------------------------------------------------------------------------------
 
 def task_wording(root: str) -> list[str]:                         # 3.1
     out = []
@@ -55,30 +217,6 @@ def agents_md(root: str) -> list[str]:                            # 3.4
     return ["3.4 AGENTS.md is %d lines; it must stay under 80" % n] if n >= 80 else []
 
 
-def spec_rules(root: str) -> tuple[dict[str, list[str]], list[str]]:
-    """The numbered rules of every spec, by spec name, and the ones stated but not yet enforced."""
-    rules: dict[str, list[str]] = {}; waiting = []
-    for path in sorted(glob.glob(os.path.join(root, "docs", "reference", "specs", "*.md"))):
-        name = os.path.basename(path)[:-3]; enforced = True
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                if line.startswith("## "): enforced = "not yet enforced" not in line
-                m = RULE.match(line)
-                if m and enforced: rules.setdefault(name, []).append(m.group(1))
-                elif m: waiting.append("%s %s" % (name, line.strip()[2:]))
-    return rules, waiting
-
-
-def untested_rules(root: str) -> list[str]:                       # 3.5
-    named: set[tuple[str, str]] = set()
-    for path in glob.glob(os.path.join(root, "tests", "*.py")):
-        with open(path, encoding="utf-8") as f:
-            for spec, nums in NAMED.findall(f.read()):
-                named |= {(spec, n) for n in nums.split(", ")}
-    rules, _ = spec_rules(root)
-    return ["3.5 %s rule %s is named by no test" % (spec, n) for spec, nums in rules.items() for n in nums if (spec, n) not in named]
-
-
 def unlisted_docs(root: str) -> list[str]:                        # 3.6
     index = os.path.join(root, "docs", "index.md")
     if not os.path.isdir(os.path.join(root, "docs")): return []
@@ -92,18 +230,33 @@ def unlisted_docs(root: str) -> list[str]:                        # 3.6
     return out
 
 
+def missing_paths(root: str) -> list[str]:                        # 3.10
+    """Each path AGENTS.md's table names must exist: from the top of the repo, or inside the folder its row is about."""
+    out = []
+    for n, line in enumerate(read(root, "AGENTS.md").splitlines(), 1):
+        if not ROW.match(line): continue
+        cells = line.split("|")
+        folders = [p for p in re.findall(r"`([^`]+)`", cells[2]) if p.endswith("/")]
+        for p in re.findall(r"`([^`]+)`", cells[2] + cells[3]):
+            if not any(os.path.exists(os.path.join(root, f, p)) for f in ["", *folders]):
+                out.append("3.10 AGENTS.md:%d names %s, which does not exist" % (n, p))
+    return out
+
+
 def failures(root: str = ROOT) -> list[str]:
-    return task_wording(root) + decision_ids(root) + agents_md(root) + untested_rules(root) + unlisted_docs(root)
+    return (task_wording(root) + decision_ids(root) + agents_md(root) + unheld(root) + unlisted_docs(root)
+            + unenforced_sections(root) + unhomed(root) + missing_paths(root))
 
 
-def main() -> int:
+def main(argv: list[str]) -> int:
+    if argv == ["--lines"]:
+        for lid, by in sorted(held_by(ROOT).items()): print("%-28s %s" % (lid, "; ".join(by) or "NOTHING"))
+        return 0
     bad = failures()
     for line in bad: print("FAIL " + line)
-    _, waiting = spec_rules(ROOT)
-    for w in waiting: print("stated, not yet enforced: " + w[:110])
     print("prose gate: %s" % ("%d failure%s" % (len(bad), "" if len(bad) == 1 else "s") if bad else "passes"))
     return 1 if bad else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
