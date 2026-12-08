@@ -28,10 +28,16 @@ task is decided by the runner, after the session has exited.
 - 2.1 A task's session works in a folder of its own, on a branch of its own made from fresh main, never in the
   game's main checkout. A task started again works in the same folder, with its commits.
 - 2.2 A task that fixes a review works in the folder and on the branch of the task that was reviewed.
-- 2.3 A task that needs the Unity Editor works in the editor's checkout. It is refused when that setting is not
-  set, or when the checkout holds uncommitted changes.
+- 2.3 A task that needs the Unity Editor works in the editor's checkout, on a branch of its own made from fresh
+  main. It is refused when that setting is not set.
 - 2.4 Tidy removes a workspace only when its task is closed, nothing in it is uncommitted, and its commits are on
   GitHub. Everything else is kept, with the reason.
+- 2.5 When an editor task's session ends, however it ends, the runner saves whatever is uncommitted in the
+  editor's checkout under that task, resets the checkout, and takes it off the task's branch, before the editor's
+  lock is free. Nothing is deleted, and files git ignores are left alone. Tidy removes what was saved once its
+  task is closed.
+- 2.6 When that task starts again, its saved work is put back as uncommitted changes. Uncommitted work found in
+  the checkout at a start, left by a runner that died, is saved under the task whose branch the checkout is on.
 
 ## 3. The session
 
