@@ -327,6 +327,13 @@ def c_watch(s, a):
     for t in found: print("%s crashed: it is open again and flagged; its workspace is kept." % t)
     if not found: print("Nothing has crashed.")
 
+def c_serve(s, a):
+    from board import page
+    httpd = page.serve(a.port)
+    print("The board's page is at http://127.0.0.1:%d (this machine only). Ctrl-C ends it." % a.port, flush=True)
+    try: httpd.serve_forever()
+    except KeyboardInterrupt: pass
+
 def c_migrate(s, a):
     done = migrations.migrate(s)
     print("The store is now at schema %d." % migrations.version(s) if done else "The store is already at schema %d." % migrations.version(s))
@@ -418,6 +425,8 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--dry-run", action="store_true", help="say what would be removed and remove nothing")
     c = cmd("push", c_push, "Push a finished task's branch and open its pull request, when the runner could not."); c.add_argument("task")
     cmd("watch", c_watch, "Find tasks whose session and runner are gone, and set them open and flagged as crashed.")
+    c = cmd("serve", c_serve, "Serve the board's page on this machine: every page, task and question, and buttons that run these commands.", store=False)
+    c.add_argument("--port", type=int, default=3313, help="the port, on 127.0.0.1 (3313 if not given)")
     cmd("migrate", c_migrate, "Bring the store's tables up to this code's schema.")
     c = cmd("import", c_import, "Import a page built from the retired boards."); c.add_argument("file")
     cmd("sync", c_sync, "Push the store to GitHub.")

@@ -125,15 +125,15 @@ def _review_stage(self, t: dict) -> str:
             return "Waiting for its review"          # its branch changed after the last review
     except (ws.GitFailed, Refused): pass
     pr = landing.seen(t["id"])
-    if pr.get("ci") == "failed": return "CI failed"
-    if pr.get("ci") == "pending": return "Waiting for CI"
     if pr.get("george"): return "Waiting for your merge"            # it changes a path only George merges
     from board import batch, records, workspace
     try:
         if batch.in_flight(t["id"], workspace.repo_of(self.store, t)): return "Landing: in a batch CI is testing"
         on = records.setting(self.store, "batch") == "on" and (records.setting(self.store, "batch_takes") == "all" or t["started_by"] == "autopilot")
     except Refused: on = False
-    return "Waiting for the next batch" if on else "Waiting for your merge"
+    if pr.get("ci") == "failed": return "CI failed"                  # its own pull request's checks: it stays out of a batch
+    if on: return "Waiting for the next batch"
+    return "Waiting for CI" if pr.get("ci") == "pending" else "Waiting for your merge"
 
 
 Board._review_stage = _review_stage

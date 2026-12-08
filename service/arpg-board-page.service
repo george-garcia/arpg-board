@@ -1,0 +1,11 @@
+[Unit]
+Description=arpg-board: the board's page, on http://127.0.0.1:3313
+After=arpg-board-store.service
+
+[Service]
+ExecStart=/home/george/dev/arpg-board/bin/board serve --port 3313
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

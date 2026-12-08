@@ -295,8 +295,10 @@ runner or the whole machine went down.
 
 **Hooks**: two. The budget hook (after each tool call) and the stop hook (a nudge that names the three endings).
 
-**The page**: a local web page. Pages and their trees, closed tasks greyed, questions with an Answer box, Start
-buttons, moves staged and then applied, a live log per running task, cost per task and per day, settings.
+**The page**: a local web page at http://127.0.0.1:3313 (`board serve`, the service `arpg-board-page`). Pages and
+their trees with each task's stage, finished work folded, what needs George (questions with an Answer box, problems,
+what only he merges), Start and the other buttons, a live log per running task, cost per task and per day, settings.
+Each button runs a board command. Moves are applied as they are chosen; staging them is not built yet.
 
 **Built with** Python and one library (PyMySQL, to talk to Dolt).
 

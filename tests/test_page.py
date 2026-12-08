@@ -1,0 +1,122 @@
+"""The board's page: what it shows and what its buttons do. Spec: docs/reference/specs/page.md."""
+import http.client, json, os, threading
+
+from board import page, questions, records, reviews, tasks
+from tests.support import RunnerCase
+from tests.test_questions import GOOD, TITLE
+
+
+class PageCase(RunnerCase):
+    def setUp(self):
+        super().setUp()
+        self.httpd = page.serve(0); self.port = self.httpd.server_address[1]
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        self.addCleanup(self.httpd.server_close); self.addCleanup(self.httpd.shutdown)
+
+    def call(self, method, path, body=None, headers=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        h = {"Host": "127.0.0.1:%d" % self.port}; h.update(headers or {})
+        c.request(method, path, body=json.dumps(body) if body is not None else None, headers=h)
+        r = c.getresponse(); data = r.read(); c.close()
+        return r.status, (json.loads(data) if r.getheader("Content-Type", "").startswith("application/json") else data.decode())
+
+    def do(self, *argv): return self.call("POST", "/api/do", {"argv": list(argv)}, {"X-Board": "1", "Content-Type": "application/json"})
+
+
+class Safety(PageCase):
+    def test_the_page_is_on_this_machine_only_and_answers_only_to_itself(self):
+        """spec: page 1.1"""
+        self.assertEqual(self.httpd.server_address[0], "127.0.0.1")
+        code, html = self.call("GET", "/"); self.assertEqual(code, 200); self.assertIn("<title>arpg-board</title>", html)
+        self.assertEqual(self.call("GET", "/api/pages", headers={"Host": "evil.example:%d" % self.port})[0], 403)     # a name that only points here
+        t = self.task()
+        self.assertEqual(self.call("POST", "/api/do", {"argv": ["flag", t, "x"]})[0], 403)                              # no header: another site's form
+        self.assertEqual(self.call("POST", "/api/do", {"argv": ["flag", t, "x"]}, {"X-Board": "1", "Origin": "https://evil.example"})[0], 403)
+        self.assertIsNone(tasks.get(self.store, t)["flag"])
+
+    def test_a_button_runs_a_board_command_as_george_and_shows_what_it_printed(self):
+        """spec: page 2.1"""
+        t = self.task()
+        code, out = self.do("flag", t, "check", "the", "spec")
+        self.assertEqual((code, out["code"], out["argv"]), (200, 0, ["flag", t, "check", "the", "spec"]))
+        self.assertIn("Flagged", out["out"]); self.assertEqual(tasks.get(self.store, t)["flag"], "check the spec")
+        ev = self.store.one("SELECT actor FROM events WHERE kind = 'task.flag'"); self.assertEqual(ev["actor"], "george")
+        code, out = self.do("owner", t, "wizard")                                     # a refusal comes back as the command printed it
+        self.assertEqual((code, out["code"]), (200, 1)); self.assertIn("'wizard' is not a role on the roster", out["err"])
+
+    def test_the_page_runs_only_the_commands_it_lists_and_never_holds_a_session(self):
+        """spec: page 2.2"""
+        t = self.task()
+        for argv in (["decide", "--title", "x", "--words", "y"], ["rule", "add", "--text", "x", "--decision", "d-1"], ["start", t, "--here"], ["start", t, "--by", "autopilot"], ["import", "/etc/passwd"]):
+            code, out = self.do(*argv); self.assertEqual(code, 400, argv)
+        self.assertEqual(self.store.all("SELECT id FROM runs"), []); self.assertEqual(self.store.all("SELECT id FROM decisions"), [])
+        self.assertEqual(self.call("POST", "/api/do", "not a command", {"X-Board": "1"})[0], 400)
+
+
+class Showing(PageCase):
+    def test_a_pages_tree_shows_every_task_where_it_sits_with_its_stage(self):
+        """spec: page 3.1"""
+        root = self.task("Monsters D3b"); child = tasks.file(self.store, "The 22 mod rows", "Body.", "qa", from_task=root)
+        other = tasks.new_page(self.store, "Engine clean-up"); moved = tasks.file(self.store, "Walk grid", "Body.", "level-design", from_task=root); tasks.move(self.store, moved, other)
+        tasks.set_priority(self.store, root, 1)
+        page_id = tasks.get(self.store, root)["page_id"]
+        code, d = self.call("GET", "/api/tree?page=" + page_id); self.assertEqual(code, 200)
+        r = d["roots"][0]
+        self.assertEqual((r["id"], r["stage"], r["kind"], r["priority"], r["own_priority"]), (root, "Ready", "ready", 1, 1))
+        self.assertEqual([(c["id"], c["stage"], c["kind"], c["priority"], c["own_priority"]) for c in r["children"]], [(child, "Waiting: on " + root, "waiting", 1, None)])
+        self.assertEqual(self.call("GET", "/api/tree?page=" + other)[1]["roots"][0]["id"], moved)                    # a moved task is a root of its new page
+        listed = {p["id"]: p for p in self.call("GET", "/api/pages")[1]["pages"]}
+        self.assertEqual((listed[page_id]["tasks"], listed[page_id]["open"], listed[other]["tasks"]), (2, 2, 1))
+        tasks.done(self.store, child, "Rows in."); tasks.done(self.store, root, "In.")
+        self.assertTrue(self.call("GET", "/api/tree?page=" + page_id)[1]["roots"][0]["all_done"])
+        self.assertEqual(self.call("GET", "/api/tree?page=p-none")[0], 400)
+
+    def test_needs_you_lists_questions_problems_and_what_only_george_merges(self):
+        """spec: page 3.2"""
+        asked = self.task("The hook"); q = questions.ask(self.store, asked, TITLE, GOOD)
+        bad = self.task("Ended badly"); self.run_task(bad, [{"context": 1000}])
+        mine = self.task("Bump a package"); self.run_task(mine, [{"sh": "echo x > p.txt && git add -A && git commit -qm x && board check -- true"}, {"sh": "board done --outcome Bumped."}])
+        self.answers_clean(mine)
+        import json as j
+        path = os.path.join(os.environ["FAKE_GH_DIR"], "prs.json"); prs = j.load(open(path)); prs[self.row(mine)["branch"]]["files"] = [{"path": "Packages/manifest.json"}]; j.dump(prs, open(path, "w"))
+        from board import landing; landing.land(self.store)
+        items = self.call("GET", "/api/needs")[1]["items"]
+        got = {(i["what"], i.get("task_id")) for i in items}
+        self.assertEqual(got, {("question", asked), ("problem", bad), ("merge", mine)})
+        self.assertEqual([i["title"] for i in items if i["what"] == "question"], [TITLE])
+        code, out = self.do("answer", q, "--text", "Stop at the wall.")
+        self.assertEqual(out["code"], 0); self.assertNotIn(("question", asked), {(i["what"], i.get("task_id")) for i in self.call("GET", "/api/needs")[1]["items"]})
+
+    def answers_clean(self, t):
+        with open(os.environ["FAKE_REVIEWS"], "w") as f: json.dump([{"summary": "s", "findings": [], "earlier": []}], f)
+        reviews.review(self.store, t)
+
+    def test_a_task_shows_its_body_findings_sessions_and_costs(self):
+        """spec: page 3.3"""
+        t = self.task(); self.run_task(t, [{"context": 30000}, {"sh": "echo x > x.txt && git add -A && git commit -qm x && board check -- true"}, {"sh": "board done --outcome In."}])
+        with open(os.environ["FAKE_REVIEWS"], "w") as f:
+            json.dump([{"summary": "s", "findings": [{"severity": "P1", "title": "Wrong sign", "detail": "d", "file": "a.cs", "line": 2}], "earlier": []}], f)
+        reviews.review(self.store, t)
+        code, d = self.call("GET", "/api/task?id=" + t); self.assertEqual(code, 200)
+        self.assertEqual((d["title"], d["stage"], d["kind"], d["pull_request"], d["outcome"]), ("Add the stun assertion", "Fixes needed", "attention", 1, "In."))
+        self.assertEqual([(f["severity"], f["state"]) for f in d["findings"]], [("P1", "open")])
+        work = [r for r in d["runs"] if r["kind"] == "work"][0]
+        self.assertEqual((work["context_peak"], work["cost_usd"], work["log"]), (30000, 0.42, True))
+        self.assertEqual([c["title"] for c in d["children"]], ["Fix review round 1 of: Add the stun assertion"])
+        self.assertEqual(self.call("GET", "/api/costs")[1]["days"][0]["cost"], 0.42)
+
+    def test_a_sessions_log_is_read_a_piece_at_a_time(self):
+        """spec: page 3.4"""
+        t = self.task(); out = self.run_task(t, [{"sh": "echo hello"}, {"sh": "board done --outcome Said."}])
+        code, d = self.call("GET", "/api/log?run=%s&offset=0" % out["run"]); self.assertEqual(code, 200)
+        self.assertIn("> Bash: echo hello", d["lines"]); self.assertFalse(d["alive"])
+        again = self.call("GET", "/api/log?run=%s&offset=%d" % (out["run"], d["offset"]))[1]
+        self.assertEqual(again["lines"], []); self.assertEqual(again["offset"], d["offset"])
+        self.assertEqual(self.call("GET", "/api/log?run=../../etc/passwd")[0], 400)
+
+    def test_settings_show_every_setting_and_each_roles_model(self):
+        """spec: page 3.5"""
+        d = self.call("GET", "/api/settings")[1]
+        self.assertEqual({s["name"] for s in d["settings"]}, set(records.SETTINGS))
+        self.assertIn({"name": "lighting", "model": "claude-opus-5-5", "model_own": False, "effort": "high", "effort_own": True}, d["roles"])
+        self.assertEqual(self.do("settings", "seats", "2")[1]["code"], 0); self.assertEqual(records.setting(self.store, "seats"), "2")

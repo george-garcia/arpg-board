@@ -61,6 +61,8 @@ def ready(store: Store, board, repo_name: str, waiting: list[dict], prs: dict[st
     for t in waiting:
         if t["repo"] != repo_name or (prs.get(t["id"]) or {}).get("state") != "OPEN" or own.get(t["id"]): continue
         if _landed(repo, t["branch"]): continue                               # already in main: the pass closes it next
+        from board import landing
+        if landing.seen(t["id"]).get("ci") == "failed": continue              # its own checks failed: a batch would only fail too
         if reviews.reviewed_commit(store, t["id"]) != _head(repo, "refs/remotes/origin/" + t["branch"]): continue      # changed since its review
         if takes == "autopilot" and t["started_by"] != "autopilot": continue
         last = store.one("SELECT ended_as FROM runs WHERE task_id = %s AND kind = 'review' ORDER BY started_at DESC, ended_at DESC LIMIT 1", t["id"])

@@ -1,0 +1,42 @@
+---
+title: Page specification
+description: What the board's page shows, and what its buttons may do. Normative.
+---
+
+| | |
+|---|---|
+| Status | In force |
+| Last verified | 2026-12-08 |
+| Implementation | `board/page.py`, `board/page.html` |
+| Design | `engdocs/design/board.md`, section 7 |
+
+The words "must", "must not" and "may" are normative in this page.
+
+The page reads the store, and every button runs a board command. It decides nothing.
+
+## 1. Who may use it
+
+- 1.1 The page is served on this machine only, and answers only to a page it served itself: a request that names
+  another host, or a change that does not come from the page, is refused.
+
+## 2. What its buttons do
+
+- 2.1 Each button runs one board command, as George, exactly as he would type it, and shows what it printed. A
+  command that refuses shows its refusal.
+- 2.2 The page runs only the commands it lists. It never runs a session in itself, and it can't start one as
+  autopilot.
+
+## 3. What it shows
+
+- 3.1 Each page's trees, with every task where it sits and its stage, its owner and its priority line, the line
+  inherited from above told apart from one of its own.
+- 3.2 What waits for George: the open questions, each with a box to answer it; the tasks in trouble; and the pull
+  requests only he merges.
+- 3.3 For a task: its body, why it can't start, what it sits under and what is under it, its questions, its review
+  findings, its sessions with their size and cost, and its pull request.
+- 3.4 A session's log, read a piece at a time, so a running session can be followed live.
+- 3.5 The settings, and each role's model and effort, each changed through `board settings`.
+
+## 4. Stated, not yet enforced
+
+- 4.1 Moves are staged on the page and applied together (today each move is applied as it is chosen).

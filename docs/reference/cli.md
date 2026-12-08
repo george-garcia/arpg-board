@@ -442,6 +442,18 @@ Find tasks whose session and runner are gone, and set them open and flagged as c
 board watch [-h]
 ```
 
+## board serve
+
+Serve the board's page on this machine: every page, task and question, and buttons that run these commands.
+
+```
+board serve [-h] [--port PORT]
+```
+
+| Argument | What it is |
+|---|---|
+| `--port` | the port, on 127.0.0.1 (3313 if not given) |
+
 ## board migrate
 
 Bring the store's tables up to this code's schema.
