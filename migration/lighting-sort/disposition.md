@@ -1,14 +1,14 @@
 # The lighting sort's rule rows, and where each went
 
-Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is its sort file and its place among that file's table rows. A record is a rule in force in the board's `lighting` area, written to the game's `Docs/Rules/lighting.md` by the next batch; a proposal is a rule for another role's area, in force when the task lands; a pointer is a rule a game page already holds in full, which the skill cites instead of restating.
+Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is its sort file and its place among that file's table rows. A record is a rule in force in the board's `lighting` area, written to the game's `Docs/Rules/lighting.md` by the next batch; a proposal is a rule for another role's area, in force when the task lands; a pointer is a rule a game page already holds in full, read and found so (`records.HELD` for a row's own page, `records.POINTERS` for another), which the skill cites instead of restating.
 
-493 rule rows, as the sort's README counts. 253 went first to a record, 7 to a proposal and 233 to a pointer; they make 193 records and 7 proposals.
+493 rule rows, as the sort's README counts. 279 went first to a record, 7 to a proposal and 207 to a pointer; they make 200 records and 7 proposals.
 
 | In the game before | record | proposal | pointer |
 |---|---:|---:|---:|
 | missing | 152 | 5 | 0 |
 | same in part | 55 | 1 | 10 |
-| same | 37 | 0 | 199 |
+| same | 63 | 0 | 173 |
 | differs | 9 | 1 | 24 |
 
 74 rows are judged, and each is in a record marked judged.
@@ -36,7 +36,7 @@ Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is it
 | A42 | rig.md RG5 kinds | part | pointer: Docs/Studio/DECISIONS.md D-737 (a lantern hangs at 2.51 m) and Docs/ArtStandards.md LT10 (maps are for play) |
 | A43 | rig.md RG5 kinds | part | record RG5n |
 | A44 | rig.md RG5 kinds | missing | record RG5c |
-| A45 | rig.md RG5 kinds | same | pointer: LT18 step 4, LT5 |
+| A45 | rig.md RG5 kinds | same | record LT10a |
 | A46 | rig.md RG5 kinds | missing | record RG5d |
 | A51 | rig.md RG5 | missing | record RG5e |
 | A55 | rig.md RG5 | missing | record RG5f |
@@ -44,7 +44,7 @@ Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is it
 | A59 | rig.md RG5 wall lamp | part | record RG5o |
 | A66 | rig.md RG5 wall lamp | part | record RG5o |
 | A68 | rig.md RG5 wall lamp | differs | record RG5h |
-| A69 | rig.md RG5 wall lamp | same | pointer: LT18 / DEC D-728 (about 5.4 m) |
+| A69 | rig.md RG5 wall lamp | same | record RG5h |
 | A70 | rig.md RG5 wall lamp | missing | record RG5i |
 | A75 | rig.md RG5 wall lamp | differs | pointer: Docs/ArtStandards.md §2 EA3 (environment art's; filed: lit walls against EA3) |
 | A76 | rig.md RG5 wall lamp | missing | record RG5j |
@@ -59,7 +59,7 @@ Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is it
 | A88 | rig.md RG5a 4 | same | pointer: LT18 |
 | A89 | rig.md RG5a | same | pointer: LT18; AS §2 EA3 |
 | A90 | rig.md RG5a | part | record LT18b |
-| A93 | rig.md RG5a | same | pointer: LT10 |
+| A93 | rig.md RG5a | same | record RG14b |
 | A99 | rig.md RG5a | same | pointer: DEC D-737 |
 | A102 | rig.md RG5a | same | pointer: DEC D-731, D-738; LT18 |
 | A104 | rig.md RG5a | part | record LT18g |
@@ -72,7 +72,7 @@ Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is it
 | A122 | rig.md RG7 | missing | record RG7a |
 | A127 | rig.md RG8 | same | record LT11a |
 | A128 | rig.md RG8 | same | pointer: DEC D-727 |
-| A131 | rig.md RG8 | same | pointer: LT6 (no layers) |
+| A131 | rig.md RG8 | same | record LT11a |
 | A132 | rig.md RG8 | missing | record RG8a |
 | A134 | rig.md RG8 | missing | record RG8b |
 | A138 | rig.md RG8 | missing | record RG8b; record RG8c |
@@ -89,12 +89,12 @@ Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is it
 | A158 | rig.md RG12 | differs | record RG12a |
 | A159 | rig.md RG12 | missing | record RG12b |
 | A163 | rig.md RG12 check | missing | record RG12c |
-| A164 | rig.md RG13 | same | pointer: LT1 and "a zone's lights keep their shadows on Low" |
+| A164 | rig.md RG13 | same | record RG13a |
 | A166 | rig.md RG13 check | missing | record RG13a |
 | A167 | rig.md RG14 | same | record LT10a |
 | A170 | rig.md RG14 | same | pointer: Docs/Studio/tech/rendering_differences.md |
 | A171 | rig.md RG14 | missing | record RG14a |
-| A174 | rig.md RG14 | same | pointer: LT10 |
+| A174 | rig.md RG14 | same | record LT10a |
 | A176 | rig.md RG15 | same | pointer: LT10; Docs/Engineering.md §10 |
 | A179 | rig.md RG16 | same | pointer: Docs/Studio/tech/rendering_design/04-area-lights-shadows.md l.178 |
 | A181 | rig.md RG17 | same | pointer: AS §3 "Ruled in the same review" |
@@ -113,7 +113,7 @@ Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is it
 | A214 | readability.md RD3 | same | pointer: LT3; AS §2 EA3 |
 | A217 | readability.md RD3 | differs | record RD3a; proposal (environment) |
 | A220 | readability.md RD3 check | part | record ME3 |
-| A221 | readability.md RD4 | same | pointer: LT3 |
+| A221 | readability.md RD4 | same | record ME13 |
 | A223 | readability.md RD4 | same | record RD4a |
 | A225 | readability.md RD4 check | missing | record RD4b |
 | A226 | readability.md RD4 check | same | pointer: LT14 |
@@ -157,14 +157,14 @@ Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is it
 | A317 | readability.md RD16 | missing | record RD16a |
 | A319 | readability.md RD16 | differs | pointer: Docs/ArtStandards.md LT10; rendering_design/04-area-lights-shadows.md (EmissiveLightPool retired); filed: perf_budgets.json |
 | A320 | readability.md RD17 | missing | record RD17a |
-| A322 | readability.md RD18 | same | pointer: EA23 ("highlights controlled under the fixed camera") |
+| A322 | readability.md RD18 | same | record RD18a |
 | A326 | readability.md RD18 | same | pointer: Docs/Studio/tech/rendering_design/06-water.md |
 | A328 | readability.md RD18 check | missing | record RD18a |
 | A330 | readability.md RD19 | part | record RD19a |
 | A332 | readability.md RD19 check | missing | record RD19a |
 | A333 | readability.md RD19 | same | pointer: Docs/Studio/tech/rendering_design/01-frame.md F4 |
 | A337 | readability.md RD20 | same | pointer: LT1 |
-| A340 | readability.md RD20 check | same | pointer: LT1 |
+| A340 | readability.md RD20 check | same | record RD20a |
 | A341 | readability.md RD21 | same | record LT8a |
 | A349 | readability.md Stand-ins | missing | record RD12b |
 | A371 | readability.md Stand-ins | missing | record RD12d |
@@ -184,7 +184,7 @@ Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is it
 | A401 | budget.md GPU lines | differs | pointer: Tools/perf/perf_budgets.json (technical art's; filed) |
 | A406 | budget.md LB2 | same | pointer: LT10 ("pick of four maps") |
 | A410 | budget.md LB2a | part | pointer: Docs/ArtStandards.md §3, "The player's light" (no shadow map; the march on channel 0) and PlayerLightMath.cs (DistanceThreshold 130); filed: perf_budgets.json's player-light map |
-| A414 | budget.md LB2a check | same | pointer: Assets/Tests/Performance.Tests/PlayerLightShadowTests.cs |
+| A414 | budget.md LB2a check | same | record RG17b |
 | A415 | budget.md LB3 | same | pointer: LT1 |
 | A416 | budget.md LB3 | missing | record LB3a |
 | A417 | budget.md LB3 check | part | record LB3b |
@@ -196,9 +196,9 @@ Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is it
 | A429 | budget.md Tech check | same | pointer: perf_budgets.json warn_margin 0.2, juiced 50 / 40 fps |
 | A430 | budget.md Tech check | same | pointer: LT1; 06-quality-settings |
 | A431 | budget.md Tech check | missing | record LB6a |
-| A432 | budget.md Tech check | same | pointer: LT14 |
+| A432 | budget.md Tech check | same | record GR6a |
 | A434 | atmosphere.md Intro | same | pointer: AS §3 LT12 |
-| A437 | atmosphere.md AT1 | same | pointer: LT12 |
+| A437 | atmosphere.md AT1 | same | record AT1c |
 | A439 | atmosphere.md AT1 | missing | record AT1a |
 | A441 | atmosphere.md AT1 check | missing | record AT1a; record AT1b |
 | A443 | atmosphere.md AT2 | same | pointer: Docs/Studio/tech/rendering_design/05-gi-fog.md (fog section "retire"); rendering-ledger R-665 |
@@ -208,7 +208,7 @@ Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is it
 | A452 | atmosphere.md AT4 | missing | record AT4a |
 | A455 | atmosphere.md AT4 | missing | record AT4b |
 | A459 | atmosphere.md AT4 | missing | record AT4c |
-| A460 | atmosphere.md AT4 check | same | pointer: Assets/Tests/EditorTools.Tests/FogFrameTests.cs, FogAreaSettingsTests.cs; Bayer in rendering_design/05-gi-fog.md |
+| A460 | atmosphere.md AT4 check | same | record AT4d |
 | A462 | atmosphere.md AT6 | same | pointer: rendering_design/05-gi-fog.md ("rewrite" of SG_NoiseMist; no cards) |
 | A467 | atmosphere.md AT8 | missing | record AT8a |
 | A468 | atmosphere.md AT8 check | missing | record AT8a |
@@ -227,7 +227,7 @@ Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is it
 | B16 | gi.md §1 cost line | missing | proposal (rendering) |
 | B17 | gi.md GI1 | same | pointer: ArtStandards LT1 (every zone reads on the GI-off Low bundle) |
 | B18 | gi.md GI1 uses | missing | record GI1a |
-| B20 | gi.md GI1 check | same | pointer: ArtStandards LT1 (RD20 named) |
+| B20 | gi.md GI1 check | same | record RD20a |
 | B22 | gi.md GI2 our GI-off | same | pointer: ArtStandards LT1 |
 | B23 | gi.md GI2 low cube | missing | record GI2a |
 | B27 | gi.md GI2 check | part | record GI2b |
@@ -268,7 +268,7 @@ Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is it
 | B140 | gi.md Whole set | missing | record GI20d |
 | B143 | gi.md Effect light rule | missing | record GI8c |
 | B144 | gi.md Effect light numbers | missing | record GI8d |
-| B148 | gi.md §6 area file | same | pointer: ArtStandards LT13, LT16 (area file) |
+| B148 | gi.md §6 area file | same | record GI15a |
 | B153 | poe2-model.md Intro: PoE2 is the model | same | record LK2 |
 | B154 | poe2-model.md Intro: copy rule | same | record LK3 |
 | B158 | poe2-model.md Intro: copied values | part | record LK9 |
@@ -299,7 +299,7 @@ Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is it
 | B245 | poe2-model.md PM29 for us | part | record GR2d |
 | B247 | poe2-model.md PM30 for us | missing | record GI15a |
 | B252 | poe2-model.md PM31 for us | same | pointer: ArtStandards LT16 |
-| B253 | poe2-model.md PM31 shares rule | same | pointer: ArtStandards LT18 ("at the share of the player's light PoE2's own lamps of their kind give") |
+| B253 | poe2-model.md PM31 shares rule | same | record LT18c |
 | B256 | poe2-model.md PM24 for us | part | record LT7a |
 | B258 | poe2-model.md PM22 for us | same | pointer: ArtStandards §3 "The player's light" |
 | B260 | poe2-model.md PM23 for us | same | pointer: ArtStandards §3 "One fixed look per zone" (AT9) |
@@ -349,9 +349,9 @@ Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is it
 | B389 | grade.md GR5 | differs | pointer: Docs/ArtStandards.md §3, "None" (D-689) |
 | B392 | grade.md GR5 built | same | pointer: Docs/Reference/PoE2/rendering-ledger.md (`PostChainRenderTests`) |
 | B398 | grade.md GR5 check | missing | record GR5a |
-| B399 | grade.md GR6 | same | pointer: ArtStandards LT14 |
+| B399 | grade.md GR6 | same | record GR6b |
 | B402 | grade.md GR6 check | part | record GR6a |
-| B405 | grade.md GR6 no fill | same | pointer: ArtStandards LT6 ("no rim or fill") |
+| B405 | grade.md GR6 no fill | same | record RD7a |
 | B407 | grade.md GR7 bloom_strength | same | pointer: 06-quality-settings.md (default `bloom_strength` 1.0) |
 | B409 | grade.md GR7 monster | part | record GR7b |
 | B410 | grade.md GR7 defaults | missing | record GR7a |
@@ -393,24 +393,24 @@ Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is it
 | C103 | reference-zones.md §4 The Cisterns, what to take | same | record LK5 |
 | C129 | reference-zones.md §7 Culverts | same | record LK5 |
 | C130 | reference-zones.md §7 Culverts, water | part | pointer: rendering_design/01-frame.md (URP's SSR retired in D1); filed: rendering-ledger R-567 |
-| C133 | reference-zones.md §7 Act 5 additions, pools | same | pointer: Docs/ArtStandards.md LT3 (floor is one band) |
+| C133 | reference-zones.md §7 Act 5 additions, pools | same | record RD5c |
 | C139 | reference-zones.md §7 Act 5 additions, vault opening | same | pointer: Docs/ArtStandards.md LT16 (light-only objects for lights with no prop) |
 | C145 | review.md §1 rubric, Reading the fight (RD16) | missing | record RD16a |
 | C147 | review.md §1 rubric, Guidance (RD17) | missing | record RD17a |
 | C152 | review.md §1 monsters standard | part | record LT6b |
-| C156 | review.md §2 LH1 | same | pointer: Docs/ArtStandards.md LT6 |
+| C156 | review.md §2 LH1 | same | record RD11b |
 | C157 | review.md §2 LH2 | missing | record RD12c |
 | C160 | review.md §2 LH3 | part | record RD14e |
-| C161 | review.md §2 LH4 | same | pointer: Docs/ArtStandards.md LT3 |
+| C161 | review.md §2 LH4 | same | record RD4b; record ME3 |
 | C162 | review.md §2 LH5 | part | record RD19b |
-| C163 | review.md §2 LH6 | same | pointer: Docs/ArtStandards.md LT1 |
+| C163 | review.md §2 LH6 | same | record RD20a |
 | C165 | review.md §2 LH7 | missing | record LH7 |
-| C166 | review.md §2 LH8 | same | pointer: Docs/ArtStandards.md LT10 |
-| C167 | review.md §2 LH9 (RG2) | same | pointer: Docs/ArtStandards.md LT9 |
+| C166 | review.md §2 LH8 | same | record LB5a |
+| C167 | review.md §2 LH9 (RG2) | same | record RG2d |
 | C168 | review.md §2 LH9 (RG11) | missing | record RG11a |
-| C169 | review.md §2 LH10 | same | pointer: Docs/ArtStandards.md LT14 |
+| C169 | review.md §2 LH10 | same | record GR6a |
 | C173 | review.md §3 layout, tall masses | differs | proposal (zones) |
-| C182 | review.md §3 layout, height | same | pointer: rendering_design/05-gi-fog.md (march C's floor plane is the player's feet, R-663) |
+| C182 | review.md §3 layout, height | same | record AT4e |
 | C183 | review.md §3 dressed zone, value band | same | pointer: Docs/ArtStandards.md §2 EA3 |
 | C186 | review.md §3 dressed zone, mounts | same | pointer: Docs/ArtStandards.md §2 EA27 (written LightSocket_<kind>) |
 | C187 | review.md §3 dressed zone, mounts | same | pointer: Docs/ArtStandards.md LT16 |

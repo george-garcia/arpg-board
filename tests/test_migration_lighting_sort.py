@@ -63,6 +63,26 @@ class TheSortIsReconciled(StoreCase):
             R.RECORDS[:] = kept
 
 
+    def test_a_same_row_points_only_when_its_page_is_shown_to_hold_all_of_it(self):
+        """Review round 3 (f-wks3): no row falls to its page unread."""
+        kept = R.HELD[:], R.RECORDS[:]
+        try:
+            R.HELD.remove("A214")
+            self.assertIn("A214 (same, measured) has no record and no pointer, and its page is not shown to hold all of it (HELD)", D.place()[2])
+            R.HELD.append("B306")
+            self.assertTrue(any(b.startswith("B306 is held, but the sort found its page same for the interior column") for b in D.place()[2]))
+            R.HELD[:] = kept[0] + ["C163"]
+            self.assertTrue(any(b.startswith("C163 is held and also placed: record RD20a") for b in D.place()[2]))
+        finally:
+            R.HELD[:], R.RECORDS[:] = kept
+        rows, where, _bad = D.place()
+        self.assertEqual(where["B306"], ["record ME10"])                             # the four kinds' bands, not the Culverts' one
+        me10 = next(t for c, _s, t, *_ in R.RECORDS if c == "ME10")
+        for band in ("14-21", "10-15", "30-45", "12-17"): self.assertIn(band, me10)
+        for r, row in rows.items():
+            if any(w.startswith("pointer: ") for w in where[r]) and r not in {x for _t, rs in R.POINTERS for x in rs}:
+                self.assertIn(r, R.HELD)
+
     def test_a_same_row_that_names_what_its_page_lacks_holds_only_part(self):
         for game in ("same: Docs/ArtStandards.md LT7 (without the three floors)", "same: LT9 (check not written there)",
                      "same: DEC D-737 (2.51 m); not in AS §3", "same: 07-area-settings.md; ArtStandards silent",
@@ -107,7 +127,7 @@ class TheImport(StoreCase):
         self.calls.clear()
         self.assertEqual(D.apply(self.task, run=self.run_board, say=said.append),
                          {"record kept": len(R.RECORDS), "proposal kept": len(R.PROPOSALS)})
-        self.assertEqual([c[0] for c in self.calls], ["rules"] * 4)                 # a second run writes nothing
+        self.assertEqual([c[0] for c in self.calls], ["show"] + ["rules"] * 4)      # a second run writes nothing
 
     def test_it_refuses_without_a_task_and_stops_at_a_failed_command(self):
         os.environ.pop("BOARD_TASK", None)
@@ -129,6 +149,30 @@ class TheImport(StoreCase):
         with contextlib.redirect_stdout(io.StringIO()) as out: self.assertEqual(D.main(["--apply"]), 1)   # no task: nothing written
         self.assertIn("--from", out.getvalue())
         self.assertEqual(len(rules.in_force(self.store, area="lighting")), 2)
+
+    def test_a_closed_or_unknown_task_writes_nothing(self):
+        """Review round 3 (f-v5qa): the task is resolved and shown open before the first write."""
+        closed = tasks.new(self.store, "Closed", "Done already.", "lighting"); tasks.done(self.store, closed, "Done.")
+        for task in (closed, "t-nope", "rpg-nope"):
+            self.calls.clear()
+            with self.assertRaises(D.Failed): D.apply(task, run=self.run_board)
+            self.assertEqual([c for c in self.calls if c[0] == "rule"], [], task)
+            with contextlib.redirect_stdout(io.StringIO()) as out: self.assertEqual(D.main(["--apply", "--from", task], run=self.run_board), 1)
+            self.assertNotIn("ok:", out.getvalue())
+        self.assertEqual(rules.in_force(self.store, area="lighting"), []); self.assertEqual(rules.proposals(self.store), [])
+
+    def test_an_old_id_gives_the_proposals_to_the_task_it_became(self):
+        with self.store.change("test") as (cur, _):
+            cur.execute("UPDATE tasks SET source = 'rpg-l1t' WHERE id = %s", (self.task,))
+        D.apply("rpg-l1t", run=self.run_board, say=lambda _: None)
+        self.assertEqual(len(rules.proposals(self.store, [self.task])), len(R.PROPOSALS))
+        self.assertEqual(D.apply("rpg-l1t", run=self.run_board, say=lambda _: None),
+                         {"record kept": len(R.RECORDS), "proposal kept": len(R.PROPOSALS)})
+
+    def test_a_refused_proposal_leaves_no_record_in_force(self):
+        refuse = lambda args: (1, "refused: no") if args[1:3] == ["rule", "propose"] else self.run_board(args)
+        with self.assertRaises(D.Failed): D.apply(self.task, run=refuse)
+        self.assertEqual(rules.in_force(self.store, area="lighting"), [])
 
     def test_the_proposals_belong_to_the_task_board_rule_propose_gives_them(self):
         other = tasks.new(self.store, "Another task", "Elsewhere.", "lighting")

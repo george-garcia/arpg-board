@@ -1,7 +1,7 @@
 """Lighting's game rules from the sort (A.md, B.md, C.md), as rule records: task t-b3t7.
 
 Every rule row of the sort ends as a record (RECORDS, PROPOSALS) or a pointer to a game page that already says all of it
-(POINTERS, or the row's own page when the sort found the same rule there with nothing missing). A row is named by its file
+(POINTERS, or HELD: the row's own page, read and found to hold all of it). A row is named by its file
 and its place among that file's table rows, an escaped pipe inside a cell kept in its cell: A9 is the ninth table row of
 A.md. `python3 migration/lighting-sort/disposition.py` reconciles them against the sort's counts.
 """
@@ -79,7 +79,7 @@ RECORDS = [
      "start is at most 5%.",
      "The director's target stills: 0-4% of the floor near black while 13-27% of the frame is; the floor's darkest "
      "twentieth sits above 2 points.",
-     z(M3), ["A225"]),
+     z(M3), ["A225", "C161"]),
     ("RD5a", READ, "A pool never makes walkable ground read as blocked, or the reverse: no hard shadow edge crosses a walk core.",
      "Value is the walkability signal (GGG's Blake and Fabian); a shadow edge across a walk core reads as a drop.",
      z(M8), ["A227"]),
@@ -88,7 +88,7 @@ RECORDS = [
      "one band and each fight floor one shape.",
      z(M8), ["A228"]),
     ("RD5c", READ, "A fight floor lit as islands fails even when its numbers pass: a fight area's pools join across its walk core.",
-     "The Culverts light test found islands of light read as broken floor, with its rows passing.", J, ["A229"]),
+     "The Culverts light test found islands of light read as broken floor, with its rows passing.", J, ["A229", "C133"]),
     ("RD5d", READ, "A zone lit against the player's light still gives each fight area one lit region for the player's pool to join.",
      "The player's pool moves; without a fixed region under it the floor reads as islands again (the Culverts test).",
      z(M8), ["A233"]),
@@ -102,7 +102,7 @@ RECORDS = [
      "cheated, behaviour may not.",
      J, ["A241", "C19", "C334"]),
     ("RD7a", READ, "Every light in a zone's `Lights` blocks and light_objects.json names its visible source in the lighting spec.",
-     "LT4's visible sources can only be checked against a list.", None, ["A243"]),
+     "LT4's visible sources can only be checked against a list.", None, ["A243", "B405"]),
     ("RD7b", READ, "A light-only object with no source in view is allowed only when it is too soft to read as a pool.",
      "A pool reads as a light with a cause; a soft lift does not (Hartel: placement may be cheated, behaviour may not).",
      J, ["A244"]),
@@ -145,7 +145,7 @@ RECORDS = [
     ("RD11b", READ, "The player stand-in stands off the ground in every fight area by at least 20 points, 13 on the 320-pixel "
      "thumbnail; any other figure stand-in by 15 (uncalibrated).",
      "All four target stills put the player 25-31 points off the ground round them, 17-24 on a thumbnail.",
-     z(M5), ["A277", "C454", "B314"]),
+     z(M5), ["A277", "C454", "B314", "C156"]),
     ("RD12a", READ, "The player reads in the zone's deepest walkable shadow; where light reaches them, monsters read at a fight "
      "area's far edge and in fog, and a ranged monster 8 m up-screen.",
      "Level design's C4; LT6 holds a monster to it only where light reaches it.", z(M14), ["A278", "C22"]),
@@ -231,7 +231,7 @@ RECORDS = [
      "character, a telegraph or a beacon, and none outranks the effect.",
      "Diablo IV's water fix took the share above 70% value from about 3% to 0.3% (Aikman, GDC 2024); wet-mud highlights "
      "hold most of PoE2's Riverbank's brightest 1%.",
-     z(M7), ["A328"]),
+     z(M7), ["A328", "A322"]),
     ("RD19a", READ, "The Low and Default bundles carry the same information: Low may look plainer, never hide or show a "
      "monster, telegraph, item or exit that Default doesn't; every M5, M6 and M9 row passes on both or fails on both, and a "
      "pass on one with the other more than a point away fails.",
@@ -300,7 +300,7 @@ RECORDS = [
     ("RG5h", RIG, "A wall lamp takes PoE2's wall torch's colour and radius, so its foot stands at 2.00 of the player's light.",
      "PoE2's bastille wall torch (walltorch01_light01.ao) at channel 1 (validation/torch_ratio.md §8); Docs/ArtStandards.md "
      "LT18's \"about the player's light\" is the earlier reading, version 1's 1.27.",
-     z("foot share"), ["A68"]),
+     z("foot share"), ["A68", "A69"]),
     ("RG5i", RIG, "Nothing on a wall lamp keeps its wall dark: the wall's material does.",
      "Stand-off barely moves the wall: at 0.40, 0.75 and 1.08 m it held 56-73% of the brightest 1%; at PoE2's falloff "
      "the square metre nearest the flame takes 6.09 times the floor at its foot.",
@@ -321,7 +321,7 @@ RECORDS = [
      "HDR value and colour with its light's radius and its pool's hue.",
      "Docs/ArtStandards.md LT11. On the Low bundle an emissive lights nothing without a light; on Default the GI adds its "
      "emission x 20 (10-global-illumination.md §10.5.1).",
-     J, ["A127"]),
+     J, ["A127", "A131"]),
     ("RG8a", RIG, "An emissive in a kept hue stays low enough to keep its hue.",
      "The checkpoint lamp at 5x (0.12, 0.38, 1.0) read pale cyan, chroma gap 8 against the band's 15; at 1.5x it won by "
      "23 and 18.",
@@ -364,11 +364,11 @@ RECORDS = [
     ("RG13a", RIG, "A zone's capture set passes the checklist on both bundles with local shadow maps off "
      "(`-perf-local-shadows off`) before a light flagged for a map is counted on.",
      "The pick of four maps a frame may give a flagged light none; a read that needs one is then a gap (LB5a).",
-     z("checklist, local maps off"), ["A166"]),
+     z("checklist, local maps off"), ["A166", "A164"]),
     ("LT10a", RIG, "Few lights ask for a shadow map, and they are chosen for play: a walkable edge or doorway, an arena's key, "
      "a warning's shadow; never decoration.",
      "Docs/ArtStandards.md LT10; Vivian Yen (Ratloop) and Riot's \"VALORANT Shaders and Gameplay Clarity\".",
-     J, ["A167"]),
+     J, ["A167", "A174", "A45"]),
     ("RG14a", RIG, "A flagged light a read depends on stands where no more than three other lights in its view are flagged.",
      "PoE2 picks four maps a frame by type, then score (rendering/09-shadows.md §9.3).", z(GATHER), ["A171"]),
     ("RG17a", RIG, "The zone's own lights are marks and mood, and a stretch may be lit by the player's light alone.",
@@ -402,7 +402,7 @@ RECORDS = [
      "Read from PoE2's client: the Culverts test's validation/torch_ratio.md §8 (poe2_torch_ratio.py version 2) and "
      "Docs/Reference/PoE2/client-checks/rjw2-questions-client-check.md. The approximations in Docs/ArtStandards.md LT18 "
      "and the medians of D-716 are version 1's, which gave every light the player's soft core.",
-     z("foot share"), ["A85"]),
+     z("foot share"), ["A85", "B253"]),
     ("LT18d", LADDER, "Every block light draws PoE2's falloff, so a block with PoE2's median radius at PoE2's height follows "
      "PoE2's rings.",
      "The URP patch's hunk G; PoE2LightRenderTests reads both falloffs back within 2%.", None, ["A110"]),
@@ -428,7 +428,7 @@ RECORDS = [
      z(GATHER), ["A420"]),
     ("LB5a", BUDGET, "No light is dropped past a list's end, and no light a read depends on is dropped on Low: the gather's "
      "report at every capture point and seed shows no \"past 256\" or \"past 31\", and RD9 and RD11 pass on Low.",
-     "A dropped light is a gap in the rig, not a saving.", z(GATHER), ["A422", "A423"]),
+     "A dropped light is a gap in the rig, not a saving.", z(GATHER), ["A422", "A423", "C166"]),
     ("LB6a", BUDGET, "A lighting feature that breaks on Low, or a runtime bundle switch that breaks anything, fails "
      "technical art's check.",
      "Every zone reads on Low (LT1), and a player may switch bundles at any time.", z("bundle switch"), ["A431"]),
@@ -503,7 +503,7 @@ RECORDS = [
      z(M13), ["B53", "B87", "B111"]),
     ("GI15a", GI, "A zone's area file always writes `gi_multiplier`, `thickness_angle` and `gi_env_occlusion`.",
      "PoE2's default `gi_multiplier` is 10, five times its areas' median (rendering/07-area-settings.md).",
-     None, ["B75", "B247"]),
+     None, ["B75", "B247", "B148"]),
     ("GI15b", GI, "A zone uses its kind's median `gi_multiplier`; one that wants more argues it from its own pair.",
      "The kind's median is PoE2's own choice for zones like it.", None, ["B79"]),
     ("GI18a", GI, "On Default the floor's `pixel_step_p95` stays under the line beside a style-string light and its "
@@ -615,7 +615,7 @@ RECORDS = [
      "20 or more in sun, arena 5 or more, and Docs/ArtStandards.md EA3's 10% holds as well.",
      "The director's interior targets: floor 9.5 and 16.2 points over edges of 1.6 and 2.9; PoE2's Act 5 floors stand "
      "13-22 points above their edges in ten of twelve frames.",
-     z(M2), ["B309", "C452", "A220"]),
+     z(M2), ["B309", "C452", "A220", "C161"]),
     ("ME4", MEASURE, "With a large effect in an arena the frame's p99 is 83-85, with under 1% over 90.",
      "PoE2's boss stills: effects 75-98 at the bright end on an arena floor of 23-40.", z(M4), ["B318"]),
     ("ME5", MEASURE, "The floor bands describe the floor away from the player: the player's base light is assumed on top, "
@@ -650,7 +650,7 @@ RECORDS = [
      "The target stills: at most 4% of the floor near black; the first calibration's 4% on Low.", z(M3), ["B310", "C453"]),
     ("ME13", MEASURE, "The frame's near-black share starts in the band 12-30% for an interior, 5-20% at night, under 5% by "
      "day and under 2% in an arena.",
-     "The target stills put 13-27% of a dark frame under 2 points (RD4a); the first calibration's 20%.", z(M3), ["B311"]),
+     "The target stills put 13-27% of a dark frame under 2 points (RD4a); the first calibration's 20%.", z(M3), ["B311", "A221"]),
     ("ME14", MEASURE, "A frame's lowest value is 0 in every kind, and its p5 starts in the band 0.4-1.1 points for an "
      "interior, 1.1-1.5 at night, about 2.7 by day and 3.7-4.4 in an arena.",
      "The director's dark PoE2 stills measure 0.0 lowest and p5 between 0.4 and 1.5 points; the planned black is LT14's.",
@@ -715,7 +715,7 @@ RECORDS = [
     ("RG17b", RIG, "A zone's base frames have the player's base light on (stat 0) and one pair has it off, for M5 and the "
      "floor; the checklist runs at the base radius, and light_counts shows the light marched.",
      "Docs/ArtStandards.md §3, \"The player's light\": a dark zone is lit against its base value; the pair shows what the "
-     "zone's own lights give.", z("player light pair"), ["A194"]),
+     "zone's own lights give.", z("player light pair"), ["A194", "A414"]),
     ("LT18g", LADDER, "A big open fire or a brazier gives a local pool about 3 m in reach, up to roughly the player's light "
      "and under it, and never asks for a shadow map; a brazier kind is set from its own reading when a zone has one.",
      "Docs/ArtStandards.md LT18's step 2 (\"a local pool under it\", George's ruling of 12 Nov 2026); the 3 m reach is the "
@@ -750,7 +750,7 @@ RECORDS = [
     ("GR6a", GRADE, "The lighting spec's §6 states the zone's intended lowest value and p5, and the measured values match "
      "them after the last grade change.",
      "Docs/ArtStandards.md LT14's planned black; a grade moves the black point, so it is read after the last one (hard "
-     "check LH10).", z("black point"), ["B402"]),
+     "check LH10).", z("black point"), ["B402", "A432", "C169"]),
     ("GR8b", GRADE, "The frame's most saturated 1% belongs to effects, telegraphs and beacons, and the floor's chroma and hue "
      "sit inside the targets' band.",
      "Docs/ArtStandards.md LT2 ranks light by threat; PoE2's floors are nearly grey and cool, a waypoint the most "
@@ -759,6 +759,54 @@ RECORDS = [
      "it, the scene at paper white / 80 x `scene_brightness`, with dither off.",
      "rendering/06-quality-settings.md (default `hdr` false) and 12-post.md (paper white); Docs/PARKING_LOT.md holds HDR "
      "for later (GR11a).", None, ["B436"]),
+    # Rows the sort found on a game page whose page holds only its summary line (review round 3, f-wks3).
+    ("RD20a", READ, "The GI-off capture set, the Low bundle and Default at `screenspace_effects` 1, passes the hard checks "
+     "LH1 to LH4 on its own: the player and monsters off the ground, the telegraph, the floor over its edges, the bundles "
+     "agreeing; and the way on leads on it.",
+     "Docs/ArtStandards.md LT1 makes every zone read on the GI-off set and the GI an addition, so the GI-off set is judged "
+     "without the Default frames; LT1 names no check.", z("GI-off set"), ["A340", "B20", "C163"]),
+    ("RG2d", RIG, "One lit tile captured in all eight orientations (0 to 7, four of them mirrored) shows no light that changed.",
+     "Docs/ArtStandards.md LT9 keeps direction off tiles; the generator turns tiles four ways and mirrors them, so a light "
+     "that changes with the turn rides on the tile. LT9 names no check.", z(TURNS), ["C167"]),
+    ("RG14b", RIG, "A small flame or lamp asks for no shadow map: it is shadowed by the screen-space march, as every tiled "
+     "point light is.",
+     "Docs/ArtStandards.md LT10 gives the four maps to lights chosen for play and LT18 makes small flames marks; LT10 does "
+     "not say that a small flame asks for none.", None, ["A93"]),
+    ("AT1c", AIR, "Fog serves separation first and mood second: dense at the outskirts and in the distance, thin in play.",
+     "Docs/ArtStandards.md LT12 lowers contrast behind characters and never on them, and names no density; fog thick in "
+     "play would sit on them.", J, ["A437"]),
+    ("AT4d", AIR, "On a native-size capture on each bundle the fog shows no crawl, and inside a clearing the player "
+     "stand-in still stands off the ground (M5).",
+     "Our fog is dithered with a 16-step Bayer pattern and nothing smooths it over frames (rendering_design/05-gi-fog.md; "
+     "no TAA, 03-device-options-post.md); FogFrameTests and FogAreaSettingsTests check the fog's build, not a zone's capture.",
+     z("fog capture"), ["A460"]),
+    ("AT4e", AIR, "A layout with a second floor level is flagged to technical art: until the scene's height map exists the "
+     "fog's march stands its layers on the player's feet, so a floor above or below fogs wrongly.",
+     "rendering_design/05-gi-fog.md holds the march's floor plane (R-663) but not what lighting does about a layout that "
+     "has two.", J, ["C182"]),
+    ("GR6b", GRADE, "After every grade change the darkest capture's lowest value, p1, p5 and near-black share are recorded.",
+     "Docs/ArtStandards.md LT14 measures the black point after every grade change and names no measure; these four are "
+     "what GR6a and the bands ME9, ME13 and ME14 read.", z("black point"), ["B399"]),
+]
+
+# Rows the sort marked "same" whose page was read and found to hold all of the rule: each points at the page its sort row
+# names. A "same" row neither here nor placed above fails the check: its page has not been shown to hold all of it.
+# (Review round 3, f-wks3: Docs/ArtStandards.md §3 says each LT rule's full text is in the skill, so a pointer to an LT
+# line holds only a rule the line itself states.)
+HELD = [
+    "A1", "A3", "A7", "A11", "A22", "A32", "A36", "A80", "A83", "A86", "A87", "A88", "A89", "A99", "A102", "A111",
+    "A128", "A140", "A145", "A150", "A157", "A170", "A176", "A179", "A181", "A200", "A204", "A214", "A226", "A234",
+    "A251", "A253", "A267", "A279", "A294", "A326", "A333", "A337", "A388", "A391", "A392", "A400", "A406", "A415",
+    "A429", "A430", "A434", "A443", "A450", "A462", "A469", "A475", "A485",
+    "B1", "B11", "B12", "B17", "B22", "B104", "B108", "B120", "B166", "B175", "B176", "B182", "B184", "B186", "B196",
+    "B214", "B221", "B243", "B252", "B258", "B260", "B265", "B298", "B337", "B341", "B365", "B367", "B371", "B375",
+    "B382", "B385", "B392", "B407", "B415",
+    "C4", "C7", "C14", "C16", "C17", "C18", "C20", "C24", "C27", "C28", "C30", "C33", "C34", "C35", "C36", "C38", "C42",
+    "C45", "C50", "C66", "C139", "C183", "C186", "C187", "C190", "C191", "C192", "C202", "C204", "C205", "C212", "C217",
+    "C220", "C222", "C229", "C231", "C235", "C236", "C237", "C239", "C241", "C245", "C246", "C247", "C249", "C251",
+    "C253", "C256", "C258", "C260", "C262", "C265", "C268", "C299", "C311", "C323", "C328", "C330", "C332", "C336",
+    "C340", "C344", "C346", "C348", "C350", "C352", "C354", "C358", "C366", "C367", "C370", "C379", "C381", "C382",
+    "C386", "C398", "C404", "C431", "C432", "C435", "C436", "C442", "C460", "C477", "C502", "C504",
 ]
 
 # Rules for other roles' areas: proposed, in force when this task lands.  (area, text, why, rows)
@@ -793,8 +841,8 @@ PROPOSALS = [
      ["C277"]),
 ]
 
-# Rule rows whose game page already says all of it (or wins): the skill points there. Rows the sort marked "same", with no
-# part missing, that are not named here point at the page their sort row names. (target, rows)
+# Rule rows whose game page already says all of it (or wins), at a page other than the one the sort row names: the skill
+# points there. Rows listed in HELD point at the page their sort row names. (target, rows)
 POINTERS = [
     ("Docs/ArtStandards.md §2 EA3 (environment art's; filed: lit walls against EA3)", ["A75"]),
     ("Docs/ArtStandards.md LT10; rendering_design/04-area-lights-shadows.md (EmissiveLightPool retired); filed: perf_budgets.json",

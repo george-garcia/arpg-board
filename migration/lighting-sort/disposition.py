@@ -5,12 +5,14 @@
     python3 migration/lighting-sort/disposition.py --apply --from t-b3t7    # also add the records and proposals, then read them back
 
 Reconciles the parsed rows against the sort's own counts (the README's total and each file's summary tables). Fails when
-a rule row is in no place; when a row the sort found on no game page, or only partly on one, is left to its default
-pointer; when a judged row is not a record marked judged; when a record's enforcement is not one the board takes; or
+a rule row is in no place; when a row is left to its default pointer (the page its sort row names) without being listed
+in records.HELD as read and found to hold all of it, or a row so listed is one the sort found on no page or only partly
+on one; when a judged row is not a record marked judged; when a record's enforcement is not one the board takes; or
 when a record names a row that isn't a rule row of the sort. --apply refuses before any write when it has no task for
-the proposals or, inside a board session, is named another task than the session's (board rule propose would give them
-to the session's), stops at the first board command that fails, and succeeds only when every record and proposal reads
-back from the board as written.
+the proposals, when that task is not one board show finds or is closed (it is resolved to its own id first), or, inside a
+board session, when it is named another task than the session's (board rule propose would give them to the session's).
+It makes the proposals before it adds a record, stops at the first board command that fails, and succeeds only when
+every record and proposal reads back from the board as written.
 """
 from __future__ import annotations
 
@@ -112,10 +114,19 @@ def place() -> tuple[dict, dict, list[str]]:
         for r in rs: where[r].append("pointer: " + target)
     for r in where:
         if r not in rows: bad.append("%s is named but is not a rule row of the sort" % r)
+    held = set(R.HELD)
+    for r in R.HELD:
+        if r not in rows: bad.append("%s is held but is not a rule row of the sort" % r)
+        elif rows[r]["state"] != "same": bad.append("%s is held, but the sort found its page %s" % (r, rows[r]["game"][:120]))
+        elif where.get(r): bad.append("%s is held and also placed: %s" % (r, "; ".join(where[r])))
+    for c, k in collections.Counter(R.HELD).items():
+        if k > 1: bad.append("%s is held %d times" % (c, k))
     for r, row in rows.items():
         if not where.get(r):
-            if row["state"] == "same":
+            if r in held and row["state"] == "same":
                 where[r].append("pointer: " + row["game"].split(":", 1)[-1].strip())
+            elif row["state"] == "same":
+                bad.append("%s (same, %s) has no record and no pointer, and its page is not shown to hold all of it (HELD)" % (r, row["enforced"]))
             else:
                 bad.append("%s (%s, %s) has no record and no pointer" % (r, row["state"], row["enforced"]))
         kinds = {w.split(" ")[0] for w in where[r]}
@@ -143,7 +154,8 @@ def write(rows, where) -> str:
            "Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is its sort file and its place among "
            "that file's table rows. A record is a rule in force in the board's `lighting` area, written to the game's "
            "`Docs/Rules/lighting.md` by the next batch; a proposal is a rule for another role's area, in force when the "
-           "task lands; a pointer is a rule a game page already holds in full, which the skill cites instead of restating.", "",
+           "task lands; a pointer is a rule a game page already holds in full, read and found so (`records.HELD` for a row's own "
+           "page, `records.POINTERS` for another), which the skill cites instead of restating.", "",
            "%d rule rows, as the sort's README counts. %d went first to a record, %d to a proposal and %d to a pointer; they "
            "make %d records and %d proposals." % (len(rows), fate["record"], fate["proposal"], fate["pointer"], len(R.RECORDS), len(R.PROPOSALS)), "",
            "| In the game before | record | proposal | pointer |", "|---|---:|---:|---:|"]
@@ -202,8 +214,21 @@ def owner(named: str | None) -> str:
     return task
 
 
+def receiver(task: str, call) -> str:
+    """The task's own id, as board show gives it (a retired board's id finds the task it became), once it is shown to be
+    a task that can take a proposal: board rule propose refuses a closed one."""
+    out = call("show", task).splitlines()
+    head = out[0].split("  ", 1)[0].strip() if out else ""
+    stage = next((l.split("stage: ", 1)[1].split("  ", 1)[0].strip() for l in out if l.startswith("stage: ")), "")
+    if not head.startswith("t-") or not stage: raise Failed("board show %s did not show a task" % task)
+    if stage == "Done": raise Failed("%s is closed: its proposals would be refused, so nothing is written" % head)
+    return head
+
+
 def apply(task: str | None, board: list[str] | None = None, run=None, say=print) -> dict:
-    """Add the records not yet in force as written and the proposals not yet made, then read both back."""
+    """Make the proposals not yet made and add the records not yet in force as written, then read both back. Nothing is
+    written until the proposals' task is resolved and shown open, and the proposals go first: a record is in force the
+    moment it is added, a proposal only when its task lands, so a refusal leaves no record in force."""
     board = board or ["board"]; run = run or _run
     task = owner(task)
 
@@ -212,17 +237,18 @@ def apply(task: str | None, board: list[str] | None = None, run=None, say=print)
         if code != 0: raise Failed("board %s failed (exit %d): %s" % (" ".join(args[:2]), code, out[-400:]))
         return out
 
+    task = receiver(task, call)
     recs, props = expected(task)
     have = _listed(call("rules", "--area", R.L)); proposed = _listed(call("rules", "--proposed"))
     done = collections.Counter()
+    for (area, text, why, _rows), line in zip(R.PROPOSALS, props):
+        if line in proposed: done["proposal kept"] += 1; continue
+        call("rule", "propose", "--area", area, "--text", text, "--why", why, "--from", task); done["proposal made"] += 1
     for (code, section, text, why, e, _rows), line in zip(R.RECORDS, recs):
         if line in have: done["record kept"] += 1; continue
         args = ["rule", "add", "--area", R.L, "--code", code, "--section", section, "--text", text, "--why", why]
         if e: args += ["--enforced", e]
         call(*args); done["record added"] += 1
-    for (area, text, why, _rows), line in zip(R.PROPOSALS, props):
-        if line in proposed: done["proposal kept"] += 1; continue
-        call("rule", "propose", "--area", area, "--text", text, "--why", why, "--from", task); done["proposal made"] += 1
     have = _listed(call("rules", "--area", R.L)); proposed = _listed(call("rules", "--proposed"))
     missing = [l for l in recs if l not in have] + [l for l in props if l not in proposed]
     if missing: raise Failed("%d rules don't read back as written, the first: %s" % (len(missing), missing[0][:200]))
