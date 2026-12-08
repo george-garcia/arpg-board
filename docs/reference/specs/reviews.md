@@ -99,21 +99,24 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 ## 5. The board's own code
 
 - 5.1 When the board repo's main moves, by a batch landing or by George's own merge, the next landing pass
-  fast-forwards the board's checkout (the `board_repo` setting, the one its services run from) to it, then runs
-  `board migrate` from the new code.
+  fast-forwards the board's checkout (the `board_repo` setting, the one its services run from) to it, runs
+  `board migrate` from the checkout's own code and restarts the page if it runs older code.
 - 5.2 A checkout that is not on main, has uncommitted changes or untracked files, or has commits of its own is left
-  as it is, and a fast-forward never overwrites an ignored file. The reason is said once by the pass, and shown among
-  the problems on the page until the checkout can move or has caught up.
+  as it is, and nothing is migrated or restarted from it; a fast-forward never overwrites an ignored file. The reason
+  is said once by the pass, and shown among the problems on the page until the checkout can move or has caught up.
 - 5.3 While a session or a review is running, whatever its task's status, the checkout waits, so a running session
   keeps the code it started with; and no session or review starts while the checkout is being updated.
-- 5.4 An update that changed the code (`board/`, `bin/`, `roster.toml`, `requirements.txt`) restarts the page's
-  service, `arpg-board-page`, if it is running; one that is not running is left stopped and said to be. An update
-  that changed nothing else restarts nothing. The landing
-  pass and the store push start fresh each time and are never restarted.
-- 5.5 Each update is recorded as an event, `board.updated`: the commit it moved from, the one it moved to, the
-  migrations it ran, the services it restarted and those it left stopped. A migration or restart that fails is
-  shown as at 5.2 and tried again on the next pass, and the checkout does not move again until it is done. A pass
-  cut off around the fast-forward is finished by the next. A service that was running before its first restart was
-  tried is restarted on the retry even if the failed try left it stopped or failed.
-- 5.6 One landing pass at a time reads and writes what the update means to do and why the checkout is held; a pass
-  that starts while another is at it leaves the update to that one and changes nothing.
+- 5.4 The page's service, `arpg-board-page`, is restarted when the code its process loaded (`board/`, `bin/`,
+  `roster.toml`, `requirements.txt`) differs from the checkout's, or when it has failed. One that is stopped is left
+  stopped; an update that changed nothing the page loads restarts nothing. A page that does not come up on the
+  checkout's code is shown as a problem until it does, and restarted again on each pass. The landing pass and the
+  store push start fresh each time and are never restarted.
+- 5.5 No file or row holds what an update means to do. Each pass looks at the checkout, origin/main, the store's
+  schema and the page, and does only the steps still owed, each safe to repeat: a pass cut off after any step leaves
+  the next to do only the rest, and a pass with nothing owed changes nothing. A failed fetch is shown as at 5.2 and
+  stops none of the steps on this machine.
+- 5.6 Each action taken is one event, written after it, naming what was seen before and after: `board.moved` (the
+  commit it moved from and to), `board.migrated` (the checkout's commit and the schema before and after) and
+  `board.restarted` (the page's state and code before and after).
+- 5.7 One landing pass at a time looks and acts on the board's own code; a pass that starts while another is at it
+  leaves it to that one and changes nothing.

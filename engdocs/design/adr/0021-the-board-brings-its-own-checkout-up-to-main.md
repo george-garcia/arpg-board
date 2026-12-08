@@ -30,24 +30,32 @@
   for the whole update: merge, migration, restart and event. So a running session keeps the code it started with,
   and a session or review that would start while the checkout moves waits up to two minutes for it. While a
   session holds it the update waits, said once per main commit it waits for; it is not a problem.
-- Before it merges it writes what it means to do (from, to, what to migrate and restart) to its state file, and
-  the next pass reconciles that against HEAD, so a pass cut off around the fast-forward is finished by the next.
-- A second kernel lock, `board-update`, is held by a pass from before it reads that state file to after its last
-  write, waiting on the code lock included. A manual pass that overlaps the timer's finds it taken and leaves the
-  update to the other, so it can never save a stale copy over the intent the other wrote.
-- It then runs the new checkout's own `bin/board migrate`, a fresh process, so the migration is the new code's.
-- When the update changed `board/`, `bin/`, `roster.toml` or `requirements.txt`, it asks
-  `systemctl --user is-active arpg-board-page.service`, and runs `try-restart` only when it is running. One that is
-  stopped is left stopped and recorded as such, never as restarted. That it was running is saved before the first
-  try; a try that failed may leave the page failed, so the next pass runs `restart`, which starts it again, and does
-  not ask `is-active` afresh.
-- It records one event, `board.updated`: from, to, the migrations run and the services restarted. A migration or
-  restart that fails is held as a problem and tried again on the next pass; the event waits for it, and the checkout
-  does not move to a newer main until that update is finished, so a later docs-only merge cannot drop its restart.
+- It keeps no record of what it means to do: the controller pattern of Kubernetes, the idempotent convergence of
+  Ansible and Puppet. Each pass looks at what is and does only the steps still owed, each safe to repeat and each
+  independent of the others: (1) the checkout is behind origin/main and may move, so it fast-forwards; (2) the
+  checkout is on main and clean, so it runs that checkout's own `bin/board migrate`, a fresh process, which does
+  nothing to a store already at its code's schema; (3) the checkout is on main and clean and the page runs older
+  code than it, or has failed, so it restarts the page. A failed fetch is a problem but stops none of these, since
+  each works from what is on this machine. Four review rounds of t-hmv2 found the gaps between doing a step and
+  saving that it was done one by one; with nothing saved there are none.
+- The page says which code it runs: as `board serve` starts, it writes its process id and the commit it loaded
+  (none when that code has uncommitted changes) to `~/.local/state/arpg-board/page/running.json`. The pass believes
+  it only when the id is the unit's main process (`systemctl --user show -p ActiveState -p MainPID`), and restarts a
+  page whose code differs from the checkout's under `board/`, `bin/`, `roster.toml` or `requirements.txt`, or that
+  has failed, with `restart`. A stopped page is left stopped, and one systemd is starting again is left to it. A page
+  that is not running the checkout's code is a problem, and a failed one is restarted again on the next pass.
+- Each action taken is one event, written after it, naming what it saw before and after: `board.moved`,
+  `board.migrated`, `board.restarted`. Nothing else is recorded.
+- What a pass saw wrong it writes to `~/.local/state/arpg-board/update/status.json`, replaced whole each pass: the
+  page shows these problems, and the next pass reads it only to say each problem once. No step is decided by it.
+- A second kernel lock, `board-update`, lets one pass at a time look and act; a manual pass that overlaps the timer's
+  leaves the work to it.
 - It does not reinstall `requirements.txt`; a change there still needs George.
 
 ## Consequences
 
 - A merge on GitHub, the board's or George's, runs within one landing pass of no session running.
-- With seats always busy the update can wait a long time. The page's events show `board.updated` when it happens.
+- With seats always busy the update can wait a long time. The page's events show `board.moved` when it happens.
+- Each pass starts the checkout's `bin/board migrate`, which costs a process and a store connection every two
+  minutes when there is nothing to migrate: that is how the pass learns the schema the checkout's code expects.
 - The tests stand in for systemctl through `BOARD_SYSTEMCTL`, as they do for gh through `BOARD_GH`.

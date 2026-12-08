@@ -371,8 +371,9 @@ def c_watch(s, a):
     if not found: print("Nothing has crashed.")
 
 def c_serve(s, a):
-    from board import page
+    from board import page, update
     httpd = page.serve(a.port)
+    update.announce(page.ROOT)                     # which code this process loaded, for the landing pass to compare
     print("The board's page is at http://127.0.0.1:%d (this machine only). Ctrl-C ends it." % a.port, flush=True)
     try: httpd.serve_forever()
     except KeyboardInterrupt: pass

@@ -160,7 +160,7 @@ async function viewNeeds() {
     '<p><textarea id="ans-' + esc(x.id) + '" aria-label="Your answer" placeholder="Your answer. It is stored on the question; answering starts nothing."></textarea></p><button class="primary" data-answer="' + esc(x.id) + '">Answer</button></div>').join("");
   if (pr.length) h += "<h2>Problems</h2>" + pr.map(x => '<div class="card p"><h3>' + taskLink(x.task_id, x.task_title) + "</h3><div>" + pill(x.stage, "problem") + (x.flag ? ' <span class="muted">' + esc(x.flag) + "</span>" : "") + '</div><div class="actions">' +
     (x.flag ? '<button data-cmd="unflag ' + esc(x.task_id) + '">Clear the flag</button>' : "") + '<button data-task="' + esc(x.task_id) + '">Open</button></div></div>').join("");
-  if (b.length) h += (pr.length ? "" : "<h2>Problems</h2>") + b.map(x => '<div class="card p"><h3>The board\'s own checkout is not brought up to main</h3><div class="muted">' + esc(x.why) + "</div></div>").join("");
+  if (b.length) h += (pr.length ? "" : "<h2>Problems</h2>") + b.map(x => '<div class="card p"><h3>The board\'s own code</h3><div class="muted">' + esc(x.why) + "</div></div>").join("");
   if (m.length) h += "<h2>Only you merge these</h2>" + m.map(x => '<div class="card m"><h3>' + taskLink(x.task_id, x.task_title) + "</h3>" + pill(x.stage, "you") + (x.pr_url ? ' <a href="' + esc(x.pr_url) + '" target="_blank" rel="noopener">Open the pull request</a>' : "") + "</div>").join("");
   return h;
 }

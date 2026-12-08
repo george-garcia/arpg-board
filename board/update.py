@@ -1,53 +1,79 @@
 """The board brings its own checkout up to main. Its services run from George's checkout of the board repo (the
-board_repo setting), so when main moves there, by a board batch landing or by George's own merge, the next landing
-pass fast-forwards that checkout, runs board migrate from the new code and restarts the page, whose process holds
-the old code. The landing pass and the store push start fresh each time and need no restart.
+board_repo setting), so when main moves there, by a board batch landing or by George's own merge, the landing pass
+brings that checkout, the store and the page up to it. The landing pass and the store push start fresh each time and
+need no restart.
+
+It keeps no record of what it meant to do. Each pass looks at what is (the checkout, origin/main, the store's schema,
+the page's unit and the code its process loaded) and does only the steps still owed, each safe to repeat and each
+independent of the others, as a Kubernetes controller or an Ansible run converges on what it is given:
+ 1. the checkout is behind origin/main and may move: fast-forward it, holding the board's code lock alone;
+ 2. the checkout is on main and clean: run its own bin/board migrate, which does nothing to a store already at its
+    schema;
+ 3. the checkout is on main and clean, and the page runs older code than it or has failed: restart the page.
+Each action taken is one event, written after it, naming what was seen before and after. A pass cut off anywhere
+leaves the next to find what is still owed. A failed fetch stops none of the local steps.
 
 It changes nothing in a checkout that is not on main, has uncommitted changes or untracked files or has commits of
-its own, and says why once, on the page's problems. It holds the board's code lock alone (locks.CODE) for the whole
-update, and every session and review shares it for as long as it runs: so a running session keeps the code it
-started with, and none starts while the checkout moves. Its state, what it means to do and why it is held, is read
-and written by one landing pass at a time (locks.UPDATE): a pass that finds another at it leaves it to that one. An update is finished, migrated, restarted and recorded,
-before the checkout moves again. Spec: docs/reference/specs/reviews.md, section 5."""
+its own. What a pass saw wrong, it writes as the update's status, which the page shows as problems and the next pass
+reads only to say each problem once; no step is decided by it. Spec: docs/reference/specs/reviews.md, section 5."""
 from __future__ import annotations
 
-import json, os, subprocess
+import json, os, subprocess, time
 
 from board import locks, migrations, records, workspace
 from board.store import Refused, Store
 
 # What the page's process loads: a change to anything else (docs, tests, specs) leaves it running.
 CODE = ("board/", "bin/", "roster.toml", "requirements.txt")
-SERVICES = ("arpg-board-page.service",)
+PAGE = "arpg-board-page.service"
+PAGE_WAIT = 15                  # the seconds a restarted page has to say it runs the checkout's code
 
 
-def _path() -> str: return os.path.join(locks.state_dir("update"), "board.json")
+def _status_path() -> str: return os.path.join(locks.state_dir("update"), "status.json")
+def _running_path() -> str: return os.path.join(locks.state_dir("page"), "running.json")
 
 
-def state() -> dict:
-    """What the last pass left: why the checkout is held, and an update whose migration or restart is unfinished."""
+def _read(path: str) -> dict:
     try:
-        with open(_path()) as f: return json.load(f)
+        with open(path) as f: return json.load(f)
     except (OSError, ValueError): return {}
 
 
-def _save(st: dict) -> None:
-    with open(_path() + ".tmp", "w") as f: json.dump(st, f, indent=1)
-    os.replace(_path() + ".tmp", _path())
+def _write(path: str, what: dict) -> None:
+    with open(path + ".tmp", "w") as f: json.dump(what, f, indent=1)
+    os.replace(path + ".tmp", path)
+
+
+def status() -> dict:
+    """What the last pass saw: its problems, and the main commit it waits for a session to end to move to."""
+    return _read(_status_path())
+
+
+def announce(root: str) -> None:
+    """The page, as it starts: which process it is and the commit whose code it loaded (None when its code has
+    uncommitted changes, so no commit names it)."""
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True)
+    dirty = subprocess.run(["git", "status", "--porcelain", "--", *CODE], cwd=root, capture_output=True, text=True)
+    code = head.stdout.strip() if head.returncode == 0 and dirty.returncode == 0 and not dirty.stdout.strip() else None
+    _write(_running_path(), {"pid": os.getpid(), "code": code})
 
 
 def _git(repo: str, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True)
 
 
+def _head(repo: str) -> str: return _git(repo, "rev-parse", "HEAD").stdout.strip()
+
+
 def held_by(repo: str, head: str, target: str) -> str | None:
-    """Why the checkout may not be fast-forwarded to target, or None when it may."""
+    """Why the checkout is not plainly on main, so that nothing may move, migrate or restart from it; None when it is."""
     branch = _git(repo, "symbolic-ref", "--quiet", "--short", "HEAD").stdout.strip()
     if branch != "main": return "it is on %s, not main" % (branch or "no branch (a detached HEAD)")
     changed = _git(repo, "status", "--porcelain", "--untracked-files=all").stdout.splitlines()
     if changed: return "it has uncommitted changes or untracked files (%s)" % ", ".join(l[3:] for l in changed[:4])
-    own = _git(repo, "rev-list", "--count", target + ".." + head).stdout.strip()
-    if own and own != "0": return "it has %s commit(s) of its own that are not on main" % own
+    if target:
+        own = _git(repo, "rev-list", "--count", target + ".." + head).stdout.strip()
+        if own and own != "0": return "it has %s commit(s) of its own that are not on main" % own
     return None
 
 
@@ -57,15 +83,9 @@ def _busy() -> list[str]:
     return sorted(n[5:] for n in names if locks.holder(n) is not None)
 
 
-def _hold(st: dict, why: str) -> list[str]:
-    """Note why the checkout is held, and say it once: again only when the reason changes."""
-    if (st.get("held") or {}).get("why") == why: _save(st); return []
-    st["held"] = {"why": why}; _save(st)
-    return ["the board's own checkout is not brought up to main: %s" % why]
-
-
-def _code_changed(repo: str, a: str, b: str) -> bool:
-    return _git(repo, "diff", "--quiet", a, b, "--", *CODE).returncode != 0
+def _code_changed(repo: str, a: str | None, b: str) -> bool:
+    """Whether the code the page loads differs between two commits; an unknown commit differs."""
+    return not a or _git(repo, "diff", "--quiet", a, b, "--", *CODE).returncode != 0
 
 
 def _systemctl(*args: str) -> subprocess.CompletedProcess:
@@ -73,93 +93,105 @@ def _systemctl(*args: str) -> subprocess.CompletedProcess:
 
 
 def step(store: Store) -> list[str]:
-    """Bring the board's checkout up to origin/main when it may move, then migrate and restart. Returns what it did."""
+    """One pass: do what is still owed to bring the checkout, the store and the page up to main. Returns what it did
+    and each problem it sees that the last pass did not."""
     try: repo = records.path_setting(store, "board_repo")
     except Refused: return []
-    if not repo or not os.path.exists(os.path.join(repo, ".git")): return []
-    turn = locks.take(locks.UPDATE, what="update")    # one pass at a time reads and writes the update's state
+    if not repo or not all(os.path.exists(os.path.join(repo, p)) for p in (".git", "bin/board")): return []    # not the board's checkout
+    turn = locks.take(locks.UPDATE, what="update")    # one pass at a time looks and acts
     if not turn: return []                         # another pass is at it, and says what it does
     try: return _step(store, repo)
     finally: turn.release()
 
 
 def _step(store: Store, repo: str) -> list[str]:
-    st = state()
+    was, problems, did, waits = status(), [], [], None
     try: workspace.git(repo, "fetch", "--quiet", "origin", "main")
-    except workspace.GitFailed as e: return _hold(st, "git fetch failed (%s)" % str(e)[:160])
-    head = _git(repo, "rev-parse", "HEAD").stdout.strip()
+    except workspace.GitFailed as e: problems.append("git fetch failed in the board's own checkout (%s)" % str(e)[:160])
+    head = _head(repo)
     target = _git(repo, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main").stdout.strip()
-    if not st.get("pending") and (not target or head == target):
-        if st.pop("held", None) is not None or st.pop("waits", None) is not None: _save(st)
+    why = held_by(repo, head, target)
+    if why:                                        # George's checkout: nothing moves, migrates or restarts from it
+        if target and head != target: problems.append("the board's own checkout is not brought up to main: " + why)
+    else:
+        code = None
+        try:
+            if target and head != target:          # 1. behind main
+                code = locks.take(locks.CODE, what="update")
+                if not code: waits = target        # a session or a review runs on the code as it is
+                else:
+                    did += _fast_forward(store, repo, head, target, problems); head = _head(repo)
+            did += _migrate(store, repo, head, problems)          # 2.
+            did += _page(store, repo, head, problems)             # 3.
+        finally:
+            if code: code.release()
+    _write(_status_path(), {"problems": problems, "waits": waits})
+    said = [p for p in problems if p not in (was.get("problems") or [])]
+    if waits and was.get("waits") != waits:
+        said.append("the board's own checkout waits for %s to end before it moves to main (%s)" % (", ".join(_busy()) or "a session", waits[:8]))
+    return did + said
+
+
+def _fast_forward(store: Store, repo: str, head: str, target: str, problems: list) -> list[str]:
+    m = _git(repo, "merge", "--ff-only", "--no-overwrite-ignore", "--quiet", target)
+    now = _head(repo)
+    if now != head:
+        with store.change("board.moved", **{"from": head[:12], "to": now[:12]}): pass
+    if m.returncode != 0:
+        problems.append("the board's own checkout is not brought up to main: git merge --ff-only failed (%s)" % (m.stderr or m.stdout).strip()[-160:])
+    return ["the board's own checkout moved from %s to %s" % (head[:8], now[:8])] if now != head else []
+
+
+def _migrate(store: Store, repo: str, head: str, problems: list) -> list[str]:
+    """Run the checkout's own board migrate, a fresh process, so the migrations are its code's."""
+    before = migrations.version(store)
+    r = subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True, text=True)
+    after = migrations.version(store)
+    if r.returncode != 0: problems.append("board migrate from %s failed (%s)" % (head[:8], (r.stderr or r.stdout).strip()[-200:]))
+    if after == before: return []
+    with store.change("board.migrated", **{"code": head[:12], "from": before, "to": after}): pass
+    return ["board migrate from %s brought the store from schema %d to %d" % (head[:8], before, after)]
+
+
+def _unit() -> tuple[str, int]:
+    """The page unit's state and main process, as systemd sees them now."""
+    r = _systemctl("show", "-p", "ActiveState", "-p", "MainPID", PAGE)
+    if r.returncode != 0: raise OSError((r.stderr or r.stdout).strip()[-160:])
+    props = dict(l.split("=", 1) for l in r.stdout.splitlines() if "=" in l)
+    return props.get("ActiveState", ""), int(props.get("MainPID") or 0)
+
+
+def _runs() -> tuple[str, str | None]:
+    """The page's state, and the commit whose code its running process loaded (None when it says none)."""
+    state, pid = _unit()
+    said = _read(_running_path())
+    return state, (said.get("code") if state == "active" and pid and said.get("pid") == pid else None)
+
+
+def _page(store: Store, repo: str, head: str, problems: list) -> list[str]:
+    """Restart the page when it runs older code than the checkout or has failed. One George stopped is left stopped,
+    and one systemd is starting again is left to it. Any but a stopped one is a problem until it runs the checkout's
+    code."""
+    try: state, code = _runs()
+    except OSError as e: problems.append("systemctl could not say whether %s runs (%s)" % (PAGE, e)); return []
+    if not (state == "failed" or (state == "active" and _code_changed(repo, code, head))):
+        if state not in ("active", "inactive"): _not_on(head, state, problems)        # systemd is starting it again
         return []
-    if not st.get("pending"):                      # George's to mend comes before waiting on a session
-        why = held_by(repo, head, target)
-        if why: return _hold(st, why)
-    lock = locks.take(locks.CODE, what="update")
-    if not lock:                                   # a session or a review runs on the code as it is
-        if st.get("waits") == target: return []
-        st["waits"] = target; _save(st)
-        busy = _busy()
-        return ["the board's own checkout waits for %s to end before it moves to main (%s)" % (", ".join(busy) or "a session", target[:8])]
-    try: return _update(store, repo, st, target)
-    finally: lock.release()
-
-
-def _update(store: Store, repo: str, st: dict, target: str) -> list[str]:
-    """With the code lock held alone: finish the update in hand, then move to target and finish that."""
-    did = []
+    r = _systemctl("restart", PAGE)
+    end = time.monotonic() + PAGE_WAIT
     while True:
-        head = _git(repo, "rev-parse", "HEAD").stdout.strip()
-        p = st.get("pending")
-        if p and not p["merged"]:                  # the last pass meant to move the checkout and was cut off: did it?
-            if head == p["from"]: st.pop("pending"); p = None
-            else: p.update(to=head, restart=_code_changed(repo, p["from"], head), merged=True); _save(st)
-        if not p:
-            if not target or head == target:
-                if st.pop("held", None) is not None or st.pop("waits", None) is not None: _save(st)
-                return did
-            why = held_by(repo, head, target)
-            if why: return did + _hold(st, why)
-            p = st["pending"] = {"from": head, "to": target, "merged": False, "migrate": True, "restart": _code_changed(repo, head, target),
-                                 "ran": [], "restarted": [], "stopped": []}
-            _save(st)                              # what it means to do is written before it does it
-            m = _git(repo, "merge", "--ff-only", "--no-overwrite-ignore", "--quiet", target)
-            if m.returncode != 0:
-                st.pop("pending"); return did + _hold(st, "git merge --ff-only failed (%s)" % (m.stderr or m.stdout).strip()[-160:])
-            p["merged"] = True; st.pop("waits", None); st.pop("held", None); _save(st)
-            did.append("the board's own checkout moved from %s to %s" % (head[:8], target[:8]))
-        why = _finish(store, repo, p, lambda: _save(st))
-        _save(st)
-        if why: return did + _hold(st, why)
-        with store.change("board.updated", **{"from": p["from"][:12], "to": p["to"][:12], "migrations": p["ran"],
-                                              "restarted": p["restarted"], "left_stopped": p["stopped"]}): pass
-        st.pop("pending"); st.pop("held", None); _save(st)
-        ran = ("; board migrate ran schema %s" % ", ".join(map(str, p["ran"]))) if p["ran"] else "; the store needed no migration"
-        did.append("the board runs %s now%s%s%s" % (p["to"][:8], ran, "; restarted " + ", ".join(p["restarted"]) if p["restarted"] else "",
-                                                   "; %s was not running and is left stopped" % ", ".join(p["stopped"]) if p["stopped"] else ""))
+        try: now, now_code = _runs()
+        except OSError: now, now_code = "unknown", None
+        if (now == "active" and now_code) or now == "failed" or time.monotonic() >= end: break
+        time.sleep(0.2)
+    with store.change("board.restarted", **{"unit": PAGE, "before": {"state": state, "code": code[:12] if code else None},
+                                            "after": {"state": now, "code": now_code[:12] if now_code else None}}): pass
+    was = "it had failed" if state == "failed" else "it ran %s" % (code[:8] if code else "code no commit names")
+    err = (" (%s)" % (r.stderr or r.stdout).strip()[-160:]) if r.returncode != 0 else ""
+    if now == "active" and not _code_changed(repo, now_code, head): return ["restarted %s: %s; it runs %s now" % (PAGE, was, head[:8])]
+    _not_on(head, now, problems, err)
+    return ["restarted %s: %s" % (PAGE, was)]
 
 
-def _finish(store: Store, repo: str, p: dict, save) -> str | None:
-    """Migrate the store from the checkout's new code and restart what runs the old. Why it could not, or None.
-    Whether a unit ran is asked once, before its first restart, and saved: a restart that failed may leave it failed,
-    and the next pass restarts it still, with restart, which starts it again, not try-restart, which would not."""
-    if p["migrate"]:
-        before = migrations.version(store)
-        r = subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True, text=True)
-        if r.returncode != 0: return "board migrate failed (%s)" % (r.stderr or r.stdout).strip()[-200:]
-        p["ran"] = list(range(before + 1, migrations.version(store) + 1)); p["migrate"] = False
-    if p["restart"]:
-        running = p.setdefault("running", [])
-        for unit in [u for u in SERVICES if u not in p["restarted"] + p["stopped"]]:
-            retry = unit in running                    # it ran before the first try: whatever it is now, it is restarted
-            if not retry:
-                r = _systemctl("is-active", unit); now = r.stdout.strip()
-                if now in ("inactive", "failed"): p["stopped"].append(unit); continue      # not running: nothing holds the old code
-                if now not in ("active", "activating", "reloading"):
-                    return "systemctl could not say whether %s runs (%s)" % (unit, (r.stderr or r.stdout).strip()[-160:])
-                running.append(unit); save()           # the intent is written before the restart is tried
-            r = _systemctl("restart" if retry else "try-restart", unit)
-            if r.returncode != 0: return "systemctl could not restart %s (%s)" % (unit, (r.stderr or r.stdout).strip()[-160:])
-            p["restarted"].append(unit)
-        p["restart"] = False
-    return None
+def _not_on(head: str, state: str, problems: list, err: str = "") -> None:
+    problems.append("%s does not run the board's checkout (%s): it is %s%s" % (PAGE, head[:8], state if state != "active" else "not yet on it", err))
