@@ -97,7 +97,7 @@ CREATE TABLE runs (
   CONSTRAINT run_kind       CHECK (kind IN ('work', 'review', 'talk')),
   CONSTRAINT run_started_by CHECK (started_by IN ('george', 'autopilot')),
   CONSTRAINT run_declared   CHECK (declared IS NULL OR declared IN ('done', 'split', 'asking')),
-  CONSTRAINT run_ended_as   CHECK (ended_as IS NULL OR ended_as IN ('done', 'split', 'asking', 'badly', 'crashed')),
+  CONSTRAINT run_ended_as   CHECK (ended_as IS NULL OR ended_as IN ('done', 'split', 'asking', 'badly', 'crashed', 'stopped')),
   CONSTRAINT run_task FOREIGN KEY (task_id) REFERENCES tasks (id)
 );
 
@@ -154,3 +154,6 @@ CREATE TABLE events (
   task_id VARCHAR(12),
   details MEDIUMTEXT
 );
+
+-- The number of this schema. board/migrations.py brings an older store up to it.
+INSERT INTO settings (name, value, changed_at) VALUES ('schema', '2', NOW());

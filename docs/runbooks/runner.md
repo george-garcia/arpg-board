@@ -1,0 +1,57 @@
+---
+title: The runner: starting, watching and stopping sessions
+description: How a task's session is run on this machine, where its files are, and what to do when one goes wrong.
+---
+
+## Day to day
+
+```
+board ready                 # what could start
+board start t-4k2m          # start it in the background; returns when the session is running
+board status                # each seat, who holds the Unity Editor and batch Unity, each session's size
+board log t-4k2m -f         # read what the session is doing, live
+board stop t-4k2m           # end the session; the task is open again and flagged "stopped"
+board tidy --dry-run        # which finished workspaces would be removed, and why the rest are kept
+```
+
+`board start t-4k2m --here` runs the session in this terminal until it ends, which is the easiest way to see a
+failure.
+
+## Where things are
+
+| What | Where |
+|---|---|
+| A task's workspace | The folder named after the task, under the `workspaces` setting (`~/dev/arpg-workspaces`) |
+| A session's files | `~/.local/state/arpg-board/runs/<session id>/`: its system prompt, first message, settings, size and full output |
+| Seats and locks | `~/.local/state/arpg-board/locks/`. Never delete these: a lock is free when no process holds it |
+| A background runner | A systemd unit named `board-run-<task>-<time>`; `journalctl --user -u 'board-run-*'` shows what it printed |
+
+A session can be opened again to look at with `claude --resume <session id>`, from its workspace.
+
+## When a task is flagged
+
+A flagged task can't start. `board show <task>` says why; `board unflag <task>` clears it.
+
+| Flag | What happened | What to do |
+|---|---|---|
+| ended badly | The session ended without `board done`, `board split` or `board ask`. The flag says how: stopped by itself, reached the turn cap, reached the spend cap, or exited | Read `board log <task>`. Its commits are in the workspace. Unflag and start it again, or change the task first |
+| stopped | George ran `board stop` | Unflag when it should run again |
+| crashed | The runner died: killed, or the machine went down | `board watch` set it open. Its workspace is intact. Unflag and start it again |
+| not pushed | The work is done and committed, but the push or the pull request failed | Fix what the flag names (GitHub sign-in, network), then `board push <task>` |
+
+## When something else is wrong
+
+| What you see | Why | What to do |
+|---|---|---|
+| A task shows as Crashed | Its runner is gone and `board watch` has not run since | Run `board watch` |
+| "no seat is free" | Every seat has a session | `board status`; wait, stop one, or raise `seats` in settings |
+| "the Unity Editor is held by ..." | Another editor task is running | Wait for it or stop it |
+| "nobody can work ... yet" | The task's owner is a role with no agent that can run | `board roster`; give the task to another role with `board owner`, or build the role |
+| "the store refused this: ... run_ended_as" | The store's tables are older than the code | `board migrate` |
+| A session is refused commands it needs | The list of what a session may run is short on purpose | The refused commands are at the end of the session's output; add the program to `board/session.py` |
+
+## Settings the runner reads
+
+`board settings` shows them all. Those that matter here: `seats`, `context_warn`, `context_stop`, `max_turns`,
+`task_spend_cap`, `helper_sessions`, `model`, `effort`, `game_repo`, `workspaces`, `editor_checkout`, `copy_page`,
+`design_page`.

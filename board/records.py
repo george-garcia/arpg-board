@@ -1,7 +1,7 @@
 """George's records: decisions (why, and when), the rules in force that they set, and the board's settings."""
 from __future__ import annotations
 
-import datetime
+import datetime, os
 
 from board import tasks
 from board.store import Refused, Store, now
@@ -15,7 +15,31 @@ SETTINGS = {
     "reviewer":         ("codex", "which reviewer reads pull requests: codex or neon", lambda v: v in ("codex", "neon")),
     "autopilot":        ("off", "whether autopilot may start tasks: on or off", lambda v: v in ("on", "off")),
     "stalled_minutes":  ("10", "minutes of silence before a session counts as stalled", lambda v: v.isdigit() and int(v) >= 1),
+    "game_repo":        ("~/dev/ARPG", "the game's checkout that task workspaces are made from", lambda v: _is_path(v)),
+    "workspaces":       ("~/dev/arpg-workspaces", "the folder task workspaces are made in", lambda v: _is_path(v)),
+    "editor_checkout":  ("none", "the game checkout the open Unity Editor uses, or none", lambda v: v == "none" or _is_path(v)),
+    "copy_page":        ("Docs/Reference/PoE2CopyWork.md", "the copy-work page, inside the game repo", lambda v: _is_inside(v)),
+    "design_page":      ("Docs/Reference/PoE2DesignWork.md", "the design-work page, inside the game repo", lambda v: _is_inside(v)),
+    "task_spend_cap":   ("25", "dollars one session may spend, at list prices", lambda v: _is_number(v) and float(v) > 0),
+    "max_turns":        ("400", "turns one session may take", lambda v: v.isdigit() and int(v) >= 5),
+    "helper_sessions":  ("4", "helper sessions one session may start", lambda v: v.isdigit() and int(v) <= 20),
+    "model":            ("default", "the model sessions use when the roster names none, or default", lambda v: bool(v) and " " not in v),
+    "effort":           ("default", "how hard sessions think when the roster doesn't say: low, medium, high, xhigh, max or default",
+                         lambda v: v in ("low", "medium", "high", "xhigh", "max", "default")),
 }
+
+
+def _is_path(v: str) -> bool: return v.startswith(("/", "~/")) and ".." not in v.split("/")
+def _is_inside(v: str) -> bool: return bool(v.strip()) and not v.startswith(("/", "~")) and ".." not in v.split("/")
+def _is_number(v: str) -> bool:
+    try: float(v); return True
+    except ValueError: return False
+
+
+def path_setting(store: Store, name: str) -> str | None:
+    """A setting that names a folder, with ~ opened out. None when it is set to none."""
+    v = setting(store, name)
+    return None if v == "none" else os.path.expanduser(v)
 
 
 def _next_decision(cur) -> str:

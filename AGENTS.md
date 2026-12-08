@@ -14,11 +14,11 @@ see `docs/reference/specs/prose.md` for what may be written where.
 | `engdocs/design/adr/` | One decision record per design decision, numbered, never edited after acceptance |
 | `docs/reference/specs/` | Normative specs. Every numbered rule is named by a test |
 | `docs/` | How to use the board: runbooks, generated reference, specs. `docs/index.md` lists every page |
-| `board/` | The code: `schema.sql`, the store, tasks, questions, records, the tree, import, the commands |
+| `board/` | The code: `schema.sql`, the store, tasks, questions, records, the tree, import, the commands; the runner (`runner.py`, `locks.py`, `workspace.py`, `context.py`, `session.py`, `hooks.py`) |
 | `checks/prose_gate.py` | Fails when prose does what only code may do |
 | `roster.toml`, `skills/` | The roles, and each built role's craft skill |
 | `service/` | The systemd units for the store and its push to GitHub |
-| `tests/` | One throwaway Dolt server per run, a fresh database per test |
+| `tests/` | One throwaway Dolt server per run, a fresh database per test. `fake_claude.py` and `fake_gh.py` stand in for Claude Code and gh |
 | `migration/` | Exports from the retired boards and the pages built from them |
 | `spikes/` | Throwaway experiments from Phase 0 |
 
@@ -35,4 +35,4 @@ A test that enforces a spec rule names it in its docstring, as `spec: store 3.4`
 
 ## Status
 
-Phase 1 (the store and its commands) is built. Phase 2 is the runner that starts sessions.
+Phases 1 (the store and its commands) and 2 (the runner that starts sessions) are built. Phase 2b is reviews and landing.
