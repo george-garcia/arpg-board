@@ -45,12 +45,11 @@ def prepare(store: Store, board, task: dict) -> tuple[str, str]:
             if not folder: raise Refused("%s needs the Unity Editor, and the editor_checkout setting is not set" % task["id"])
             if not os.path.isdir(os.path.join(folder, ".git")) and not os.path.isfile(os.path.join(folder, ".git")):
                 raise Refused("the editor_checkout setting names %s, which is not a git checkout" % folder)
-            if dirty(folder):
-                raise Refused("the editor checkout has uncommitted changes on branch %s: commit or discard them first"
-                              % git(folder, "rev-parse", "--abbrev-ref", "HEAD"))
+            leave(store, folder)                   # whatever a dead runner left is saved under its own task first
             git(folder, "fetch", "--quiet", "origin", "main")
             if _has_branch(folder, branch): git(folder, "checkout", "--quiet", branch)
             else: git(folder, "checkout", "--quiet", "-b", branch, MAIN)
+            unpark(folder, owner["id"])
             return folder, branch
         folder = os.path.join(records.path_setting(store, "workspaces"), owner["id"])
         if os.path.exists(os.path.join(folder, ".git")):
@@ -63,6 +62,50 @@ def prepare(store: Store, board, task: dict) -> tuple[str, str]:
         return folder, branch
     except GitFailed as e:
         raise Refused("the workspace could not be made: %s" % e) from e
+
+
+PARKED = "refs/board/parked/"
+
+
+def leave(store: Store, folder: str) -> str | None:
+    """Clear the editor's folder for the next task: save whatever is uncommitted under the task whose branch the
+    folder is on, reset the folder, and take it off that branch. Nothing is deleted; files git ignores (Unity's
+    Library) stay where they are. Returns the name the work was saved under, or None when there was none."""
+    branch = git(folder, "rev-parse", "--abbrev-ref", "HEAD")
+    saved = None
+    if dirty(folder):
+        task = store.one("SELECT id FROM tasks WHERE branch = %s AND origin <> 'review' ORDER BY created_at LIMIT 1", branch)
+        saved = task["id"] if task else "unknown-" + git(folder, "rev-parse", "--short", "HEAD") + "-" + str(os.getpid())
+        git(folder, "add", "-A")
+        tree = git(folder, "write-tree")
+        parents = ["-p", "HEAD"]
+        if _has_ref(folder, PARKED + saved): parents += ["-p", PARKED + saved]     # an earlier save not yet put back: keep it reachable
+        commit = git(folder, "-c", "user.name=board", "-c", "user.email=board@board", "commit-tree", tree, *parents, "-m", "Work parked by the board for " + saved)
+        git(folder, "update-ref", PARKED + saved, commit)
+        git(folder, "reset", "--quiet", "--hard", "HEAD")
+        git(folder, "clean", "--quiet", "-fd")
+    if branch != "HEAD": git(folder, "checkout", "--quiet", "--detach", MAIN)
+    return saved
+
+
+def unpark(folder: str, task_id: str) -> bool:
+    """Put a task's saved work back into the editor's folder, as uncommitted changes, when it starts again."""
+    ref = PARKED + task_id
+    if not _has_ref(folder, ref): return False
+    git(folder, "read-tree", "-u", "--reset", ref)         # the folder becomes exactly what was saved
+    git(folder, "reset", "--quiet")                       # and all of it shows as uncommitted again
+    git(folder, "update-ref", "-d", ref)
+    return True
+
+
+def parked(repo: str) -> list[str]:
+    """The names work is saved under in the editor's folder."""
+    out = git(repo, "for-each-ref", "--format=%(refname)", PARKED)
+    return [r[len(PARKED):] for r in out.splitlines() if r]
+
+
+def _has_ref(repo: str, ref: str) -> bool:
+    return subprocess.run(["git", "rev-parse", "--verify", "--quiet", ref], cwd=repo, capture_output=True).returncode == 0
 
 
 def _has_branch(repo: str, branch: str) -> bool:
@@ -111,10 +154,9 @@ def tidy(store: Store, dry_run: bool = False) -> tuple[list[str], list[tuple[str
     """Remove the workspace of every closed task whose work is safe on GitHub. Returns (removed, [(kept, why)])."""
     root = records.path_setting(store, "workspaces"); repo = records.path_setting(store, "game_repo")
     removed, kept = [], []
-    if not os.path.isdir(root): return removed, kept
     try: git(repo, "fetch", "--quiet", "--prune", "origin")
     except GitFailed as e: raise Refused("could not ask GitHub what is pushed, so nothing was removed: %s" % e) from e
-    for name in sorted(os.listdir(root)):
+    for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
         folder = os.path.join(root, name)
         if not os.path.isdir(folder): continue
         task = store.one("SELECT id, status, pull_request FROM tasks WHERE id = %s", name)
@@ -133,6 +175,14 @@ def tidy(store: Store, dry_run: bool = False) -> tuple[list[str], list[tuple[str
             why = "git could not say: %s" % e
         if why is None: removed.append(folder)
         else: kept.append((folder, why))
+    editor = records.path_setting(store, "editor_checkout")
+    for name in parked(editor) if editor and os.path.exists(os.path.join(editor, ".git")) else []:
+        task = store.one("SELECT status FROM tasks WHERE id = %s", name)    # work saved from the editor's folder
+        if task and task["status"] == "closed":
+            if not dry_run: git(editor, "update-ref", "-d", PARKED + name)
+            removed.append("what %s left uncommitted in the editor's folder" % name)
+        else:
+            kept.append(("what %s left uncommitted in the editor's folder" % name, "its task is not closed" if task else "it belongs to no task: look at it with git show %s%s" % (PARKED, name)))
     if removed and not dry_run:
         with store.change("tidy", removed=[os.path.basename(f) for f in removed]): pass
     return removed, kept

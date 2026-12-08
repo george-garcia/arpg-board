@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted by George, 7 Dec 2026 |
 | Date | 2026-12-07 |
-| Decisions behind it | `adr/0001` to `adr/0009` |
+| Decisions behind it | `adr/0001` to `adr/0010` |
 
 Section 11 lists what George decided. `adr/0009` records what building the runner settled.
 
@@ -176,7 +176,8 @@ A crashed task that is started again works in the same workspace, with its commi
    such tasks running together; each Unity launch inside a session still takes the game's own slot, which is what
    protects the machine's memory.
 3. Makes the workspace: a git worktree of the game repo on the task's own branch, from fresh main. A review-fix
-   task uses its parent's branch instead. An editor task uses the editor's checkout (open question Q2).
+   task uses its parent's branch instead. An editor task uses the editor's checkout, which the runner clears when the
+   session ends: what is uncommitted is saved under the task and put back when it starts again (`adr/0010`).
 4. Builds the session's context in code:
    - **System prompt**: the role's one-paragraph identity from the roster, its skill file or files, and the copy or
      design work page if standing orders name one.

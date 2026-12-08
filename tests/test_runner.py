@@ -106,20 +106,71 @@ class Workspaces(RunnerCase):
         self.assertEqual((fix["status"], fix["branch"], fix["pull_request"]), ("review", "task/" + t, self.row(t)["pull_request"]))
         self.assertIn("fix", sh(self.origin, "git log --format=%s task/" + t))
 
+    def editor(self):
+        sh(self.tmp, "git clone -q origin.git editor"); folder = os.path.join(self.tmp, "editor")
+        with open(os.path.join(folder, ".gitignore"), "w") as f: f.write("Library/\n")
+        sh(folder, "git add -A && git commit -qm ignore && git push -q origin HEAD:main")
+        os.makedirs(os.path.join(folder, "Library")); sh(folder, "echo cache > Library/import.bin")     # Unity's import cache
+        records.set_setting(self.store, "editor_checkout", folder)
+        return folder
+
     def test_an_editor_task_works_in_the_editors_checkout(self):
         """spec: runner 2.3"""
         t = self.task("Light the culverts", needs=["editor"])
         with self.assertRaises(Refused) as r: self.run_task(t)
         self.assertIn("the editor_checkout setting is not set", str(r.exception))
-        sh(self.tmp, "git clone -q origin.git editor"); editor = os.path.join(self.tmp, "editor")
-        records.set_setting(self.store, "editor_checkout", editor)
-        sh(editor, "echo half > half.txt")
-        with self.assertRaises(Refused) as r: self.run_task(t)
-        self.assertIn("the editor checkout has uncommitted changes on branch main", str(r.exception))
-        os.unlink(os.path.join(editor, "half.txt"))
-        out = self.run_task(t, [{"sh": DONE}])
-        self.assertEqual(self.fake(out)["cwd"], editor); self.assertEqual(sh(editor, "git rev-parse --abbrev-ref HEAD"), "task/" + t)
+        editor = self.editor()
+        sh(self.tmp, "cd other 2>/dev/null || git clone -q origin.git other && cd other && git pull -q && echo new > new.txt && git add -A && git commit -qm new && git push -q origin main")
+        out = self.run_task(t, [{"sh": "git rev-parse --abbrev-ref HEAD && ls"}, {"sh": DONE}])
+        self.assertEqual(self.fake(out)["cwd"], editor)
+        said = self.shell_log(out)[0]["out"]
+        self.assertIn("task/" + t, said); self.assertIn("new.txt", said)        # its own branch, from fresh main
         self.assertFalse(os.path.exists(os.path.join(self.workspaces, t)))
+
+    def test_when_an_editor_session_ends_the_folder_is_cleared_and_nothing_is_lost(self):
+        """spec: runner 2.5"""
+        editor = self.editor(); t = self.task("Light the culverts", needs=["editor"])
+        out = self.run_task(t, [{"sh": "echo half > half.txt && echo changed >> .gitignore && git rm -q Docs/Reference/PoE2CopyWork.md"}])
+        self.assertEqual(out["ended"], "badly")
+        self.assertEqual(sh(editor, "git status --porcelain"), "")              # clean for whoever is next
+        self.assertEqual(sh(editor, "git rev-parse --abbrev-ref HEAD"), "HEAD")  # and off the task's branch
+        self.assertEqual(sh(editor, "git rev-parse HEAD"), sh(editor, "git rev-parse origin/main"))
+        self.assertEqual(sh(editor, "cat Library/import.bin"), "cache")          # Unity's cache is left alone
+        self.assertEqual(workspace.parked(editor), [t])
+        self.assertIn("half.txt", sh(editor, "git show --stat --format= refs/board/parked/" + t))
+        self.assertIsNone(locks.holder(locks.EDITOR))
+        # a session that finishes and then leaves files behind: the work is pushed, the leftovers saved, the folder clear
+        d = self.task("Bake the arena", needs=["editor"])
+        done = self.run_task(d, [{"sh": COMMIT}, {"sh": DONE}, {"sh": "echo regenerated > Prefab.meta"}])
+        self.assertEqual((done["ended"], self.row(d)["status"]), ("done", "review"))
+        self.assertEqual(sh(editor, "git status --porcelain"), ""); self.assertEqual(sorted(workspace.parked(editor)), sorted([t, d]))
+        with self.store.change("test") as (cur, _): cur.execute("UPDATE tasks SET status = 'closed' WHERE id = %s", (d,))
+        removed, kept = workspace.tidy(self.store)
+        self.assertEqual(removed, ["what %s left uncommitted in the editor's folder" % d])
+        self.assertEqual(kept, [("what %s left uncommitted in the editor's folder" % t, "its task is not closed")])
+        self.assertEqual(workspace.parked(editor), [t])
+
+    def test_saved_work_goes_back_to_its_task_and_a_dead_runners_leftovers_are_saved_at_the_next_start(self):
+        """spec: runner 2.6"""
+        editor = self.editor(); a = self.task("Light the culverts", needs=["editor"]); b = self.task("Bake the arena", needs=["editor"])
+        self.run_task(a, [{"sh": COMMIT}, {"sh": "echo half > half.txt && echo changed >> Docs/Reference/PoE2CopyWork.md"}])
+        seen = self.shell_log(self.run_task(b, [{"sh": "ls; git status --porcelain"}, {"sh": DONE}]))[0]["out"]
+        self.assertNotIn("half.txt", seen); self.assertNotIn("work.txt", seen)  # the next task sees none of it
+        tasks.flag(self.store, a, None)
+        again = self.run_task(a, [{"sh": "cat half.txt work.txt; git status --porcelain"}, {"sh": "git add -A && git commit -qm rest"}, {"sh": DONE}])
+        said = self.shell_log(again)[0]["out"]
+        self.assertIn("half\nwork\n", said); self.assertIn(" M Docs/Reference/PoE2CopyWork.md", said); self.assertIn("?? half.txt", said)
+        self.assertEqual(workspace.parked(editor), []); self.assertEqual(self.row(a)["status"], "review")
+        # a runner that died could clear nothing: the folder is still on its task's branch, with loose work in it
+        c = self.task("Fog the cistern", needs=["editor"])
+        sh(editor, "git checkout -q -b task/%s origin/main && echo lost > lost.txt" % c)
+        with self.store.change("test") as (cur, _): cur.execute("UPDATE tasks SET branch = %s WHERE id = %s", ("task/" + c, c))
+        seen = self.shell_log(self.run_task(b2 := self.task("Another bake", needs=["editor"]), [{"sh": "ls"}, {"sh": DONE}]))[0]["out"]
+        self.assertNotIn("lost.txt", seen); self.assertEqual(workspace.parked(editor), [c])
+        self.assertEqual(sh(editor, "git show refs/board/parked/%s:lost.txt" % c), "lost")
+        sh(editor, "echo stray > stray.txt")                                    # loose work on no task's branch is saved too
+        self.run_task(self.task("A third bake", needs=["editor"]), [{"sh": DONE}])
+        self.assertEqual(len([p for p in workspace.parked(editor) if p.startswith("unknown-")]), 1)
 
     def test_tidy_removes_only_what_is_closed_and_safe_on_github(self):
         """spec: runner 2.4"""

@@ -200,6 +200,10 @@ def start(store: Store, task_id: str, by: str = "george", say=lambda text: None)
             try: _end(store, run["id"], task["id"], "crashed", None, None, {"status": "open", "flag": "crashed: the runner failed: %s" % str(e)[:200]})
             except Exception: pass
             raise
+        finally:
+            if task["needs_editor"]:               # the session is over: clear the editor's folder before its lock is freed
+                try: workspace.leave(store, folder)
+                except Exception: pass             # the next editor task's start does it instead
     finally:
         for l in held: l.release()
 

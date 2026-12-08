@@ -39,6 +39,18 @@ A flagged task can't start. `board show <task>` says why; `board unflag <task>` 
 | crashed | The runner died: killed, or the machine went down | `board watch` set it open. Its workspace is intact. Unflag and start it again |
 | not pushed | The work is done and committed, but the push or the pull request failed | Fix what the flag names (GitHub sign-in, network), then `board push <task>` |
 
+## The editor's folder
+
+Editor tasks share one folder, the `editor_checkout` setting, one at a time. The runner clears it when a session
+ends: uncommitted work is saved under the task and put back when that task starts again. Nothing is deleted.
+
+```
+git -C <editor checkout> for-each-ref refs/board/parked/     # what is saved, and for which task
+git -C <editor checkout> show --stat refs/board/parked/t-4k2m
+```
+
+`board tidy` removes saved work once its task is closed.
+
 ## When something else is wrong
 
 | What you see | Why | What to do |
