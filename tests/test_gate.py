@@ -60,6 +60,10 @@ class Gate(unittest.TestCase):
         self.assertEqual(prose_gate.task_wording(root), ["3.1 board/reviews.py ASK:2 has a board command: 'board done'",
                                                          "3.1 board/reviews.py SCALE:1 has a task id: 't-4k2m'"])
         self.assertEqual(prose_gate.decision_ids(root), ["3.3 board/reviews.py SCALE:1 cites a decision as a rule: 'D-803'"])
+        for command in ("check", "review", "rules"):                          # every command the CLI registers, not a list kept by hand
+            root = tree({"board/reviews.py": 'ASK = "You are reviewing one pull request.\\nRun board %s before returning."\n' % command})
+            self.assertEqual(prose_gate.task_wording(root), ["3.1 board/reviews.py ASK:2 has a board command: 'board %s'" % command])
+        self.assertIn("migrate", prose_gate.board_commands())
         clean = tree({"board/reviews.py": 'ASK = "You are reviewing one pull request. Task {id}: {title}"\n'})
         self.assertEqual(prose_gate.task_wording(clean) + prose_gate.decision_ids(clean), [])
         self.assertIn(("board/reviews.py SCALE", reviews.SCALE), prose_gate.prose_files(ROOT))

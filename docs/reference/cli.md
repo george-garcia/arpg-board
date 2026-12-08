@@ -54,6 +54,7 @@ Inside a session: file the rest of this task's work as a child with the same own
 board split [-h] --title TITLE [--body-file FILE] [--body BODY]
                    --why WHY --checked CHECKED [--from TASK]
                    [--needs {editor,batch-unity,catalog,saves,packages}]
+                   [--answer ANSWER]
 ```
 
 | Argument | What it is |
@@ -64,6 +65,7 @@ board split [-h] --title TITLE [--body-file FILE] [--body BODY]
 | `--checked` | what was checked before cutting |
 | `--from` | the task being split, when not inside a session |
 | `--needs` | something the task must have alone: the open Editor or a batch Unity run while its session runs; the content catalog, the save format or the package list until its pull request is merged |
+| `--answer` | for a task fixing a review's findings, one for each finding, as for done |
 
 ## board done
 

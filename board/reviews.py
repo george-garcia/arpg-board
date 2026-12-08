@@ -47,7 +47,7 @@ is described in {qa}; use it.
 Task {id}: {title}
 
 {body}
-{split}
+{split}{held}
 ## What the author says was done
 
 {outcome}
@@ -97,6 +97,15 @@ SPLIT_CHILD = """\
 {body}
 
 Split off because: {why}"""
+
+HELD = """
+## Findings this task took over
+
+A review of {reviewed} found these, and they were answered as held by this task. Its change must settle each; one it
+leaves unsettled is a finding here.
+
+{list}
+"""
 
 ANSWERS = """
 What the author says about the fixes:
@@ -160,12 +169,14 @@ def prompt(store: Store, task: dict, first: bool) -> str:
     split = SPLIT.format(list="\n\n".join(SPLIT_CHILD.format(id=c["id"], title=c["title"], body=c["body"].strip(), why=(c["split_why"] or "").strip())
                                            for c in children)) if children else ""
     from board import context, roster, rules as rulebook
+    taken = tasks.held_findings(store, task["id"])
+    held = HELD.format(reviewed=taken[0]["task_id"], list=context.finding_list(taken)) if taken else ""
     role = roster.runs_as(task["owner"]) or task["owner"]
     own = rulebook.in_force(store, role=role, extra=[task["id"]] + [f["id"] for f in fixes])
     rules = KEEP.format(rules=context.rule_list(own)) if own else ""
     return ASK.format(qa=os.path.join(ROOT, "skills", "qa", "references", "review-method.md"), id=task["id"], title=task["title"],
                       body=task["body"].strip(), outcome=(task["outcome"] or NO_OUTCOME).strip(),
-                      checks="\n".join(lines) or NO_CHECKS, split=split, earlier=earlier, rules=rules, scale=SCALE, again=again)
+                      checks="\n".join(lines) or NO_CHECKS, split=split, held=held, earlier=earlier, rules=rules, scale=SCALE, again=again)
 
 
 def parse(text: str, known: set[str]) -> dict:

@@ -48,12 +48,13 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 - 2.11 The reviewer is given each task the reviewed task split into (origin split): its title, its body and why it
   was split off, and is told that a part of the asked work one of them holds is not a finding. A task that split
   into none is given none.
-- 2.12 A fix task's session can't be recorded done until it answers each finding it was sent, by its id: fixed,
-  does not apply (saying why), or held by a task split off from the reviewed task (naming it). An answer that names
-  a finding it was not sent, or is not in that form, is refused.
+- 2.12 A fix task's session can't be recorded done, nor split, until it answers each finding it was sent, by its
+  id: fixed, does not apply (saying why), or held by a task split off from the reviewed task (naming it). An answer
+  that names a finding it was not sent, or is not in that form, is refused.
 - 2.13 A finding answered as held by a task that exists, whose parent is the reviewed task and whose origin is
   split, moves to that task as accepted and no longer holds the pull request. An answer naming any other task is
-  refused.
+  refused. The task that holds it is given each such finding, by its id and in full, in its session's first message
+  and in its own review prompt.
 - 2.14 An answer of fixed or does not apply changes no finding's state: the reviewer reads it beside its finding and
   judges it (2.6). A finding sent back again carries no answer until its next fix answers it.
 

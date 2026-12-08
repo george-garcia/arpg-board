@@ -2,7 +2,7 @@
 (tests/fake_codex.py, tests/fake_gh.py)."""
 import json, os, shlex
 
-from board import batch, landing, locks, messages, records, reviews, runner, tasks, workspace
+from board import batch, context, landing, locks, messages, records, reviews, runner, tasks, workspace
 from board.store import Refused
 from tests.support import RunnerCase, sh
 
@@ -293,8 +293,23 @@ class Answers(ReviewCase):
         got = {f["id"]: (f["state"], f["answer"], f["answer_note"]) for f in self.findings(t)}
         self.assertEqual(got, {a: ("open", "fixed", None), b: ("open", "not", "the edge is unreachable")})     # the author resolves nothing
 
+    def test_a_fixing_session_that_splits_answers_each_finding_too(self):
+        """spec: reviews 2.12"""
+        t = self.pushed()
+        self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign"), finding("P2", "An edge case")], "earlier": []})
+        fix = reviews.review(self.store, t)["fix_task"]; a, b = sorted(f["id"] for f in self.findings(t))
+        split = "board split --title 'The edge case' --body 'Guard the edge.' --why 'Size.' --checked 'The sign test passes.'"
+        out = self.run_task(fix, [{"sh": FIX}, {"sh": split}, {"sh": split + " --answer '%s fixed'" % a},
+                                  {"sh": split + " --answer '%s fixed' --answer '%s does not apply: the edge is unreachable'" % (a, b)}])
+        log = self.shell_log(out)
+        self.assertEqual([l["code"] for l in log], [0, 1, 1, 0]); self.assertEqual(out["ended"], "split")
+        self.assertIn("Not yet answered: %s, %s" % (a, b), log[1]["out"]); self.assertIn("Not yet answered: %s" % b, log[2]["out"])
+        self.assertEqual(len(tasks.split_children(self.store, fix)), 1)              # a refused split files nothing
+        got = {f["id"]: (f["state"], f["answer"], f["answer_note"]) for f in self.findings(t)}
+        self.assertEqual(got, {a: ("open", "fixed", None), b: ("open", "not", "the edge is unreachable")})
+
     def test_a_finding_held_by_a_task_split_off_moves_to_it_and_one_held_by_any_other_task_is_refused(self):
-        """spec: reviews 2.13"""
+        """spec: reviews 2.13; line: messages.py HELD_FINDINGS; line: reviews.py HELD"""
         t, child = self.split_pushed()
         other = self.task("Something else entirely")
         self.answers({"summary": "s", "findings": [finding("P1", "The knockback is not asserted"), finding("P1", "Wrong sign")], "earlier": []})
@@ -313,6 +328,13 @@ class Answers(ReviewCase):
         self.answers({"summary": "s", "findings": [], "earlier": [{"id": wrong, "state": "resolved", "note": "ok"}]})
         reviews.review(self.store, t); self.assertNotIn(held, self.asked()[0]["prompt"])
         self.assertEqual(reviews.holding(self.store, t), []); self.assertEqual(self.stage(t), "Waiting for the next batch")
+        taken = self.store.all("SELECT id, task_id, severity, text FROM findings WHERE id = %s", held)
+        mine = tasks.get(self.store, child)                                             # what the task that holds it is given
+        said = context.first_message(self.store, tasks.Board(self.store), mine, mine["owner"])
+        self.assertIn(messages.HELD_FINDINGS.format(reviewed=t, list=context.finding_list(taken)), said)
+        self.assertIn("%s (P1). The knockback is not asserted" % held, said)
+        self.assertIn(reviews.HELD.format(reviewed=t, list=context.finding_list(taken)), reviews.prompt(self.store, mine, True))
+        self.assertNotIn("## Findings this task took over", reviews.prompt(self.store, tasks.get(self.store, t), True))
 
     def test_the_reviewer_reads_each_answer_beside_its_finding_and_judges_it(self):
         """spec: reviews 2.14, 2.6; line: reviews.py ANSWER_FIXED, ANSWER_NOT, NO_ANSWER"""

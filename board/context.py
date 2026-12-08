@@ -63,9 +63,17 @@ def task_text(store: Store, board, task: dict, role_name: str) -> str:
     for q in questions.of_task(store, task["id"]):
         if q["state"] == "answered":
             parts.append(messages.ANSWERED.format(title=q["title"], body=q["body"].strip(), answer=q["answer"].strip()))
+    from board import tasks
+    held = tasks.held_findings(store, task["id"])
+    if held: parts.append(messages.HELD_FINDINGS.format(reviewed=held[0]["task_id"], list=finding_list(held)))
     rules = rulebook.in_force(store, role=role_name)
     if rules: parts.append(rule_list(rules))
     return "\n\n".join(parts)
+
+
+def finding_list(findings: list[dict]) -> str:
+    """Findings as a session or a reviewer reads them: each by its id and severity, with its text."""
+    return "\n\n".join("%s (%s). %s" % (f["id"], f["severity"], f["text"].strip()) for f in findings)
 
 
 def rule_list(rules: list[dict]) -> str:

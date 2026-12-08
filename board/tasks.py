@@ -315,15 +315,19 @@ def file(store: Store, title: str, body: str, owner: str, from_task: str | None 
                        wait_on_parent=parent["status"] != "closed", repo=repo or parent["repo"])
 
 
-def split(store: Store, title: str, body: str, why: str, checked: str, from_task: str | None = None, needs=()) -> str:
-    """A session files the rest of its own task's work: same owner, and it must say why and what it checked."""
+def split(store: Store, title: str, body: str, why: str, checked: str, from_task: str | None = None, needs=(), answers=()) -> str:
+    """A session files the rest of its own task's work: same owner, and it must say why and what it checked. The
+    runner finishes a split like a done, so a session fixing a review's findings answers each of them here too."""
     from board.store import actor
     parent = get(store, _session_task(from_task))
     if parent["status"] == "closed": raise Refused("%s is closed: there is no rest of its work to split off" % parent["id"])
     title = _text("the title", title); body = _text("the body", body)
     why = _text("why the work is cut here (--why)", why); checked = _text("what was checked before cutting (--checked)", checked)
+    in_run = os.environ.get("BOARD_RUN") and os.environ.get("BOARD_TASK") == parent["id"]
+    answered = answers_to(store, parent, answers, required=bool(in_run) and parent["origin"] == "review")
     _committed(store, parent["id"]); _merges(store, parent["id"]); _checked(store, parent["id"])
-    with store.change("task.split", by=actor(), parent=parent["id"]) as (cur, d):
+    with store.change("task.split", by=actor(), parent=parent["id"], **({"answers": [list(a) for a in answered]} if answered else {})) as (cur, d):
+        _answer(cur, answered)
         tid = _insert(store, cur, d, title=title, body=body, owner=parent["owner"], origin="split", parent=parent["id"],
                       needs=needs, why=why, checked=checked, wait_on_parent=True, repo=parent["repo"])
         _declare(cur, parent["id"], "split")
@@ -370,6 +374,11 @@ def answers_to(store: Store, t: dict, given, required: bool) -> list[tuple[str, 
 def split_children(store: Store, task_id: str) -> list[dict]:
     """The tasks a task split the rest of its work into, oldest first."""
     return store.all("SELECT id, title, body, split_why FROM tasks WHERE parent_id = %s AND origin = 'split' ORDER BY created_at, id", task_id)
+
+
+def held_findings(store: Store, task_id: str) -> list[dict]:
+    """The findings a review made on another task that a fixing session answered as held by this one, oldest first."""
+    return store.all("SELECT id, task_id, severity, text FROM findings WHERE fix_task_id = %s AND answer = 'held' ORDER BY id", task_id)
 
 
 def _answer(cur, answers) -> None:

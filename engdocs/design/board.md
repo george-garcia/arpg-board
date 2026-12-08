@@ -184,7 +184,8 @@ A crashed task that is started again works in the same workspace, with its commi
 4. Builds the session's context in code:
    - **System prompt**: the role's one-paragraph identity from the roster, its skill file or files, and the copy or
      design work page if standing orders name one.
-   - **First message**: the task (title, body), its answered questions, one line for each ancestor, the rules in
+   - **First message**: the task (title, body), its answered questions, one line for each ancestor, any review
+     findings answered as held by it, the rules in
      force, and a fixed footer naming the three ways to end and the command to file found work.
 5. Starts one headless Claude Code session as that role, with the Skill tool denied, in Claude Code's auto mode
    under the board's and the game repo's deny rules, and the budget and stop hooks installed. It is given the
@@ -199,7 +200,7 @@ The runner is started in the background as its own systemd unit, so it outlives 
 | The agent runs | What it does | Refuses when |
 |---|---|---|
 | `board file` | Files found work as a child of this task | No owner, or no title, or the owner isn't on the roster |
-| `board split` | Files the rest of this task's work as a child | No "why", or no "checked" |
+| `board split` | Files the rest of this task's work as a child, and a fix task's answer to each finding | No "why", or no "checked"; as for `board done` otherwise |
 | `board ask` | Files a question to George and holds the task, or a child of it | The question breaks the question rules |
 | `board done` | Records the outcome, and a fix task's answer to each finding | Uncommitted changes, or no passing check recorded since the last commit; a fix task's finding left unanswered, or held by a task that was not split off from the task reviewed |
 
