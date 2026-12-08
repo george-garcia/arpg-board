@@ -1,6 +1,6 @@
 """Checks, reviews and landing. Spec: docs/reference/specs/reviews.md. The reviewer and gh are stand-ins
 (tests/fake_codex.py, tests/fake_gh.py)."""
-import json, os, shlex
+import json, os, shlex, subprocess
 
 from board import batch, context, landing, locks, messages, migrations, records, reviews, runner, tasks, workspace
 from board.store import Refused
@@ -813,6 +813,48 @@ class BoardUpdates(ReviewCase):
                 update.step(self.store); self.assertEqual(self.events(), everything)
                 self.reset(start)                                                                   # back to before main moved
 
+    def test_a_failed_migration_leaves_a_healthy_page_running_and_is_shown_until_it_works(self):
+        """spec: reviews 5.4 (f-uyyp)"""
+        start = self.head(); code = self.george_merges("board/landed.py", V2)
+        open(self.migrate_fails, "w").close()
+        problem = "board migrate from %s failed, so %s is left on the code it runs (the migration broke)" % (code[:8], PAGE)
+        for _ in range(2):                                                                          # each pass tries the migration again
+            self.assertEqual(self.said(landing.land(self.store))[-1:], [problem] if _ == 0 else [])
+            self.assertEqual((self.head(), migrations.version(self.store), self.restarted(), self.problems()), (code, 5, [], [problem]))
+        with open(self.running) as f: self.assertEqual(json.load(f), {"pid": 100, "code": start})   # the page runs on, on its own code
+        os.remove(self.migrate_fails)
+        self.assertEqual(self.said(landing.land(self.store)), ["board migrate from %s brought the store from schema 5 to 6" % code[:8],
+                                                               "restarted %s: it ran %s; it runs %s now" % (PAGE, start[:8], code[:8])])
+        self.assertEqual(self.problems(), [])
+
+    def test_a_pass_cut_off_between_an_action_and_its_event_leaves_the_next_to_write_the_event(self):
+        """spec: reviews 5.6 (f-psfe)"""
+        from board import update
+        start = self.head(); code = self.george_merges("board/landed.py", V2)
+        everything = [self.moved(start, code), self.migrated(code), self.restart(start, code)]
+        def merge(store, repo, head, target, problems): update._git(repo, "merge", "--ff-only", "--quiet", target)
+        def migrate(store, repo, head, problems):
+            subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True); return [], True
+        def page(store, repo, head, problems): update._systemctl("restart", PAGE)
+        for n, (name, action) in enumerate((("_fast_forward", merge), ("_migrate", migrate), ("_page", page))):
+            with self.subTest(cut_after=name):
+                real = getattr(update, name)
+                def cut(*a, action=action):
+                    action(*a); raise KeyboardInterrupt                                             # the action is done; its event is not
+                setattr(update, name, cut)
+                try:
+                    with self.assertRaises(KeyboardInterrupt): update.step(self.store)
+                finally:
+                    setattr(update, name, real)
+                self.assertEqual(self.events(), everything[:n])
+                update.step(self.store)
+                seen = [dict(e, seen=True) if i == n else e for i, (_, e) in enumerate(everything)]
+                if n == 2: seen[2]["before"]["state"] = None                                        # the state it had before is not known
+                self.assertEqual(self.events(), [(k, e) for (k, _), e in zip(everything, seen)])
+                self.assertEqual((self.head(), migrations.version(self.store), len(self.restarted()), self.problems()), (code, 6, 1, []))
+                update.step(self.store); self.assertEqual(len(self.events()), 3)                    # and nothing twice
+                self.reset(start)
+
     def reset(self, start):
         """The checkout, the store and the page as they were before main moved."""
         sh(self.game, "git reset -q --hard %s" % start); self.schema_5()
@@ -825,15 +867,15 @@ class BoardUpdates(ReviewCase):
         """spec: reviews 5.5 (f-yqsx)"""
         from board import update
         start = self.head(); code = self.george_merges("board/landed.py", V2)
-        open(self.migrate_fails, "w").close(); open(self.restart_fails, "w").close()
-        update.step(self.store)                                                                     # moved; the migration and the restart failed
+        open(self.migrate_fails, "w").close()
+        update.step(self.store)                                                                     # moved; the migration failed
         self.assertEqual((self.head(), migrations.version(self.store)), (code, 5))
         os.rename(self.origin, self.origin + ".away")                                               # GitHub is down
-        os.remove(self.migrate_fails); os.remove(self.restart_fails)
+        os.remove(self.migrate_fails)
         did = update.step(self.store)
         self.assertIn("git fetch failed in the board's own checkout", did[-1])
         self.assertEqual(did[:2], ["board migrate from %s brought the store from schema 5 to 6" % code[:8],
-                                   "restarted %s: it had failed; it runs %s now" % (PAGE, code[:8])])
+                                   "restarted %s: it ran %s; it runs %s now" % (PAGE, start[:8], code[:8])])
         self.assertEqual(migrations.version(self.store), 6)
         self.assertEqual([p for p in self.problems() if not p.startswith("git fetch failed")], [])
 

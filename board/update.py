@@ -121,8 +121,11 @@ def _step(store: Store, repo: str) -> list[str]:
                 if not code: waits = target        # a session or a review runs on the code as it is
                 else:
                     did += _fast_forward(store, repo, head, target, problems); head = _head(repo)
-            did += _migrate(store, repo, head, problems)          # 2.
-            did += _page(store, repo, head, problems)             # 3.
+            _unwritten_move(store, repo, head)
+            migrated, ok = _migrate(store, repo, head, problems)                       # 2.
+            did += migrated; _unwritten_migration(store, head)
+            if ok: did += _page(store, repo, head, problems)      # 3. only on a store at the checkout's schema
+            _unwritten_restart(store, repo, head)
         finally:
             if code: code.release()
     _write(_status_path(), {"problems": problems, "waits": waits})
@@ -142,15 +145,17 @@ def _fast_forward(store: Store, repo: str, head: str, target: str, problems: lis
     return ["the board's own checkout moved from %s to %s" % (head[:8], now[:8])] if now != head else []
 
 
-def _migrate(store: Store, repo: str, head: str, problems: list) -> list[str]:
-    """Run the checkout's own board migrate, a fresh process, so the migrations are its code's."""
+def _migrate(store: Store, repo: str, head: str, problems: list) -> tuple[list[str], bool]:
+    """Run the checkout's own board migrate, a fresh process, so the migrations are its code's. Its exit says whether
+    the store is now at the schema the checkout's code expects."""
     before = migrations.version(store)
     r = subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True, text=True)
     after = migrations.version(store)
-    if r.returncode != 0: problems.append("board migrate from %s failed (%s)" % (head[:8], (r.stderr or r.stdout).strip()[-200:]))
-    if after == before: return []
+    if r.returncode != 0:
+        problems.append("board migrate from %s failed, so %s is left on the code it runs (%s)" % (head[:8], PAGE, (r.stderr or r.stdout).strip()[-200:]))
+    if after == before: return [], r.returncode == 0
     with store.change("board.migrated", **{"code": head[:12], "from": before, "to": after}): pass
-    return ["board migrate from %s brought the store from schema %d to %d" % (head[:8], before, after)]
+    return ["board migrate from %s brought the store from schema %d to %d" % (head[:8], before, after)], r.returncode == 0
 
 
 def _unit() -> tuple[str, int]:
@@ -195,3 +200,41 @@ def _page(store: Store, repo: str, head: str, problems: list) -> list[str]:
 
 def _not_on(head: str, state: str, problems: list, err: str = "") -> None:
     problems.append("%s does not run the board's checkout (%s): it is %s%s" % (PAGE, head[:8], state if state != "active" else "not yet on it", err))
+
+
+def _last(store: Store, *kinds: str) -> dict | None:
+    marks = ", ".join(["%s"] * len(kinds))
+    return store.one("SELECT id, kind, details FROM events WHERE kind IN (%s) ORDER BY id DESC LIMIT 1" % marks, *kinds)
+
+
+def _unwritten_move(store: Store, repo: str, head: str) -> None:
+    """Write the board.moved of a fast-forward a pass made and was cut off before writing, marked as seen by a later
+    pass: git's reflog names the fast-forward to the checkout's commit, and no board.moved does."""
+    log = _git(repo, "reflog", "-n2", "--format=%H %gs", "HEAD").stdout.splitlines()
+    if len(log) == 2 and log[0].startswith(head + " merge ") and log[0].endswith(": Fast-forward"):
+        if not store.one("SELECT id FROM events WHERE kind = 'board.moved' AND details LIKE %s", '%%"to": "%s"%%' % head[:12]):
+            with store.change("board.moved", **{"from": log[1].split()[0][:12], "to": head[:12], "seen": True}): pass
+
+
+def _unwritten_migration(store: Store, head: str) -> None:
+    """Write the board.migrated of a migration a pass ran and was cut off before writing, marked as seen: the
+    store logged migrations (schema.migrate, written with each) after the last board.moved or board.migrated."""
+    mark = _last(store, "board.moved", "board.migrated")
+    if mark:
+        numbers = [json.loads(e["details"])["number"] for e in store.all(
+            "SELECT details FROM events WHERE kind = 'schema.migrate' AND id > %s ORDER BY id", mark["id"])]
+        if numbers:
+            with store.change("board.migrated", **{"code": head[:12], "from": numbers[0] - 1, "to": numbers[-1], "seen": True}): pass
+
+
+def _unwritten_restart(store: Store, repo: str, head: str) -> None:
+    """Write the board.restarted of a restart a pass made and was cut off before writing, marked as seen: the page
+    runs the checkout's code, which differs from the code the checkout moved from since the last board.restarted."""
+    restart = _last(store, "board.restarted")
+    moves = store.all("SELECT details FROM events WHERE kind = 'board.moved' AND id > %s ORDER BY id", restart["id"] if restart else 0)
+    if not moves: return
+    try: state, code = _runs()
+    except OSError: return
+    was = json.loads(moves[0]["details"])["from"]
+    if state == "active" and code == head and _code_changed(repo, was, head):
+        with store.change("board.restarted", **{"unit": PAGE, "before": {"state": None, "code": was}, "after": {"state": state, "code": code[:12]}, "seen": True}): pass

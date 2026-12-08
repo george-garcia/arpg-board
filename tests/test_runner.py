@@ -607,6 +607,30 @@ class TheCommands(RunnerCase):
         code, _, err = self.run_("start", t, "--here"); self.assertEqual(code, 1); self.assertIn("can't start: it is in review", err)
         self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 6.")
 
+    def test_talk_holds_the_boards_code_shared_until_its_session_ends(self):
+        """spec: reviews 5.3 (f-runw)"""
+        t = self.task(); seen = os.path.join(self.tmp, "seen.txt"); fake = os.path.join(self.tmp, "claude")
+        with open(fake, "w") as f: f.write("""#!%s
+import fcntl, os
+fd = os.open(%r, os.O_RDWR)
+try: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); said = "free"
+except OSError: said = "held"
+open(%r, "w").write(said)
+""" % (sys.executable, os.path.join(locks.state_dir("locks"), locks.CODE + ".lock"), seen))
+        os.chmod(fake, 0o755); os.environ["BOARD_CLAUDE"] = fake
+        self.assertEqual(self.run_("talk", t)[0], 0)
+        with open(seen) as f: self.assertEqual(f.read(), "held")                    # the checkout cannot move while it runs
+        mine = locks.take(locks.CODE); self.assertIsNotNone(mine); mine.release()   # and it is free once the session ends
+        mine = locks.take(locks.CODE)                                               # while the checkout moves, no talk starts
+        wait, locks.CODE_WAIT = locks.CODE_WAIT, 0.3
+        try:
+            os.remove(seen); code, _, err = self.run_("talk", t)
+            self.assertEqual(code, 1); self.assertIn("being brought up to main", err)
+            self.assertFalse(os.path.exists(seen))
+            self.assertEqual(len(self.store.all("SELECT id FROM runs WHERE task_id = %s AND kind = 'talk'", t)), 1)
+        finally:
+            locks.CODE_WAIT = wait; mine.release()
+
     def test_as_opens_a_session_of_georges_own_with_a_roles_skill_and_no_task(self):
         """line: roster.toml game-design"""
         os.environ["FAKE_ARGV_FILE"] = os.path.join(self.tmp, "argv.json")

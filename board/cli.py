@@ -319,13 +319,19 @@ def c_log(s, a):
     runlog.show(path, a.follow, lambda: r["ended_at"] is None and locks.live(a.task))
 
 def c_talk(s, a):
+    code = locks.share(locks.CODE, locks.CODE_WAIT)    # as a runner does: the checkout does not move under the talk
+    if not code: raise Refused("the board's own checkout is being brought up to main; try again in a minute")
+    try: _talk(s, a)
+    finally: code.release()
+
+def _talk(s, a):
     t = tasks.get(s, a.task); b = tasks.Board(s); roles = roster.load(); name = roster.runs_as(t["owner"], roles)
     if not name: raise Refused("%s's owner, %s, has no agent that can run" % (t["id"], t["owner"]))
     folder = os.path.join(records.path_setting(s, "workspaces"), workspace.branch_task(b, t["id"])["id"])
     if not os.path.isdir(folder): folder = records.path_setting(s, "game_repo")
     run = str(uuid.uuid4()); d = locks.state_dir("runs", run); prompt = os.path.join(d, "system-prompt.md")
     with open(prompt, "w") as f: f.write(context.system_prompt(s, b, t, roles[name], folder))
-    with s.change("run.start", t["id"], run=run, kind="talk") as (cur, _):
+    with s.change("run.start", t["id"], run=run, role=name, by="george", folder=folder, talk=True) as (cur, _):
         cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, workspace) VALUES (%s, %s, 'talk', %s, 'george', %s, %s)",
                     (run, t["id"], name, records.now(), folder))
     env = dict(os.environ, BOARD_TASK=t["id"]); env.pop("BOARD_RUN", None)
@@ -334,7 +340,7 @@ def c_talk(s, a):
                          "--settings", json.dumps({"permissions": {"deny": ["Skill"], "additionalDirectories": context.skill_folders(roles[name])}}),
                          context.talk_message(s, b, t, name)], cwd=folder, env=env)
     finally:
-        with s.change("run.end", t["id"], run=run, kind="talk") as (cur, _):
+        with s.change("run.end", t["id"], run=run, talk=True) as (cur, _):
             cur.execute("UPDATE runs SET ended_at = %s WHERE id = %s", (records.now(), run))
 
 def c_review(s, a):
