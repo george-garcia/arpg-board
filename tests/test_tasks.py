@@ -192,3 +192,42 @@ class Tasks(StoreCase):
         self.assertIn("hasn't started", self.refused(tasks.flag, t, "why"))
         self.assertIn("can't change", self.refused(tasks.set_owner, t, "game-design"))
         self.assertIn("not deferred", self.refused(tasks.undefer, t))
+
+
+class ReposAndRewording(StoreCase):
+    def test_a_task_works_in_the_games_repo_unless_it_names_the_boards(self):
+        """spec: store 3.7"""
+        g = tasks.new(self.store, "A game task", "Body.", "qa"); b = tasks.new(self.store, "Tidy the qa skill", "Body.", "qa", repo="board")
+        found = tasks.file(self.store, "Found beside it", "Body.", "qa", from_task=b)
+        elsewhere = tasks.file(self.store, "Found in the game", "Body.", "qa", from_task=b, repo="game")
+        rest = tasks.split(self.store, "The rest", "Body.", "Size.", "The gate passes.", from_task=b)
+        self.assertEqual([tasks.get(self.store, t)["repo"] for t in (g, b, found, elsewhere, rest)], ["game", "board", "board", "game", "board"])
+        with self.assertRaises(Refused): tasks.new(self.store, "Light it", "Body.", "qa", repo="board", needs=["editor"])
+        with self.assertRaises(Refused): tasks.new(self.store, "Somewhere else", "Body.", "qa", repo="cloud")
+        tasks.set_repo(self.store, g, "board"); self.assertEqual(tasks.get(self.store, g)["repo"], "board")
+        with self.store.change("test") as (cur, _): cur.execute("UPDATE tasks SET branch = 'task/x' WHERE id = %s", (g,))
+        with self.assertRaises(Refused) as r: tasks.set_repo(self.store, g, "game")
+        self.assertIn("already has work on branch task/x", str(r.exception))
+
+    def test_a_task_that_hasnt_started_can_be_reworded_and_what_it_said_is_kept(self):
+        """spec: store 6.6"""
+        t = tasks.new(self.store, "Say George's answers on kj2s (D-840)", "P5 and P6 move from Proposed to applied.", "qa")
+        self.assertIsNone(tasks.before(self.store, t))
+        tasks.flag(self.store, t, "old wording")
+        tasks.rewrite(self.store, t, "Environment art's files state the two answers George gave on the floor's wet look.",
+                      title="Record George's two answers in environment art's files")
+        row = tasks.get(self.store, t)
+        self.assertEqual((row["title"], row["flag"]), ("Record George's two answers in environment art's files", None))
+        self.assertTrue(row["body"].startswith("Environment art's files state"))
+        was = tasks.before(self.store, t)
+        self.assertEqual((was["title"], was["body"], was["by"]), ("Say George's answers on kj2s (D-840)", "P5 and P6 move from Proposed to applied.", "george"))
+        with self.assertRaises(Refused) as r: tasks.rewrite(self.store, t, row["body"])
+        self.assertIn("already says", str(r.exception))
+        tasks.flag(self.store, t, "check the done-when with George")              # any other flag stays
+        tasks.rewrite(self.store, t, "A clearer body."); self.assertEqual(tasks.get(self.store, t)["flag"], "check the done-when with George")
+        tasks.flag(self.store, t, None)
+        for status in ("running", "review", "closed"):
+            with self.store.change("test") as (cur, _): cur.execute("UPDATE tasks SET status = %s, outcome = 'x' WHERE id = %s", (status, t))
+            with self.assertRaises(Refused): tasks.rewrite(self.store, t, "Too late.")
+            with self.assertRaises(Refused): tasks.set_owner(self.store, t, "game-design")
+

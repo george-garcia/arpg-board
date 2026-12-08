@@ -28,12 +28,28 @@ def c_init(s, a):
     if s.all("SHOW TABLES"): raise Refused("the store already has its tables")
     s.create_schema(); print("The store's tables are made.")
 
+def c_rewrite(s, a):
+    tasks.rewrite(s, a.task, _body(a), a.title); print("Reworded. board show %s --before prints what it said." % a.task)
+
+def c_repo(s, a): tasks.set_repo(s, a.task, a.value); print("%s now works in the %s repo." % (a.task, a.value))
+
+def c_as(s, a):
+    roles = roster.load(); roster.check_owner(a.role, roles); r = roles[a.role]
+    if not r.get("identity"): raise Refused("%s has no agent here yet (on the roster it is '%s')" % (a.role, r["status"]))
+    folder = os.getcwd() if a.where == "here" else records.path_setting(s, a.where + "_repo")
+    parts = context.role_text(r) + ([context.work_page(s, a.work)] if a.work else [])
+    prompt = os.path.join(locks.state_dir("sessions"), a.role + ".md")
+    with open(prompt, "w") as f: f.write("\n\n".join(parts) + "\n")
+    env = {k: v for k, v in os.environ.items() if k not in ("BOARD_RUN", "BOARD_TASK", "BOARD_RUN_DIR")}
+    subprocess.call([os.environ.get("BOARD_CLAUDE", "claude"), "--append-system-prompt-file", prompt,
+                     "--settings", json.dumps({"permissions": {"additionalDirectories": context.skill_folders(r)}})], cwd=folder, env=env)
+
 def c_new(s, a):
-    t = tasks.new(s, a.title, _body(a), a.owner, page=a.page, parent=a.parent, work=a.work, needs=a.needs or ())
+    t = tasks.new(s, a.title, _body(a), a.owner, page=a.page, parent=a.parent, work=a.work, needs=a.needs or (), repo=a.repo)
     print(t); _warn_similar(s, a.title, t)
 
 def c_file(s, a):
-    t = tasks.file(s, a.title, _body(a), a.owner, from_task=a.from_task, needs=a.needs or ())
+    t = tasks.file(s, a.title, _body(a), a.owner, from_task=a.from_task, needs=a.needs or (), repo=a.repo)
     print("%s  filed under %s" % (t, tasks.get(s, t)["parent_id"])); _warn_similar(s, a.title, t)
 
 def c_split(s, a):
@@ -84,6 +100,10 @@ def c_show(s, a):
         print("%s  %s  (%s)\n\n%s\n\nReason: %s" % (d["id"], d["title"], d["decided_on"], d["words"], d["reason"] or "not recorded"))
         return
     t = tasks.get(s, i); b = tasks.Board(s)
+    if getattr(a, "before", False):
+        was = tasks.before(s, t["id"])
+        if not was: raise Refused("%s has not been reworded" % t["id"])
+        print("%s  %s\n(what it said until %s reworded it, %s)\n\n%s" % (t["id"], was["title"], was["by"], was["at"], was["body"])); return
     page, under = b.place_of(i)
     print("%s  %s" % (t["id"], t["title"]))
     print("stage: %s    owner: %s    page: %s %s" % (b.stage_of(i), t["owner"], page, b.pages[page]["title"]))
@@ -92,7 +112,8 @@ def c_show(s, a):
     pr = b.inherited(i, "priority")
     print("orders: %s    priority line: %s    work page: %s    needs: %s" % (
         b.inherited(i, "orders"), "none" if pr is None else "P%d" % pr, b.work_page(i) or "none",
-        ", ".join(n for n, on in (("editor", t["needs_editor"]), ("batch-unity", t["needs_batch_unity"])) if on) or "nothing"))
+        ", ".join(n for n, on in (("editor", t["needs_editor"]), ("batch-unity", t["needs_batch_unity"])) if on) or "nothing")
+          + ("    repo: the board's" if t["repo"] == "board" else ""))
     why = b.not_ready(i)
     if why and t["status"] != "closed": print("can't start: " + "; ".join(why))
     if t["source"]: print("came from: " + t["source"])
@@ -298,14 +319,15 @@ def parser() -> argparse.ArgumentParser:
         c.add_argument("--body-file", metavar="FILE", help="the task's body, from a file ('-' reads standard input)")
         c.add_argument("--body", help="the task's body, given here")
     def needs(c): c.add_argument("--needs", action="append", choices=["editor", "batch-unity"], help="a shared resource the task's session must hold")
+    def repo(c): c.add_argument("--repo", choices=["game", "board"], help="the repo its sessions work in: the game's (the usual one), or the board's own for the board's code and the skills")
 
     c = cmd("new", c_new, "Make a task: a root on a page (a new page if none is named), or under a parent.")
     c.add_argument("--title", required=True); c.add_argument("--owner", required=True, help="the role it belongs to"); body(c)
     c.add_argument("--page", help="the page a root goes on"); c.add_argument("--parent", help="the task it goes under")
-    c.add_argument("--work", choices=["copy", "design"], help="which PoE2 work page its sessions get"); needs(c)
+    c.add_argument("--work", choices=["copy", "design"], help="which PoE2 work page its sessions get"); needs(c); repo(c)
     c = cmd("file", c_file, "Inside a session: file work you came across, under this session's task. It waits until that task is closed.")
     c.add_argument("--title", required=True); c.add_argument("--owner", required=True, help="the role the found work belongs to"); body(c)
-    c.add_argument("--from", dest="from_task", metavar="TASK", help="the task it was found in, when not inside a session"); needs(c)
+    c.add_argument("--from", dest="from_task", metavar="TASK", help="the task it was found in, when not inside a session"); needs(c); repo(c)
     c = cmd("split", c_split, "Inside a session: file the rest of this task's work as a child with the same owner.")
     c.add_argument("--title", required=True); body(c)
     c.add_argument("--why", required=True, help="why the work is cut here"); c.add_argument("--checked", required=True, help="what was checked before cutting")
@@ -319,6 +341,7 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("question"); c.add_argument("--text"); c.add_argument("--file")
     cmd("questions", c_questions, "List the questions waiting for George.")
     c = cmd("show", c_show, "Show one task, question, page or decision in full."); c.add_argument("id")
+    c.add_argument("--before", action="store_true", help="what a task said before it was last reworded")
     c = cmd("tree", c_tree, "Show the board: every page's trees, or one page, or one task's tree.")
     c.add_argument("id", nargs="?", help="a page or a task"); c.add_argument("--all", action="store_true", help="unfold the finished parts")
     cmd("ready", c_ready, "List the tasks that could start now, in priority order.")
@@ -326,6 +349,12 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--title"); c.add_argument("--description")
     c = cmd("move", c_move, "Move a task, with everything under it, to another page, or back under its parent.")
     c.add_argument("task"); c.add_argument("--page"); c.add_argument("--back", action="store_true")
+    c = cmd("rewrite", c_rewrite, "Reword a task that hasn't started. What it said before is kept; a flag for old wording is cleared.")
+    c.add_argument("task"); body(c); c.add_argument("--title", help="a new title as well")
+    c = cmd("repo", c_repo, "Set which repo a task's sessions work in: the game's, or the board's own."); c.add_argument("task"); c.add_argument("value", choices=["game", "board"])
+    c = cmd("as", c_as, "Open an ordinary session of your own as a role: its skill is in context and no task is attached.", store=True)
+    c.add_argument("role"); c.add_argument("--in", dest="where", choices=["game", "board", "here"], default="game", help="the folder it opens in: the game's checkout (the usual one), the board's, or this one")
+    c.add_argument("--work", choices=["copy", "design"], help="also give it the copy-work or design-work page")
     c = cmd("owner", c_owner, "Give a task to another role."); c.add_argument("task"); c.add_argument("role")
     c = cmd("orders", c_orders, "Set standing orders on a page or a task's tree."); c.add_argument("target", help="a page or a task")
     c.add_argument("value", choices=["off", "copy", "design", "inherit"])
@@ -387,8 +416,10 @@ def main(argv=None) -> int:
     try:
         if os.environ.get("BOARD_RUN"):            # inside a task's session: its own task, and nothing that is George's
             mine = os.environ.get("BOARD_TASK")
-            if a.command not in session.BOARD_COMMANDS:
-                raise Refused("a session can't run board %s. It can run: %s" % (a.command, ", ".join(session.BOARD_COMMANDS)))
+            run = store.one("SELECT role FROM runs WHERE id = %s", os.environ["BOARD_RUN"])
+            may = (*session.BOARD_COMMANDS, *(roster.load().get(run["role"], {}).get("commands", ()) if run else ()))
+            if a.command not in may:
+                raise Refused("a session can't run board %s. This one can run: %s" % (a.command, ", ".join(may)))
             for name in ("task", "from_task"):
                 if a.command in ("file", "split", "ask", "done") and getattr(a, name, None) not in (None, mine):
                     raise Refused("this session works %s, and can't %s for another task" % (mine, a.command))

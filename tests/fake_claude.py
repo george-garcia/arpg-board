@@ -8,6 +8,10 @@ A step is one of: {"context": N} a reply at that size ({"helper": true} marks it
 """
 import json, os, subprocess, sys, time
 
+if "BOARD_RUN_DIR" not in os.environ:              # not a task's session: a session George opened. Note how, and end
+    with open(os.environ["FAKE_ARGV_FILE"], "w") as f: json.dump({"argv": sys.argv[1:], "cwd": os.getcwd()}, f)
+    sys.exit(0)
+
 with open(os.environ.get("FAKE_CLAUDE_STEPS") or os.environ["BOARD_FAKE_STEPS"]) as f: steps = json.load(f)
 d = os.environ["BOARD_RUN_DIR"]; argv = sys.argv[1:]
 with open(os.path.join(d, "fake.json"), "w") as f:

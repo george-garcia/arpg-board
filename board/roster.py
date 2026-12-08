@@ -7,6 +7,9 @@ from board.store import Refused
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATUSES = ("built", "carry-over", "planned", "active", "person")
+# The board commands the roster may give a role's sessions on top of every session's own. George's commands (answer,
+# decide, rule, settings, priority, orders, defer, start, stop) can't be given to any role.
+GRANTABLE = ("new", "wait", "unwait", "move", "owner", "rewrite")
 
 
 def load(path: str | None = None) -> dict[str, dict]:
@@ -25,6 +28,8 @@ def problems(roles: dict[str, dict], root: str = ROOT) -> list[str]:
             out.append("%s: a role that runs sessions needs its identity" % name)
         if st == "built" and not r.get("skills"):
             out.append("%s: a built role names its skill files" % name)
+        for c in r.get("commands", []):
+            if c not in GRANTABLE: out.append("%s: 'board %s' can't be given to a role; a role can be given: %s" % (name, c, ", ".join(GRANTABLE)))
         for s in r.get("skills", []):
             if not os.path.isfile(os.path.join(root, s)):
                 out.append("%s: skill file %s is missing" % (name, s))

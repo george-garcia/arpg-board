@@ -16,6 +16,7 @@ SETTINGS = {
     "autopilot":        ("off", "whether autopilot may start tasks: on or off", lambda v: v in ("on", "off")),
     "stalled_minutes":  ("10", "minutes of silence before a session counts as stalled", lambda v: v.isdigit() and int(v) >= 1),
     "game_repo":        ("~/dev/ARPG", "the game's checkout that task workspaces are made from", lambda v: _is_path(v)),
+    "board_repo":       ("~/dev/arpg-board", "the board's own checkout, for tasks that change the board or a skill", lambda v: _is_path(v)),
     "workspaces":       ("~/dev/arpg-workspaces", "the folder task workspaces are made in", lambda v: _is_path(v)),
     "editor_checkout":  ("none", "the game checkout the open Unity Editor uses, or none", lambda v: v == "none" or _is_path(v)),
     "copy_page":        ("Docs/Reference/PoE2CopyWork.md", "the copy-work page, inside the game repo", lambda v: _is_inside(v)),

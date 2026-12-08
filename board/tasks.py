@@ -16,7 +16,7 @@ class Board:
         from board import locks
         self.live = live or locks.live           # is a runner alive for this task right now?
         self.tasks = {t["id"]: t for t in store.all(
-            "SELECT id, parent_id, origin, page_id, title, owner, status, flag, needs_editor, needs_batch_unity, work, "
+            "SELECT id, parent_id, origin, page_id, title, owner, status, flag, needs_editor, needs_batch_unity, work, repo, "
             "orders, priority, started_by, pull_request, source, created_at FROM tasks ORDER BY created_at, id")}
         self.pages = {p["id"]: p for p in store.all("SELECT * FROM pages ORDER BY position, created_at")}
         self.waits: dict[str, list[str]] = {}
@@ -126,14 +126,19 @@ def new_page(store: Store, title: str, description: str | None = None) -> str:
     return pid
 
 
+REPOS = ("game", "board")
+
+
 def _insert(store, cur, d, *, title, body, owner, origin, parent=None, page=None, work=None, needs=(), why=None,
-            checked=None, wait_on_parent=False) -> str:
+            checked=None, wait_on_parent=False, repo="game") -> str:
     for n in needs:
         if n not in ("editor", "batch-unity"): raise Refused("a task can need 'editor' or 'batch-unity', not %r" % n)
+    if repo not in REPOS: raise Refused("a task works in the game's repo or the board's (game or board), not %r" % repo)
+    if repo == "board" and needs: raise Refused("the Unity Editor and batch Unity belong to the game's repo; a task in the board's repo can't need them")
     tid = store.new_id(cur, "t", "tasks")
-    cur.execute("INSERT INTO tasks (id, parent_id, origin, page_id, title, body, owner, work, needs_editor, needs_batch_unity, "
-                "split_why, split_checked, created_by, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                (tid, parent, origin, page, title, body, owner, work, "editor" in needs, "batch-unity" in needs, why, checked,
+    cur.execute("INSERT INTO tasks (id, parent_id, origin, page_id, title, body, owner, work, repo, needs_editor, needs_batch_unity, "
+                "split_why, split_checked, created_by, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                (tid, parent, origin, page, title, body, owner, work, repo, "editor" in needs, "batch-unity" in needs, why, checked,
                  d["by"], now()))
     if wait_on_parent:
         cur.execute("INSERT INTO waits (task_id, waits_on) VALUES (%s, %s)", (tid, parent))
@@ -142,12 +147,12 @@ def _insert(store, cur, d, *, title, body, owner, origin, parent=None, page=None
 
 
 def new(store: Store, title: str, body: str, owner: str, page: str | None = None, parent: str | None = None,
-        work: str | None = None, needs=()) -> str:
+        work: str | None = None, needs=(), repo: str | None = None) -> str:
     """George or the producer makes a task: a root on a page (a new page if none is named), or under a parent."""
     from board.store import actor
     title = _text("the title", title); body = _text("the body", body); roster.check_owner(_text("the owner", owner))
     if parent and page: raise Refused("name a parent or a page, not both: a task under a parent is on its parent's page")
-    if parent: get(store, parent)
+    if parent: repo = repo or get(store, parent)["repo"]           # work under a task is in its repo unless it says otherwise
     if page: get_page(store, page)
     with store.change("task.new", by=actor()) as (cur, d):
         if not parent and not page:
@@ -155,7 +160,7 @@ def new(store: Store, title: str, body: str, owner: str, page: str | None = None
             cur.execute("INSERT INTO pages (id, title, position, created_at) SELECT %s, %s, COALESCE(MAX(position), 0) + 1, %s FROM pages",
                         (page, title, now()))
         return _insert(store, cur, d, title=title, body=body, owner=owner, origin="found" if parent else "root",
-                       parent=parent, page=None if parent else page, work=work, needs=needs)
+                       parent=parent, page=None if parent else page, work=work, needs=needs, repo=repo or "game")
 
 
 def _session_task(from_task: str | None) -> str:
@@ -184,14 +189,14 @@ def _committed(store: Store, task_id: str) -> None:
                       % (len(files), ", ".join(files[:5]), ", ..." if len(files) > 5 else ""))
 
 
-def file(store: Store, title: str, body: str, owner: str, from_task: str | None = None, needs=()) -> str:
+def file(store: Store, title: str, body: str, owner: str, from_task: str | None = None, needs=(), repo: str | None = None) -> str:
     """A session files work it came across: a child of its task, which waits until that task is closed."""
     from board.store import actor
     parent = get(store, _session_task(from_task))
     title = _text("the title", title); body = _text("the body", body); roster.check_owner(_text("the owner", owner))
     with store.change("task.file", by=actor(), parent=parent["id"]) as (cur, d):
         return _insert(store, cur, d, title=title, body=body, owner=owner, origin="found", parent=parent["id"], needs=needs,
-                       wait_on_parent=parent["status"] != "closed")
+                       wait_on_parent=parent["status"] != "closed", repo=repo or parent["repo"])
 
 
 def split(store: Store, title: str, body: str, why: str, checked: str, from_task: str | None = None, needs=()) -> str:
@@ -204,7 +209,7 @@ def split(store: Store, title: str, body: str, why: str, checked: str, from_task
     _committed(store, parent["id"])
     with store.change("task.split", by=actor(), parent=parent["id"]) as (cur, d):
         tid = _insert(store, cur, d, title=title, body=body, owner=parent["owner"], origin="split", parent=parent["id"],
-                      needs=needs, why=why, checked=checked, wait_on_parent=True)
+                      needs=needs, why=why, checked=checked, wait_on_parent=True, repo=parent["repo"])
         _declare(cur, parent["id"], "split")
         return tid
 
@@ -256,8 +261,41 @@ def flag(store: Store, task_id: str, why: str | None) -> None:
 def set_owner(store: Store, task_id: str, owner: str) -> None:
     roster.check_owner(owner)
     t = get(store, task_id)
-    if t["status"] in ("running", "closed"): raise Refused("%s is %s: its owner can't change now" % (task_id, t["status"]))
+    if t["status"] in ("running", "review", "closed"): raise Refused("%s is %s: its owner can't change now" % (task_id, {"review": "in review"}.get(t["status"], t["status"])))
     _set(store, "task.owner", task_id, "UPDATE tasks SET owner = %s WHERE id = %s", owner, owner=owner, was=t["owner"])
+
+
+def _unstarted(t: dict, what: str) -> None:
+    if t["status"] not in ("open", "deferred"):
+        raise Refused("only a task that hasn't started can be %s; %s is %s" % (what, t["id"], {"review": "in review"}.get(t["status"], t["status"])))
+
+
+def set_repo(store: Store, task_id: str, repo: str) -> None:
+    """Which repo a task's session works in: the game's, or the board's own (for the board's code and the skills)."""
+    t = get(store, task_id); _unstarted(t, "moved to another repo")
+    if repo not in REPOS: raise Refused("a task works in the game's repo or the board's (game or board), not %r" % repo)
+    if t["branch"]: raise Refused("%s already has work on branch %s in the %s repo" % (task_id, t["branch"], t["repo"]))
+    if repo == "board" and (t["needs_editor"] or t["needs_batch_unity"]): raise Refused("%s needs Unity, which belongs to the game's repo" % task_id)
+    _set(store, "task.repo", task_id, "UPDATE tasks SET repo = %s WHERE id = %s", repo, repo=repo, was=t["repo"])
+
+
+def rewrite(store: Store, task_id: str, body: str, title: str | None = None) -> None:
+    """Reword a task that hasn't started. What it said before is kept, and a flag for old wording is cleared."""
+    t = get(store, task_id); _unstarted(t, "reworded")
+    body = _text("the new body", body); title = _text("the new title", title) if title is not None else t["title"]
+    if body == t["body"].strip() and title == t["title"]: raise Refused("that is what %s already says" % task_id)
+    flag = None if (t["flag"] or "").startswith("old wording") else t["flag"]
+    with store.change("task.rewrite", t["id"], was_title=t["title"], was_body=t["body"], was_flag=t["flag"]) as (cur, d):
+        cur.execute("UPDATE tasks SET title = %s, body = %s, flag = %s WHERE id = %s", (title, body, flag, t["id"]))
+
+
+def before(store: Store, task_id: str) -> dict | None:
+    """What a task said before it was last reworded: its title and body then, who reworded it and when."""
+    import json
+    ev = store.one("SELECT at, actor, details FROM events WHERE kind = 'task.rewrite' AND task_id = %s ORDER BY id DESC LIMIT 1", task_id)
+    if not ev: return None
+    d = json.loads(ev["details"])
+    return {"title": d["was_title"], "body": d["was_body"], "by": ev["actor"], "at": ev["at"]}
 
 
 def _target(store: Store, target: str) -> tuple[str, dict]:

@@ -2,6 +2,7 @@
 # status: built (has its skill here), carry-over (built on the old studio, its skill not yet brought across),
 #         planned (not built; its tasks run as its stand-in), active (no skill of its own), person.
 # identity is who the agent is, in a sentence. How its craft is done lives in its skill, never here.
+# commands: board commands this role's sessions may run on top of every session's own (file, split, ask, done).
 
 [roles.game-design]
 status = "built"
@@ -34,7 +35,10 @@ skills = []
 identity = "You are a software engineer in George's ARPG studio."
 
 [roles.producer]
-status = "carry-over"
+status = "built"
+skills = ["skills/producer/SKILL.md"]
+identity = "You are the producer of George's ARPG studio."
+commands = ["new", "wait", "unwait", "move", "owner", "rewrite"]
 
 [roles.lighting]
 status = "carry-over"

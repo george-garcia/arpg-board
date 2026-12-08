@@ -13,6 +13,10 @@ MIGRATIONS = [
         "ALTER TABLE runs ADD CONSTRAINT run_ended_as CHECK (ended_as IS NULL OR ended_as IN "
         "('done', 'split', 'asking', 'badly', 'crashed', 'stopped'))",
     ]),
+    (3, "a task says which repo it works in", [
+        "ALTER TABLE tasks ADD COLUMN repo VARCHAR(8) NOT NULL DEFAULT 'game'",
+        "ALTER TABLE tasks ADD CONSTRAINT task_repo CHECK (repo IN ('game', 'board'))",
+    ]),
 ]
 CURRENT = MIGRATIONS[-1][0]
 
