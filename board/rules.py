@@ -72,12 +72,12 @@ def _into_force(store: Store, cur, rule: dict) -> None:
 
 
 def add(store: Store, text: str, area: str = DIRECTION, why: str | None = None, decision_id: str | None = None, code: str | None = None,
-        section: str | None = None, enforced: str | None = None, applies_to: str = "all", replaces: str | None = None) -> str:
-    """George puts a rule in force, at once."""
+        section: str | None = None, enforced: str | None = None, applies_to: str = "all", replaces: str | None = None, task_id: str | None = None) -> str:
+    """Put a rule in force, at once: George's, or a session's in its own role's areas (task_id names that task)."""
     _check(store, area, text, why, decision_id, code, applies_to, replaces)
-    with store.change("rule.add", area=area, code=code) as (cur, d):
+    with store.change("rule.add", task_id, area=area, code=code) as (cur, d):
         rid = _insert(store, cur, area=area, text=text, why=why, decision_id=decision_id, code=code, section=section, enforced=enforced,
-                      applies_to=applies_to, status="proposed", task_id=None, replaces=replaces)
+                      applies_to=applies_to, status="proposed", task_id=task_id, replaces=replaces)
         cur.execute("SELECT * FROM rules WHERE id = %s", (rid,)); _into_force(store, cur, cur.fetchone())
         d["rule"] = rid
     return rid
@@ -128,11 +128,16 @@ def dropped(store: Store, cur, task_ids: list[str]) -> None:
     cur.execute("UPDATE rules SET status = 'dropped', retired_at = %%s WHERE status = 'proposed' AND task_id IN (%s)" % marks, (now(), *task_ids))
 
 
-def retire(store: Store, rule_id: str) -> None:
+def retire(store: Store, rule_id: str, task_id: str | None = None) -> None:
     r = get(store, rule_id)
     if r["status"] != "in force": raise Refused("%s is %s: only a rule in force can be retired" % (r["id"], r["status"]))
-    with store.change("rule.retire", rule=r["id"]) as (cur, d):
+    with store.change("rule.retire", task_id, rule=r["id"]) as (cur, d):
         cur.execute("UPDATE rules SET status = 'retired', retired_at = %s WHERE id = %s", (now(), r["id"]))
+
+
+def own(role: str, area: str) -> bool:
+    """Is this one of the areas a role's sessions change directly? George's direction is no role's."""
+    return area != DIRECTION and area in areas_of(role)
 
 
 def in_force(store: Store, role: str | None = None, area: str | None = None, extra: list[str] | None = None) -> list[dict]:

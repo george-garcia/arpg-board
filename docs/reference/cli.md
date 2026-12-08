@@ -300,7 +300,7 @@ board decide [-h] --title TITLE --words WORDS [--reason REASON]
 
 ## board rule
 
-Add, propose, accept, retire or show a rule. A rule George adds is in force at once; one a session proposes comes into force when its task lands.
+Add, propose, accept, retire or show a rule. A rule added is in force at once: George's anywhere, a session's in its own role's areas. A proposal comes into force when its task lands.
 
 ```
 board rule [-h] [--text TEXT] [--area AREA] [--why WHY]
