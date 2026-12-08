@@ -154,12 +154,13 @@ async function renderChrome() {
 async function viewNeeds() {
   const d = await get("/api/needs");
   if (!d.items.length) return "<h1>Needs you</h1><div class='empty'>Nothing waits for you. Questions, problems and pull requests only you merge show here.</div>";
-  const q = d.items.filter(x => x.what === "question"), pr = d.items.filter(x => x.what === "problem"), m = d.items.filter(x => x.what === "merge");
+  const q = d.items.filter(x => x.what === "question"), pr = d.items.filter(x => x.what === "problem"), m = d.items.filter(x => x.what === "merge"), b = d.items.filter(x => x.what === "board");
   let h = "<h1>Needs you</h1><div class='sub'>" + d.items.length + " waiting</div>";
   if (q.length) h += "<h2>Questions</h2>" + q.map(x => '<div class="card q"><h3>' + esc(x.title) + '</h3><div class="muted">holds ' + taskLink(x.task_id, x.task_id + " " + x.task_title) + " &middot; asked " + when(x.asked_at) + "</div>" + md(x.body) +
     '<p><textarea id="ans-' + esc(x.id) + '" aria-label="Your answer" placeholder="Your answer. It is stored on the question; answering starts nothing."></textarea></p><button class="primary" data-answer="' + esc(x.id) + '">Answer</button></div>').join("");
   if (pr.length) h += "<h2>Problems</h2>" + pr.map(x => '<div class="card p"><h3>' + taskLink(x.task_id, x.task_title) + "</h3><div>" + pill(x.stage, "problem") + (x.flag ? ' <span class="muted">' + esc(x.flag) + "</span>" : "") + '</div><div class="actions">' +
     (x.flag ? '<button data-cmd="unflag ' + esc(x.task_id) + '">Clear the flag</button>' : "") + '<button data-task="' + esc(x.task_id) + '">Open</button></div></div>').join("");
+  if (b.length) h += (pr.length ? "" : "<h2>Problems</h2>") + b.map(x => '<div class="card p"><h3>The board\'s own code</h3><div class="muted">' + esc(x.why) + "</div></div>").join("");
   if (m.length) h += "<h2>Only you merge these</h2>" + m.map(x => '<div class="card m"><h3>' + taskLink(x.task_id, x.task_title) + "</h3>" + pill(x.stage, "you") + (x.pr_url ? ' <a href="' + esc(x.pr_url) + '" target="_blank" rel="noopener">Open the pull request</a>' : "") + "</div>").join("");
   return h;
 }

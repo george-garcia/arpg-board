@@ -34,7 +34,7 @@ def preflight(store: Store, task_id: str):
 
 
 def take_locks(store: Store, task: dict, branch_owner: str | None = None) -> list[locks.Lock]:
-    """The task's own lock, a seat, and the shared resources it needs. All or none. A task that fixes a review works
+    """The board's code, shared, the task's own lock, a seat, and the shared resources it needs. All or none. A task that fixes a review works
     in the reviewed task's folder, so it takes that task's lock as well: one session or review in a folder at a time."""
     held: list[locks.Lock] = []
     def need(lock, why):
@@ -44,6 +44,7 @@ def take_locks(store: Store, task: dict, branch_owner: str | None = None) -> lis
         held.append(lock)
     def by(name): return (locks.holder(name) or {}).get("task", "another session")
     tid = task["id"]; seats = int(records.setting(store, "seats"))
+    need(locks.share(locks.CODE, locks.CODE_WAIT), "the board's own checkout is being brought up to main; try again in a minute")
     need(locks.take(locks.task(tid), task=tid, what="starting"), "%s already has a session" % tid)
     need(locks.take_seat(seats, task=tid), "no seat is free: all %d are taken. board status shows by what" % seats)
     if branch_owner and branch_owner != tid:
@@ -210,8 +211,9 @@ def start(store: Store, task_id: str, by: str = "george", say=lambda text: None)
         say("making the workspace")
         folder, branch = workspace.prepare(store, board, task)
         run = open_run(store, board, task, role_name, role, folder, branch, by)
-        held[0].say(task=task["id"], run=run["id"], what="running", role=role_name, folder=folder, since=int(time.time()))
-        say("started %s as %s in seat %s (run %s)" % (task["id"], role_name, held[1].name.split("-")[1], run["id"][:8]))
+        mine, seat = held[1], held[2]              # held[0] is the board's code, shared
+        mine.say(task=task["id"], run=run["id"], what="running", role=role_name, folder=folder, since=int(time.time()))
+        say("started %s as %s in seat %s (run %s)" % (task["id"], role_name, seat.name.split("-")[1], run["id"][:8]))
         try:
             if run["sandbox"]: session.stand_ins(folder)
             seen = follow(store, run)

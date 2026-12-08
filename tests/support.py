@@ -85,6 +85,7 @@ class RunnerCase(StoreCase):
         sh(self.game, "git add -A && git commit -qm start && git remote add origin %s && git push -q -u origin main" % self.origin)
         records.set_setting(self.store, "game_repo", self.game)
         records.set_setting(self.store, "workspaces", self.workspaces)
+        records.set_setting(self.store, "board_repo", os.path.join(self.tmp, "no-board-checkout"))     # never George's own
         self.steps([])
 
     def steps(self, steps):

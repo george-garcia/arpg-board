@@ -7,7 +7,7 @@ description: Recorded checks, the review of every pull request, what a review se
 |---|---|
 | Status | In force |
 | Last verified | 2026-12-08 |
-| Implementation | `board/reviews.py`, `board/landing.py`, `board/batch.py`, `board/tasks.py` (`check`) |
+| Implementation | `board/reviews.py`, `board/landing.py`, `board/batch.py`, `board/update.py`, `board/tasks.py` (`check`) |
 | Design | `engdocs/design/board.md`, section 5.4 |
 
 The words "must", "must not" and "may" are normative in this page.
@@ -95,3 +95,28 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 - 4.1 A task with a pull request shows where it stands: waiting for its review, being reviewed, fixes needed, review
   failed, review stuck, waiting for CI, CI failed, waiting for the next batch, landing in a batch, or waiting for
   George's merge.
+
+## 5. The board's own code
+
+- 5.1 When the board repo's main moves, by a batch landing or by George's own merge, the next landing pass
+  fast-forwards the board's checkout (the `board_repo` setting, the one its services run from) to it, runs
+  `board migrate` from the checkout's own code and restarts the page if it runs older code.
+- 5.2 A checkout that is not on main, has uncommitted changes or untracked files, or has commits of its own is left
+  as it is, and nothing is migrated or restarted from it; a fast-forward never overwrites an ignored file. The reason
+  is said once by the pass, and shown among the problems on the page until the checkout can move or has caught up.
+- 5.3 While a session or a review is running, whatever its task's status, the checkout waits, so a running session
+  keeps the code it started with; and no session or review starts while the checkout is being updated.
+- 5.4 The page's service, `arpg-board-page`, is restarted when the code its process loaded (`board/`, `bin/`,
+  `roster.toml`, `requirements.txt`) differs from the checkout's, or when it has failed. One that is stopped is left
+  stopped; an update that changed nothing the page loads restarts nothing. A page that does not come up on the
+  checkout's code is shown as a problem until it does, and restarted again on each pass. The landing pass and the
+  store push start fresh each time and are never restarted.
+- 5.5 No file or row holds what an update means to do. Each pass looks at the checkout, origin/main, the store's
+  schema and the page, and does only the steps still owed, each safe to repeat: a pass cut off after any step leaves
+  the next to do only the rest, and a pass with nothing owed changes nothing. A failed fetch is shown as at 5.2 and
+  stops none of the steps on this machine.
+- 5.6 Each action taken is one event, written after it, naming what was seen before and after: `board.moved` (the
+  commit it moved from and to), `board.migrated` (the checkout's commit and the schema before and after) and
+  `board.restarted` (the page's state and code before and after).
+- 5.7 One landing pass at a time looks and acts on the board's own code; a pass that starts while another is at it
+  leaves it to that one and changes nothing.

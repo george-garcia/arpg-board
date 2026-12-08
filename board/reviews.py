@@ -226,8 +226,10 @@ def review(store: Store, task_id: str) -> dict:
     task = tasks.get(store, owner["id"])
     if task["status"] != "review" or not task["pull_request"]:
         raise Refused("%s has no pull request waiting for review: it is %s" % (task["id"], task["status"]))
+    code = locks.share(locks.CODE, locks.CODE_WAIT)
+    if not code: raise Refused("the board's own checkout is being brought up to main; the review of %s waits for it" % task["id"])
     lock = locks.take(locks.task(task["id"]), task=task["id"], what="review")
-    if not lock: raise Refused("a session or a review is already on %s" % task["id"])
+    if not lock: code.release(); raise Refused("a session or a review is already on %s" % task["id"])
     reviewer = records.setting(store, "reviewer"); run_id = str(uuid.uuid4())
     try:
         folder = workspace.review_folder(store, board, task)
@@ -248,7 +250,7 @@ def review(store: Store, task_id: str) -> dict:
         _comment(store, task, out, answer)
         return out
     finally:
-        lock.release()
+        lock.release(); code.release()
 
 
 def reviewed_commit(store: Store, task_id: str) -> str | None:
