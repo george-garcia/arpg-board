@@ -14,10 +14,10 @@ see `docs/reference/specs/prose.md` for what may be written where.
 | `engdocs/design/adr/` | One decision record per design decision, numbered, never edited after acceptance |
 | `docs/reference/specs/` | Normative specs. Every numbered rule is named by a test |
 | `docs/` | How to use the board: runbooks, generated reference, specs. `docs/index.md` lists every page |
-| `board/` | The code: `schema.sql`, the store, tasks, questions, records, the tree, import, the commands; the runner (`runner.py`, `locks.py`, `workspace.py`, `context.py`, `session.py`, `hooks.py`); reviews and landing (`reviews.py`, `landing.py`, `batch.py`) |
+| `board/` | The code: `schema.sql`, the store, tasks, questions, records, the tree, import, the commands; the runner (`runner.py`, `locks.py`, `workspace.py`, `context.py`, `session.py`, `hooks.py`); reviews and landing (`reviews.py`, `landing.py`, `batch.py`); the page (`page.py`, `page.html`) |
 | `checks/prose_gate.py` | Fails when prose does what only code may do |
 | `roster.toml`, `skills/` | The roles (and any board commands a role's sessions are given), and each built role's craft skill |
-| `service/` | The systemd units for the store and its push to GitHub |
+| `service/` | The systemd units: the store, its push to GitHub, the landing pass, the page |
 | `tests/` | One throwaway Dolt server per run, a fresh database per test. `fake_claude.py`, `fake_codex.py`, `fake_agy.py` and `fake_gh.py` stand in for Claude Code, the reviewers and gh |
 | `migration/` | Exports from the retired boards and the pages built from them |
 | `spikes/` | Throwaway experiments from Phase 0 |

@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>arpg-board</title>
+<style>
+:root{--bg:#0f1115;--panel:#161a21;--panel2:#1c212a;--line:#2a313c;--text:#e6e9ef;--dim:#8b93a1;--faint:#5c6573;--done:#4a515c;
+--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 var(--sans)}
+a{color:#8ab4ff;text-decoration:none}a:hover{text-decoration:underline}
+button,select,input,textarea{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:6px}
+button{padding:5px 11px;cursor:pointer}button:hover{border-color:#3c4656;background:#232a35}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,.row:focus-visible,a:focus-visible{outline:2px solid #6aa0ff;outline-offset:1px}
+button.primary{background:#2b5fd9;border-color:#2b5fd9}button.primary:hover{background:#3a6ee6}button.danger{border-color:#7a2f2b;color:#ffb3ad}
+select,input{padding:4px 7px}textarea{width:100%;padding:8px;min-height:90px;resize:vertical}
+.app{display:grid;grid-template-columns:260px 1fr;grid-template-rows:48px 1fr;height:100vh}
+header{grid-column:1/3;display:flex;align-items:center;gap:16px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+header .brand{font-weight:700;letter-spacing:.3px}header .brand span{color:var(--dim);font-weight:400}header .grow{flex:1}
+.meter{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:13px}.dot{width:9px;height:9px;border-radius:50%;background:var(--line);display:inline-block}.dot.on{background:#4c8dff}
+.lock{padding:2px 8px;border-radius:10px;border:1px solid var(--line);font-size:12px;color:var(--dim)}.lock.held{color:var(--text);border-color:#4c8dff}
+nav{border-right:1px solid var(--line);background:var(--panel);overflow:auto;padding:10px 8px}
+nav h3{margin:14px 8px 6px;font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:var(--faint)}
+nav a.item{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;color:var(--text)}nav a.item:hover{background:var(--panel2);text-decoration:none}
+nav a.item.sel{background:#22324f}nav a.item .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{font-size:11px;padding:0 6px;border-radius:9px;background:var(--panel2);color:var(--dim);border:1px solid var(--line)}.badge.hot{background:#3a2240;color:#e9b6f0;border-color:#5b3466}
+main{overflow:auto;padding:18px 22px 60px}
+h1{font-size:19px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 8px}.sub{color:var(--dim);margin-bottom:14px}
+.toolbar{display:flex;gap:14px;align-items:center;margin:10px 0 12px}.toolbar input[type=search]{width:320px}
+.tree{border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.row{display:flex;align-items:center;gap:8px;padding:5px 10px;border-bottom:1px solid #1f242c;cursor:pointer;min-height:32px}
+.row:hover{background:#1a1f27}.row.sel{background:#1d2a40}.row:last-child{border-bottom:0}
+.row .chev{width:16px;color:var(--faint);text-align:center;flex:none;user-select:none}
+.row .id{font:12px var(--mono);color:var(--faint);flex:none;width:58px}
+.row .title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.rk-done .title{color:var(--done)}.row.rk-done .id{color:#3e444d}
+.pill{font-size:11.5px;padding:1px 8px;border-radius:10px;white-space:nowrap;flex:none;border:1px solid transparent;max-width:330px;overflow:hidden;text-overflow:ellipsis}
+.k-ready{background:#14301f;color:#7fe0ae;border-color:#1f4a31}.k-active{background:#152544;color:#9cc0ff;border-color:#243d6d}
+.k-asking{background:#3a2c12;color:#f2c674;border-color:#5a4319}.k-problem{background:#3b1716;color:#ffaaa4;border-color:#6a2522}
+.k-you{background:#33203a;color:#e5b3f0;border-color:#57345f}.k-attention{background:#3a2413;color:#f3b57c;border-color:#5c381c}
+.k-review{background:#13303a;color:#97dbe6;border-color:#1f4b58}.k-waiting{background:#20252d;color:#a3abb8;border-color:#2c333d}
+.k-done{background:transparent;color:var(--done);border-color:#2a2f36}
+.chip{font-size:11.5px;color:var(--dim);flex:none}.chip.p{font:600 11px var(--mono);color:#ffcf6b}.chip.p.inh{color:#8f7a4a;font-weight:400}
+.folded{font-size:11.5px;color:var(--faint)}
+.drawer{position:fixed;top:48px;right:0;bottom:0;width:min(660px,96vw);background:var(--panel);border-left:1px solid var(--line);box-shadow:-12px 0 30px #0008;overflow:auto;padding:16px 20px 80px;transform:translateX(105%);transition:transform .16s ease}
+.drawer.open{transform:none}.drawer .close{position:absolute;right:14px;top:12px}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:13px;margin:12px 0}.kv>div:nth-child(odd){color:var(--dim)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.md{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;overflow-wrap:anywhere}.md p{margin:.45em 0}.md code{font:12.5px var(--mono);background:#0d1014;padding:0 4px;border-radius:4px}
+.md ul{margin:.3em 0;padding-left:20px}.md h4{margin:.7em 0 .3em;font-size:14px}
+.why{color:#f0b3ad;font-size:13px;margin:6px 0;padding-left:20px}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #222831;vertical-align:top}th{color:var(--dim);font-weight:500}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:0 0 12px}.card h3{margin:0 0 6px;font-size:15px}
+.card.q{border-left:3px solid #e0a43a}.card.p{border-left:3px solid #e5534b}.card.m{border-left:3px solid #c678dd}
+.empty{color:var(--dim);padding:30px 0;text-align:center}
+.log{background:#0b0d10;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:12px/1.5 var(--mono);white-space:pre-wrap;max-height:440px;overflow:auto;color:#c9d1dc}
+.log .tool{color:#79b8ff}.log .sys{color:#8b949e}
+.toasts{position:fixed;left:276px;bottom:14px;display:flex;flex-direction:column;gap:8px;z-index:9;max-width:640px}
+.toast{background:#11161d;border:1px solid var(--line);border-radius:8px;padding:10px 12px;box-shadow:0 6px 24px #000a;font-size:13px}
+.toast .cmd{font:12px var(--mono);color:var(--dim);margin-bottom:4px}.toast pre{margin:0;white-space:pre-wrap;font:12px/1.45 var(--mono);max-height:300px;overflow:auto}.toast.bad{border-color:#6a2522}.toast.bad pre{color:#ffb3ad}
+details summary{cursor:pointer;margin:6px 0}.bar{height:8px;background:#2b5fd9;border-radius:4px}.muted{color:var(--dim)}.mono{font-family:var(--mono);font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">arpg-board <span>&middot; the studio's work</span></div>
+    <div class="meter" id="seats"></div>
+    <div id="locks" class="meter"></div>
+    <div class="grow"></div>
+    <div id="switches" class="meter"></div>
+  </header>
+  <nav id="nav" aria-label="Pages"></nav>
+  <main id="main" tabindex="-1"></main>
+</div>
+<aside class="drawer" id="drawer" aria-label="Task"></aside>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script>
+"use strict";
+const $ = (s, el) => (el || document).querySelector(s);
+const esc = s => String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const state = {view: "needs", arg: null, task: null, showDone: false, filter: "", open: new Set(), shut: new Set(), roster: [], pages: [], lastDrawer: "", drawerLog: null};
+
+async function get(path) {
+  const r = await fetch(path, {cache: "no-store"}); const d = await r.json();
+  if (!r.ok) throw new Error(d.error || r.statusText); return d;
+}
+async function act(argv, label) {
+  const t = toast(label || "board " + argv.join(" "), "running...");
+  try {
+    const r = await fetch("/api/do", {method: "POST", headers: {"Content-Type": "application/json", "X-Board": "1"}, body: JSON.stringify({argv: argv})});
+    const d = await r.json();
+    const text = r.ok ? ((d.out || "") + (d.err || "")).trim() : d.error;
+    fillToast(t, text || (d.code === 0 ? "done" : "no output"), !r.ok || d.code !== 0);
+  } catch (e) { fillToast(t, String(e), true); }
+  await refresh(true);
+}
+function toast(cmd, text) {
+  const el = document.createElement("div"); el.className = "toast";
+  el.innerHTML = '<div class="cmd">$ ' + esc(cmd) + '</div><pre>' + esc(text) + '</pre>';
+  $("#toasts").append(el); return el;
+}
+function fillToast(el, text, bad) {
+  el.querySelector("pre").textContent = text; if (bad) el.classList.add("bad");
+  el.addEventListener("click", () => el.remove());
+  setTimeout(() => el.remove(), bad ? 30000 : 10000);
+}
+const words = s => s.split(" ").filter(Boolean);
+
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const v = (p.get("v") || "needs").split(":"); state.view = v[0]; state.arg = v[1] || null; state.task = p.get("t");
+}
+function go(view, arg, task) {
+  const p = new URLSearchParams(); p.set("v", arg ? view + ":" + arg : view); if (task) p.set("t", task);
+  location.hash = p.toString();
+}
+window.addEventListener("hashchange", () => { readHash(); refresh(true); });
+
+function md(text) {
+  const lines = esc(text || "").split("\n"); let out = "", list = false, para = [];
+  const inline = s => s.replace(/\x60([^\x60]+)\x60/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+  const flush = () => { if (para.length) { out += "<p>" + inline(para.join(" ")) + "</p>"; para = []; } };
+  for (const l of lines) {
+    if (/^\s*([-*]|\d+\.) /.test(l)) { flush(); if (!list) { out += "<ul>"; list = true; } out += "<li>" + inline(l.replace(/^\s*([-*]|\d+\.) /, "")) + "</li>"; continue; }
+    if (list && /^\s{2,}\S/.test(l)) { out = out.replace(/<\/li>$/, " " + inline(l.trim()) + "</li>"); continue; }
+    if (list) { out += "</ul>"; list = false; }
+    if (/^#{1,4} /.test(l)) { flush(); out += "<h4>" + inline(l.replace(/^#+ /, "")) + "</h4>"; continue; }
+    if (!l.trim()) { flush(); continue; }
+    para.push(l);
+  }
+  flush(); if (list) out += "</ul>"; return '<div class="md">' + out + "</div>";
+}
+const pill = (stage, kind) => '<span class="pill k-' + kind + '" title="' + esc(stage) + '">' + esc(stage) + "</span>";
+const prio = (p, own) => (p === null || p === undefined) ? "" : '<span class="chip p' + ((own === null || own === undefined) ? " inh" : "") + '" title="' + ((own === null || own === undefined) ? "priority line from above" : "its own priority line") + '">P' + p + "</span>";
+const when = s => s ? String(s).replace("T", " ").slice(0, 16) : "";
+const money = n => (n === null || n === undefined) ? "" : "$" + Number(n).toFixed(2);
+const taskLink = (id, text) => '<a href="#" data-task="' + esc(id) + '">' + esc(text || id) + "</a>";
+
+async function renderChrome() {
+  const both = await Promise.all([get("/api/pages"), get("/api/status")]); const p = both[0], s = both[1];
+  state.pages = p.pages;
+  const busy = s.seats.filter(x => x.task).length;
+  $("#seats").innerHTML = s.seats.map(x => '<span class="dot' + (x.task ? " on" : "") + '" title="seat ' + x.seat + (x.task ? ": " + esc(x.task) : ": free") + '"></span>').join("") + " " + busy + " of " + s.settings.seats + " seats";
+  const lk = (n, h) => '<span class="lock' + (h ? " held" : "") + '">' + n + (h ? ": " + esc(h.task || "?") : "") + "</span>";
+  $("#locks").innerHTML = lk("Editor", s.editor) + lk("Batch Unity", s.batch_unity) + s.batches.map(b => '<a class="lock held" href="' + esc(b.url || "#") + '" target="_blank" rel="noopener">batch #' + b.pr + " in CI: " + b.members.length + "</a>").join("");
+  $("#switches").innerHTML = "autopilot " + esc(s.settings.autopilot) + " &middot; batches " + esc(s.settings.batch) + " &middot; reviewer " + esc(s.settings.reviewer);
+  const item = (view, arg, label, badge, hot) => '<a href="#" class="item' + (state.view === view && (state.arg || null) === (arg || null) ? " sel" : "") + '" data-go="' + view + (arg ? ":" + arg : "") + '"><span class="t" title="' + esc(label) + '">' + esc(label) + "</span>" + (badge ? '<span class="badge' + (hot ? " hot" : "") + '">' + badge + "</span>" : "") + "</a>";
+  $("#nav").innerHTML = item("needs", null, "Needs you", p.needs_you || "", p.needs_you > 0) + item("running", null, "Running", busy || "") +
+    "<h3>Pages</h3>" + p.pages.map(x => item("page", x.id, x.title, x.open + (x.needs_you ? " &middot; " + x.needs_you + "!" : ""), x.needs_you > 0)).join("") +
+    "<h3>Studio</h3>" + item("costs", null, "Costs") + item("settings", null, "Settings") + item("activity", null, "Activity");
+}
+
+async function viewNeeds() {
+  const d = await get("/api/needs");
+  if (!d.items.length) return "<h1>Needs you</h1><div class='empty'>Nothing waits for you. Questions, problems and pull requests only you merge show here.</div>";
+  const q = d.items.filter(x => x.what === "question"), pr = d.items.filter(x => x.what === "problem"), m = d.items.filter(x => x.what === "merge");
+  let h = "<h1>Needs you</h1><div class='sub'>" + d.items.length + " waiting</div>";
+  if (q.length) h += "<h2>Questions</h2>" + q.map(x => '<div class="card q"><h3>' + esc(x.title) + '</h3><div class="muted">holds ' + taskLink(x.task_id, x.task_id + " " + x.task_title) + " &middot; asked " + when(x.asked_at) + "</div>" + md(x.body) +
+    '<p><textarea id="ans-' + esc(x.id) + '" aria-label="Your answer" placeholder="Your answer. It is stored on the question; answering starts nothing."></textarea></p><button class="primary" data-answer="' + esc(x.id) + '">Answer</button></div>').join("");
+  if (pr.length) h += "<h2>Problems</h2>" + pr.map(x => '<div class="card p"><h3>' + taskLink(x.task_id, x.task_title) + "</h3><div>" + pill(x.stage, "problem") + (x.flag ? ' <span class="muted">' + esc(x.flag) + "</span>" : "") + '</div><div class="actions">' +
+    (x.flag ? '<button data-cmd="unflag ' + esc(x.task_id) + '">Clear the flag</button>' : "") + '<button data-task="' + esc(x.task_id) + '">Open</button></div></div>').join("");
+  if (m.length) h += "<h2>Only you merge these</h2>" + m.map(x => '<div class="card m"><h3>' + taskLink(x.task_id, x.task_title) + "</h3>" + pill(x.stage, "you") + (x.pr_url ? ' <a href="' + esc(x.pr_url) + '" target="_blank" rel="noopener">Open the pull request</a>' : "") + "</div>").join("");
+  return h;
+}
+function match(n, f) { return !f || (n.id + " " + n.title + " " + n.owner + " " + n.stage).toLowerCase().includes(f) || n.children.some(c => match(c, f)); }
+function count(n) { return 1 + n.children.reduce((a, c) => a + count(c), 0); }
+function isOpen(n) { return state.open.has(n.id) || (!state.shut.has(n.id) && !n.all_done); }
+function rows(n, depth, out) {
+  const f = state.filter.toLowerCase(); if (!match(n, f)) return;
+  const has = n.children.length > 0, fold = !state.showDone && n.all_done && !f;
+  const open = has && !fold && (f ? true : isOpen(n));
+  out.push('<div class="row rk-' + n.kind + (state.task === n.id ? " sel" : "") + '" tabindex="0" role="treeitem" data-row="' + esc(n.id) + '" style="padding-left:' + (10 + depth * 18) + 'px">' +
+    '<span class="chev" data-chev="' + esc(n.id) + '" aria-label="' + (open ? "fold" : "unfold") + '">' + (has && !fold ? (open ? "&#9662;" : "&#9656;") : "") + "</span>" +
+    '<span class="id">' + esc(n.id) + '</span><span class="title" title="' + esc(n.title) + '">' + esc(n.title) + "</span>" +
+    (fold && has ? '<span class="folded">+' + (count(n) - 1) + " done</span>" : "") + prio(n.priority, n.own_priority) +
+    (n.needs.length ? '<span class="chip" title="needs">' + esc(n.needs.join(", ")) + "</span>" : "") +
+    (n.status !== "closed" ? '<span class="chip">' + esc(n.owner) + "</span>" : "") + pill(n.stage, n.kind) + "</div>");
+  if (open) for (const c of n.children) rows(c, c.origin === "split" && n.origin === "split" ? depth : depth + 1, out);    // a chain's steps sit together
+}
+async function viewPage(id) {
+  const d = await get("/api/tree?page=" + encodeURIComponent(id)); const out = []; state.nodes = {};
+  const index = n => { state.nodes[n.id] = n; n.children.forEach(index); }; d.roots.forEach(index);
+  for (const r of d.roots) rows(r, 0, out);
+  const p = d.page;
+  return "<h1>" + esc(p.title) + '</h1><div class="sub">' + esc(p.id) + " &middot; standing orders " + esc(p.orders) + (p.priority !== null ? " &middot; priority line P" + p.priority : "") + "</div>" +
+    (p.description ? '<details><summary class="muted">What this page is for</summary>' + md(p.description) + "</details>" : "") +
+    '<div class="toolbar"><input type="search" id="filter" placeholder="Filter by title, id, role or stage   ( / )" value="' + esc(state.filter) + '" aria-label="Filter tasks">' +
+    '<label class="muted"><input type="checkbox" id="showdone"' + (state.showDone ? " checked" : "") + "> show finished work</label></div>" +
+    '<div class="tree" role="tree">' + (out.join("") || '<div class="empty">No task matches.</div>') + "</div>";
+}
+async function viewRunning() {
+  const s = await get("/api/status");
+  let h = "<h1>Running</h1><div class='sub'>Seats, shared locks and batches in CI</div><table><tr><th>Seat</th><th>Task</th><th>Role</th><th>Size</th><th>Last output</th></tr>";
+  for (const x of s.seats) h += "<tr><td>" + x.seat + "</td><td>" + (x.task ? taskLink(x.task, x.task + " " + (x.title || "")) : '<span class="muted">free</span>') + "</td><td>" + esc(x.role || "") + "</td><td>" + (x.context ? Number(x.context).toLocaleString() + " tokens" : "") + "</td><td>" + (x.silent !== undefined ? x.silent + " s ago" : "") + "</td></tr>";
+  h += "</table>";
+  if (s.batches.length) h += "<h2>Batches in CI</h2>" + s.batches.map(b => '<div class="card"><a href="' + esc(b.url || "#") + '" target="_blank" rel="noopener">Pull request ' + b.pr + "</a> &middot; " + esc(b.branch) + " &middot; try " + b.tries + "<div>" + b.members.map(m => taskLink(m)).join(", ") + "</div></div>").join("");
+  for (const x of s.seats.filter(x => x.task && x.run)) h += "<h2>" + esc(x.task) + " live</h2>" + '<div class="log" data-log="' + esc(x.run) + '"></div>';
+  return h;
+}
+async function viewCosts() {
+  const c = await get("/api/costs"); const max = Math.max(0.01, ...c.days.map(d => d.cost));
+  return "<h1>Costs</h1><div class='sub'>Claude sessions at list prices, as Claude Code reports them. Reviews are not counted.</div><h2>By day</h2><table><tr><th>Day</th><th>Sessions</th><th>Cost</th><th></th></tr>" +
+    c.days.map(d => "<tr><td>" + esc(d.day) + "</td><td>" + d.sessions + "</td><td>" + money(d.cost) + '</td><td style="width:45%"><div class="bar" style="width:' + (100 * d.cost / max) + '%"></div></td></tr>').join("") + "</table>" +
+    "<h2>By role</h2><table><tr><th>Role</th><th>Sessions</th><th>Cost</th></tr>" + c.roles.map(r => "<tr><td>" + esc(r.role) + "</td><td>" + r.sessions + "</td><td>" + money(r.cost) + "</td></tr>").join("") + "</table>" +
+    "<h2>Most costly tasks</h2><table><tr><th>Task</th><th>Sessions</th><th>Cost</th></tr>" + c.tasks.map(t => "<tr><td>" + taskLink(t.task_id, t.task_id + " " + t.title) + "</td><td>" + t.sessions + "</td><td>" + money(t.cost) + "</td></tr>").join("") + "</table>";
+}
+async function viewSettings() {
+  const s = await get("/api/settings");
+  return "<h1>Settings</h1><div class='sub'>Each change runs <span class='mono'>board settings</span> and is logged.</div><table><tr><th>Setting</th><th>Value</th><th></th><th>What it is</th></tr>" +
+    s.settings.map(x => "<tr><td class='mono'>" + esc(x.name) + '</td><td><input data-setting="' + esc(x.name) + '" value="' + esc(x.value) + '" size="34" aria-label="' + esc(x.name) + '"></td><td><button data-save="' + esc(x.name) + '">Save</button></td><td class="muted">' + esc(x.about) + "</td></tr>").join("") +
+    "</table><h2>Each role's model and effort</h2><table><tr><th>Role</th><th>Model</th><th>Effort</th><th></th></tr>" +
+    s.roles.map(r => "<tr><td>" + esc(r.name) + '</td><td><input data-setting="model.' + esc(r.name) + '" value="' + esc(r.model) + '" size="22" aria-label="model for ' + esc(r.name) + '"> <button data-save="model.' + esc(r.name) + '">Save</button></td><td><select data-effort="' + esc(r.name) + '" aria-label="effort for ' + esc(r.name) + '">' +
+      s.efforts.map(e => "<option" + (e === r.effort ? " selected" : "") + ">" + e + "</option>").join("") + "</select></td><td class='muted'>" + (r.model_own || r.effort_own ? "its own" : "") + "</td></tr>").join("") + "</table>";
+}
+async function viewActivity() {
+  const s = await get("/api/status");
+  return "<h1>Activity</h1><div class='sub'>The last 60 changes to the store</div><table><tr><th>When</th><th>Who</th><th>What</th><th>Task</th><th>Details</th></tr>" +
+    s.events.map(e => "<tr><td class='mono'>" + when(e.at) + "</td><td>" + esc(e.actor) + "</td><td class='mono'>" + esc(e.kind) + "</td><td>" + (e.task_id ? taskLink(e.task_id) : "") + "</td><td class='muted mono'>" + esc((e.details || "").slice(0, 160)) + "</td></tr>").join("") + "</table>";
+}
+
+async function renderDrawer(force) {
+  const dr = $("#drawer");
+  if (!state.task) { dr.classList.remove("open"); dr.innerHTML = ""; state.lastDrawer = ""; return; }
+  if (!force && dr.contains(document.activeElement) && /TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName)) return;
+  let t;
+  try { t = await get("/api/task?id=" + encodeURIComponent(state.task)); }
+  catch (e) { dr.innerHTML = '<button class="close" data-close>Close</button><p class="why">' + esc(e.message) + "</p>"; dr.classList.add("open"); return; }
+  const sig = JSON.stringify(t); if (!force && sig === state.lastDrawer) return; state.lastDrawer = sig;
+  const pages = state.pages.map(p => '<option value="' + esc(p.id) + '"' + (p.id === t.page.id ? " selected" : "") + ">" + esc(p.title) + "</option>").join("");
+  const roles = state.roster.map(r => "<option" + (r.name === t.owner ? " selected" : "") + ">" + esc(r.name) + "</option>").join("");
+  const a = [];
+  if (t.stage === "Ready") a.push('<button class="primary" data-cmd="start ' + t.id + '">Start</button>');
+  if (t.status === "running" && t.live) a.push('<button class="danger" data-cmd="stop ' + t.id + '">Stop</button>');
+  if (t.flag) a.push('<button data-cmd="unflag ' + t.id + '">Clear the flag</button>');
+  else if (t.status === "open" || t.status === "deferred") a.push('<button data-flag="' + t.id + '">Flag...</button>');
+  if (t.status === "open") a.push('<button data-cmd="defer ' + t.id + '">Defer</button>');
+  if (t.status === "deferred") a.push('<button data-cmd="undefer ' + t.id + '">Undefer</button>');
+  if (t.status === "review" && t.origin !== "review") a.push('<button data-cmd="review ' + t.id + '">Review now</button>');
+  if (t.pr_url) a.push('<a href="' + esc(t.pr_url) + '" target="_blank" rel="noopener">Pull request ' + t.pull_request + "</a>");
+  const frozen = t.status === "running" || t.status === "review" || t.status === "closed";
+  const own = (t.own_priority === null || t.own_priority === undefined) ? "none" : String(t.own_priority);
+  let h = '<button class="close" data-close aria-label="Close">&#10005;</button><div class="mono muted">' + esc(t.id) + (t.source ? " &middot; was " + esc(t.source) : "") + "</div><h1>" + esc(t.title) + "</h1>" +
+    "<div>" + pill(t.stage, t.kind) + (t.flag ? ' <span class="muted">' + esc(t.flag) + "</span>" : "") + "</div>" +
+    (t.not_ready.length && (t.status === "open" || t.status === "deferred") ? '<ul class="why">' + t.not_ready.map(w => "<li>" + esc(w) + "</li>").join("") + "</ul>" : "") +
+    '<div class="actions">' + a.join("") + "</div>" +
+    '<div class="kv"><div>Owner</div><div><select data-owner="' + t.id + '"' + (frozen ? " disabled" : "") + ' aria-label="owner">' + roles + "</select></div>" +
+    '<div>Priority</div><div><select data-prio="' + t.id + '" aria-label="priority">' + ["none", "0", "1", "2", "3", "4"].map(p => "<option value='" + p + "'" + (own === p ? " selected" : "") + ">" + (p === "none" ? "no line of its own" + (t.priority !== null && t.priority !== undefined ? " (P" + t.priority + " from above)" : "") : "P" + p) + "</option>").join("") + "</select></div>" +
+    '<div>Page</div><div><select data-move="' + t.id + '" aria-label="page">' + pages + "</select>" + (t.moved ? ' <button data-cmd="move ' + t.id + ' --back">Back under its parent</button>' : "") + "</div>" +
+    "<div>Under</div><div>" + (t.ancestors.length ? taskLink(t.ancestors[0].id, t.ancestors[0].id + " " + t.ancestors[0].title) +
+      (t.ancestors.length > 1 ? '<details><summary class="muted">' + (t.ancestors.length - 1) + " more above</summary>" + t.ancestors.slice(1).map(x => taskLink(x.id, x.id + " " + x.title)).join("<br>") + "</details>" : "") : "nothing: a root of its page") + "</div>" +
+    "<div>Origin</div><div>" + esc(t.origin) + (t.split_why ? " &middot; cut because: " + esc(t.split_why) : "") + "</div>" +
+    "<div>Needs</div><div>" + esc(t.needs.join(", ") || "nothing") + "</div><div>Repo</div><div>" + (t.repo === "board" ? "the board's" : "the game's") + "</div>" +
+    "<div>Kind of work</div><div>" + esc(t.work || "none") + " &middot; standing orders " + esc(t.orders) + "</div>" +
+    (t.branch ? "<div>Branch</div><div class='mono'>" + esc(t.branch) + "</div>" : "") + "</div>";
+  h += md(t.body);
+  if (t.before) h += '<p><a href="#" data-before="' + t.id + '">What it said before it was reworded</a></p>';
+  if (t.outcome) h += "<h2>Outcome</h2>" + md(t.outcome);
+  const clash = Object.keys(t.clashes || {});
+  if (clash.length) h += "<h2>Will clash</h2><ul class='why'>" + clash.map(o => "<li>with " + taskLink(o) + ": " + esc(t.clashes[o].slice(0, 6).join(", ")) + "</li>").join("") + "</ul>";
+  for (const q of t.questions) h += "<h2>Question" + (q.state === "open" ? ", waiting for you" : "") + "</h2><div class='card q'><h3>" + esc(q.title) + "</h3>" + md(q.body) +
+    (q.state === "open" ? '<textarea id="ans-' + esc(q.id) + '" aria-label="Your answer"></textarea><p><button class="primary" data-answer="' + esc(q.id) + '">Answer</button></p>' : "<p><b>Your answer</b></p>" + md(q.answer)) + "</div>";
+  if (t.findings.length) h += "<h2>Review findings</h2><table><tr><th></th><th>State</th><th>Finding</th></tr>" + t.findings.map(f => "<tr><td><b>" + esc(f.severity) + "</b></td><td>" + esc(f.state) + (f.fix_task_id ? "<br>" + taskLink(f.fix_task_id) : "") + "</td><td>" + esc(f.text.split("\n")[0]) + "</td></tr>").join("") + "</table>";
+  if (t.children.length) h += "<h2>Under it</h2>" + t.children.map(c => "<div>" + taskLink(c.id, c.id + " " + c.title) + " " + pill(c.stage, c.kind) + "</div>").join("");
+  if (t.waits.length) h += "<h2>Waits on</h2>" + t.waits.map(w => "<div>" + taskLink(w.id, w.id + " " + w.title) + " <span class='muted'>" + esc(w.stage) + "</span></div>").join("");
+  if (t.runs.length) h += "<h2>Sessions</h2><table><tr><th>Started</th><th>Kind</th><th>Role</th><th>Ended</th><th>Peak</th><th>Cost</th><th></th></tr>" + t.runs.map(r => "<tr><td class='mono'>" + when(r.started_at) + "</td><td>" + esc(r.kind) + "</td><td>" + esc(r.role) + "</td><td>" + esc(r.ended_as || (r.ended_at ? "ended" : "running")) + "</td><td>" + (r.context_peak ? Number(r.context_peak).toLocaleString() : "") + "</td><td>" + money(r.cost_usd) + "</td><td>" + (r.log ? '<button data-showlog="' + esc(r.id) + '">Log</button>' : "") + "</td></tr>").join("") + "</table><div id='drawerlog'></div>";
+  dr.innerHTML = h; dr.classList.add("open");
+  if (state.drawerLog) showLog(state.drawerLog, $("#drawerlog"));
+}
+
+const logState = {};
+async function pumpLog(run, el) {
+  const s = logState[run] || (logState[run] = {offset: 0, lines: []});
+  if (s.pumping) return; s.pumping = true;
+  try { const d = await get("/api/log?run=" + run + "&offset=" + s.offset); s.offset = d.offset; s.lines.push.apply(s.lines, d.lines); s.alive = d.alive; }
+  catch (e) { s.lines.push("== " + e.message); s.alive = false; }
+  finally { s.pumping = false; }
+  const stick = el.scrollTop + el.clientHeight >= el.scrollHeight - 30;
+  el.innerHTML = s.lines.map(l => '<div class="' + (/^\s*> /.test(l) ? "tool" : l.indexOf("==") === 0 ? "sys" : "") + '">' + esc(l) + "</div>").join("");
+  if (stick) el.scrollTop = el.scrollHeight;
+}
+function showLog(run, holder) {
+  if (!holder) return; state.drawerLog = run;
+  holder.innerHTML = "<h2>Log</h2><div class='log' data-log='" + esc(run) + "'></div>"; pumpLog(run, holder.querySelector(".log"));
+}
+setInterval(() => { document.querySelectorAll(".log[data-log]").forEach(el => { const s = logState[el.dataset.log]; if (!s || s.alive) pumpLog(el.dataset.log, el); }); }, 1500);
+
+let refreshing = false;
+async function refresh(force) {
+  if (refreshing) return; refreshing = true;
+  try {
+    try { await renderChrome(); } catch (e) { $("#main").innerHTML = "<p class='why'>The board is not reachable: " + esc(e.message) + "</p>"; return; }
+    const m = $("#main"), ae = document.activeElement;
+    const typing = m.contains(ae) && /TEXTAREA|INPUT|SELECT/.test(ae.tagName) && ae.id !== "filter";
+    if (force || !typing) {
+      const v = state.view; let h;
+      try {
+        h = v === "page" ? await viewPage(state.arg) : v === "running" ? await viewRunning() : v === "costs" ? await viewCosts() :
+            v === "settings" ? await viewSettings() : v === "activity" ? await viewActivity() : await viewNeeds();
+      } catch (e) { h = "<p class='why'>" + esc(e.message) + "</p>"; }
+      const caret = ae && ae.id === "filter" ? ae.selectionStart : null;
+      const scroll = m.scrollTop, answers = {};
+      m.querySelectorAll("textarea[id^=ans-]").forEach(x => { answers[x.id] = x.value; });
+      m.innerHTML = h; m.scrollTop = scroll;
+      Object.keys(answers).forEach(id => { const x = document.getElementById(id); if (x) x.value = answers[id]; });
+      if (caret !== null) { const f = $("#filter"); if (f) { f.focus(); f.setSelectionRange(caret, caret); } }
+      m.querySelectorAll(".log[data-log]").forEach(el => pumpLog(el.dataset.log, el));
+    }
+    await renderDrawer(force);
+  } finally { refreshing = false; }
+}
+
+document.addEventListener("click", async e => {
+  const el = e.target.closest("[data-go],[data-task],[data-row],[data-chev],[data-cmd],[data-answer],[data-close],[data-flag],[data-save],[data-showlog],[data-before]");
+  if (!el) return;
+  const d = el.dataset;
+  if (d.chev !== undefined && d.chev !== "") {
+    e.stopPropagation(); const n = (state.nodes || {})[d.chev]; if (!n) return;
+    if (isOpen(n)) { state.open.delete(n.id); state.shut.add(n.id); } else { state.shut.delete(n.id); state.open.add(n.id); }
+    return refresh(true);
+  }
+  e.preventDefault();
+  if (d.go) { const va = d.go.split(":"); state.filter = ""; return go(va[0], va[1], state.task); }
+  if (d.row || d.task) { state.drawerLog = null; return go(state.view, state.arg, d.row || d.task); }
+  if (d.close !== undefined) { state.drawerLog = null; return go(state.view, state.arg, null); }
+  if (d.cmd) return act(words(d.cmd));
+  if (d.flag) { const why = prompt("Why is it flagged? It can't start until the flag is cleared."); if (why && why.trim()) return act(["flag", d.flag].concat(words(why))); return; }
+  if (d.answer) { const box = document.getElementById("ans-" + d.answer); const text = box ? box.value.trim() : ""; if (!text) return box && box.focus(); return act(["answer", d.answer, "--text", text], "board answer " + d.answer + " --text ..."); }
+  if (d.save) { const v = document.querySelector('[data-setting="' + d.save + '"]').value.trim(); return act(["settings", d.save, v]); }
+  if (d.showlog) return showLog(d.showlog, $("#drawerlog"));
+  if (d.before) { try { const b = await get("/api/before?id=" + d.before); fillToast(toast("what " + d.before + " said before it was reworded", ""), b.title + "\n\n" + b.body, false); } catch (x) {} return; }
+});
+document.addEventListener("change", e => {
+  const d = e.target.dataset;
+  if (e.target.id === "showdone") { state.showDone = e.target.checked; return refresh(true); }
+  if (d.owner) return act(["owner", d.owner, e.target.value]);
+  if (d.prio) return act(["priority", d.prio, e.target.value]);
+  if (d.move) return act(["move", d.move, "--page", e.target.value]);
+  if (d.effort) return act(["settings", "effort." + d.effort, e.target.value]);
+});
+document.addEventListener("input", e => { if (e.target.id === "filter") { state.filter = e.target.value; refresh(true); } });
+document.addEventListener("keydown", e => {
+  const ae = document.activeElement;
+  if (e.key === "Escape" && state.task) { state.drawerLog = null; go(state.view, state.arg, null); }
+  if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(ae.tagName)) { const f = $("#filter"); if (f) { e.preventDefault(); f.focus(); } }
+  if (e.key === "Enter" && ae && ae.dataset && ae.dataset.row) go(state.view, state.arg, ae.dataset.row);
+});
+readHash();
+get("/api/roster").then(r => { state.roster = r.roles; refresh(true); }).catch(() => refresh(true));
+setInterval(() => { if (document.visibilityState === "visible") refresh(false); }, 5000);
+</script>
+</body>
+</html>

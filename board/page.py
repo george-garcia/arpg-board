@@ -1,0 +1,235 @@
+"""The board's page: a local web page over the store. It reads the store, and every button runs a board command,
+the same one George would type, so the page decides nothing. Spec: docs/reference/specs/page.md.
+
+    board page [--port 3313]     # serves http://127.0.0.1:3313 on this machine only
+"""
+from __future__ import annotations
+
+import json, os, re, subprocess, sys, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+from board import batch, landing, locks, records, roster, runlog, runner, tasks, workspace
+from board.store import Refused, Store
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HTML = os.path.join(ROOT, "board", "page.html")
+PORT = 3313
+
+# What the page's buttons may run. Each is a board command; nothing else can be run from the page.
+ACTIONS = {"start", "stop", "answer", "flag", "unflag", "defer", "undefer", "owner", "priority", "orders", "work", "move",
+           "wait", "unwait", "review", "land", "tidy", "settings", "repo", "watch"}
+REFUSED_ARGS = ("--here", "--by", "--note")       # a start from the page always runs in the background, as George's
+
+PROBLEM_FLAGS = ("ended badly", "crashed", "stopped", "not pushed", "closed without merging")
+PROBLEM_STAGES = ("Crashed", "Review failed", "Review stuck", "CI failed")
+
+
+def kind(stage: str, flag: str | None = None) -> str:
+    """The colour a stage is shown in."""
+    if stage.startswith(PROBLEM_STAGES) or (flag or "").startswith(PROBLEM_FLAGS): return "problem"
+    if stage == "Done": return "done"
+    if stage == "Ready": return "ready"
+    if stage.startswith(("Running", "Being reviewed", "Landing")): return "active"
+    if stage == "Asking": return "asking"
+    if stage.startswith(("Fixes needed", "Waiting for your merge")): return "you" if stage.startswith("Waiting for your") else "attention"
+    if stage.startswith(("Waiting for the next batch", "Waiting for its review", "Waiting for CI", "Fixed")): return "review"
+    return "waiting"
+
+
+_urls: dict[str, str] = {}
+def pr_url(store: Store, t: dict) -> str | None:
+    if not t.get("pull_request"): return None
+    try: repo = workspace.repo_of(store, t)
+    except Refused: return None
+    if repo not in _urls:
+        try: u = workspace.git(repo, "remote", "get-url", "origin")
+        except workspace.GitFailed: u = ""
+        u = re.sub(r"^https://[^@/]+@", "https://", u); u = re.sub(r"^git@github\.com:", "https://github.com/", u)
+        _urls[repo] = u[:-4] if u.endswith(".git") else u
+    return "%s/pull/%d" % (_urls[repo], t["pull_request"]) if _urls[repo] else None
+
+
+def _node(board, tid: str) -> dict:
+    t = board.tasks[tid]; stage = board.stage_of(tid); kids = board.children.get(tid, [])
+    rest = [c for c in kids if board.tasks[c]["origin"] != "split"]; steps = [c for c in kids if board.tasks[c]["origin"] == "split"]
+    children = [_node(board, c) for c in rest + steps]
+    pr = board.inherited(tid, "priority")
+    return {"id": tid, "title": t["title"], "owner": t["owner"], "status": t["status"], "origin": t["origin"], "stage": stage,
+            "kind": kind(stage, t["flag"]), "flag": t["flag"], "priority": pr, "own_priority": t["priority"], "needs": tasks.needs_of(t),
+            "repo": t["repo"], "children": children, "all_done": t["status"] == "closed" and all(c["all_done"] for c in children)}
+
+
+def pages(store: Store) -> dict:
+    board = tasks.Board(store); count: dict[str, list[int]] = {}
+    for tid, t in board.tasks.items():
+        page, _ = board.place_of(tid); c = count.setdefault(page, [0, 0, 0])
+        c[0] += 1
+        if t["status"] != "closed": c[1] += 1
+        if kind(board.stage_of(tid), t["flag"]) in ("problem", "you", "asking") and t["status"] != "closed": c[2] += 1
+    return {"pages": [{"id": pid, "title": p["title"], "orders": p["orders"], "priority": p["priority"], "tasks": count.get(pid, [0])[0],
+                       "open": count.get(pid, [0, 0])[1], "needs_you": count.get(pid, [0, 0, 0])[2]} for pid, p in board.pages.items()],
+            "needs_you": len(needs_you(store, board)["items"])}
+
+
+def tree(store: Store, page_id: str) -> dict:
+    board = tasks.Board(store); p = tasks.get_page(store, page_id)
+    return {"page": {"id": p["id"], "title": p["title"], "orders": p["orders"], "priority": p["priority"], "description": p["description"]},
+            "roots": [_node(board, r) for r in board.roots(page_id)]}
+
+
+def task(store: Store, tid: str) -> dict:
+    t = tasks.get(store, tid); board = tasks.Board(store); tid = t["id"]
+    page, under = board.place_of(tid); stage = board.stage_of(tid)
+    up, x = [], board.tasks[tid]
+    while x["parent_id"]:
+        x = board.tasks[x["parent_id"]]; up.append({"id": x["id"], "title": x["title"], "stage": board.stage_of(x["id"])})
+    runs = store.all("SELECT id, kind, role, started_by, started_at, ended_at, ended_as, context_peak, cost_usd FROM runs WHERE task_id = %s ORDER BY started_at", tid)
+    for r in runs:
+        r["log"] = os.path.exists(os.path.join(locks.state_dir("runs", r["id"]), "stream.jsonl"))
+        r["cost_usd"] = float(r["cost_usd"]) if r["cost_usd"] is not None else None
+    pr = board.inherited(tid, "priority")
+    return {"id": tid, "title": t["title"], "body": t["body"], "owner": t["owner"], "status": t["status"], "origin": t["origin"],
+            "stage": stage, "kind": kind(stage, t["flag"]), "flag": t["flag"], "not_ready": board.not_ready(tid) if t["status"] != "closed" else [],
+            "page": {"id": page, "title": board.pages[page]["title"]}, "under": under, "ancestors": up, "moved": bool(t["parent_id"] and not under),
+            "children": [{"id": c, "title": board.tasks[c]["title"], "stage": board.stage_of(c), "kind": kind(board.stage_of(c), board.tasks[c]["flag"]),
+                          "origin": board.tasks[c]["origin"]} for c in board.children.get(tid, [])],
+            "waits": [{"id": w, "title": board.tasks[w]["title"], "stage": board.stage_of(w)} for w in board.waits.get(tid, [])],
+            "priority": pr, "own_priority": t["priority"], "orders": board.inherited(tid, "orders"), "work": board.work_page(tid),
+            "needs": tasks.needs_of(t), "repo": t["repo"], "source": t["source"], "split_why": t["split_why"], "split_checked": t["split_checked"],
+            "outcome": t["outcome"], "branch": t["branch"], "pull_request": t["pull_request"], "pr_url": pr_url(store, t),
+            "clashes": (landing.seen(tid).get("clashes") or {}) if t["status"] == "review" else {},
+            "questions": store.all("SELECT id, title, body, state, answer, asked_at, answered_at FROM questions WHERE task_id = %s ORDER BY asked_at", tid),
+            "findings": store.all("SELECT id, severity, state, text, fix_task_id FROM findings WHERE task_id = %s ORDER BY state = 'open' DESC, severity, id", tid),
+            "runs": runs, "live": locks.live(tid), "before": bool(tasks.before(store, tid)),
+            "created_by": t["created_by"], "created_at": t["created_at"], "closed_at": t["closed_at"]}
+
+
+def needs_you(store: Store, board=None) -> dict:
+    """What waits for George: questions, problems, pull requests only he merges."""
+    board = board or tasks.Board(store); items = []
+    for q in store.all("SELECT q.id, q.title, q.body, q.task_id, q.asked_at, t.title AS task_title FROM questions q JOIN tasks t ON t.id = q.task_id WHERE q.state = 'open' ORDER BY q.asked_at"):
+        items.append(dict(q, what="question"))
+    for tid, t in board.tasks.items():
+        if t["status"] == "closed": continue
+        stage = board.stage_of(tid); k = kind(stage, t["flag"])
+        if k in ("problem", "you"):
+            items.append({"what": "problem" if k == "problem" else "merge", "task_id": tid, "task_title": t["title"], "stage": stage, "flag": t["flag"],
+                          "pr_url": pr_url(store, t)})
+    return {"items": items}
+
+
+def status(store: Store) -> dict:
+    st = runner.status(store)
+    for s in st["seats"]:
+        if s.get("task") and s["task"] in tasks.Board(store).tasks: s["title"] = tasks.get(store, s["task"])["title"]
+    batches = []
+    for name in ("game", "board"):
+        try: path = records.path_setting(store, name + "_repo")
+        except Refused: continue
+        b = batch.state(path)
+        if b.get("batch"):
+            url = pr_url(store, {"repo": name, "pull_request": b["batch"]["pr"]})
+            batches.append({"repo": name, "url": url, **{k: b["batch"][k] for k in ("members", "branch", "pr", "tries", "since")}})
+    events = store.all("SELECT at, actor, kind, task_id, details FROM events ORDER BY id DESC LIMIT 60")
+    return {"seats": st["seats"], "editor": st["editor"], "batch_unity": st["batch_unity"], "batches": batches, "events": events,
+            "settings": {n: records.setting(store, n) for n in ("seats", "autopilot", "batch", "reviewer")}}
+
+
+def costs(store: Store) -> dict:
+    days = store.all("SELECT DATE(started_at) AS day, COUNT(*) AS sessions, SUM(cost_usd) AS cost, MAX(context_peak) AS peak FROM runs WHERE kind = 'work' GROUP BY DATE(started_at) ORDER BY day DESC LIMIT 60")
+    top = store.all("SELECT r.task_id, t.title, COUNT(*) AS sessions, SUM(r.cost_usd) AS cost FROM runs r JOIN tasks t ON t.id = r.task_id WHERE r.kind = 'work' GROUP BY r.task_id, t.title ORDER BY cost DESC LIMIT 25")
+    roles = store.all("SELECT role, COUNT(*) AS sessions, SUM(cost_usd) AS cost FROM runs WHERE kind = 'work' GROUP BY role ORDER BY cost DESC")
+    f = lambda rows: [dict(r, cost=float(r["cost"] or 0)) for r in rows]
+    return {"days": f(days), "tasks": f(top), "roles": f(roles)}
+
+
+def settings(store: Store) -> dict:
+    roles = [dict(name=n, **records.role_settings(store, n)) for n, r in roster.load().items() if r["status"] != "person"]
+    return {"settings": [{"name": n, "value": records.setting(store, n), "about": records.SETTINGS[n][1]} for n in records.SETTINGS],
+            "roles": roles, "efforts": list(records.EFFORTS)}
+
+
+def roster_info() -> dict:
+    return {"roles": [{"name": n, "status": r["status"], "can_run": roster.runs_as(n) is not None} for n, r in roster.load().items()]}
+
+
+def log(store: Store, run_id: str, offset: int = 0) -> dict:
+    if not re.fullmatch(r"[0-9a-f-]{36}", run_id or ""): raise Refused("there is no session %s" % run_id)
+    path = os.path.join(locks.state_dir("runs", run_id), "stream.jsonl")
+    if not os.path.exists(path): raise Refused("session %s left no log on this machine" % run_id[:8])
+    with open(path, "rb") as f:
+        f.seek(offset); data = f.read()
+    end = data.rfind(b"\n") + 1; out = []
+    for line in data[:end].splitlines():
+        try: ev = json.loads(line)
+        except ValueError: continue
+        if isinstance(ev, dict): out += runlog.lines(ev)
+    run = store.one("SELECT task_id, ended_at FROM runs WHERE id = %s", run_id)
+    return {"lines": out, "offset": offset + end, "alive": bool(run and run["ended_at"] is None and locks.live(run["task_id"]))}
+
+
+def do(argv: list) -> dict:
+    """Run one board command, as George, and return what it printed."""
+    if not argv or not all(isinstance(a, str) for a in argv): raise Refused("a command is a list of words")
+    if argv[0] not in ACTIONS: raise Refused("the page can't run board %s" % argv[0])
+    if any(a.startswith(REFUSED_ARGS) for a in argv[1:]): raise Refused("the page can't pass %s" % ", ".join(a for a in argv[1:] if a.startswith(REFUSED_ARGS)))
+    env = {k: v for k, v in os.environ.items() if k not in ("BOARD_RUN", "BOARD_TASK", "BOARD_RUN_DIR", "BOARD_ACTOR")}
+    env["PYTHONPATH"] = ROOT
+    try:
+        p = subprocess.run([sys.executable, "-m", "board.cli", *argv], cwd=ROOT, env=env, capture_output=True, text=True, timeout=1500)
+    except subprocess.TimeoutExpired:
+        return {"code": None, "out": "", "err": "the command is still running after 25 minutes; the board shows how it is going", "argv": argv}
+    return {"code": p.returncode, "out": p.stdout, "err": p.stderr, "argv": argv}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "arpg-board"
+
+    def log_message(self, fmt, *args): pass
+
+    def _send(self, code: int, body, kind: str = "application/json") -> None:
+        data = body if isinstance(body, bytes) else (json.dumps(body, default=str) if not isinstance(body, str) else body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", kind + "; charset=utf-8"); self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store"); self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:")
+        self.end_headers(); self.wfile.write(data)
+
+    def _ours(self) -> bool:
+        """Only a page served from this machine, at this address, may talk to it (not another site in the browser)."""
+        port = self.server.server_address[1]
+        return self.headers.get("Host", "") in ("127.0.0.1:%d" % port, "localhost:%d" % port)
+
+    def do_GET(self):
+        if not self._ours(): return self._send(403, {"error": "this page answers only to 127.0.0.1"})
+        u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if u.path in ("/", "/index.html"):
+            with open(HTML, "rb") as f: return self._send(200, f.read(), "text/html")
+        routes = {"/api/pages": lambda s: pages(s), "/api/tree": lambda s: tree(s, q.get("page", "")), "/api/task": lambda s: task(s, q.get("id", "")),
+                  "/api/needs": lambda s: needs_you(s), "/api/status": lambda s: status(s), "/api/costs": lambda s: costs(s),
+                  "/api/settings": lambda s: settings(s), "/api/roster": lambda s: roster_info(),
+                  "/api/log": lambda s: log(s, q.get("run", ""), int(q.get("offset", "0") or 0)),
+                  "/api/before": lambda s: tasks.before(s, q.get("id", "")) or {}}
+        if u.path not in routes: return self._send(404, {"error": "no such page"})
+        s = Store()
+        try: return self._send(200, routes[u.path](s))
+        except Refused as e: return self._send(400, {"error": str(e)})
+        finally: s.close()
+
+    def do_POST(self):
+        port = self.server.server_address[1]
+        if not self._ours() or self.headers.get("X-Board") != "1" or self.headers.get("Origin", "http://127.0.0.1:%d" % port) not in ("http://127.0.0.1:%d" % port, "http://localhost:%d" % port):
+            return self._send(403, {"error": "this page answers only to itself"})
+        if urlparse(self.path).path != "/api/do": return self._send(404, {"error": "no such page"})
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+            argv = json.loads(self.rfile.read(min(n, 200000)) or b"{}").get("argv")
+            return self._send(200, do(argv))
+        except Refused as e: return self._send(400, {"error": str(e)})
+        except (ValueError, AttributeError): return self._send(400, {"error": "the request is not a command"})
+
+
+def serve(port: int = PORT) -> ThreadingHTTPServer:
+    httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler); httpd.daemon_threads = True
+    return httpd
