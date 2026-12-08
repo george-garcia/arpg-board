@@ -269,7 +269,7 @@ runner or the whole machine went down.
 
 | For | Commands |
 |---|---|
-| Making and arranging work | `new`, `show`, `tree`, `page`, `move`, `orders`, `priority`, `defer`, `wait` |
+| Making and arranging work | `new`, `show`, `tree`, `page`, `move`, `owner`, `orders`, `priority`, `defer`, `wait`, `flag` |
 | Running work | `start`, `stop`, `talk`, `status`, `autopilot`, `tidy` |
 | Inside a session | `file`, `split`, `ask`, `done`, `check` |
 | George's records | `answer`, `decide`, `rule`, `rules`, `settings` |

@@ -14,6 +14,9 @@ OUT = os.path.join(HERE, "poe2-intakes")
 ROOT = "ar-bn8a"
 OTHER_PAGES = {"ar-175u6": "Fix the codebase first"}   # tasks George moved to a page this file does not cover
 OLD_INTAKES_PAGE = "ar-rka0k"                           # the page three stages were moved to; they come back here
+ALSO = ["ar-g2bu", "ar-y62r", "ar-qkb5"]                # tasks from other trees that this page's tasks wait on (George, 7 Dec 2026)
+OWNERS_TASK = "new-owners"                              # the producer task the Gas City tasks wait on (George, 7 Dec 2026)
+OLD_WORDING = "old wording: its body was written for the old board; rewrite it before it starts"
 BT = chr(96)
 
 OWNER = {"George": "george", "engineering": "engineering", "arpg-producer": "producer"}
@@ -61,7 +64,7 @@ def walk(x, out):
         left_out.append((x, OTHER_PAGES[pg], "%s [%s, %d below it]" % (r["title"][:70], r["status"], below(x)))); return
     out.append(x)
     for c in sorted(kids[x], key=lambda c: by[c]["created_at"]): walk(c, out)
-order = []; walk(ROOT, order); order.remove(ROOT); inset = set(order)   # the root becomes the page itself
+order = []; walk(ROOT, order); order.remove(ROOT); order += ALSO; inset = set(order)   # the root becomes the page itself
 
 def outcome_of(r):
     for v in (r.get("close_reason"), md(r).get("studio.outcome")):
@@ -72,7 +75,7 @@ def outcome_of(r):
 tasks = []; outside_waits = []
 for x in order:
     r = by[x]; p = parent_of(r)
-    if p == ROOT: p = None
+    if p == ROOT or x in ALSO: p = None
     intake = "intake" in lab(r, "kind")
     chain = bool(intake and p and "intake" in lab(by[p], "kind"))
     step = (lab(r, "step") or lab(r, "stage") or [None])[0]
@@ -92,6 +95,8 @@ for x in order:
          "was": r["issue_type"], "body": r.get("description") or "", "outcome": outcome_of(r) if r["status"] == "closed" else None,
          "priority_line": md(r).get("studio.line_priority"), "waits": waits, "created": r["created_at"][:10],
          "moved_back_from_intakes_page": md(r).get("studio.page") == OLD_INTAKES_PAGE,
+         "flag": OLD_WORDING if r["status"] != "closed" else None,
+         "came_from_another_tree": parent_of(r) if x in ALSO else None,
          "needs": [n for n in lab(r, "touches") if n == "unity"]})
 T = {t["key"]: t for t in tasks}
 
@@ -110,7 +115,17 @@ gc_task("rpg-9pi", "ar-dqk7l", "split", "gameplay-engineering", sources=["rpg-9p
         outcome="Done on the Gas City board: merged in pull request #1233. Finished inside the same pull request: " + folded + ".")
 gc_task("rpg-c3v", "rpg-9pi", "review", "gameplay-engineering")
 for i, parent, origin, owner in GC_OPEN:
-    gc_task(i, parent, origin, owner, step="D3b" if i == "rpg-59r" else None, owner_is_a_proposal=True)
+    gc_task(i, parent, origin, owner, step="D3b" if i == "rpg-59r" else None, owner_is_a_proposal=True, waits=[OWNERS_TASK])
+tasks.append({"key": OWNERS_TASK, "sources": [], "parent": None, "origin": "root",
+    "title": "Give the 11 monsters tasks that came from Gas City their right owner",
+    "owner": "producer", "status": "open", "step": None, "was": "new",
+    "body": "Gas City recorded no owner for these tasks. Each was imported with a proposed owner so that it has one, and waits "
+            "on this task. For each, read the task and confirm or change its owner.
+
+"
+            + "
+".join("- %s (proposed: %s): %s" % (i, o, gc[i]["title"]) for i, _, _, o in GC_OPEN),
+    "outcome": None, "priority_line": None, "waits": [], "created": "2026-12-07", "moved_back_from_intakes_page": False, "needs": []})
 T = {t["key"]: t for t in tasks}
 ch = collections.defaultdict(list)
 for t in tasks:
@@ -141,6 +156,8 @@ def show(k, d):
     if t["waits"]: extra.append("waits on " + ", ".join(t["waits"]))
     if t["priority_line"] is not None: extra.append("priority line P%s" % t["priority_line"])
     if t["moved_back_from_intakes_page"]: extra.append("was on the Intakes page")
+    if t.get("flag"): extra.append("old wording")
+    if t.get("came_from_another_tree"): extra.append("from another tree, under " + t["came_from_another_tree"])
     if len(t["sources"]) > 1: extra.append("also " + ", ".join(t["sources"][1:]))
     tail = (" [" + "; ".join(extra) + "]") if extra else ""
     cs = ch[k]; nxt = [c for c in cs if T[c]["origin"] == "split"]; rest = [c for c in cs if T[c]["origin"] != "split"]
@@ -163,4 +180,6 @@ print(json.dumps({"tasks": len(tasks), "by_status": n, "open_by_owner": collecti
                   "was": collections.Counter(t["was"] for t in tasks), "left_out": len(left_out), "outside_waits": len(outside_waits),
                   "moved_back": [t["key"] for t in tasks if t["moved_back_from_intakes_page"]],
                   "priority_lines": [(t["key"], t["priority_line"], t["status"]) for t in tasks if t["priority_line"] is not None],
+                  "flagged_old_wording": sum(1 for t in tasks if t.get("flag")),
+                  "bad_waits": [(t["key"], w) for t in tasks for w in t["waits"] if w not in T],
                   "orphans": [t["key"] for t in tasks if t["parent"] and t["parent"] not in T]}))
