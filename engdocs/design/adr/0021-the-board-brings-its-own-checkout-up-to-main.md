@@ -21,16 +21,24 @@
 - At the end of every landing pass (`board/update.py`), after the batches, the board fetches origin/main in the
   `board_repo` checkout and, when main has moved, fast-forwards it with `git merge --ff-only`. It is last in the
   pass because it may move the code the pass itself runs from.
-- It moves only a checkout on main with no changes to tracked files and no commits of its own. Otherwise it changes
-  nothing and says why once, in the pass's output and among the page's problems, until the checkout can move or has
-  caught up. Untracked files do not hold it; a fast-forward they would block fails and is shown the same way.
-- While any task's session or review holds its lock, it waits, so a running session keeps the code it started
-  with. Said once per main commit it waits for; it is not a problem.
+- It moves only a checkout on main with no uncommitted changes, no untracked files and no commits of its own.
+  Otherwise it changes nothing and says why once, in the pass's output and among the page's problems, until the
+  checkout can move or has caught up. It merges with `--no-overwrite-ignore`, so an ignored local file that main now
+  tracks fails the fast-forward, shown the same way, rather than being overwritten.
+- One kernel lock, `board-code`, guards the checkout. Every runner and review holds it shared for as long as it
+  runs, whatever its task's status (a session that has run `board ask` is still running); the update holds it alone
+  for the whole update: merge, migration, restart and event. So a running session keeps the code it started with,
+  and a session or review that would start while the checkout moves waits up to two minutes for it. While a
+  session holds it the update waits, said once per main commit it waits for; it is not a problem.
+- Before it merges it writes what it means to do (from, to, what to migrate and restart) to its state file, and
+  the next pass reconciles that against HEAD, so a pass cut off around the fast-forward is finished by the next.
 - It then runs the new checkout's own `bin/board migrate`, a fresh process, so the migration is the new code's.
-- When the update changed `board/`, `bin/`, `roster.toml` or `requirements.txt`, it runs
-  `systemctl --user try-restart arpg-board-page.service`: restarted if it runs, left stopped if not.
+- When the update changed `board/`, `bin/`, `roster.toml` or `requirements.txt`, it asks
+  `systemctl --user is-active arpg-board-page.service`, and runs `try-restart` only when it is running. One that is
+  stopped is left stopped and recorded as such, never as restarted.
 - It records one event, `board.updated`: from, to, the migrations run and the services restarted. A migration or
-  restart that fails is held as a problem and tried again on the next pass; the event waits for it.
+  restart that fails is held as a problem and tried again on the next pass; the event waits for it, and the checkout
+  does not move to a newer main until that update is finished, so a later docs-only merge cannot drop its restart.
 - It does not reinstall `requirements.txt`; a change there still needs George.
 
 ## Consequences

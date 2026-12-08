@@ -101,12 +101,16 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 - 5.1 When the board repo's main moves, by a batch landing or by George's own merge, the next landing pass
   fast-forwards the board's checkout (the `board_repo` setting, the one its services run from) to it, then runs
   `board migrate` from the new code.
-- 5.2 A checkout that is not on main, has uncommitted changes or has commits of its own is left as it is. The reason
-  is said once by the pass, and shown among the problems on the page until the checkout can move or has caught up.
-- 5.3 While a session is running, the checkout waits, so a running session keeps the code it started with.
+- 5.2 A checkout that is not on main, has uncommitted changes or untracked files, or has commits of its own is left
+  as it is, and a fast-forward never overwrites an ignored file. The reason is said once by the pass, and shown among
+  the problems on the page until the checkout can move or has caught up.
+- 5.3 While a session or a review is running, whatever its task's status, the checkout waits, so a running session
+  keeps the code it started with; and no session or review starts while the checkout is being updated.
 - 5.4 An update that changed the code (`board/`, `bin/`, `roster.toml`, `requirements.txt`) restarts the page's
-  service, `arpg-board-page`, if it is running. An update that changed nothing else restarts nothing. The landing
+  service, `arpg-board-page`, if it is running; one that is not running is left stopped and said to be. An update
+  that changed nothing else restarts nothing. The landing
   pass and the store push start fresh each time and are never restarted.
 - 5.5 Each update is recorded as an event, `board.updated`: the commit it moved from, the one it moved to, the
-  migrations it ran and the services it restarted. A migration or restart that fails is shown as at 5.2 and tried
-  again on the next pass.
+  migrations it ran, the services it restarted and those it left stopped. A migration or restart that fails is
+  shown as at 5.2 and tried again on the next pass, and the checkout does not move again until it is done. A pass
+  cut off around the fast-forward is finished by the next.
