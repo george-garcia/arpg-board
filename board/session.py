@@ -12,13 +12,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # The board commands a session may run (board/cli.py refuses the rest from inside a session as well).
 BOARD_COMMANDS = ("file", "split", "ask", "done", "show", "tree", "ready", "questions", "rules")
 
-# Programs a session may run. Not a wall: python3 can do anything. The wall is the sandbox, when it is installed.
-PROGRAMS = ("git", "python3", "python", "dotnet", "bash Tools/", "bash ./Tools/", "./Tools/", "ls", "cat", "head", "tail", "wc",
-            "grep", "rg", "find", "sed", "awk", "sort", "uniq", "cut", "tr", "diff", "cmp", "mkdir", "cp", "mv", "rm", "touch",
-            "echo", "printf", "pwd", "cd", "test", "true", "jq", "xxd", "file", "stat", "du", "df", "date", "sleep", "which",
-            "basename", "dirname", "realpath", "tee", "xargs", "tree", "nproc", "free", "ps")
-
-DENY = ("Skill", "mcp__*", "Workflow", "CronCreate", "CronDelete", "CronList", "RemoteTrigger", "PushNotification", "ScheduleWakeup",
+# What no session may do, whatever else lets it through. The game repo's own deny rules are loaded on top of these.
+DENY = ("Skill", "Workflow", "CronCreate", "CronDelete", "CronList", "RemoteTrigger", "PushNotification", "ScheduleWakeup",
         "EnterWorktree", "ExitWorktree", "DesignSync",
         "Bash(git push*)", "Bash(git -C * push*)", "Bash(git worktree *)", "Bash(git remote *)", "Bash(git config *)",
         "Bash(gh *)", "Bash(sudo *)", "Bash(curl *)", "Bash(wget *)", "Bash(ssh *)", "Bash(scp *)", "Bash(systemctl *)",
@@ -35,6 +30,12 @@ SANDBOX_WRITABLE = ("/tmp", "~/.nuget", "~/.dotnet", "~/.local/share/NuGet", "~/
 SANDBOX_DOMAINS = ("api.nuget.org", "*.nuget.org", "packages.unity.com", "*.unity3d.com", "*.unity.com")
 
 
+# With the socket filter off, the service sockets a command could do harm through are hidden from it instead: Docker
+# and containerd (as good as root), the system bus, snapd, systemd's own, the screen, and the input method's bus.
+SOCKETS_HIDDEN = ("/run/docker.sock", "/run/containerd", "/run/dbus", "/run/snapd.socket", "/run/snapd-snap.socket", "/run/systemd/private",
+                  "/run/polkit", "/tmp/.X11-unix", "~/.cache/ibus")
+
+
 def sandbox(folder: str, git_folder: str, read_folders: list[str], sockets_open: bool = True) -> dict:
     """Claude Code's sandbox for one session: its shell commands may write only the workspace, its repo's git folder
     and the folders above, may reach only the network names above, and can't be run again outside it.
@@ -49,7 +50,7 @@ def sandbox(folder: str, git_folder: str, read_folders: list[str], sockets_open:
            "network": {"allowedDomains": list(SANDBOX_DOMAINS)}}
     if sockets_open:
         out["network"]["allowAllUnixSockets"] = True
-        out["filesystem"]["denyRead"] = ["/run/user/%d" % os.getuid()]
+        out["filesystem"]["denyRead"] = ["/run/user/%d" % os.getuid()] + [p for p in SOCKETS_HIDDEN if os.path.exists(os.path.expanduser(p))]
     return out
 
 
@@ -110,8 +111,8 @@ def settings(folder: str, read_folders: list[str], role_commands=(), git_folder:
     hook = '"%s" "%s"' % (sys.executable, os.path.join(ROOT, "board", "hooks.py"))
     one = lambda what: [{"type": "command", "command": hook + " " + what}]
     allow = (["Bash(board %s *)" % c for c in (*BOARD_COMMANDS, *role_commands)] + ["Bash(board %s)" % c for c in BOARD_COMMANDS]
-             + ["Bash(%s*)" % p if p.endswith("/") else "Bash(%s *)" % p for p in PROGRAMS] + ["Bash(%s)" % p for p in PROGRAMS if " " not in p and "/" not in p]
-             + ["Edit(/%s/**)" % folder, "Edit(//tmp/**)", "Read(//tmp/**)", "Read(//mnt/c/**)", "Read(/%s)" % os.path.join(ROOT, "roster.toml"), "Bash(board --help)", "WebSearch", "WebFetch", "Agent", "Task"])
+             + ["mcp__*",                          # the programs the repo's own .mcp.json connects (Blender, Houdini and the like)
+                "Edit(/%s/**)" % folder, "Edit(//tmp/**)", "Read(//tmp/**)", "Read(//mnt/c/**)", "Read(/%s)" % os.path.join(ROOT, "roster.toml"), "Bash(board --help)", "WebSearch", "WebFetch", "Agent", "Task"])
     out = {
         "hooks": {
             "PreToolUse": [{"matcher": "*", "hooks": one("budget")}],
@@ -129,12 +130,17 @@ def settings(folder: str, read_folders: list[str], role_commands=(), git_folder:
     return out
 
 
-def command(run_id: str, run_dir: str, model: str, effort: str, max_turns: str, spend_cap: str) -> list[str]:
-    """Claude Code's command line for a task's session. The first message goes in on standard input."""
+def command(run_id: str, run_dir: str, model: str, effort: str, max_turns: str, spend_cap: str, sandboxed: bool = False,
+            mcp_config: str | None = None) -> list[str]:
+    """Claude Code's command line for a task's session. The first message goes in on standard input.
+
+    A session runs in Claude Code's auto mode, which judges each command as the old board's sessions were judged; with
+    the sandbox on it runs in the mode that refuses whatever is not allowed, since the sandbox is then the limit."""
     cmd = [os.environ.get("BOARD_CLAUDE", "claude"), "-p", "--output-format", "stream-json", "--verbose",
-           "--session-id", run_id, "--permission-mode", "dontAsk",
+           "--session-id", run_id, "--permission-mode", "dontAsk" if sandboxed else "auto",
            "--setting-sources", "project",               # the game repo's own settings; never George's personal ones
-           "--strict-mcp-config",                        # and none of his connected services
+           "--strict-mcp-config",                        # the repo's own connected programs, and none of his personal services
+           *(["--mcp-config", mcp_config] if mcp_config else []),
            "--settings", os.path.join(run_dir, "settings.json"),
            "--append-system-prompt-file", os.path.join(run_dir, "system-prompt.md"),
            "--max-turns", max_turns, "--max-budget-usd", spend_cap]

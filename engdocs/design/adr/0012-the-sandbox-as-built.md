@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Proposed, 2026-12-08 |
+| Status | In force for when the `sandbox` setting is on. Since `adr/0013` it is off by default |
 
 ## Context
 
@@ -25,7 +25,7 @@ Four things had to be done around it, each found by a real trial on this machine
 
 | What went wrong | What the runner does |
 |---|---|
-| The sandbox would not start at all: its filter that blocks Unix sockets needs a nested user namespace, which Ubuntu's AppArmor limit refuses (`apply-seccomp: write /proc/self/setgroups ... Permission denied`). The documented settings for nested namespaces did not help | Leaves that one filter off (`allowAllUnixSockets`) and instead makes the folder holding this user's service sockets (`/run/user/<uid>`: the session bus, systemd) unreadable. The setting `sandbox_sockets` can be set to `blocked` if the machine is ever changed to allow the filter |
+| The sandbox would not start at all: its filter that blocks Unix sockets needs a nested user namespace, which Ubuntu's AppArmor limit refuses (`apply-seccomp: write /proc/self/setgroups ... Permission denied`). The documented settings for nested namespaces did not help | Leaves that one filter off (`allowAllUnixSockets`) and instead hides the service sockets a command could do harm through: this user's (`/run/user/<uid>`: the session bus, systemd), Docker's and containerd's (George's account can use Docker, which is as good as root), the system bus, snapd, the screen (`/tmp/.X11-unix`) and the input method's bus. The setting `sandbox_sockets` can be set to `blocked` if the machine is ever changed to allow the filter |
 | Claude Code still refused a loop before it reached the sandbox | The board's hook approves a shell command of any shape when the sandbox is on. The sandbox is the limit, so the command's shape need not be |
 | Inside the sandbox, each protected file a folder lacks (`.bashrc`, `.mcp.json`, `.vscode` and 19 more) appears as an empty device. Git sees them as new files | The session's git is told to ignore those names, through its environment. Nothing in the repo changes |
 | The .NET build reads `.gitmodules` and can't read the sandbox's placeholder for it, so the game's core tests would not build | Where a workspace has no `.gitmodules`, the runner puts an empty one there for the length of the session. It is never counted as work, never pushed, and removed when the session ends |
@@ -47,7 +47,9 @@ a timer finds what one started from George's terminal finds.
 ## Consequences
 
 - The sandbox is weaker here than on a machine where the socket filter runs: a command can still open a Unix socket
-  it can see. Hiding `/run/user/<uid>` removes the ones that matter. Lifting Ubuntu's limit would allow the filter,
+  it can see. The ones that matter are hidden (checked from inside a sandbox: each shows as an empty placeholder or an
+  empty folder). A service installed later with a socket of its own would need adding to `SOCKETS_HIDDEN` in
+  `board/session.py`. Lifting Ubuntu's limit would allow the filter,
   but lifts it for every program on the machine; that is George's decision and needs sudo.
 - Unity runs outside the sandbox. A trial of Unity inside it is still to do.
 - The list of placeholder names is Claude Code's and may change with its version. A new one would show in a

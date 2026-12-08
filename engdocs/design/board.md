@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted by George, 7 Dec 2026 |
 | Date | 2026-12-07 |
-| Decisions behind it | `adr/0001` to `adr/0012` |
+| Decisions behind it | `adr/0001` to `adr/0013` |
 
 Section 11 lists what George decided. `adr/0009` records what building the runner settled.
 
@@ -185,8 +185,9 @@ A crashed task that is started again works in the same workspace, with its commi
      design work page if standing orders name one.
    - **First message**: the task (title, body), its answered questions, one line for each ancestor, the rules in
      force, and a fixed footer naming the three ways to end and the command to file found work.
-5. Starts one headless Claude Code session as that role, with the Skill tool denied, permissions set to deny what
-   isn't allowed, and the budget and stop hooks installed. The session takes none of George's personal Claude
+5. Starts one headless Claude Code session as that role, with the Skill tool denied, in Claude Code's auto mode
+   under the board's and the game repo's deny rules, and the budget and stop hooks installed. It is given the
+   programs the repo's `.mcp.json` connects. The session takes none of George's personal Claude
    settings, plugins or connected services.
 
 The runner is started in the background as its own systemd unit, so it outlives the terminal that started it.
@@ -363,7 +364,7 @@ task per review round, listing every finding; Python with PyMySQL.
 | Q1 | Where does the store live on GitHub? | Its own private repo |
 | Q2 | Which folder does an editor task work in? | A second checkout of the game kept for the editor |
 | Q3 | With standing orders off, which PoE2 work page does a hand-started task get? | None. A task can carry a work kind (copy, design) of its own, separate from the autopilot switch |
-| Q5 | The sandbox needs a system package (`socat`) | Installed on 8 Dec 2026, and the sandbox is on (`adr/0012`) |
+| Q5 | The sandbox needs a system package (`socat`) | Installed on 8 Dec 2026. The sandbox works (`adr/0012`) and is a setting, off by default: sessions run in auto mode, as on the old board (`adr/0013`) |
 | Q6 | Which paths always wait for George's merge? | ProjectSettings, Packages, `.github`, and this board's own hooks and settings |
 | Q7 | Do the old studio's 858 decisions get imported? | No. The 14 from this month are; more tasks and pages are imported later, a page at a time |
 | Q4 | Is the judge a role on the roster? | No. On the old studio it was never a skill and never owned a task: one read-only agent, started fresh by the session doing the work, given only the rubric, the captures and the last verdict, and kept blind to the author's notes. Here it is a command, `board judge`, that starts a fresh read-only session with a rubric and files and records the score on the run. Built when the first art task needs it |
