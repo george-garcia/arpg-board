@@ -202,7 +202,7 @@ class Landing(ReviewCase):
         self.assertEqual(landing.land(self.store), [])
         head = sh(os.path.join(self.workspaces, t), "git rev-parse HEAD")
         self.pr(t, state="MERGED", headRefOid=head)                                # George merges it, the fix not yet made
-        self.assertEqual(landing.land(self.store), ["%s: pull request 1 is merged; the task is closed" % t])
+        self.assertEqual(landing.land(self.store), ["%s: pull request 1 is merged; the task is closed" % t, "removed the workspace " + os.path.join(self.workspaces, t)])
         row, f = self.row(t), self.row(fix)
         self.assertEqual((row["status"], row["outcome"]), ("closed", "The assertion is in.")); self.assertIsNotNone(row["closed_at"])
         self.assertEqual((f["status"], f["outcome"]), ("closed", "Its pull request, 1, was merged."))
@@ -236,6 +236,9 @@ class Landing(ReviewCase):
         self.assertEqual(landing.land(self.store), ["%s: merged pull request 2: its review is clean and CI is green" % auto])
         self.assertEqual((self.pr(auto)["did"], self.pr(mine)["did"]), (["merge"], []))                       # George's is never merged by the board
         self.assertIn("is merged; the task is closed", landing.land(self.store)[0]); self.assertEqual(self.row(auto)["status"], "closed")
+        bare = self.task("Closes with nothing to merge"); self.run_task(bare, [{"sh": "echo scratch > notes.txt"}, {"sh": "rm notes.txt"}, {"sh": DONE}])
+        self.assertTrue(os.path.isdir(os.path.join(self.workspaces, bare)))        # closed by its own session, with no pull request:
+        self.assertEqual(landing.land(self.store), ["removed the workspace " + os.path.join(self.workspaces, bare)])     # the next pass takes its folder too
         self.assertEqual(self.row(mine)["status"], "review")
 
     def test_changes_to_the_paths_only_george_merges_are_never_merged_by_the_board(self):
@@ -261,7 +264,7 @@ class Landing(ReviewCase):
         did = landing.land(self.store)                                               # one step in the repo each pass, highest priority first
         self.assertEqual(did, ["%s: merged pull request 2: its review is clean and CI is green" % b])
         did = landing.land(self.store)
-        self.assertIn("%s: pull request 2 is merged" % b, did[0]); self.assertIn("%s: its branch was behind main" % a, did[1]); self.assertEqual(len(did), 2)
+        self.assertIn("%s: pull request 2 is merged" % b, did[0]); self.assertIn("%s: its branch was behind main" % a, did[1]); self.assertEqual(len(did), 3)
         self.assertEqual(self.pr(a)["did"], ["update-branch"])
         did = landing.land(self.store)
         self.assertEqual(did, ["%s: merged pull request 1: its review is clean and CI is green" % a])

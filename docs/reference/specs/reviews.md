@@ -39,7 +39,8 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 
 ## 3. Landing
 
-- 3.1 When a task's pull request has merged, the task and its fix tasks are closed and its workspace is tidied.
+- 3.1 When a task's pull request has merged, the task and its fix tasks are closed. Every pass removes the
+  workspaces of closed tasks, however they were closed.
 - 3.2 When a task's pull request is closed without merging, the task is open again and flagged.
 - 3.3 The board merges a pull request only for a task autopilot started, and only when it has been reviewed, no
   finding at P0 to P2 is open, no fix task is unfinished, and CI is green. A task George started is never merged by

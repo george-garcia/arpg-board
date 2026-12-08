@@ -175,7 +175,10 @@ def _on_github(folder: str, task: dict) -> str | None:
 
 
 def tidy(store: Store, dry_run: bool = False) -> tuple[list[str], list[tuple[str, str]]]:
-    """Remove the workspace of every closed task whose work is safe on GitHub. Returns (removed, [(kept, why)])."""
+    """Remove the workspace of every closed task. Returns (removed, [(kept, why)]).
+
+    A closed task's folder goes, with whatever loose files are left in it: its work is on main, or it never made any.
+    The one thing kept is a closed task's folder that holds commits which are not on GitHub."""
     root = records.path_setting(store, "workspaces")
     removed, kept, asked = [], [], set()
     for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
@@ -184,19 +187,20 @@ def tidy(store: Store, dry_run: bool = False) -> tuple[list[str], list[tuple[str
         reviewing = name.endswith("-review")
         task = store.one("SELECT id, status, pull_request, repo FROM tasks WHERE id = %s", name[:-7] if reviewing else name)
         try:
-            repo = repo_of(store, task or {})
-            if repo not in asked:                  # ask GitHub once for each repo what is pushed
-                git(repo, "fetch", "--quiet", "--prune", "origin"); asked.add(repo)
             if not task or not os.path.exists(os.path.join(folder, ".git")): why = "it is not a task's workspace"
             elif locks.live(task["id"]): why = "a session or a review is working in it"
             elif store.one("SELECT 1 AS x FROM tasks WHERE status <> 'closed' AND (id = %s OR (parent_id = %s AND origin = 'review'))", task["id"], task["id"]):
                 why = "its task is not closed"
             elif reviewing: why = None                # a copy made only to be read
-            elif dirty(folder): why = "it has uncommitted changes"
-            else: why = _on_github(folder, task)
+            else:
+                repo = repo_of(store, task)
+                if repo not in asked:                  # ask GitHub once for each repo what is pushed, and only when a folder may go
+                    git(repo, "fetch", "--quiet", "--prune", "origin"); asked.add(repo)
+                why = _on_github(folder, task)
             if why is None and not dry_run:
+                repo = repo_of(store, task)
                 branch = git(folder, "rev-parse", "--abbrev-ref", "HEAD")
-                git(repo, "worktree", "remove", "--force" if reviewing else folder, *([folder] if reviewing else []))
+                git(repo, "worktree", "remove", "--force", folder)
                 if not reviewing: subprocess.run(["git", "branch", "--quiet", "-d", branch], cwd=repo, capture_output=True)   # only goes if merged
         except (GitFailed, Refused) as e:
             why = "git could not say: %s" % e

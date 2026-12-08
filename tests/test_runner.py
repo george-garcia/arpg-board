@@ -191,7 +191,7 @@ class Workspaces(RunnerCase):
         with self.store.change("test") as (cur, _): cur.execute("UPDATE tasks SET status = 'closed' WHERE id = %s", (t,))
         self.assertEqual(workspace.tidy(self.store)[0], [folder]); self.assertFalse(os.path.exists(folder))
 
-    def test_tidy_removes_only_what_is_closed_and_safe_on_github(self):
+    def test_tidy_removes_a_closed_tasks_workspace_and_keeps_only_commits_that_are_not_on_github(self):
         """spec: runner 2.4"""
         landed = self.task("Landed"); self.run_task(landed, [{"sh": COMMIT}, {"sh": DONE}])
         unpushed = self.task("Not pushed"); self.run_task(unpushed, [{"sh": COMMIT}])
@@ -201,11 +201,13 @@ class Workspaces(RunnerCase):
             cur.execute("UPDATE tasks SET status = 'closed', flag = NULL, outcome = 'Done.' WHERE id IN (%s, %s, %s)", (landed, unpushed, dirty))
         os.makedirs(os.path.join(self.workspaces, "notes"))
         where = lambda t: os.path.join(self.workspaces, t)
+        sh(where(landed), "echo regenerated >> work.txt && echo junk > left-behind.txt")     # what a finished session leaves is not work
         removed, kept = workspace.tidy(self.store, dry_run=True)
-        self.assertEqual(removed, [where(landed)]); self.assertTrue(os.path.isdir(where(landed)))
+        self.assertEqual(sorted(removed), sorted([where(landed), where(dirty)])); self.assertTrue(os.path.isdir(where(landed)))
         removed, kept = workspace.tidy(self.store)
-        self.assertEqual(removed, [where(landed)]); self.assertFalse(os.path.exists(where(landed)))
-        self.assertEqual(dict(kept), {where(unpushed): "it has commits that are not on GitHub", where(dirty): "it has uncommitted changes",
+        self.assertEqual(sorted(removed), sorted([where(landed), where(dirty)]))
+        self.assertFalse(os.path.exists(where(landed))); self.assertFalse(os.path.exists(where(dirty)))
+        self.assertEqual(dict(kept), {where(unpushed): "it has commits that are not on GitHub",
                                       where(going): "its task is not closed", where("notes"): "it is not a task's workspace"})
         self.assertTrue(os.path.exists(os.path.join(where(unpushed), "work.txt")))
 

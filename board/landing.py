@@ -70,9 +70,10 @@ def land(store: Store) -> list[str]:
         elif t["started_by"] == "autopilot" and repo not in busy:
             step = _land_one(store, t, repo, pr, checks, own)
             if step: did.append("%s: %s" % (t["id"], step)); busy.add(repo)
-    if any("is merged" in line for line in did):
-        try: workspace.tidy(store)
-        except Refused: pass
+    try:                                           # every pass: a closed task's workspace goes, however the task was closed
+        removed, _ = workspace.tidy(store)
+        did += ["removed the workspace %s" % f for f in removed if not f.startswith("what ")]
+    except Refused: pass
     return did
 
 

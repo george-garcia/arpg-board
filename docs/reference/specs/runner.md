@@ -30,8 +30,9 @@ task is decided by the runner, after the session has exited.
 - 2.2 A task that fixes a review works in the folder and on the branch of the task that was reviewed.
 - 2.3 A task that needs the Unity Editor works in the editor's checkout, on a branch of its own made from fresh
   main. It is refused when that setting is not set.
-- 2.4 Tidy removes a workspace only when its task is closed, nothing in it is uncommitted, and its commits are on
-  GitHub. Everything else is kept, with the reason.
+- 2.4 Tidy removes the workspace of a closed task, with whatever loose files are left in it: its work is on main,
+  or it made none. It keeps a workspace whose task is not closed, and one that holds commits which are not on
+  GitHub, and says why.
 - 2.5 When an editor task's session ends, however it ends, the runner saves whatever is uncommitted in the
   editor's checkout under that task, resets the checkout, and takes it off the task's branch, before the editor's
   lock is free. Nothing is deleted, and files git ignores are left alone. Tidy removes what was saved once its
