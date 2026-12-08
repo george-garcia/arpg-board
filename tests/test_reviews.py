@@ -124,7 +124,7 @@ class Reviews(ReviewCase):
         self.assertFalse(locks.live(t))
 
     def test_the_reviewer_is_given_the_task_the_checks_and_what_is_still_open_and_a_bad_answer_changes_nothing(self):
-        """spec: reviews 2.2; line: reviews.py ASK, SCALE, EARLIER, ANSWERS, AGAIN"""
+        """spec: reviews 2.2; line: reviews.py ASK, SCALE, EARLIER, ANSWERS, AGAIN, CHECK"""
         t = self.pushed()
         self.answers("I looked and it seems fine.", {"summary": "s", "findings": [finding("P1", "Wrong sign")], "earlier": []},
                      {"summary": "s", "findings": [{"severity": "high", "title": "x"}], "earlier": []})
@@ -330,10 +330,20 @@ class Landing(ReviewCase):
         self.assertEqual(landing.waits_for_george({"repo": "game"}, [{"path": "ProjectSettings/x.asset"}, {"path": ".github/workflows/ci.yml"}, {"path": "Docs/a.md"}]),
                          ["ProjectSettings/x.asset", ".github/workflows/ci.yml"])
         self.assertEqual(landing.waits_for_george({"repo": "board"}, [{"path": "board/hooks.py"}, {"path": "board/tree.py"}]), ["board/hooks.py"])
-        self.assertEqual(landing.waits_for_george({"repo": "board"}, [{"path": ".claude/hooks/prose.sh"}, {"path": ".claude/settings.json"}]), [".claude/hooks/prose.sh"])
-        self.assertEqual(landing.waits_for_george({"repo": "board"}, [{"path": ".claude/settings.json"}]), [])       # settings only point at the hooks
         self.pr(t, files=[{"path": "Assets/Game/Core/Stun.cs"}])
         self.assertIn("started with %s" % t, landing.land(self.store)[0])
+
+    def test_a_board_pull_request_changing_its_hooks_waits_for_george_and_one_changing_only_its_settings_does_not(self):
+        """spec: reviews 3.4"""
+        records.set_setting(self.store, "board_repo", self.game)
+        hooks = self.reviewed("Change the prose hook", by="autopilot", repo="board", file="a.txt")
+        self.pr(hooks, files=[{"path": ".claude/hooks/prose.sh"}, {"path": ".claude/settings.json"}])
+        self.assertEqual(landing.land(self.store), []); self.assertEqual(self.stage(hooks), "Waiting for your merge")
+        settings = self.reviewed("Point the settings at the hook", by="autopilot", repo="board", file="b.txt")
+        self.pr(settings, files=[{"path": ".claude/settings.json"}])     # settings only point at the hooks
+        did = landing.land(self.store)
+        self.assertEqual(len(did), 1); self.assertIn("started with %s (pull request" % settings, did[0]); self.assertNotIn(hooks, did[0])
+        self.assertEqual((self.stage(hooks), self.stage(settings)), ("Waiting for your merge", "Landing: in a batch CI is testing"))
 
     def test_a_pass_runs_every_two_minutes_on_a_timer(self):
         """spec: reviews 3.12"""

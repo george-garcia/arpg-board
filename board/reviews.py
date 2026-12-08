@@ -94,6 +94,9 @@ A change that breaks one is a finding.
 """
 
 NO_CHECKS = "None was recorded."
+CHECK = "- {result}: {command} (at commit {commit})"
+CHECK_FAILED = "FAILED, exit {exit}"
+NO_OUTCOME = "(nothing recorded)"
 
 
 class ReviewFailed(Exception):
@@ -120,7 +123,8 @@ def checks(store: Store, task_ids: list[str]) -> list[dict]:
 def prompt(store: Store, task: dict, first: bool) -> str:
     fixes = store.all("SELECT id, title, outcome FROM tasks WHERE parent_id = %s AND origin = 'review' ORDER BY created_at", task["id"])
     recorded = checks(store, [task["id"]] + [f["id"] for f in fixes])
-    lines = ["- %s: %s (at commit %s)" % ("passed" if c["exit"] == 0 else "FAILED, exit %s" % c["exit"], c["command"], c["commit"][:8]) for c in recorded]
+    lines = [CHECK.format(result="passed" if c["exit"] == 0 else CHECK_FAILED.format(exit=c["exit"]), command=c["command"], commit=c["commit"][:8])
+             for c in recorded]
     still = holding(store, task["id"])
     earlier = ""
     if still:
@@ -133,7 +137,7 @@ def prompt(store: Store, task: dict, first: bool) -> str:
     own = rulebook.in_force(store, role=role, extra=[task["id"]] + [f["id"] for f in fixes])
     rules = KEEP.format(rules=context.rule_list(own)) if own else ""
     return ASK.format(qa=os.path.join(ROOT, "skills", "qa", "references", "review-method.md"), id=task["id"], title=task["title"],
-                      body=task["body"].strip(), outcome=(task["outcome"] or "(nothing recorded)").strip(),
+                      body=task["body"].strip(), outcome=(task["outcome"] or NO_OUTCOME).strip(),
                       checks="\n".join(lines) or NO_CHECKS, earlier=earlier, rules=rules, scale=SCALE, again=again)
 
 

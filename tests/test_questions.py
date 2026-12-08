@@ -74,10 +74,10 @@ class Asking(StoreCase):
         self.assertEqual(self.stage(), "Ready")
 
     def test_asking_holds_the_task(self):
-        """spec: questions 2.2"""
+        """spec: questions 2.2; spec: store 6.2"""
         q1 = questions.ask(self.store, self.t, TITLE, GOOD)
         self.assertEqual((tasks.get(self.store, self.t)["status"], self.stage()), ("asking", "Asking"))
-        with self.assertRaises(Refused): tasks.done(self.store, self.t, "Done.")          # spec: store 6.2
+        with self.assertRaises(Refused): tasks.done(self.store, self.t, "Done.")          # nor may it be done
         q2 = questions.ask(self.store, self.t, "Should the stun be shortened by the distance left?", GOOD)
         questions.answer(self.store, q1, "Stop at the wall.")
         self.assertEqual(self.stage(), "Asking")                                          # one is still open

@@ -7,7 +7,7 @@ nothing. Spec: docs/reference/specs/prose.md, section 3.
 """
 from __future__ import annotations
 
-import ast, glob, os, re, sys, tomllib
+import ast, glob, io, os, re, sys, tokenize, tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -26,10 +26,19 @@ RULE = re.compile(r"^- %s " % NUMBER)                      # a spec's numbered r
 ROW = re.compile(r"^\| %s \|" % NUMBER)                    # a numbered row of a table
 NAMED = re.compile(r"\b(spec|line): ([\w.-]+) ((?:[\w.-]*\w(?:, )?)+)")
 MAPPED = re.compile(r"^(?:judged|check prose %s)$" % NUMBER)
-SQL = re.compile(r"\s*(?:SELECT|INSERT|UPDATE|DELETE|SHOW|CREATE|ALTER)\b")
+SQL = re.compile(r"\s*(?:SELECT|INSERT|REPLACE|UPDATE|DELETE|SHOW|CREATE|ALTER|CALL|START)\b")
+MARK = re.compile(r"\b(?:spec|line):")
 
-# The functions that build what an agent reads: none of them may write prose inline (2.10). None means every one.
-BUILDERS = {"board/context.py": None, "board/hooks.py": None, "board/reviews.py": ("prompt",)}
+# Every module of board/ that holds words is one of three kinds (2.10), and one in none fails (3.9):
+# - a home a row of section 1 names: its named text is lines of 2.8;
+# - a builder, which puts together what a session or a reviewer reads and writes no words inline, not even two
+#   (None: every function of it; else the functions named);
+# - one whose words are what a command prints, refuses with, or the page shows: read by George, or by the session
+#   that ran the command, as the command's answer.
+BUILDERS = {"board/context.py": None, "board/hooks.py": None, "board/session.py": None, "board/reviews.py": ("prompt",)}
+COMMAND_OUTPUT = {"board/batch.py", "board/cli.py", "board/landing.py", "board/page.py", "board/records.py", "board/roster.py",
+                  "board/rulecheck.py", "board/rules.py", "board/runlog.py", "board/runner.py", "board/store.py", "board/tasks.py",
+                  "board/tree.py", "board/workspace.py"}
 
 
 def read(root: str, rel: str) -> str:
@@ -54,9 +63,25 @@ def prose_files(root: str) -> list[tuple[str, str]]:
     return out + [("roster.toml, %s's identity" % n, t) for n, t in identities(root).items()]
 
 
-def is_prose(value: str) -> bool:
-    """Words for a reader: three or more of them, and not a query."""
-    return not SQL.match(value) and sum(1 for w in value.split() if re.search(r"[A-Za-z]{2,}", w)) >= 3
+def has_words(value: str) -> bool:
+    """Any words at all, as a builder must not write: two of them, or one ending a sentence ('Stop.'). A key, an
+    event's name or a format with no words in it is none."""
+    if SQL.match(value) or re.fullmatch(r"[A-Z]\w*\(.*\)", value): return False          # a query, or a permission rule
+    bare = re.sub(r"%[-#0 +]*\d*(?:\.\d+)?[sdrfx%]|\{[^{}]*\}", " ", value)
+    words = [w for w in bare.split() if re.search(r"[A-Za-z]{2,}", w)]
+    return len(words) >= 2 or bool(words and re.search(r"[A-Za-z][.!?]$", bare.strip()))
+
+
+def inline(tree: ast.AST, test=has_words, only=None) -> list[tuple[str, ast.Constant]]:
+    """The string literals written inside the functions of a module that pass test: (function, literal). A
+    function's docstring is not one."""
+    out = []
+    for fn in ast.walk(tree):
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) or (only and fn.name not in only): continue
+        skip = {id(n) for n in ast.walk(fn.body[0])} if fn.body and isinstance(fn.body[0], ast.Expr) else set()
+        out += [(fn.name, n) for n in ast.walk(fn) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                and id(n) not in skip and test(n.value)]
+    return out
 
 
 def text_constants(root: str) -> dict[str, dict[str, str]]:
@@ -66,7 +91,7 @@ def text_constants(root: str) -> dict[str, dict[str, str]]:
         with open(path, encoding="utf-8") as f: tree = ast.parse(f.read())
         for node in tree.body:
             if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str) \
-                    and is_prose(node.value.value):
+                    and has_words(node.value.value):
                 for t in node.targets:
                     if isinstance(t, ast.Name): out.setdefault(os.path.relpath(path, root), {})[t.id] = node.value.value
     return out
@@ -87,17 +112,18 @@ def unhomed(root: str) -> list[str]:                              # 3.9
     places = [p for p, there in (("skills/", os.path.isdir(os.path.join(root, "skills"))),
                                  ("roster.toml", bool(identities(root))),
                                  ("AGENTS.md", os.path.isfile(os.path.join(root, "AGENTS.md")))) if there]
-    out = ["3.9 %s hands text to an agent and no row of prose section 1 names it" % p for p in places + sorted(text_constants(root)) if p not in named]
-    for rel, only in BUILDERS.items():
-        text = read(root, rel)
-        if not text: continue
-        for fn in ast.walk(ast.parse(text)):
-            if not isinstance(fn, ast.FunctionDef) or (only and fn.name not in only): continue
-            skip = {id(n) for r in ast.walk(fn) if isinstance(r, ast.Raise) for n in ast.walk(r)}
-            if fn.body and isinstance(fn.body[0], ast.Expr): skip |= {id(n) for n in ast.walk(fn.body[0])}      # its docstring
-            for n in ast.walk(fn):
-                if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in skip and is_prose(n.value):
-                    out.append("3.9 %s:%d writes prose inline in %s(); name it in a place section 1 names: %r" % (rel, n.lineno, fn.name, n.value[:60]))
+    out = ["3.9 %s hands text to an agent and no row of prose section 1 names it" % p for p in places if p not in named]
+    constants = text_constants(root)
+    for path in sorted(glob.glob(os.path.join(root, "board", "*.py"))):
+        rel = os.path.relpath(path, root)
+        tree = ast.parse(read(root, rel))
+        if rel in BUILDERS:
+            raised = {id(n) for r in ast.walk(tree) if isinstance(r, ast.Raise) for n in ast.walk(r)}     # a refusal is the command's answer
+            out += ["3.9 %s:%d writes words inline in %s(); name them in a place section 1 names: %r" % (rel, n.lineno, fn, n.value[:60])
+                    for fn, n in inline(tree, only=BUILDERS[rel]) if id(n) not in raised]
+        if rel in named or rel in COMMAND_OUTPUT or (rel in BUILDERS and BUILDERS[rel] is None): continue
+        if rel in constants or inline(tree):
+            out.append("3.9 %s hands text to an agent and no row of prose section 1 names it, nor the gate as a builder or a command's output" % rel)
     return out
 
 
@@ -131,23 +157,48 @@ def lines(root: str) -> dict[str, str]:
     out = {"%s %s" % (spec, n): "docs/reference/specs/%s.md" % spec for spec, ns in spec_rules(root).items() for n in ns}
     out |= {"AGENTS.md %s" % n: "AGENTS.md" for n in agents_lines(root)[0]}
     out |= {"roster.toml %s" % n: "roster.toml" for n in identities(root)}
+    out |= {"skill %s" % os.path.relpath(p, os.path.join(root, "skills")): os.path.relpath(p, root)
+            for p in glob.glob(os.path.join(root, "skills", "**", "*.md"), recursive=True)}
     for rel, names in text_constants(root).items():
         out |= {"%s %s" % (os.path.basename(rel), n): rel for n in names}
     return out
 
 
-def named_by_tests(root: str) -> dict[str, list[str]]:
-    """Each line id the tests name, in a docstring or a comment, with the tests that name it."""
-    out: dict[str, list[str]] = {}
+def test_marks(root: str) -> tuple[dict[str, list[str]], list[str]]:
+    """Each line id the tests name, with the tests that name it, and every mark that is malformed or misplaced. A
+    test names its lines in its own docstring and nowhere else: a test is a function named test_..., in a test file
+    or in a class of one."""
+    out: dict[str, list[str]] = {}; bad: list[str] = []
     for path in sorted(glob.glob(os.path.join(root, "tests", "*.py"))):
-        where = os.path.relpath(path, root)
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                m = re.match(r"\s*def (\w+)", line)
-                if m: where = "%s %s" % (os.path.relpath(path, root), m.group(1))
-                for _, name, nums in NAMED.findall(line):
-                    for n in nums.split(", "): out.setdefault("%s %s" % (name, n), []).append(where)
-    return out
+        rel = os.path.relpath(path, root); src = read(root, rel)
+        try: tree = ast.parse(src)
+        except SyntaxError as e:
+            bad.append("3.7 %s does not parse, so the lines its tests name cannot be read: %s" % (rel, e.msg)); continue
+        tests = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        tests += [n for c in tree.body if isinstance(c, ast.ClassDef) for n in c.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        docs = set()
+        for fn in tests:
+            doc = ast.get_docstring(fn, clean=False)
+            if not doc or not fn.name.startswith("test"): continue
+            docs.add(id(fn.body[0].value)); text = " ".join(doc.split())
+            for m in MARK.finditer(text):
+                named = NAMED.match(text, m.start())
+                if not named:
+                    bad.append("3.7 %s:%d %s has a malformed mark %r; write it as 'spec: prose 2.8, 2.9' or 'line: messages.py FOOTER'"
+                               % (rel, fn.lineno, fn.name, text[m.start():m.start() + 40])); continue
+                for n in named.group(3).split(", "): out.setdefault("%s %s" % (named.group(2), n), []).append("%s %s" % (rel, fn.name))
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs and NAMED.search(n.value):
+                bad.append("3.7 %s:%d names a line outside a test's docstring, which holds nothing: %r" % (rel, n.lineno, NAMED.search(n.value).group(0)[:60]))
+        for tok in tokenize.generate_tokens(io.StringIO(src).readline):
+            if tok.type == tokenize.COMMENT and NAMED.search(tok.string):
+                bad.append("3.7 %s:%d names a line in a comment, which holds nothing: %r" % (rel, tok.start[0], NAMED.search(tok.string).group(0)[:60]))
+    return out, bad
+
+
+def named_by_tests(root: str) -> dict[str, list[str]]:
+    """Each line id the tests name in their docstrings, with the tests that name it."""
+    return test_marks(root)[0]
 
 
 def mapping(root: str) -> dict[str, list[str]]:
@@ -164,7 +215,7 @@ def unheld(root: str) -> list[str]:                               # 3.5, 3.7
         spec_rule = lid.split(" ")[0] in specs
         if spec_rule and lid not in tested: out.append("3.5 %s rule %s is named by no test" % tuple(lid.split(" ")))
         elif lid not in tested and lid not in mapped: out.append("3.7 %s (%s) is held by no test, check or judgement" % (lid, have[lid]))
-    out += agents_lines(root)[1]
+    out += agents_lines(root)[1] + test_marks(root)[1]
     for spec, ns in sorted(spec_rules(root).items()):
         out += ["3.7 %s numbers two lines %s" % (spec, n) for n in sorted({n for n in ns if ns.count(n) > 1})]
     ids = agents_lines(root)[0]
@@ -173,6 +224,7 @@ def unheld(root: str) -> list[str]:                               # 3.5, 3.7
     for lid, by in sorted(mapped.items()):
         if lid not in have: out.append("3.7 checks/lines.toml maps %s, which is no line" % lid)
         if lid.split(" ")[0] in specs: out.append("3.7 checks/lines.toml maps spec rule %s; a spec rule is held by a test" % lid)
+        if not by: out.append("3.7 checks/lines.toml maps %s to nothing; a line is held by at least one holder" % lid)
         for b in by:
             m = MAPPED.match(b)
             if not m: out.append("3.7 checks/lines.toml maps %s to %r; a line is held by 'judged' or 'check prose N.N'" % (lid, b))

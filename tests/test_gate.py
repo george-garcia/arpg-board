@@ -9,7 +9,12 @@ from board import cli, messages                                                #
 from tests.support import StoreCase                                            # noqa: E402
 
 
-NAMES, LINE = '"""spec' + ':', '"""line' + ':'             # split, so the gate does not read these as this file's own marks
+SPEC, LINE = "spec" + ":", "line" + ":"                    # split, so the gate does not read these as this file's own marks
+
+
+def test_file(*tests: tuple[str, str]) -> str:
+    """A test file whose tests each name lines in their docstrings: (name, marks)."""
+    return "".join('def %s():\n    """%s"""\n\n' % t for t in tests)
 
 
 def tree(files: dict[str, str]) -> str:
@@ -26,7 +31,8 @@ class Gate(unittest.TestCase):
         self.assertEqual(prose_gate.failures(ROOT), [])
         held = prose_gate.held_by(ROOT)
         self.assertEqual([lid for lid, by in held.items() if not by], [])
-        for lid in ("prose 2.8", "AGENTS.md 1.5", "roster.toml qa", "messages.py FOOTER", "reviews.py ASK", "questions.py TEMPLATE"):
+        for lid in ("prose 2.8", "AGENTS.md 1.5", "roster.toml qa", "skill qa/SKILL.md", "skill qa/references/review-method.md",
+                    "messages.py FOOTER", "reviews.py ASK", "questions.py TEMPLATE"):
             self.assertIn(lid, held)
 
     def test_a_skill_that_handles_tasks_fails(self):
@@ -54,7 +60,7 @@ class Gate(unittest.TestCase):
         """spec: prose 3.5"""
         spec = "## 1. Rules\n\n- 1.1 A must hold.\n- 1.2 B must hold.\n\n## 2. Table\n\n| 2.1 | C | holds |\n"
         root = tree({"docs/reference/specs/thing.md": spec, "docs/index.md": "(reference/specs/thing.md)",
-                     "tests/test_thing.py": NAMES + " thing 1.1\n    # also" + NAMES + " thing 2.1\n"})
+                     "tests/test_thing.py": test_file(("test_a", SPEC + " thing 1.1"), ("test_b", "The table.\n\n    " + SPEC + " thing\n    2.1"))})
         self.assertEqual(prose_gate.failures(root), ["3.5 thing rule 1.2 is named by no test"])
         self.assertEqual(prose_gate.spec_rules(root), {"thing": ["1.1", "1.2", "2.1"]})
 
@@ -70,7 +76,7 @@ class Gate(unittest.TestCase):
                                                    "3.7 roster.toml qa (roster.toml) is held by no test, check or judgement",
                                                    "3.7 AGENTS.md:9 carries no id: 'No id here.'"])
         files["AGENTS.md"] = files["AGENTS.md"].replace("No id here.\n", "")
-        files["tests/test_x.py"] = "def test_note():\n    " + LINE + " messages.py NOTE\n    " + LINE + " roster.toml qa\n"
+        files["tests/test_x.py"] = test_file(("test_note", LINE + " messages.py NOTE; " + LINE + " roster.toml qa"))
         files["checks/lines.toml"] = '"AGENTS.md 0.1" = "judged"\n"AGENTS.md 1.1" = ["check prose 3.10", "judged"]\n'
         files["docs/reference/specs/prose.md"] = "- 3.10 a path.\n"
         root = tree(files)
@@ -81,7 +87,7 @@ class Gate(unittest.TestCase):
     def test_a_test_or_a_mapping_that_names_a_missing_line_fails(self):
         """spec: prose 3.7, 2.8"""
         root = tree({"docs/reference/specs/thing.md": "- 1.1 A must hold.\n- 1.1 B must hold.\n",
-                     "tests/test_thing.py": "def test_a():\n    " + NAMES + " thing 1.1, 1.3\n    " + LINE + " messages.py GONE\n",
+                     "tests/test_thing.py": test_file(("test_a", SPEC + " thing 1.1, 1.3; " + LINE + " messages.py GONE")),
                      "checks/lines.toml": '"messages.py LOST" = "judged"\n"thing 1.1" = "judged"\n',
                      "board/messages.py": 'NOTE = "BOARD: the session is over."\nMORE = "BOARD: and so is this one."\n'})
         (root2 := tree({"checks/lines.toml": '"messages.py NOTE" = "check prose 9.9"\n"messages.py MORE" = "obvious"\n',
@@ -98,6 +104,43 @@ class Gate(unittest.TestCase):
             "3.7 checks/lines.toml maps messages.py MORE to 'obvious'; a line is held by 'judged' or 'check prose N.N'",
             "3.7 checks/lines.toml holds messages.py NOTE by prose 9.9, which is no rule"])
 
+    def test_a_mapping_that_holds_a_line_by_nothing_fails(self):
+        """spec: prose 3.7, 2.8"""
+        root = tree({"AGENTS.md": "- 0.1 How to build.\n", "checks/lines.toml": '"AGENTS.md 0.1" = []\n'})
+        self.assertEqual(prose_gate.unheld(root), ["3.7 checks/lines.toml maps AGENTS.md 0.1 to nothing; a line is held by at least one holder"])
+        self.assertEqual(prose_gate.held_by(root)["AGENTS.md 0.1"], [])
+
+    def test_a_mark_outside_a_test_or_malformed_holds_nothing_and_fails(self):
+        """spec: prose 3.7, 2.8"""
+        spec = {"docs/reference/specs/sample.md": "- 1.1 A must hold.\n"}
+        root = tree(spec | {"tests/test_a.py": "IGNORED = %r\n" % (SPEC + " sample 1.1")})
+        self.assertEqual(prose_gate.unheld(root), ["3.5 sample rule 1.1 is named by no test",
+                                                   "3.7 tests/test_a.py:1 names a line outside a test's docstring, which holds nothing: 'SPEC sample 1.1'".replace("SPEC", SPEC)])
+        misplaced = ('"""The tests. %s sample 1.1"""\n\ndef helper():\n    """%s sample 1.1"""\n\nclass T:\n'
+                     '    def test_x(self):\n        pass  # %s sample 1.1\n' % (SPEC, SPEC, SPEC))
+        self.assertEqual(prose_gate.unheld(tree(spec | {"tests/test_a.py": misplaced})), [
+            "3.5 sample rule 1.1 is named by no test",
+            "3.7 tests/test_a.py:1 names a line outside a test's docstring, which holds nothing: 'SPEC sample 1.1'".replace("SPEC", SPEC),
+            "3.7 tests/test_a.py:4 names a line outside a test's docstring, which holds nothing: 'SPEC sample 1.1'".replace("SPEC", SPEC),
+            "3.7 tests/test_a.py:8 names a line in a comment, which holds nothing: 'SPEC sample 1.1'".replace("SPEC", SPEC)])
+        bad = tree(spec | {"tests/test_a.py": test_file(("test_x", SPEC + " sample 1.1; " + SPEC + " sample")), "tests/test_b.py": "def test_y(:\n"})
+        self.assertEqual(prose_gate.unheld(bad), [
+            "3.7 tests/test_a.py:1 test_x has a malformed mark 'SPEC sample'; write it as 'SPEC prose 2.8, 2.9' or 'LINE messages.py FOOTER'".replace("SPEC", SPEC).replace("LINE", LINE),
+            "3.7 tests/test_b.py does not parse, so the lines its tests name cannot be read: invalid syntax"])
+        self.assertEqual(prose_gate.named_by_tests(bad), {"sample 1.1": ["tests/test_a.py test_x"]})
+        inclass = tree(spec | {"tests/test_a.py": "class T:\n    def test_x(self):\n        \"\"\"%s sample 1.1\"\"\"\n" % SPEC})
+        self.assertEqual(prose_gate.unheld(inclass), [])
+
+    def test_each_file_of_a_skill_is_a_line(self):
+        """spec: prose 3.7, 2.8, 1.2"""
+        files = {"skills/qa/SKILL.md": "# QA\n\nMeasure before you judge.\n", "skills/qa/references/odds.md": "Roll twice.\n",
+                 "checks/lines.toml": '"skill qa/SKILL.md" = ["judged"]\n"skill qa/gone.md" = "judged"\n'}
+        root = tree(files)
+        self.assertEqual(prose_gate.lines(root), {"skill qa/SKILL.md": "skills/qa/SKILL.md", "skill qa/references/odds.md": "skills/qa/references/odds.md"})
+        self.assertEqual(prose_gate.unheld(root), ["3.7 skill qa/references/odds.md (skills/qa/references/odds.md) is held by no test, check or judgement",
+                                                   "3.7 checks/lines.toml maps skill qa/gone.md, which is no line"])
+        self.assertEqual(prose_gate.held_by(root)["skill qa/SKILL.md"], ["judged"])
+
     def test_a_section_of_rules_not_yet_enforced_fails(self):
         """spec: prose 3.8, 2.9"""
         root = tree({"docs/reference/specs/thing.md": "## 1. Rules\n\n- 1.1 A.\n\n## 2. Stated, not yet enforced\n\n- 2.1 B is meant.\n"})
@@ -109,20 +152,37 @@ class Gate(unittest.TestCase):
         """spec: prose 3.9, 2.10, 1.1, 1.2, 1.8, 1.9, 1.10"""
         homes = ("## 1. Homes\n\n| § | Kind | Home | Not in |\n|---|---|---|---|\n| 1.1 | Who | `roster.toml` | x |\n"
                  "| 1.2 | Craft | `skills/` | x |\n| 1.8 | Build | `AGENTS.md` | x |\n| 1.9 | Board | `board/messages.py` | x |\n"
-                 "\n## 2. Rules\n\n- 2.1 `board/runner.py` named here is no home.\n")
+                 "\n## 2. Rules\n\n- 2.1 `board/speaker.py` named here is no home.\n")
         files = {"docs/reference/specs/prose.md": homes, "skills/qa/SKILL.md": "# QA\n", "AGENTS.md": "# x\n",
                  "roster.toml": '[roles.qa]\nidentity = "You are QA."\n',
                  "board/messages.py": 'NOTE = "BOARD: the session is over."\n',
-                 "board/runner.py": 'SAY = "The run is over now."\nPATH = "runs/state dir"\nQ = "SELECT id FROM runs WHERE x = 1"\n',
+                 "board/speaker.py": 'SAY = "The run is over now."\nPATH = "runs/state dir"\nQ = "SELECT id FROM runs WHERE x = 1"\n',
                  "board/context.py": 'def prompt(t):\n    """Builds the prompt for a session."""\n    if not t: raise ValueError("there is no task here")\n'
                                      '    return "# Task %s\\n\\nThe task waits for George." % t\n'}
         self.assertEqual(prose_gate.unhomed(tree(files)), [
-            "3.9 board/runner.py hands text to an agent and no row of prose section 1 names it",
-            "3.9 board/context.py:4 writes prose inline in prompt(); name it in a place section 1 names: '# Task %s\\n\\nThe task waits for George.'"])
-        files["docs/reference/specs/prose.md"] = homes.replace("| 1.8 | Build | `AGENTS.md` | x |\n", "") .replace("`board/messages.py`", "`board/messages.py`, `board/runner.py`")
+            "3.9 board/context.py:4 writes words inline in prompt(); name them in a place section 1 names: '# Task %s\\n\\nThe task waits for George.'",
+            "3.9 board/speaker.py hands text to an agent and no row of prose section 1 names it, nor the gate as a builder or a command's output"])
+        files["docs/reference/specs/prose.md"] = homes.replace("| 1.8 | Build | `AGENTS.md` | x |\n", "") .replace("`board/messages.py`", "`board/messages.py`, `board/speaker.py`")
         files["board/context.py"] = 'from board import messages\ndef prompt(t):\n    return messages.NOTE % t\n'
         self.assertEqual(prose_gate.unhomed(tree(files)), ["3.9 AGENTS.md hands text to an agent and no row of prose section 1 names it"])
         self.assertEqual(prose_gate.homes(ROOT)["1.10"], {"board/reviews.py"})
+
+    def test_a_new_module_with_words_or_a_builder_writing_even_two_fails(self):
+        """spec: prose 3.9, 2.10"""
+        homes = "## 1. Homes\n\n| 1.9 | Board | `board/messages.py` | x |\n"
+        files = {"docs/reference/specs/prose.md": homes, "board/messages.py": 'NOTE = "BOARD: the session is over."\n',
+                 "board/new_prompt.py": 'def build(task):\n    """The prompt."""\n    return "Read the spec and do it: %s" % task\n',
+                 "board/shout.py": 'def build():\n    return "Stop."\n',
+                 "board/quiet.py": 'Q = "SELECT id FROM tasks"\ndef build(t):\n    return {"hookEventName": "PreToolUse", "x": "%s: %s" % (t, t)}\n',
+                 "board/hooks.py": 'from board import messages\ndef deny(why):\n    return {"permissionDecision": "deny", "reason": why}\n'
+                                   'def stop():\n    if 0: raise ValueError("no run is going")\n    return deny("Stop now.")\n'}
+        self.assertEqual(prose_gate.unhomed(tree(files)), [
+            "3.9 board/hooks.py:6 writes words inline in stop(); name them in a place section 1 names: 'Stop now.'",
+            "3.9 board/new_prompt.py hands text to an agent and no row of prose section 1 names it, nor the gate as a builder or a command's output",
+            "3.9 board/shout.py hands text to an agent and no row of prose section 1 names it, nor the gate as a builder or a command's output"])
+        for words, are in (("Stop now.", True), ("Stop.", True), ("BOARD: over", True), ("PreToolUse", False), ("%s: %s", False),
+                           ("Bash(board --help)", False), ("SELECT id FROM tasks", False), ("- {result}: {command}", False)):
+            self.assertEqual(prose_gate.has_words(words), are, words)
 
     def test_a_path_agents_md_names_must_exist(self):
         """spec: prose 3.10, 2.11"""
