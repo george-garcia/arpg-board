@@ -36,6 +36,8 @@ The page reads the store, and every button runs a board command. It decides noth
   findings, its sessions with their size and cost, and its pull request.
 - 3.4 A session's log, read a piece at a time, so a running session can be followed live.
 - 3.5 The settings, and each role's model and effort, each changed through `board settings`.
+- 3.6 Each area's rules in force, how each is enforced, the proposals waiting with a button to accept each, and a
+  rule's history.
 
 ## 4. Stated, not yet enforced
 

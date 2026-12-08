@@ -1,7 +1,7 @@
 """The roster: the roles a task can belong to, read from roster.toml."""
 from __future__ import annotations
 
-import os, tomllib
+import os, re, tomllib
 
 from board.store import Refused
 
@@ -28,6 +28,8 @@ def problems(roles: dict[str, dict], root: str = ROOT) -> list[str]:
             out.append("%s: a role that runs sessions needs its identity" % name)
         if st == "built" and not r.get("skills"):
             out.append("%s: a built role names its skill files" % name)
+        for a in r.get("rules", []):
+            if not re.fullmatch(r"[a-z][a-z-]*", a): out.append("%s: rule area %r must be a lower-case word" % (name, a))
         for c in r.get("commands", []):
             if c not in GRANTABLE: out.append("%s: 'board %s' can't be given to a role; a role can be given: %s" % (name, c, ", ".join(GRANTABLE)))
         for s in r.get("skills", []):

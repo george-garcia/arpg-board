@@ -300,24 +300,44 @@ board decide [-h] --title TITLE --words WORDS [--reason REASON]
 
 ## board rule
 
-Put a rule in force, or retire one. A rule names the decision that set it.
+Add, propose, accept, retire or show a rule. A rule George adds is in force at once; one a session proposes comes into force when its task lands.
 
 ```
-board rule [-h] [--text TEXT] [--decision DECISION] [--for ROLE]
-                  {add,retire} [id]
+board rule [-h] [--text TEXT] [--area AREA] [--why WHY]
+                  [--decision DECISION] [--code CODE] [--section SECTION]
+                  [--enforced ENFORCED] [--replaces REPLACES] [--for ROLE]
+                  [--task TASK] [--from TASK]
+                  {add,propose,accept,retire,show} [id]
 ```
 
 | Argument | What it is |
 |---|---|
+| `id` | the rule (or its code), for accept, retire and show |
+| `--text` | what the rule says: one thing, true or false on its own |
+| `--area` | the area it belongs to: direction (the default), or one a role reads, such as lighting |
+| `--why` | why it holds: its evidence or reason |
+| `--decision` | the decision that set it, instead of --why |
+| `--code` | a short code, such as LT18 |
+| `--section` | the section of its area's page it sits in |
+| `--enforced` | how it is enforced: test:<test name>, zone:<zone check> or judged |
+| `--replaces` | a rule in force this one replaces |
 | `--for` | one role; everyone if not given |
+| `--task` | for accept: every proposal of this task |
+| `--from` | for propose outside a session: the task it belongs to |
 
 ## board rules
 
-List the rules in force.
+List the rules in force, by area and section.
 
 ```
-board rules [-h] [--for ROLE]
+board rules [-h] [--for ROLE] [--area AREA] [--proposed] [--check]
 ```
+
+| Argument | What it is |
+|---|---|
+| `--for` | the rules one role's sessions are given |
+| `--proposed` | the proposals waiting to come into force |
+| `--check` | check the rules against the game repo's tests |
 
 ## board settings
 

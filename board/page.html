@@ -148,7 +148,7 @@ async function renderChrome() {
   const item = (view, arg, label, badge, hot) => '<a href="#" class="item' + (state.view === view && (state.arg || null) === (arg || null) ? " sel" : "") + '" data-go="' + view + (arg ? ":" + arg : "") + '"><span class="t" title="' + esc(label) + '">' + esc(label) + "</span>" + (badge ? '<span class="badge' + (hot ? " hot" : "") + '">' + badge + "</span>" : "") + "</a>";
   $("#nav").innerHTML = item("needs", null, "Needs you", p.needs_you || "", p.needs_you > 0) + item("running", null, "Running", busy || "") +
     "<h3>Pages</h3>" + p.pages.map(x => item("page", x.id, x.title, x.open + (x.needs_you ? " &middot; " + x.needs_you + "!" : ""), x.needs_you > 0)).join("") +
-    "<h3>Studio</h3>" + item("costs", null, "Costs") + item("settings", null, "Settings") + item("activity", null, "Activity");
+    "<h3>Studio</h3>" + item("rules", null, "Rules") + item("costs", null, "Costs") + item("settings", null, "Settings") + item("activity", null, "Activity");
 }
 
 async function viewNeeds() {
@@ -212,6 +212,26 @@ async function viewSettings() {
     "</table><h2>Each role's model and effort</h2><table><tr><th>Role</th><th>Model</th><th>Effort</th><th></th></tr>" +
     s.roles.map(r => "<tr><td>" + esc(r.name) + '</td><td><input data-setting="model.' + esc(r.name) + '" value="' + esc(r.model) + '" size="22" aria-label="model for ' + esc(r.name) + '"> <button data-save="model.' + esc(r.name) + '">Save</button></td><td><select data-effort="' + esc(r.name) + '" aria-label="effort for ' + esc(r.name) + '">' +
       s.efforts.map(e => "<option" + (e === r.effort ? " selected" : "") + ">" + e + "</option>").join("") + "</select></td><td class='muted'>" + (r.model_own || r.effort_own ? "its own" : "") + "</td></tr>").join("") + "</table>";
+}
+async function viewRules() {
+  const d = await get("/api/rules" + (state.arg ? "?area=" + encodeURIComponent(state.arg) : ""));
+  const how = r => r.enforced_kind === "test" ? "test " + esc(r.enforced_name) : r.enforced_kind === "zone" ? "zone check " + esc(r.enforced_name) : r.enforced_kind === "judged" ? "judged" : '<span class="why">not yet named</span>';
+  let h = "<h1>Rules</h1><div class='sub'>One record per rule. Each batch writes them into the game repo as Docs/Rules/&lt;area&gt;.md.</div><div class='actions'>" +
+    '<a href="#" data-go="rules">every area</a>' + d.areas.map(a => ' &middot; <a href="#" data-go="rules:' + esc(a.area) + '">' + esc(a.area) + " (" + a.rules + ")</a>").join("") + "</div>";
+  if (d.proposals.length) h += "<h2>Proposed, waiting to come into force</h2><table><tr><th>Rule</th><th>Area</th><th>Proposed by</th><th></th></tr>" + d.proposals.map(r => "<tr><td><b>" + esc(r.code || r.id) + "</b> " + esc(r.text) + (r.replaces ? '<div class="muted">replaces ' + esc(r.replaces) + "</div>" : "") + "</td><td>" + esc(r.area) + "</td><td>" + (r.task_id ? taskLink(r.task_id) : "") + '</td><td><button data-cmd="rule accept ' + esc(r.id) + '">Accept</button></td></tr>').join("") + "</table>";
+  let section = null, area = null;
+  h += "<h2>In force" + (state.arg ? ": " + esc(state.arg) : "") + "</h2>";
+  if (!d.rules.length) h += "<div class='empty'>No rule is in force" + (state.arg ? " in this area" : "") + ".</div>";
+  else {
+    h += "<table><tr><th>Rule</th><th>Why</th><th>Enforced by</th><th></th></tr>";
+    for (const r of d.rules) {
+      if (r.area !== area) { area = r.area; section = null; if (!state.arg) h += "<tr><th colspan='4'>" + esc(area) + "</th></tr>"; }
+      if ((r.section || "") !== (section || "")) { section = r.section; if (section) h += "<tr><td colspan='4' class='muted'>" + esc(section) + "</td></tr>"; }
+      h += "<tr><td><b>" + esc(r.code || r.id) + "</b> " + esc(r.text) + "</td><td class='muted'>" + esc(r.why || "decision " + (r.decision_id || "")) + "</td><td>" + how(r) + '</td><td><button data-cmd="rule retire ' + esc(r.id) + '">Retire</button></td></tr>';
+    }
+    h += "</table>";
+  }
+  return h;
 }
 async function viewActivity() {
   const s = await get("/api/status");
@@ -296,7 +316,7 @@ async function refresh(force) {
       const v = state.view; let h;
       try {
         h = v === "page" ? await viewPage(state.arg) : v === "running" ? await viewRunning() : v === "costs" ? await viewCosts() :
-            v === "settings" ? await viewSettings() : v === "activity" ? await viewActivity() : await viewNeeds();
+            v === "settings" ? await viewSettings() : v === "rules" ? await viewRules() : v === "activity" ? await viewActivity() : await viewNeeds();
       } catch (e) { h = "<p class='why'>" + esc(e.message) + "</p>"; }
       const caret = ae && ae.id === "filter" ? ae.selectionStart : null;
       const scroll = m.scrollTop, answers = {};

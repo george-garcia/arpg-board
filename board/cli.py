@@ -179,17 +179,50 @@ def c_unwait(s, a): tasks.remove_wait(s, a.task, a.on); print("%s no longer wait
 def c_decide(s, a): print(records.decide(s, a.title, a.words, a.reason, a.on))
 
 def c_rule(s, a):
-    if a.action == "add":
-        if not a.text or not a.decision: raise Refused("a rule needs its text (--text) and the decision that set it (--decision)")
-        print(records.add_rule(s, a.text, a.decision, a.role or "all"))
-    else:
-        if not a.id: raise Refused("which rule? board rule retire <rule>")
-        records.retire_rule(s, a.id); print("Retired.")
+    from board import rules
+    inside = os.environ.get("BOARD_RUN")
+    if inside and a.action not in ("propose", "show"):
+        raise Refused("a session can only propose a rule or show one; adding, accepting and retiring rules are George's")
+    if a.action == "show":
+        r = rules.get(s, a.id or "")
+        print(rules.label(r)); print("%s  status %s%s%s" % (r["id"], r["status"], "; proposed by " + r["task_id"] if r["task_id"] else "", "; replaces " + r["replaces"] if r["replaces"] else ""))
+        if r["section"]: print("section: " + r["section"])
+        print("why: " + (r["why"] or "set by " + str(r["decision_id"])))
+        for h in rules.history(s, r["id"]): print("  %s  %s  %s" % (str(h["commit_date"])[:16], h["status"], h["committer"]))
+        return
+    if a.action in ("add", "propose"):
+        fields = dict(text=a.text, area=a.area or rules.DIRECTION, why=a.why, code=a.code, section=a.section, enforced=a.enforced,
+                      applies_to=a.role or "all", replaces=a.replaces)
+        if a.action == "add": print(rules.add(s, decision_id=a.decision, **fields))
+        else: print(rules.propose(s, tasks._session_task(a.from_task), **fields))
+        return
+    if a.action == "accept":
+        if not a.id and not a.task: raise Refused("which proposal? board rule accept <rule>, or --task <task> for all of a task's")
+        done = rules.accept(s, a.id, a.task); print("In force: " + ", ".join(done))
+        return
+    if not a.id: raise Refused("which rule? board rule retire <rule>")
+    rules.retire(s, a.id); print("Retired.")
 
 def c_rules(s, a):
-    rs = records.rules_in_force(s, a.role)
-    if not rs: print("No rule is in force.")
-    for r in rs: print("%s  %s  [for %s; set by %s]" % (r["id"], r["text"], r["applies_to"], r["decision_id"]))
+    from board import rules
+    if a.check:
+        from board import records, rulecheck
+        problems = rulecheck.check(s, records.path_setting(s, "game_repo"))
+        print("\n".join(problems) if problems else "Every rule enforced by a test names one that exists, and every test names a rule in force.")
+        if problems: raise SystemExit(1)
+        return
+    if a.proposed:
+        rs = rules.proposals(s)
+        if not rs: print("No rule is proposed.")
+        for r in rs: print("%s  %s  (proposed by %s%s)" % (r["id"], rules.label(r), r["task_id"] or "George", "; replaces " + r["replaces"] if r["replaces"] else ""))
+        return
+    rs = rules.in_force(s, role=a.role, area=a.area)
+    if not rs: print("No rule is in force."); return
+    area = section = None
+    for r in rs:
+        if r["area"] != area: area, section = r["area"], None; print("\n" + area)
+        if (r["section"] or "") != (section or ""): section = r["section"]; print("  " + (section or ""))
+        print("    %s  %s" % (r["id"], rules.label(r)))
 
 def c_settings(s, a):
     if a.name and a.value: records.set_setting(s, a.name, a.value); print("%s = %s" % (a.name, a.value)); return
@@ -401,10 +434,17 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("decide", c_decide, "Record a decision: George's words, the date and the reason.")
     c.add_argument("--title", required=True); c.add_argument("--words", required=True, help="what George said"); c.add_argument("--reason")
     c.add_argument("--on", help="the date, as 2026-12-07 (today if not given)")
-    c = cmd("rule", c_rule, "Put a rule in force, or retire one. A rule names the decision that set it.")
-    c.add_argument("action", choices=["add", "retire"]); c.add_argument("id", nargs="?")
-    c.add_argument("--text"); c.add_argument("--decision"); c.add_argument("--for", dest="role", help="one role; everyone if not given")
-    c = cmd("rules", c_rules, "List the rules in force."); c.add_argument("--for", dest="role")
+    c = cmd("rule", c_rule, "Add, propose, accept, retire or show a rule. A rule George adds is in force at once; one a session proposes comes into force when its task lands.")
+    c.add_argument("action", choices=["add", "propose", "accept", "retire", "show"]); c.add_argument("id", nargs="?", help="the rule (or its code), for accept, retire and show")
+    c.add_argument("--text", help="what the rule says: one thing, true or false on its own"); c.add_argument("--area", help="the area it belongs to: direction (the default), or one a role reads, such as lighting")
+    c.add_argument("--why", help="why it holds: its evidence or reason"); c.add_argument("--decision", help="the decision that set it, instead of --why")
+    c.add_argument("--code", help="a short code, such as LT18"); c.add_argument("--section", help="the section of its area's page it sits in")
+    c.add_argument("--enforced", help="how it is enforced: test:<test name>, zone:<zone check> or judged")
+    c.add_argument("--replaces", help="a rule in force this one replaces"); c.add_argument("--for", dest="role", help="one role; everyone if not given")
+    c.add_argument("--task", help="for accept: every proposal of this task"); c.add_argument("--from", dest="from_task", metavar="TASK", help="for propose outside a session: the task it belongs to")
+    c = cmd("rules", c_rules, "List the rules in force, by area and section."); c.add_argument("--for", dest="role", help="the rules one role's sessions are given")
+    c.add_argument("--area"); c.add_argument("--proposed", action="store_true", help="the proposals waiting to come into force")
+    c.add_argument("--check", action="store_true", help="check the rules against the game repo's tests")
     c = cmd("settings", c_settings, "Show the settings, or change one. A role's own model or effort is model.<role> or effort.<role>.")
     c.add_argument("name", nargs="?"); c.add_argument("value", nargs="?")
     cmd("roster", c_roster, "Show the roster of roles and check it.", store=False)

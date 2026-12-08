@@ -17,7 +17,7 @@ HTML = os.path.join(ROOT, "board", "page.html")
 PORT = 3313
 
 # What the page's buttons may run. Each is a board command; nothing else can be run from the page.
-ACTIONS = {"start", "stop", "answer", "flag", "unflag", "defer", "undefer", "owner", "priority", "orders", "work", "move",
+ACTIONS = {"rule", "start", "stop", "answer", "flag", "unflag", "defer", "undefer", "owner", "priority", "orders", "work", "move",
            "wait", "unwait", "review", "land", "tidy", "settings", "repo", "watch"}
 REFUSED_ARGS = ("--here", "--by", "--note")       # a start from the page always runs in the background, as George's
 
@@ -154,6 +154,22 @@ def roster_info() -> dict:
     return {"roles": [{"name": n, "status": r["status"], "can_run": roster.runs_as(n) is not None} for n, r in roster.load().items()]}
 
 
+def rules_view(store: Store, area: str | None = None) -> dict:
+    from board import rules as rulebook
+    live = rulebook.in_force(store)
+    count: dict[str, int] = {}
+    for r in live: count[r["area"]] = count.get(r["area"], 0) + 1
+    shown = [r for r in live if r["area"] == area] if area else live
+    return {"areas": [{"area": a, "rules": count.get(a, 0)} for a in rulebook.areas()], "area": area, "rules": shown,
+            "proposals": rulebook.proposals(store)}
+
+
+def rule_history(store: Store, rule_id: str) -> dict:
+    from board import rules as rulebook
+    r = rulebook.get(store, rule_id)
+    return {"rule": r, "history": rulebook.history(store, r["id"])}
+
+
 def log(store: Store, run_id: str, offset: int = 0) -> dict:
     if not re.fullmatch(r"[0-9a-f-]{36}", run_id or ""): raise Refused("there is no session %s" % run_id)
     path = os.path.join(locks.state_dir("runs", run_id), "stream.jsonl")
@@ -210,7 +226,8 @@ class Handler(BaseHTTPRequestHandler):
                   "/api/needs": lambda s: needs_you(s), "/api/status": lambda s: status(s), "/api/costs": lambda s: costs(s),
                   "/api/settings": lambda s: settings(s), "/api/roster": lambda s: roster_info(),
                   "/api/log": lambda s: log(s, q.get("run", ""), int(q.get("offset", "0") or 0)),
-                  "/api/before": lambda s: tasks.before(s, q.get("id", "")) or {}}
+                  "/api/before": lambda s: tasks.before(s, q.get("id", "")) or {},
+                  "/api/rules": lambda s: rules_view(s, q.get("area") or None), "/api/rule": lambda s: rule_history(s, q.get("id", ""))}
         if u.path not in routes: return self._send(404, {"error": "no such page"})
         s = Store()
         try: return self._send(200, routes[u.path](s))

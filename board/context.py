@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 
-from board import messages, questions, records, roster
+from board import messages, questions, records, roster, rules as rulebook
 from board.store import Refused, Store
 
 
@@ -63,9 +63,18 @@ def task_text(store: Store, board, task: dict, role_name: str) -> str:
     for q in questions.of_task(store, task["id"]):
         if q["state"] == "answered":
             parts.append("%s\n\nThe question: %s\n\n%s\n\nGeorge's answer: %s" % (messages.ANSWERED, q["title"], q["body"].strip(), q["answer"].strip()))
-    rules = records.rules_in_force(store, role_name)
-    if rules: parts.append(messages.RULES + "\n" + "\n".join("- " + r["text"] for r in rules))
+    rules = rulebook.in_force(store, role=role_name)
+    if rules: parts.append(rule_list(rules))
     return "\n\n".join(parts)
+
+
+def rule_list(rules: list[dict]) -> str:
+    """The rules in force, by area, as a session or a reviewer reads them."""
+    out, area = [messages.RULES], None
+    for r in rules:
+        if r["area"] != area: area = r["area"]; out.append("\n" + messages.RULE_AREA.format(area=area))
+        out.append("- " + rulebook.label(r))
+    return "\n".join(out)
 
 
 def first_message(store: Store, board, task: dict, role_name: str, earlier: int = 0, branch: str = "") -> str:

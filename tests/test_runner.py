@@ -240,13 +240,14 @@ class TheSession(RunnerCase):
         root = self.task("Monsters D3b"); t = self.task("The 22 mod rows", parent=root)
         tasks.remove_wait(self.store, t, root) if self.store.one("SELECT 1 AS x FROM waits WHERE task_id = %s", t) else None
         q = questions.ask(self.store, t, TITLE, GOOD); questions.answer(self.store, q, "Stop at the wall.")
-        d = records.decide(self.store, "Copy first", "We copy PoE2."); records.add_rule(self.store, "Copy before tuning.", d)
-        records.add_rule(self.store, "Level design only.", d, "level-design")
+        from board import rules
+        d = records.decide(self.store, "Copy first", "We copy PoE2."); rules.add(self.store, "Copy before tuning.", decision_id=d)
+        rules.add(self.store, "Level design only.", decision_id=d, applies_to="level-design")
         text = self.fake(self.run_task(t, [{"sh": DONE}]))["stdin"]
         self.assertTrue(text.startswith("# Task %s: The 22 mod rows\n\nIn the combo test." % t))
         self.assertIn("%s\n- %s: Monsters D3b (Ready)" % (messages.UNDER, root), text)
         self.assertIn("The question: " + TITLE, text); self.assertIn("George's answer: Stop at the wall.", text)
-        self.assertIn(messages.RULES + "\n- Copy before tuning.", text); self.assertNotIn("Level design only.", text)
+        self.assertIn(messages.RULES + "\n\ndirection:\n- Copy before tuning.  [direction; enforced by not yet named]", text); self.assertNotIn("Level design only.", text)
         self.assertTrue(text.rstrip().endswith(messages.FOOTER.format(task=t).splitlines()[-1]))
 
     def test_every_session_is_new_and_is_recorded_as_a_run(self):
@@ -556,10 +557,18 @@ class TheSchema(RunnerCase):
         cur.execute("ALTER TABLE runs DROP CONSTRAINT run_ended_as")
         cur.execute("ALTER TABLE runs ADD CONSTRAINT run_ended_as CHECK (ended_as IS NULL OR ended_as IN ('done', 'split', 'asking', 'badly', 'crashed'))")
         cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_repo"); cur.execute("ALTER TABLE tasks DROP COLUMN repo"); cur.execute("ALTER TABLE tasks DROP COLUMN areas")
+        cur.execute("DROP TABLE rules")                                       # the rules table as Phase 1 made it
+        cur.execute("CREATE TABLE rules (id VARCHAR(12) NOT NULL PRIMARY KEY, text MEDIUMTEXT NOT NULL, decision_id VARCHAR(12) NOT NULL, applies_to VARCHAR(40) NOT NULL DEFAULT 'all', "
+                    "active BOOLEAN NOT NULL DEFAULT TRUE, set_at DATETIME NOT NULL, retired_at DATETIME, CONSTRAINT rule_text CHECK (CHAR_LENGTH(TRIM(text)) > 0), "
+                    "CONSTRAINT rule_retired CHECK ((active AND retired_at IS NULL) OR (NOT active AND retired_at IS NOT NULL)), CONSTRAINT rule_decision FOREIGN KEY (decision_id) REFERENCES decisions (id))")
+        cur.execute("INSERT INTO decisions (id, decided_on, title, words, created_at) VALUES ('d-1', '2026-12-01', 'Old', 'Old words.', NOW())")
+        cur.execute("INSERT INTO rules (id, text, decision_id, set_at) VALUES ('r-old1', 'An old rule.', 'd-1', NOW())")
         cur.execute("DELETE FROM settings WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 1)
-        self.assertEqual(migrations.migrate(self.store), [2, 3, 4]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         t = self.task("Tidy a skill", repo="board"); self.assertEqual(self.row(t)["repo"], "board")
+        old = self.store.one("SELECT area, status, decision_id FROM rules WHERE id = 'r-old1'")
+        self.assertEqual((old["area"], old["status"], old["decision_id"]), ("direction", "in force", "d-1"))
         with self.store.change("test") as (cur, _):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_as) VALUES ('r', %s, 'work', 'qa', 'george', NOW(), 'stopped')", (t,))
 
@@ -584,7 +593,7 @@ class TheCommands(RunnerCase):
         self.assertIn("kept  %s  (its task is not closed)" % os.path.join(self.workspaces, t), self.run_("tidy", "--dry-run")[1])
         self.assertEqual(self.run_("watch")[1].strip(), "Nothing has crashed.")
         code, _, err = self.run_("start", t, "--here"); self.assertEqual(code, 1); self.assertIn("can't start: it is in review", err)
-        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 4.")
+        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 5.")
 
     def test_as_opens_a_session_of_georges_own_with_a_roles_skill_and_no_task(self):
         os.environ["FAKE_ARGV_FILE"] = os.path.join(self.tmp, "argv.json")

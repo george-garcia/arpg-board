@@ -54,6 +54,21 @@ board settings batch_takes autopilot   # the board lands only what autopilot sta
 A session can't call work with commits done until it has run `board check -- <its test command>` and that passed on
 the last commit. If its tests leave files behind (a `__pycache__`, say), the repo's `.gitignore` has to cover them.
 
+## Rules
+
+```
+board rule add --area lighting --code LT18 --section "Small flames" --text "..." --why "..." --enforced test:WallTorchesStayInTheirBand
+board rules --area lighting           # what is in force, by section
+board rules --proposed                # what sessions have proposed
+board rule accept r-4k2m              # or --task t-4k2m for all of a task's
+board rule retire LT18                # a rule by its id or its code
+board rules --check                   # rules against the game's tests
+```
+
+A rule you add is in force at once. A session's proposal comes into force when its task's pull request lands. The next
+batch writes the pages into the game repo as `Docs/Rules/<area>.md`; when no pull request is waiting, a batch carries
+the pages alone.
+
 ## Talking to a role yourself
 
 ```

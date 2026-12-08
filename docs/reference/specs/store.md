@@ -67,10 +67,10 @@ The words "must", "must not" and "may" are normative in this page.
 
 ## 7. George's records
 
-- 7.1 A rule must name the decision that set it.
+Rules are records of their own, in `rules.md`.
+
 - 7.2 Decisions are numbered in order.
 - 7.3 A setting takes only a known name and a value that name allows.
-- 7.4 A retired rule is no longer in force, and can't be retired twice.
 
 ## 8. Import
 
