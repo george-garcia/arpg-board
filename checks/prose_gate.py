@@ -152,11 +152,16 @@ def spec_rules(root: str) -> dict[str, list[str]]:
 
 def agents_lines(root: str) -> tuple[list[str], list[str]]:
     """AGENTS.md's line ids, and its lines that carry none. A line carries its id as a spec's rule does: '- 1.2 ' or
-    '| 1.2 |'. Headings, blank lines, a table's head and the indented rest of a line need none."""
-    ids, bare = [], []
+    '| 1.2 |'. Headings, blank lines and a table's head need none, nor an indented line that goes straight on from a
+    numbered line with no blank line between: Markdown renders that as the rest of the entry. An indented line after
+    a blank line or a heading is a paragraph of its own and needs its id."""
+    ids, bare, entry = [], [], False
     for n, line in enumerate(read(root, "AGENTS.md").splitlines(), 1):
-        if not line.strip() or line.startswith(("#", "  ", "|---", "| § |")): continue
+        if not line.strip() or line.startswith("#"): entry = False; continue
+        if line.startswith(("|---", "| § |")): continue
+        if line.startswith((" ", "\t")) and entry: continue
         m = RULE.match(line) or ROW.match(line)
+        entry = bool(m and RULE.match(line))
         if m: ids.append(m.group(1))
         else: bare.append("3.7 AGENTS.md:%d carries no id: %r" % (n, line[:60]))
     return ids, bare

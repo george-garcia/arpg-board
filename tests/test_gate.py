@@ -83,6 +83,11 @@ class Gate(unittest.TestCase):
         self.assertEqual(prose_gate.unheld(root), ["3.5 prose rule 3.10 is named by no test"])
         self.assertEqual(prose_gate.held_by(root)["messages.py NOTE"], ["tests/test_x.py test_note"])
         self.assertEqual(prose_gate.held_by(root)["AGENTS.md 1.1"], ["check prose 3.10", "judged"])
+        for after in ("\n  Review all animations twice.\n", "# y\n  Review all animations twice.\n",
+                      "\n\tReview all animations twice.\n"):                 # an indented paragraph of its own
+            files["AGENTS.md"] = "- 0.1 How to build.\n  The rest of it.\n" + after
+            self.assertEqual(prose_gate.agents_lines(tree(files)),
+                             (["0.1"], ["3.7 AGENTS.md:4 carries no id: %r" % after.split("\n")[-2]]))
 
     def test_a_test_or_a_mapping_that_names_a_missing_line_fails(self):
         """spec: prose 3.7, 2.8"""
