@@ -76,6 +76,28 @@ Do not list any of them again under "findings".
 {list}
 {answers}"""
 
+ANSWERS = """
+What the author says about the fixes:
+{list}
+"""
+
+AGAIN = """
+This is a review after fixes. New defects the fixes brought in are findings like any other.
+"""
+
+KEEP = """
+## The rules this work must keep
+
+A change that breaks one is a finding.
+
+{rules}
+"""
+
+NO_CHECKS = "None was recorded."
+CHECK = "- {result}: {command} (at commit {commit})"
+CHECK_FAILED = "FAILED, exit {exit}"
+NO_OUTCOME = "(nothing recorded)"
+
 
 class ReviewFailed(Exception):
     """The reviewer could not be run, or did not answer in the form."""
@@ -101,21 +123,22 @@ def checks(store: Store, task_ids: list[str]) -> list[dict]:
 def prompt(store: Store, task: dict, first: bool) -> str:
     fixes = store.all("SELECT id, title, outcome FROM tasks WHERE parent_id = %s AND origin = 'review' ORDER BY created_at", task["id"])
     recorded = checks(store, [task["id"]] + [f["id"] for f in fixes])
-    lines = ["- %s: %s (at commit %s)" % ("passed" if c["exit"] == 0 else "FAILED, exit %s" % c["exit"], c["command"], c["commit"][:8]) for c in recorded]
+    lines = [CHECK.format(result="passed" if c["exit"] == 0 else CHECK_FAILED.format(exit=c["exit"]), command=c["command"], commit=c["commit"][:8])
+             for c in recorded]
     still = holding(store, task["id"])
     earlier = ""
     if still:
         answers = "\n".join("- %s" % f["outcome"].strip() for f in fixes if f["outcome"])
         earlier = EARLIER.format(list="\n".join("- %s (%s): %s" % (f["id"], f["severity"], f["text"].replace("\n", " ")[:600]) for f in still),
-                                 answers=("\nWhat the author says about the fixes:\n" + answers + "\n") if answers else "")
-    again = "" if first else "\nThis is a review after fixes. New defects the fixes brought in are findings like any other.\n"
+                                 answers=ANSWERS.format(list=answers) if answers else "")
+    again = "" if first else AGAIN
     from board import context, roster, rules as rulebook
     role = roster.runs_as(task["owner"]) or task["owner"]
     own = rulebook.in_force(store, role=role, extra=[task["id"]] + [f["id"] for f in fixes])
-    rules = ("\n## The rules this work must keep\n\nA change that breaks one is a finding.\n\n" + context.rule_list(own) + "\n") if own else ""
+    rules = KEEP.format(rules=context.rule_list(own)) if own else ""
     return ASK.format(qa=os.path.join(ROOT, "skills", "qa", "references", "review-method.md"), id=task["id"], title=task["title"],
-                      body=task["body"].strip(), outcome=(task["outcome"] or "(nothing recorded)").strip(),
-                      checks="\n".join(lines) or "None was recorded.", earlier=earlier, rules=rules, scale=SCALE, again=again)
+                      body=task["body"].strip(), outcome=(task["outcome"] or NO_OUTCOME).strip(),
+                      checks="\n".join(lines) or NO_CHECKS, earlier=earlier, rules=rules, scale=SCALE, again=again)
 
 
 def parse(text: str, known: set[str]) -> dict:

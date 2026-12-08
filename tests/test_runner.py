@@ -79,7 +79,7 @@ class Starting(RunnerCase):
 
 class Workspaces(RunnerCase):
     def test_each_task_has_its_own_folder_and_branch_from_fresh_main(self):
-        """spec: runner 2.1"""
+        """spec: runner 2.1; line: messages.py EARLIER_WORK"""
         sh(self.tmp, "git clone -q origin.git other && cd other && echo new > new.txt && git add -A && git commit -qm new && git push -q origin main")
         t = self.task()
         out = self.run_task(t, [{"sh": COMMIT}])                               # it ends without saying how
@@ -216,7 +216,7 @@ class TheSession(RunnerCase):
     def run_dir(self, out): return os.path.join(os.environ["BOARD_STATE"], "runs", out["run"])
 
     def test_the_system_prompt_is_the_role_its_skill_and_its_kind_of_work(self):
-        """spec: runner 3.1"""
+        """spec: runner 3.1; spec: prose 1.1, 1.2, 1.5; line: messages.py SKILL_FILES, WORK_PAGE; line: roster.toml qa"""
         out = self.run_task(self.task(work="copy"), [{"sh": DONE}])
         with open(os.path.join(self.run_dir(out), "system-prompt.md")) as f: prompt = f.read()
         self.assertTrue(prompt.startswith("You are the QA tester of George's ARPG studio.\n\nThe skill below names files"))
@@ -235,7 +235,7 @@ class TheSession(RunnerCase):
         with open(os.path.join(self.run_dir(plain), "system-prompt.md")) as f: self.assertNotIn("work is", f.read())
 
     def test_the_first_message_is_the_task_what_it_sits_under_georges_answers_and_his_rules(self):
-        """spec: runner 3.2"""
+        """spec: runner 3.2; spec: prose 1.3, 1.6; line: messages.py FOOTER, UNDER, ANSWERED, RULES"""
         from tests.test_questions import GOOD, TITLE
         root = self.task("Monsters D3b"); t = self.task("The 22 mod rows", parent=root)
         tasks.remove_wait(self.store, t, root) if self.store.one("SELECT 1 AS x FROM waits WHERE task_id = %s", t) else None
@@ -249,6 +249,15 @@ class TheSession(RunnerCase):
         self.assertIn("The question: " + TITLE, text); self.assertIn("George's answer: Stop at the wall.", text)
         self.assertIn(messages.RULES + "\n\ndirection:\n- Copy before tuning.  [direction; enforced by not yet named]", text); self.assertNotIn("Level design only.", text)
         self.assertTrue(text.rstrip().endswith(messages.FOOTER.format(task=t).splitlines()[-1]))
+
+    def test_a_talk_is_the_task_and_the_question_waiting_for_george(self):
+        """line: messages.py TALK, WAITING"""
+        from tests.test_questions import GOOD, TITLE
+        from board import context
+        t = self.task("The 22 mod rows"); questions.ask(self.store, t, TITLE, GOOD)
+        text = context.talk_message(self.store, tasks.Board(self.store), tasks.get(self.store, t), "qa")
+        self.assertTrue(text.startswith(messages.TALK + "\n\n# Task %s: The 22 mod rows" % t))
+        self.assertIn(messages.WAITING.format(title=TITLE, body=GOOD.strip()), text)
 
     def test_every_session_is_new_and_is_recorded_as_a_run(self):
         """spec: runner 3.3"""
@@ -277,7 +286,7 @@ class TheSession(RunnerCase):
         return json.loads(p.stdout) if p.stdout.strip() else None
 
     def test_the_budget_hook_warns_past_the_warning_size_and_refuses_work_past_the_stop_size(self):
-        """spec: runner 3.5"""
+        """spec: runner 3.5; line: messages.py OVER_BUDGET, PAST_STOP"""
         self.assertIsNone(self.hook("budget", "PostToolUse", context=149999)); self.assertIsNone(self.hook("budget", "PreToolUse"))
         told = self.hook("budget", "PostToolUse", context=150000)
         self.assertEqual(told["hookSpecificOutput"], {"hookEventName": "PostToolUse", "additionalContext": messages.OVER_BUDGET.format(context=150000, limit=150000)})
@@ -290,7 +299,7 @@ class TheSession(RunnerCase):
         self.assertIsNone(self.hook("budget", "PreToolUse", d=os.path.join(self.tmp, "no-reading")))      # nothing to read: say nothing
 
     def test_the_stop_hook_reminds_three_times_while_no_ending_is_declared(self):
-        """spec: runner 3.6"""
+        """spec: runner 3.6; line: messages.py STOP_NUDGE"""
         t = self.task()
         with self.store.change("test") as (cur, _):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at) VALUES ('run-1', %s, 'work', 'qa', 'george', NOW())", (t,))
@@ -321,7 +330,7 @@ class TheSession(RunnerCase):
             with self.assertRaises(Refused): records.set_setting(self.store, name, value)
 
     def test_with_the_sandbox_on_shell_commands_are_confined_and_board_commands_run_outside_it(self):
-        """spec: runner 3.9, 3.10"""
+        """spec: runner 3.9, 3.10; line: messages.py ALONE, SANDBOXED"""
         from board import session
         records.set_setting(self.store, "sandbox", "on")
         out = self.run_task(self.task(), [{"sh": DONE}])
@@ -349,7 +358,8 @@ class TheSession(RunnerCase):
         d = os.path.join(self.tmp, "boxed")
         self.hook("budget", "PreToolUse", context=1000, d=d)
         with open(os.path.join(d, "usage.json"), "w") as f: json.dump({"context": 1000, "warn": 150000, "stop": 200000, "helper_cap": 2, "sandbox": True}, f)
-        self.assertEqual(self.hook("budget", "PreToolUse", "Bash", loop, d=d)["hookSpecificOutput"]["permissionDecision"], "allow")
+        said = self.hook("budget", "PreToolUse", "Bash", loop, d=d)["hookSpecificOutput"]
+        self.assertEqual((said["permissionDecision"], said["permissionDecisionReason"]), ("allow", messages.SANDBOXED))
         self.assertIsNone(self.hook("budget", "PreToolUse", "Edit", d=d))        # only shell commands: the file tools keep their rules
         self.assertIsNone(self.hook("budget", "PreToolUse", "Bash", loop, context=1000))     # and only when the sandbox is on
         records.set_setting(self.store, "sandbox", "off")
@@ -384,7 +394,7 @@ class TheSession(RunnerCase):
         self.assertEqual(argv[argv.index("--mcp-config") + 1], os.path.join(self.workspaces, with_mcp["task"], ".mcp.json"))
 
     def test_helper_sessions_past_the_cap_are_refused(self):
-        """spec: runner 3.8"""
+        """spec: runner 3.8; line: messages.py HELPER_CAP"""
         self.assertIsNone(self.hook("budget", "PreToolUse", "Agent", context=1000)); self.assertIsNone(self.hook("budget", "PreToolUse", "Agent"))
         no = self.hook("budget", "PreToolUse", "Agent")["hookSpecificOutput"]
         self.assertEqual((no["permissionDecision"], no["permissionDecisionReason"]), ("deny", messages.HELPER_CAP.format(cap=2)))
@@ -596,6 +606,7 @@ class TheCommands(RunnerCase):
         self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 5.")
 
     def test_as_opens_a_session_of_georges_own_with_a_roles_skill_and_no_task(self):
+        """line: roster.toml game-design"""
         os.environ["FAKE_ARGV_FILE"] = os.path.join(self.tmp, "argv.json")
         self.assertEqual(self.run_("as", "game-design", "--work", "copy")[0], 0)
         with open(os.environ["FAKE_ARGV_FILE"]) as f: seen = json.load(f)

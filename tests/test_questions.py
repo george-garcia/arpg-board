@@ -63,20 +63,21 @@ class Asking(StoreCase):
     def stage(self): return tasks.Board(self.store).stage_of(self.t)
 
     def test_a_question_that_breaks_the_rules_writes_nothing(self):
-        """spec: questions 2.1"""
+        """spec: questions 2.1; line: questions.py TEMPLATE"""
         before = self.store.one("SELECT COUNT(*) AS n FROM events")["n"]
         with self.assertRaises(Refused) as r: questions.ask(self.store, self.t, "Walls", "Too short.")
         for part in ("rule 1", "rule 2: the section 'The problem' is missing", "rule 5", "The template"):
             self.assertIn(part, str(r.exception))
+        self.assertIn(questions.TEMPLATE, str(r.exception))
         self.assertEqual(self.store.all("SELECT id FROM questions"), [])
         self.assertEqual(self.store.one("SELECT COUNT(*) AS n FROM events")["n"], before)
         self.assertEqual(self.stage(), "Ready")
 
     def test_asking_holds_the_task(self):
-        """spec: questions 2.2"""
+        """spec: questions 2.2; spec: store 6.2"""
         q1 = questions.ask(self.store, self.t, TITLE, GOOD)
         self.assertEqual((tasks.get(self.store, self.t)["status"], self.stage()), ("asking", "Asking"))
-        with self.assertRaises(Refused): tasks.done(self.store, self.t, "Done.")          # spec: store 6.2
+        with self.assertRaises(Refused): tasks.done(self.store, self.t, "Done.")          # nor may it be done
         q2 = questions.ask(self.store, self.t, "Should the stun be shortened by the distance left?", GOOD)
         questions.answer(self.store, q1, "Stop at the wall.")
         self.assertEqual(self.stage(), "Asking")                                          # one is still open

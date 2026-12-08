@@ -75,15 +75,11 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   out until its branch changes.
 - 3.6 Every pass test-merges the open branches in a repo against each other, with nothing checked out, and names
   each pair that will clash, once.
+- 3.12 A pass over the pull requests runs every two minutes on a timer: `service/arpg-board-land.timer` starts the
+  unit that runs `board land`.
 
 ## 4. Stages
 
 - 4.1 A task with a pull request shows where it stands: waiting for its review, being reviewed, fixes needed, review
   failed, review stuck, waiting for CI, CI failed, waiting for the next batch, landing in a batch, or waiting for
   George's merge.
-
-## 5. Stated, not yet enforced
-
-- 5.1 A pass over the pull requests runs every two minutes on a timer (the timer is installed; nothing tests that
-  it fires).
-- 5.2 George is alerted when a review is stuck or failed, or CI has failed (Phase 4).

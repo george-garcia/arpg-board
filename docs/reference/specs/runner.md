@@ -104,10 +104,3 @@ task is decided by the runner, after the session has exited.
 ## 7. The schema
 
 - 7.1 `board migrate` brings an older store up to the current schema. A new store is made current.
-
-## 8. Stated, not yet enforced
-
-These belong to later phases, and nothing enforces them yet.
-
-- 8.3 The spend cap for a day stops autopilot (Phase 2c).
-- 8.4 `board watch` runs on a timer and alerts George (Phase 4).
