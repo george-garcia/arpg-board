@@ -60,18 +60,29 @@ class WhoChangesARule(RuleCase):
         self.assertEqual((self.row(new)["status"], self.row(newer)["status"]), ("retired", "in force"))
         with self.assertRaises(Refused): self.rule(replaces=old)                     # only a rule in force can be replaced
 
-    def test_a_session_proposes_and_can_do_nothing_else_to_rules(self):
+    def test_a_session_changes_its_own_areas_rules_at_once_and_proposes_anything_else(self):
         """spec: rules 2.2"""
+        old = self.rule(text="A wall torch lights its foot at about the player's light")
+        self.rule(area="combat", code="CB01", section=None, text="A hit rolls once.", enforced=None)
         t = self.task("Light the culverts", owner="lighting")
-        out = self.run_task(t, [{"sh": "board rule propose --area lighting --code LT30 --text 'Candles stay under the player.' --why 'PoE2 candle file.' --enforced judged"},
-                                {"sh": "board rule add --area lighting --text 'Mine.' --why 'Because.'"}, {"sh": "board rule accept --task " + t},
-                                {"sh": "board rules --proposed"}, {"sh": DONE}])
+        out = self.run_task(t, [
+            {"sh": "board rule add --area lighting --code LT18 --replaces %s --text 'About 2.0 times the player.' --why 'Client, read again.' --enforced judged" % old},
+            {"sh": "board rule add --area lighting --code LT31 --text 'A brazier is a pool.' --why 'PoE2 braziers.'"},
+            {"sh": "board rule retire LT31"},
+            {"sh": "board rule add --area combat --text 'Mine.' --why 'Because.'"}, {"sh": "board rule retire CB01"},
+            {"sh": "board rule add --text 'Copy less.' --why 'Because.'"},
+            {"sh": "board rule propose --area combat --code CB02 --text 'A crit rolls once.' --why 'PoE2.'"},
+            {"sh": "board rule accept --task " + t}, {"sh": DONE}])
         log = self.shell_log(out)
-        self.assertEqual([l["code"] for l in log], [0, 1, 1, 0, 0])
-        self.assertIn("a session can only propose a rule or show one", log[1]["out"])
-        p = rules.proposals(self.store)
-        self.assertEqual([(r["code"], r["status"], r["task_id"]) for r in p], [("LT30", "proposed", t)])
-        self.assertEqual(rules.in_force(self.store, area="lighting"), [])
+        self.assertEqual([l["code"] for l in log], [0, 0, 0, 1, 1, 1, 0, 1, 0])
+        self.assertIn("lighting's sessions change the rules of lighting directly; a combat rule is another role's. Use board rule propose", log[3]["out"])
+        self.assertIn("a direction rule is George's", log[5]["out"]); self.assertIn("accepting a proposal is George's", log[7]["out"])
+        live = {r["code"]: r for r in rules.in_force(self.store)}
+        self.assertEqual((live["LT18"]["text"], live["LT18"]["task_id"]), ("About 2.0 times the player.", t))
+        self.assertNotIn("LT31", live); self.assertEqual(self.row(old)["status"], "retired"); self.assertIn("CB01", live)
+        self.assertEqual([(r["code"], r["task_id"]) for r in rules.proposals(self.store)], [("CB02", t)])
+        ev = self.store.one("SELECT actor, task_id FROM events WHERE kind = 'rule.add' AND task_id = %s ORDER BY id LIMIT 1", t)
+        self.assertEqual(ev["actor"], "run:" + out["run"])
 
     def test_george_accepts_one_proposal_or_all_of_a_tasks(self):
         """spec: rules 2.3"""

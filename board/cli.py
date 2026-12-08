@@ -180,12 +180,20 @@ def c_decide(s, a): print(records.decide(s, a.title, a.words, a.reason, a.on))
 
 def c_rule(s, a):
     from board import rules
-    inside = os.environ.get("BOARD_RUN")
-    if inside and a.action not in ("propose", "show"):
-        raise Refused("a session can only propose a rule or show one; adding, accepting and retiring rules are George's")
+    task = None
+    if os.environ.get("BOARD_RUN"):                # inside a session: its own role's areas directly, any other by proposal
+        run = s.one("SELECT role FROM runs WHERE id = %s", os.environ["BOARD_RUN"]); role = run["role"] if run else ""
+        task = tasks._session_task(None)
+        if a.action == "accept": raise Refused("accepting a proposal is George's")
+        if a.action in ("add", "retire"):
+            area = (a.area or rules.DIRECTION) if a.action == "add" else rules.get(s, a.id or "")["area"]
+            if a.action == "add" and a.replaces and rules.get(s, a.replaces)["area"] != area: raise Refused("a rule can only replace one in its own area")
+            if not rules.own(role, area):
+                raise Refused("%s's sessions change the rules of %s directly; a %s rule is %s. Use board rule propose for it"
+                              % (role, ", ".join(rules.areas_of(role)[1:]) or "no area", area, "George's" if area == rules.DIRECTION else "another role's"))
     if a.action == "show":
         r = rules.get(s, a.id or "")
-        print(rules.label(r)); print("%s  status %s%s%s" % (r["id"], r["status"], "; proposed by " + r["task_id"] if r["task_id"] else "", "; replaces " + r["replaces"] if r["replaces"] else ""))
+        print(rules.label(r)); print("%s  status %s%s%s" % (r["id"], r["status"], "; by " + r["task_id"] if r["task_id"] else "", "; replaces " + r["replaces"] if r["replaces"] else ""))
         if r["section"]: print("section: " + r["section"])
         print("why: " + (r["why"] or "set by " + str(r["decision_id"])))
         for h in rules.history(s, r["id"]): print("  %s  %s  %s" % (str(h["commit_date"])[:16], h["status"], h["committer"]))
@@ -193,15 +201,15 @@ def c_rule(s, a):
     if a.action in ("add", "propose"):
         fields = dict(text=a.text, area=a.area or rules.DIRECTION, why=a.why, code=a.code, section=a.section, enforced=a.enforced,
                       applies_to=a.role or "all", replaces=a.replaces)
-        if a.action == "add": print(rules.add(s, decision_id=a.decision, **fields))
-        else: print(rules.propose(s, tasks._session_task(a.from_task), **fields))
+        if a.action == "add": print(rules.add(s, decision_id=a.decision, task_id=task, **fields))
+        else: print(rules.propose(s, task or tasks._session_task(a.from_task), **fields))
         return
     if a.action == "accept":
         if not a.id and not a.task: raise Refused("which proposal? board rule accept <rule>, or --task <task> for all of a task's")
         done = rules.accept(s, a.id, a.task); print("In force: " + ", ".join(done))
         return
     if not a.id: raise Refused("which rule? board rule retire <rule>")
-    rules.retire(s, a.id); print("Retired.")
+    rules.retire(s, a.id, task); print("Retired.")
 
 def c_rules(s, a):
     from board import rules
@@ -434,7 +442,7 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("decide", c_decide, "Record a decision: George's words, the date and the reason.")
     c.add_argument("--title", required=True); c.add_argument("--words", required=True, help="what George said"); c.add_argument("--reason")
     c.add_argument("--on", help="the date, as 2026-12-07 (today if not given)")
-    c = cmd("rule", c_rule, "Add, propose, accept, retire or show a rule. A rule George adds is in force at once; one a session proposes comes into force when its task lands.")
+    c = cmd("rule", c_rule, "Add, propose, accept, retire or show a rule. A rule added is in force at once: George's anywhere, a session's in its own role's areas. A proposal comes into force when its task lands.")
     c.add_argument("action", choices=["add", "propose", "accept", "retire", "show"]); c.add_argument("id", nargs="?", help="the rule (or its code), for accept, retire and show")
     c.add_argument("--text", help="what the rule says: one thing, true or false on its own"); c.add_argument("--area", help="the area it belongs to: direction (the default), or one a role reads, such as lighting")
     c.add_argument("--why", help="why it holds: its evidence or reason"); c.add_argument("--decision", help="the decision that set it, instead of --why")

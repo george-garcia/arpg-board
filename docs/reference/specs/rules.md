@@ -22,7 +22,8 @@ The words "must", "must not" and "may" are normative in this page.
 ## 2. Who changes a rule
 
 - 2.1 A rule George adds is in force at once. It retires the rule it replaces, and any rule in force under its code.
-- 2.2 A session may propose a rule for its own task, and may do nothing else to rules.
+- 2.2 A session adds, replaces and retires the rules of its own role's areas, in force at once, and each change
+  names its task. In any other area it proposes. It never changes George's direction and never accepts a proposal.
 - 2.3 George accepts one proposal, or every proposal of a task.
 - 2.4 A retired rule is no longer in force and can't be retired twice. Every version of a rule is kept.
 
