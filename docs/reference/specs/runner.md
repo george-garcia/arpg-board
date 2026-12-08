@@ -46,8 +46,8 @@ task is decided by the runner, after the session has exited.
   size, it refuses every tool call that is not a git or board command.
 - 3.6 The stop hook blocks a stop while the run has declared no ending, three times at most. A hook that can't
   read what it needs says nothing.
-- 3.7 A session is started with the turn cap, the spend cap, the model and the effort that settings and the
-  roster give.
+- 3.7 A session is started with the turn cap and spend cap in settings, and with its role's model and effort: the
+  role's own setting if George set one, otherwise the default for that role, otherwise the one for every role.
 - 3.8 Helper sessions past the cap in settings are refused.
 
 ## 4. Inside the session

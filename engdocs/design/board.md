@@ -261,7 +261,9 @@ runner or the whole machine went down.
 
 ## 6. Roles and skills
 
-- `roster.toml` is the one list of roles: id, status (built, planned), skill files, stand-in, model and effort.
+- `roster.toml` is the one list of roles: id, status (built, planned), skill files, stand-in. Each role's model and
+  effort are settings in the store, which George changes; they start as his defaults on the old board (Opus 5.5 at
+  medium, and at high for the roles that make assets).
 - A task's owner is a role id. A task for a planned role runs as its stand-in.
 - A role's skill reaches the session as a system prompt file. The spike showed this needs no choice by the agent,
   and that Claude Code's own `skills:` setting does not preload for a session's main agent (`adr/0005`).
