@@ -131,16 +131,28 @@ CREATE TABLE decisions (
 );
 
 CREATE TABLE rules (
-  id          VARCHAR(12) NOT NULL PRIMARY KEY,
-  text        MEDIUMTEXT  NOT NULL,
-  decision_id VARCHAR(12) NOT NULL,
-  applies_to  VARCHAR(40) NOT NULL DEFAULT 'all',
-  active      BOOLEAN     NOT NULL DEFAULT TRUE,
-  set_at      DATETIME    NOT NULL,
-  retired_at  DATETIME,
-  CONSTRAINT rule_text    CHECK (CHAR_LENGTH(TRIM(text)) > 0),
-  CONSTRAINT rule_retired CHECK ((active AND retired_at IS NULL) OR (NOT active AND retired_at IS NOT NULL)),
-  CONSTRAINT rule_decision FOREIGN KEY (decision_id) REFERENCES decisions (id)
+  id            VARCHAR(12)  NOT NULL PRIMARY KEY,
+  area          VARCHAR(40)  NOT NULL DEFAULT 'direction',
+  code          VARCHAR(20),
+  section       VARCHAR(120),
+  text          MEDIUMTEXT   NOT NULL,
+  why           MEDIUMTEXT,
+  decision_id   VARCHAR(12),
+  applies_to    VARCHAR(40)  NOT NULL DEFAULT 'all',
+  enforced_kind VARCHAR(8),
+  enforced_name VARCHAR(200),
+  status        VARCHAR(10)  NOT NULL DEFAULT 'in force',
+  task_id       VARCHAR(12),
+  replaces      VARCHAR(12),
+  set_at        DATETIME     NOT NULL,
+  retired_at    DATETIME,
+  CONSTRAINT rule_text     CHECK (CHAR_LENGTH(TRIM(text)) > 0),
+  CONSTRAINT rule_reason   CHECK (decision_id IS NOT NULL OR (why IS NOT NULL AND CHAR_LENGTH(TRIM(why)) > 0)),
+  CONSTRAINT rule_status   CHECK (status IN ('proposed', 'in force', 'retired', 'dropped')),
+  CONSTRAINT rule_ended    CHECK ((status IN ('retired', 'dropped') AND retired_at IS NOT NULL) OR (status IN ('proposed', 'in force') AND retired_at IS NULL)),
+  CONSTRAINT rule_enforced CHECK (enforced_kind IS NULL OR enforced_kind = 'judged' OR (enforced_kind IN ('test', 'zone') AND enforced_name IS NOT NULL)),
+  CONSTRAINT rule_decision FOREIGN KEY (decision_id) REFERENCES decisions (id),
+  CONSTRAINT rule_task     FOREIGN KEY (task_id) REFERENCES tasks (id)
 );
 
 CREATE TABLE settings (
@@ -159,4 +171,4 @@ CREATE TABLE events (
 );
 
 -- The number of this schema. board/migrations.py brings an older store up to it.
-INSERT INTO settings (name, value, changed_at) VALUES ('schema', '4', NOW());
+INSERT INTO settings (name, value, changed_at) VALUES ('schema', '5', NOW());

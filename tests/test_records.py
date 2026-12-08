@@ -7,17 +7,6 @@ from tests.support import StoreCase
 
 
 class Records(StoreCase):
-    def test_a_rule_names_its_decision(self):
-        """spec: store 7.1"""
-        with self.assertRaises(Refused) as r: records.add_rule(self.store, "Copy PoE2 first.", "d-9")
-        self.assertIn("names the decision", str(r.exception))
-        d = records.decide(self.store, "Copy first", "We copy PoE2 and tune later.", reason="It is the benchmark.")
-        rule = records.add_rule(self.store, "Copy PoE2's numbers before tuning.", d)
-        qa = records.add_rule(self.store, "Cite the client build.", d, "qa")
-        self.assertEqual([r["id"] for r in records.rules_in_force(self.store, "game-design")], [rule])
-        self.assertEqual(sorted(r["id"] for r in records.rules_in_force(self.store, "qa")), sorted([rule, qa]))
-        with self.assertRaises(Refused): records.add_rule(self.store, "Text.", d, "wizard")
-
     def test_decisions_are_numbered_in_order(self):
         """spec: store 7.2"""
         a = records.decide(self.store, "One", "First words.")
@@ -35,14 +24,6 @@ class Records(StoreCase):
             with self.assertRaises(Refused): records.set_setting(self.store, name, value)
         ev = self.store.one("SELECT details FROM events WHERE kind = 'setting.set'")
         self.assertEqual(json.loads(ev["details"]), {"name": "seats", "value": "1", "was": "3"})
-
-    def test_a_retired_rule_is_out_of_force(self):
-        """spec: store 7.4"""
-        d = records.decide(self.store, "One", "Words.")
-        rule = records.add_rule(self.store, "A rule.", d)
-        records.retire_rule(self.store, rule)
-        self.assertEqual(records.rules_in_force(self.store), [])
-        with self.assertRaises(Refused): records.retire_rule(self.store, rule)
 
 
 class Import(StoreCase):

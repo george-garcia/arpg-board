@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted by George, 7 Dec 2026 |
 | Date | 2026-12-07 |
-| Decisions behind it | `adr/0001` to `adr/0015` |
+| Decisions behind it | `adr/0001` to `adr/0016` |
 
 Section 11 lists what George decided. `adr/0009` records what building the runner settled.
 
@@ -68,7 +68,7 @@ the history shows who changed what. A timer pushes it to GitHub.
 | **run** | One session that worked a task | session id, task, kind (work, review, talk), role, started by, start, end, how it ended, peak context, cost |
 | **finding** | One point from a review | id, review run, task, severity P0 to P3, text, state |
 | **decision** | Why something was decided: George's words, the date, the reason | id, date, words, reason |
-| **rule** | A rule in force for the game, set by a decision | id, text, decision, applies to (all, or one role), active |
+| **rule** | One rule of the game or of George's direction (`adr/0016`) | id, area, code, section, text, why or decision, how it is enforced, applies to, status (proposed, in force, retired, dropped), the task that proposed it, what it replaces |
 | **setting** | One configurable value | key, value |
 | **event** | The log: one row per command, hook or script action | time, actor, kind, task, details |
 

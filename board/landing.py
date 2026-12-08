@@ -7,6 +7,7 @@ from __future__ import annotations
 import json, os, time
 
 from board import batch, locks, records, reviews, tasks, workspace
+from board import rules as rulebook
 from board.store import Refused, Store, now
 
 # Paths whose changes always wait for George's own merge, even on a task autopilot started (design document, Q6).
@@ -64,14 +65,18 @@ def land(store: Store) -> list[str]:
         prs[t["id"]] = pr; owns[t["id"]] = own; repos[repo] = t["repo"]
         if pr["state"] == "OPEN": still_open.setdefault(repo, []).append(t)
         if pr["state"] == "MERGED":
-            with store.change("task.landed", t["id"], pull_request=t["pull_request"]) as (cur, _):
+            with store.change("task.landed", t["id"], pull_request=t["pull_request"]) as (cur, d):
                 cur.execute("UPDATE tasks SET status = 'closed', closed_at = %s WHERE id = %s", (now(), t["id"]))
                 cur.execute("UPDATE tasks SET status = 'closed', closed_at = %s, flag = NULL, outcome = COALESCE(outcome, %s) "
                             "WHERE parent_id = %s AND origin = 'review' AND status <> 'closed'",
                             (now(), "Its pull request, %s, was merged." % t["pull_request"], t["id"]))
+                cur.execute("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'review'", (t["id"],))
+                d["rules"] = rulebook.landed(store, cur, [t["id"]] + [r["id"] for r in cur.fetchall()])
             did.append("%s: pull request %s is merged; the task is closed" % (t["id"], t["pull_request"]))
         elif pr["state"] == "CLOSED":
             with store.change("task.unmerged", t["id"], pull_request=t["pull_request"]) as (cur, _):
+                cur.execute("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'review'", (t["id"],))
+                rulebook.dropped(store, cur, [t["id"]] + [r["id"] for r in cur.fetchall()])
                 cur.execute("UPDATE tasks SET status = 'open', flag = %s WHERE id = %s", ("closed without merging: pull request %s was closed" % t["pull_request"], t["id"]))
             did.append("%s: pull request %s was closed without merging; the task is open again and flagged" % (t["id"], t["pull_request"]))
         elif pr.get("mergeable") == "CONFLICTING":   # whoever started it: a branch that can't merge goes back as a task
@@ -83,8 +88,9 @@ def land(store: Store) -> list[str]:
                                   needs=tasks.needs_of(t))
                 did.append("%s: its branch conflicts with main; a task to bring it up to date is filed" % t["id"])
     for name in ("game", "board"):                 # a repo with nothing waiting may still have a batch in flight to look at
-        path = records.path_setting(store, name + "_repo")
-        if batch.state(path).get("batch") or batch.state(path).get("next"): repos.setdefault(path, name)
+        path = records.path_setting(store, name + "_repo")       # the game's always: its rules pages may need a batch of their own
+        if (name == "game" and os.path.exists(os.path.join(path, ".git"))) or batch.state(path).get("batch") or batch.state(path).get("next"):
+            repos.setdefault(path, name)
     for repo, name in repos.items():
         did += batch.step(store, board, repo, name, waiting, prs, owns)
     did += _warn(still_open)

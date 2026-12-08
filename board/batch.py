@@ -90,14 +90,14 @@ def step(store: Store, board, repo: str, repo_name: str, waiting: list[dict], pr
             want = [t for t in can if t["id"] in halves[0]]; st["next"] = halves[1:]
         else:
             want = can[:int(records.setting(store, "batch_size"))]
-        if want: did += _build(store, repo, st, want)
+        if want or repo_name == "game": did += _build(store, repo, repo_name, st, want)
         _save(repo, st)
     except workspace.GitFailed as e:
         did.append("the batch queue could not go on: %s" % str(e)[:200])
     return did
 
 
-def _build(store: Store, repo: str, st: dict, want: list[dict]) -> list[str]:
+def _build(store: Store, repo: str, repo_name: str, st: dict, want: list[dict]) -> list[str]:
     main = _head(repo, workspace.MAIN); acc = main; members, heads, left = [], {}, []
     env = dict(os.environ, **WHO)
     for t in want:
@@ -111,17 +111,25 @@ def _build(store: Store, repo: str, st: dict, want: list[dict]) -> list[str]:
         if c.returncode != 0: raise workspace.GitFailed("git commit-tree: %s" % c.stderr.strip()[-200:])
         acc = c.stdout.strip(); members.append(t["id"]); heads[t["id"]] = head
     did = ["%s is left out of this batch: %s" % x for x in left]
-    if not members: return did
+    pages_tree = None
+    if repo_name == "game":                        # the rules pages, as the store and this batch's own proposals have them
+        from board import export
+        made = export.commit(repo, acc, export.pages(store, members))
+        if made: acc, pages_tree = made
+    if not members and (not pages_tree or st.get("aside_pages") == pages_tree): return did
     st["made"] = st.get("made", 0) + 1                                       # every batch has a name of its own, even one rebuilt in the same second
     branch = "batch/%s-%d" % (time.strftime("%Y%m%dt%H%M%S", time.gmtime()), st["made"])
     workspace.git(repo, "push", "--quiet", "origin", "%s:refs/heads/%s" % (acc, branch))
-    body = "The board's batch of %d reviewed pull request(s), merged onto main at %s. When CI passes on this commit, main moves to it.\n\n%s" % (
-        len(members), main[:8], "\n".join("- #%s %s (%s)" % (t["pull_request"], t["title"], t["id"]) for t in want if t["id"] in members))
-    url = workspace.git(repo, "pr", "create", "--head", branch, "--base", "main", "--title", "Batch of %d: %s" % (len(members), want[0]["title"][:80]), "--body", body, tool="gh")
+    body = "The board's batch of %d reviewed pull request(s), merged onto main at %s. When CI passes on this commit, main moves to it.\n\n%s%s" % (
+        len(members), main[:8], "\n".join("- #%s %s (%s)" % (t["pull_request"], t["title"], t["id"]) for t in want if t["id"] in members),
+        "\n- The rules pages under Docs/Rules/, written from the board's rule records" if pages_tree else "")
+    title = "Batch of %d: %s" % (len(members), want[0]["title"][:80]) if members else "The rules pages, from the board's rule records"
+    url = workspace.git(repo, "pr", "create", "--head", branch, "--base", "main", "--title", title, "--body", body, tool="gh")
     number = int(re.search(r"/pull/(\d+)", url).group(1))
-    st["batch"] = {"members": members, "heads": heads, "sha": acc, "base": main, "branch": branch, "pr": number, "tries": 1, "since": int(time.time())}
-    with store.change("batch.start", members=members, pull_request=number, commit=acc[:12]): pass
-    return did + ["batch %s started with %s (pull request %d); CI tests it once" % (branch, ", ".join(members), number)]
+    st["batch"] = {"members": members, "heads": heads, "sha": acc, "base": main, "branch": branch, "pr": number, "tries": 1, "since": int(time.time()), "pages": pages_tree}
+    with store.change("batch.start", members=members, pull_request=number, commit=acc[:12], pages=bool(pages_tree)): pass
+    what = (", ".join(members) + (" and the rules pages" if pages_tree else "")) if members else "the rules pages alone"
+    return did + ["batch %s started with %s (pull request %d); CI tests it once" % (branch, what, number)]
 
 
 def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, dict]) -> list[str]:
@@ -147,7 +155,7 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
         if _head(repo, workspace.MAIN) != b["sha"]: return drop("main is not at the tested commit after the push")
         with store.change("batch.landed", members=b["members"], pull_request=b["pr"], commit=b["sha"][:12]): pass
         st.pop("batch")
-        return ["batch %s landed: main is at the commit CI tested, with %s" % (b["branch"], ", ".join(b["members"]))]
+        return ["batch %s landed: main is at the commit CI tested, with %s" % (b["branch"], ", ".join(b["members"]) or "the rules pages")]
     failed = sorted({c.get("name") or c.get("context") or "a check" for c in pr.get("statusCheckRollup") or []
                      if (c.get("conclusion") or c.get("state") or "").upper() in ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "STARTUP_FAILURE", "ACTION_REQUIRED")})
     if b["tries"] == 1:                            # once more, so a test that depends on its order or its machine blames nobody
@@ -162,6 +170,9 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
         half = (len(b["members"]) + 1) // 2
         st["next"] = [b["members"][:half], b["members"][half:]] + (st.get("next") or [])
         return out + ["its pull requests are tried again in two halves, to find the one that fails"]
+    if not b["members"]:                           # the pages alone failed: they wait until a rule changes
+        st["aside_pages"] = b.get("pages")
+        return out + ["the rules pages alone fail CI; no batch carries them again until a rule changes"]
     tid = b["members"][0]; t = waiting[tid]
     st.setdefault("aside", {})[tid] = b["heads"][tid]
     with store.change("batch.failed", tid, checks=failed) as (cur, d):

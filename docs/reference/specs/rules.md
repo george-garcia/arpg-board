@@ -1,0 +1,51 @@
+---
+title: Rules specification
+description: What a rule record is, who changes it, and how rules reach sessions, reviews and the game. Normative.
+---
+
+| | |
+|---|---|
+| Status | In force |
+| Last verified | 2026-12-08 |
+| Implementation | `board/rules.py`, `board/export.py`, `board/rulecheck.py`, `board/batch.py`, `board/landing.py` |
+| Design | `engdocs/design/adr/0016-rule-records.md` |
+
+The words "must", "must not" and "may" are normative in this page.
+
+## 1. What a rule is
+
+- 1.1 A rule is one record: its area, its text, and why it holds or the decision that set it. Its area is George's
+  direction or one a role reads. It may have a code (like LT18), a section, and how it is enforced: a named test, a
+  named zone check, or judged.
+- 1.2 An area's page is a view of the rules in force in that area, in its sections. It is never a record itself.
+
+## 2. Who changes a rule
+
+- 2.1 A rule George adds is in force at once. It retires the rule it replaces, and any rule in force under its code.
+- 2.2 A session may propose a rule for its own task, and may do nothing else to rules.
+- 2.3 George accepts one proposal, or every proposal of a task.
+- 2.4 A retired rule is no longer in force and can't be retired twice. Every version of a rule is kept.
+
+## 3. When a task lands
+
+- 3.1 When a task's pull request lands, the rules it and its fix tasks proposed come into force.
+- 3.2 When it is closed without merging, its proposals are dropped.
+- 3.3 A task that ends with nothing to merge leaves its proposals for George.
+
+## 4. In the game
+
+- 4.1 A batch for the game repo carries one generated commit: a page per area under `Docs/Rules/`, from the rules in
+  force and the batch's own proposals. Proposals stay proposals until their task lands.
+- 4.2 When the rules change and no pull request waits, a batch carries the pages alone. A page for an area with no
+  rule left is removed.
+
+## 5. Sessions and reviews
+
+- 5.1 A session's first message holds the rules in force for its role's areas and George's direction, and no others.
+- 5.2 The reviewer is given the same rules, with the task's own proposals, and is told a change that breaks one is
+  a finding.
+
+## 6. The check
+
+- 6.1 `board rules --check` fails a rule in force whose named test doesn't exist, a test that exists but doesn't
+  name its rule, and a test that names a rule not in force.

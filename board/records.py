@@ -1,4 +1,4 @@
-"""George's records: decisions (why, and when), the rules in force that they set, and the board's settings."""
+"""George's records: decisions (why, and when) and the board's settings. Rules are board/rules.py."""
 from __future__ import annotations
 
 import datetime, os
@@ -75,34 +75,6 @@ def decide(store: Store, title: str, words: str, reason: str | None = None, on: 
                     (did, day, title, words, reason, source, now()))
         d["decision"] = did
     return did
-
-
-def add_rule(store: Store, text: str, decision_id: str, applies_to: str = "all") -> str:
-    """Put a rule in force. Every rule names the decision that set it."""
-    from board import roster
-    text = tasks._text("the rule's text", text)
-    if not store.one("SELECT 1 AS x FROM decisions WHERE id = %s", decision_id):
-        raise Refused("there is no decision %s: a rule names the decision that set it" % decision_id)
-    if applies_to != "all": roster.check_owner(applies_to)
-    with store.change("rule.add", decision=decision_id) as (cur, d):
-        rid = store.new_id(cur, "r", "rules")
-        cur.execute("INSERT INTO rules (id, text, decision_id, applies_to, set_at) VALUES (%s, %s, %s, %s, %s)", (rid, text, decision_id, applies_to, now()))
-        d["rule"] = rid
-    return rid
-
-
-def retire_rule(store: Store, rule_id: str) -> None:
-    r = store.one("SELECT active FROM rules WHERE id = %s", rule_id)
-    if not r: raise Refused("there is no rule %s" % rule_id)
-    if not r["active"]: raise Refused("%s is already retired" % rule_id)
-    with store.change("rule.retire", rule=rule_id) as (cur, d):
-        cur.execute("UPDATE rules SET active = FALSE, retired_at = %s WHERE id = %s", (now(), rule_id))
-
-
-def rules_in_force(store: Store, role: str | None = None) -> list[dict]:
-    """The rules a session of this role works under: those for everyone, and those for its role."""
-    rows = store.all("SELECT * FROM rules WHERE active ORDER BY set_at, id")
-    return [r for r in rows if role is None or r["applies_to"] in ("all", role)]
 
 
 def _role_name(name: str) -> tuple[str, str] | None:

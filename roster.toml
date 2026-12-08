@@ -3,57 +3,68 @@
 #         planned (not built; its tasks run as its stand-in), active (no skill of its own), person.
 # identity is who the agent is, in a sentence. How its craft is done lives in its skill, never here.
 # commands: board commands this role's sessions may run on top of every session's own (file, split, ask, done).
+# rules: the rule areas this role's sessions are given, besides George's direction, which every session gets.
 
 [roles.game-design]
 status = "built"
 skills = ["skills/game-design/SKILL.md"]
 identity = "You are the game designer of George's ARPG studio."
+rules = ["combat", "items", "skills", "monsters"]
 
 [roles.gameplay-engineering]
 status = "built"
 skills = ["skills/gameplay-engineering/SKILL.md"]
 identity = "You are the gameplay engineer of George's ARPG studio."
+rules = ["engineering"]
 
 [roles.technical-art]
 status = "built"
 skills = ["skills/technical-art/SKILL.md"]
 identity = "You are the technical artist of George's ARPG studio."
+rules = ["rendering"]
 
 [roles.level-design]
 status = "built"
 skills = ["skills/level-design/SKILL.md"]
 identity = "You are the level designer of George's ARPG studio."
+rules = ["zones"]
 
 [roles.qa]
 status = "built"
 skills = ["skills/qa/SKILL.md"]
 identity = "You are the QA tester of George's ARPG studio."
+rules = ["testing"]
 
 [roles.engineering]
 status = "active"
 skills = []
 identity = "You are a software engineer in George's ARPG studio."
+rules = ["engineering"]
 
 [roles.producer]
 status = "built"
 skills = ["skills/producer/SKILL.md"]
 identity = "You are the producer of George's ARPG studio."
 commands = ["new", "wait", "unwait", "move", "owner", "rewrite"]
+rules = ["production"]
 
 [roles.lighting]
 status = "built"
 skills = ["skills/lighting/SKILL.md", "skills/imagegen/SKILL.md"]
 identity = "You are the lighting artist of George's ARPG studio."
+rules = ["lighting"]
 
 [roles.environment-art]
 status = "built"
 skills = ["skills/environment-art/SKILL.md", "skills/imagegen/SKILL.md"]
 identity = "You are the environment artist of George's ARPG studio."
+rules = ["environment"]
 
 [roles.imagegen]
 status = "built"
 skills = ["skills/imagegen/SKILL.md"]
 identity = "You make images for George's ARPG studio with its image generation tool."
+rules = ["images"]
 
 [roles.vfx]
 status = "planned"

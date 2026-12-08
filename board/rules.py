@@ -1,0 +1,158 @@
+"""Rule records: one rule of the game, or of George's direction, per record. Decision record 0016.
+Spec: docs/reference/specs/rules.md."""
+from __future__ import annotations
+
+import re
+
+from board import roster, tasks
+from board.store import Refused, Store, now
+
+ENFORCED = ("test", "zone", "judged")
+STATUSES = ("proposed", "in force", "retired", "dropped")
+DIRECTION = "direction"                        # George's standing direction: every role's sessions get it
+CODE = re.compile(r"^[A-Z]{1,4}[0-9]{1,3}[a-z]?$")
+
+
+def areas() -> list[str]:
+    """The areas rules may belong to: George's direction, and every area a role on the roster reads."""
+    out = {DIRECTION}
+    for r in roster.load().values(): out.update(r.get("rules", []))
+    return sorted(out)
+
+
+def areas_of(role: str) -> list[str]:
+    return [DIRECTION] + list(roster.load().get(role, {}).get("rules", []))
+
+
+def _enforced(enforced: str | None) -> tuple[str | None, str | None]:
+    """'test:Name', 'zone:name' or 'judged' -> (kind, name)."""
+    if not enforced: return None, None
+    kind, _, name = enforced.partition(":")
+    if kind not in ENFORCED: raise Refused("how a rule is enforced is test:<test name>, zone:<zone check> or judged, not %r" % enforced)
+    if kind == "judged": return kind, None
+    if not name.strip(): raise Refused("a rule enforced by a %s names it: %s:<its name>" % (kind, kind))
+    return kind, name.strip()
+
+
+def get(store: Store, rule_id: str) -> dict:
+    r = store.one("SELECT * FROM rules WHERE id = %s", rule_id) or store.one("SELECT * FROM rules WHERE code = %s AND status = 'in force'", rule_id)
+    if not r: raise Refused("there is no rule %s" % rule_id)
+    return r
+
+
+def _check(store: Store, area, text, why, decision_id, code, applies_to, replaces) -> None:
+    if area not in areas(): raise Refused("%r is not a rule area. The areas are: %s" % (area, ", ".join(areas())))
+    tasks._text("the rule's text (--text)", text)
+    if not (why and why.strip()) and not decision_id: raise Refused("a rule says why it holds (--why), or names the decision that set it (--decision)")
+    if decision_id and not store.one("SELECT 1 AS x FROM decisions WHERE id = %s", decision_id):
+        raise Refused("there is no decision %s" % decision_id)
+    if code and not CODE.match(code): raise Refused("a rule's code is a few capitals and a number, like LT18, not %r" % code)
+    if applies_to != "all": roster.check_owner(applies_to)
+    if replaces:
+        old = get(store, replaces)
+        if old["status"] != "in force": raise Refused("%s is %s: only a rule in force can be replaced" % (replaces, old["status"]))
+
+
+def _insert(store: Store, cur, *, area, text, why, decision_id, code, section, enforced, applies_to, status, task_id, replaces) -> str:
+    kind, name = _enforced(enforced)
+    rid = store.new_id(cur, "r", "rules")
+    cur.execute("INSERT INTO rules (id, area, code, section, text, why, decision_id, applies_to, enforced_kind, enforced_name, status, task_id, replaces, set_at) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                (rid, area, code or None, section or None, text.strip(), (why or "").strip() or None, decision_id, applies_to, kind, name, status, task_id, replaces, now()))
+    return rid
+
+
+def _into_force(store: Store, cur, rule: dict) -> None:
+    """Bring one rule into force, retiring the rule it replaces and any other in force under its code."""
+    if rule["replaces"]:
+        cur.execute("UPDATE rules SET status = 'retired', retired_at = %s WHERE id = %s AND status = 'in force'", (now(), rule["replaces"]))
+    if rule["code"]:
+        cur.execute("UPDATE rules SET status = 'retired', retired_at = %s WHERE code = %s AND status = 'in force' AND id <> %s", (now(), rule["code"], rule["id"]))
+    cur.execute("UPDATE rules SET status = 'in force', set_at = %s WHERE id = %s", (now(), rule["id"]))
+
+
+def add(store: Store, text: str, area: str = DIRECTION, why: str | None = None, decision_id: str | None = None, code: str | None = None,
+        section: str | None = None, enforced: str | None = None, applies_to: str = "all", replaces: str | None = None) -> str:
+    """George puts a rule in force, at once."""
+    _check(store, area, text, why, decision_id, code, applies_to, replaces)
+    with store.change("rule.add", area=area, code=code) as (cur, d):
+        rid = _insert(store, cur, area=area, text=text, why=why, decision_id=decision_id, code=code, section=section, enforced=enforced,
+                      applies_to=applies_to, status="proposed", task_id=None, replaces=replaces)
+        cur.execute("SELECT * FROM rules WHERE id = %s", (rid,)); _into_force(store, cur, cur.fetchone())
+        d["rule"] = rid
+    return rid
+
+
+def propose(store: Store, task_id: str, text: str, area: str, why: str | None = None, code: str | None = None, section: str | None = None,
+            enforced: str | None = None, applies_to: str = "all", replaces: str | None = None) -> str:
+    """A session proposes a rule for its task. It comes into force when the task's pull request lands."""
+    t = tasks.get(store, task_id)
+    if t["status"] == "closed": raise Refused("%s is closed: a proposal belongs to a task still being worked" % t["id"])
+    _check(store, area, text, why, None, code, applies_to, replaces)
+    with store.change("rule.propose", t["id"], area=area, code=code, replaces=replaces) as (cur, d):
+        d["rule"] = _insert(store, cur, area=area, text=text, why=why, decision_id=None, code=code, section=section, enforced=enforced,
+                            applies_to=applies_to, status="proposed", task_id=t["id"], replaces=replaces)
+    return d["rule"]
+
+
+def proposals(store: Store, task_ids: list[str] | None = None) -> list[dict]:
+    if task_ids is not None and not task_ids: return []
+    if task_ids is None: return store.all("SELECT * FROM rules WHERE status = 'proposed' ORDER BY set_at, id")
+    marks = ", ".join(["%s"] * len(task_ids))
+    return store.all("SELECT * FROM rules WHERE status = 'proposed' AND task_id IN (%s) ORDER BY set_at, id" % marks, *task_ids)
+
+
+def accept(store: Store, rule_id: str | None = None, task_id: str | None = None) -> list[str]:
+    """George brings a proposal into force, or every proposal of one task."""
+    rows = [get(store, rule_id)] if rule_id else proposals(store, [tasks.get(store, task_id)["id"]])
+    if not rows: raise Refused("there is no proposal to accept")
+    for r in rows:
+        if r["status"] != "proposed": raise Refused("%s is %s, not proposed" % (r["id"], r["status"]))
+    with store.change("rule.accept", rules=[r["id"] for r in rows]) as (cur, _):
+        for r in rows: _into_force(store, cur, r)
+    return [r["id"] for r in rows]
+
+
+def landed(store: Store, cur, task_ids: list[str]) -> list[str]:
+    """Inside a landing's change: the proposals of these tasks come into force."""
+    marks = ", ".join(["%s"] * len(task_ids))
+    cur.execute("SELECT * FROM rules WHERE status = 'proposed' AND task_id IN (%s) ORDER BY set_at, id" % marks, task_ids)
+    rows = list(cur.fetchall())
+    for r in rows: _into_force(store, cur, r)
+    return [r["id"] for r in rows]
+
+
+def dropped(store: Store, cur, task_ids: list[str]) -> None:
+    """Inside a change: these tasks' work was not merged, so their proposals are dropped."""
+    marks = ", ".join(["%s"] * len(task_ids))
+    cur.execute("UPDATE rules SET status = 'dropped', retired_at = %%s WHERE status = 'proposed' AND task_id IN (%s)" % marks, (now(), *task_ids))
+
+
+def retire(store: Store, rule_id: str) -> None:
+    r = get(store, rule_id)
+    if r["status"] != "in force": raise Refused("%s is %s: only a rule in force can be retired" % (r["id"], r["status"]))
+    with store.change("rule.retire", rule=r["id"]) as (cur, d):
+        cur.execute("UPDATE rules SET status = 'retired', retired_at = %s WHERE id = %s", (now(), r["id"]))
+
+
+def in_force(store: Store, role: str | None = None, area: str | None = None, extra: list[str] | None = None) -> list[dict]:
+    """The rules in force: for one role (its areas and George's direction, for everyone or that role), or for one area.
+    extra names tasks whose proposals count as in force, replacing what they replace (a batch's own proposals)."""
+    rows = store.all("SELECT * FROM rules WHERE status = 'in force' ORDER BY area, section, code, set_at, id")
+    if extra:
+        new = proposals(store, extra); gone = {r["replaces"] for r in new if r["replaces"]} | {r["code"] for r in new if r["code"]}
+        rows = [r for r in rows if r["id"] not in gone and (not r["code"] or r["code"] not in gone)] + new
+    if role is not None:
+        mine = set(areas_of(role)); rows = [r for r in rows if r["area"] in mine and r["applies_to"] in ("all", role)]
+    if area is not None: rows = [r for r in rows if r["area"] == area]
+    return sorted(rows, key=lambda r: (r["area"], r["section"] or "", r["code"] or "~", str(r["set_at"]), r["id"]))
+
+
+def history(store: Store, rule_id: str) -> list[dict]:
+    """Every version of a rule, from Dolt's history of the table."""
+    return store.all("SELECT commit_hash, committer, commit_date, status, text, why, enforced_kind, enforced_name FROM dolt_history_rules WHERE id = %s ORDER BY commit_date", rule_id)
+
+
+def label(r: dict) -> str:
+    how = {"test": "test %s" % r["enforced_name"], "zone": "zone check %s" % r["enforced_name"], "judged": "judged"}.get(r["enforced_kind"], "not yet named")
+    return "%s%s  [%s; enforced by %s]" % (r["code"] + ". " if r["code"] else "", r["text"], r["area"], how)

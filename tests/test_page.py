@@ -47,7 +47,7 @@ class Safety(PageCase):
     def test_the_page_runs_only_the_commands_it_lists_and_never_holds_a_session(self):
         """spec: page 2.2"""
         t = self.task()
-        for argv in (["decide", "--title", "x", "--words", "y"], ["rule", "add", "--text", "x", "--decision", "d-1"], ["start", t, "--here"], ["start", t, "--by", "autopilot"], ["import", "/etc/passwd"]):
+        for argv in (["decide", "--title", "x", "--words", "y"], ["migrate"], ["start", t, "--here"], ["start", t, "--by", "autopilot"], ["import", "/etc/passwd"]):
             code, out = self.do(*argv); self.assertEqual(code, 400, argv)
         self.assertEqual(self.store.all("SELECT id FROM runs"), []); self.assertEqual(self.store.all("SELECT id FROM decisions"), [])
         self.assertEqual(self.call("POST", "/api/do", "not a command", {"X-Board": "1"})[0], 400)
@@ -113,6 +113,18 @@ class Showing(PageCase):
         again = self.call("GET", "/api/log?run=%s&offset=%d" % (out["run"], d["offset"]))[1]
         self.assertEqual(again["lines"], []); self.assertEqual(again["offset"], d["offset"])
         self.assertEqual(self.call("GET", "/api/log?run=../../etc/passwd")[0], 400)
+
+    def test_the_rules_view_shows_each_areas_rules_and_the_proposals_to_accept(self):
+        """spec: page 3.6"""
+        from board import rules
+        rules.add(self.store, "One key per zone.", area="lighting", why="PoE2's area files.", code="LT02", enforced="judged")
+        t = self.task(owner="lighting"); p = rules.propose(self.store, t, "Candles stay under the player.", "lighting", why="w", code="LT30")
+        d = self.call("GET", "/api/rules?area=lighting")[1]
+        self.assertEqual([r["code"] for r in d["rules"]], ["LT02"]); self.assertEqual([r["id"] for r in d["proposals"]], [p])
+        self.assertIn({"area": "lighting", "rules": 1}, d["areas"])
+        self.assertEqual(self.do("rule", "accept", p)[1]["code"], 0)
+        self.assertEqual(sorted(r["code"] for r in self.call("GET", "/api/rules?area=lighting")[1]["rules"]), ["LT02", "LT30"])
+        self.assertIn("in force", [h["status"] for h in self.call("GET", "/api/rule?id=" + p)[1]["history"]])
 
     def test_settings_show_every_setting_and_each_roles_model(self):
         """spec: page 3.5"""

@@ -20,6 +20,28 @@ MIGRATIONS = [
     (4, "a task names the things only one task may change at a time", [
         "ALTER TABLE tasks ADD COLUMN areas VARCHAR(100)",
     ]),
+    (5, "a rule is a record with an area, why, how it is enforced and a status", [
+        "ALTER TABLE rules DROP CONSTRAINT rule_retired",
+        "ALTER TABLE rules DROP FOREIGN KEY rule_decision",
+        "ALTER TABLE rules MODIFY decision_id VARCHAR(12)",
+        "ALTER TABLE rules ADD COLUMN area VARCHAR(40) NOT NULL DEFAULT 'direction'",
+        "ALTER TABLE rules ADD COLUMN code VARCHAR(20)",
+        "ALTER TABLE rules ADD COLUMN section VARCHAR(120)",
+        "ALTER TABLE rules ADD COLUMN why MEDIUMTEXT",
+        "ALTER TABLE rules ADD COLUMN enforced_kind VARCHAR(8)",
+        "ALTER TABLE rules ADD COLUMN enforced_name VARCHAR(200)",
+        "ALTER TABLE rules ADD COLUMN status VARCHAR(10) NOT NULL DEFAULT 'in force'",
+        "ALTER TABLE rules ADD COLUMN task_id VARCHAR(12)",
+        "ALTER TABLE rules ADD COLUMN replaces VARCHAR(12)",
+        "UPDATE rules SET status = 'retired' WHERE NOT active",
+        "ALTER TABLE rules DROP COLUMN active",
+        "ALTER TABLE rules ADD CONSTRAINT rule_reason CHECK (decision_id IS NOT NULL OR (why IS NOT NULL AND CHAR_LENGTH(TRIM(why)) > 0))",
+        "ALTER TABLE rules ADD CONSTRAINT rule_status CHECK (status IN ('proposed', 'in force', 'retired', 'dropped'))",
+        "ALTER TABLE rules ADD CONSTRAINT rule_ended CHECK ((status IN ('retired', 'dropped') AND retired_at IS NOT NULL) OR (status IN ('proposed', 'in force') AND retired_at IS NULL))",
+        "ALTER TABLE rules ADD CONSTRAINT rule_enforced CHECK (enforced_kind IS NULL OR enforced_kind = 'judged' OR (enforced_kind IN ('test', 'zone') AND enforced_name IS NOT NULL))",
+        "ALTER TABLE rules ADD CONSTRAINT rule_decision FOREIGN KEY (decision_id) REFERENCES decisions (id)",
+        "ALTER TABLE rules ADD CONSTRAINT rule_task FOREIGN KEY (task_id) REFERENCES tasks (id)",
+    ]),
 ]
 CURRENT = MIGRATIONS[-1][0]
 
