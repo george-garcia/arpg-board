@@ -60,8 +60,8 @@ class Gate(unittest.TestCase):
         """spec: prose 2.2"""
         commands = set(next(a for a in cli.parser()._actions if a.dest == "command").choices)
         named = set()
-        for text in (messages.FOOTER, messages.OVER_BUDGET, messages.STOP_NUDGE):
-            named |= set(re.findall(r"\bboard (\w+)", text))
+        for name, text in vars(messages).items():
+            if name.isupper() and isinstance(text, str): named |= set(re.findall(r"\bboard (\w+)", text))
         self.assertTrue(named and named <= commands, named - commands)
         self.assertEqual(messages.FOOTER.format(task="t-4k2m").splitlines()[0], "This session works task t-4k2m. End it in one of three ways:")
 

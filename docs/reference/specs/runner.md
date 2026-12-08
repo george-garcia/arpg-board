@@ -1,0 +1,88 @@
+---
+title: Runner specification
+description: How a task's session is started, what it is given and allowed, and what happens to the task when it ends. Normative.
+---
+
+| | |
+|---|---|
+| Status | In force |
+| Last verified | 2026-12-08 |
+| Implementation | `board/runner.py`, `board/locks.py`, `board/workspace.py`, `board/context.py`, `board/session.py`, `board/hooks.py`, `board/migrations.py` |
+| Design | `engdocs/design/board.md`, sections 4.5 and 5 |
+
+The words "must", "must not" and "may" are normative in this page.
+
+One runner process lives exactly as long as its session. Hooks inside the session only nudge. What happened to the
+task is decided by the runner, after the session has exited.
+
+## 1. Starting
+
+- 1.1 Only a ready task can be started, and only when its owner's role, or that role's stand-in, can run sessions.
+- 1.2 A start takes a seat. When every seat is taken the start is refused and nothing is written.
+- 1.3 A task that needs the Unity Editor or batch Unity is refused while another session holds it.
+- 1.4 A task must not have two sessions at once.
+- 1.5 Seats and locks are kernel file locks held by the runner. They are free the moment it ends, however it ends.
+
+## 2. Workspaces
+
+- 2.1 A task's session works in a folder of its own, on a branch of its own made from fresh main, never in the
+  game's main checkout. A task started again works in the same folder, with its commits.
+- 2.2 A task that fixes a review works in the folder and on the branch of the task that was reviewed.
+- 2.3 A task that needs the Unity Editor works in the editor's checkout. It is refused when that setting is not
+  set, or when the checkout holds uncommitted changes.
+- 2.4 Tidy removes a workspace only when its task is closed, nothing in it is uncommitted, and its commits are on
+  GitHub. Everything else is kept, with the reason.
+
+## 3. The session
+
+- 3.1 The session's system prompt is the role's identity, its skill files and, when the task has a kind of work,
+  that work page. It says nothing about the task. The Skill tool is denied.
+- 3.2 The session's first message is the task, the tasks it sits under, George's answers to its questions, the
+  rules in force for its role, and the footer that names the three ways to end.
+- 3.3 Every session is new. Its id is recorded as a run before it starts.
+- 3.4 The runner keeps the session's size where the hooks read it. A helper session's size is not counted as the
+  session's.
+- 3.5 Past the warning size, the budget hook tells the agent after every tool call to wrap up. Past the stop
+  size, it refuses every tool call that is not a git or board command.
+- 3.6 The stop hook blocks a stop while the run has declared no ending, three times at most. A hook that can't
+  read what it needs says nothing.
+- 3.7 A session is started with the turn cap, the spend cap, the model and the effort that settings and the
+  roster give.
+- 3.8 Helper sessions past the cap in settings are refused.
+
+## 4. Inside the session
+
+- 4.1 A session may run only `file`, `split`, `ask`, `done` and the commands that read, and the first four only
+  for its own task.
+- 4.2 `done` and `split` are refused while the workspace holds changes that are not committed.
+
+## 5. After the session exits
+
+- 5.1 Done, with commits: the branch is pushed, its pull request is opened, and the task goes to review.
+- 5.2 Done, with nothing to merge: the task is closed.
+- 5.3 Asking: the task stays asking, and the seat is free.
+- 5.4 Split: as for done. A task that recorded no outcome gets one that names the split.
+- 5.5 Anything else: the task is open again and flagged "ended badly", with the reason.
+- 5.6 The run records how it ended, its peak size and its cost. Every lock it held is free.
+- 5.7 When the push or the pull request fails, the task is open and flagged "not pushed", and `board push`
+  finishes the job.
+
+## 6. Stopping and crashes
+
+- 6.1 `board stop` ends the session. The task is open again, flagged "stopped", and its workspace is kept.
+- 6.2 A running task with no live runner shows as Crashed, and no session outlives its runner. `board watch` sets
+  a crashed task open and flagged, records its run as crashed, and keeps its workspace.
+
+## 7. The schema
+
+- 7.1 `board migrate` brings an older store up to the current schema. A new store is made current.
+
+## 8. Stated, not yet enforced
+
+These belong to later phases, and nothing enforces them yet.
+
+- 8.1 `done` is refused when no passing check is recorded since the last commit (Phase 2b).
+- 8.2 A pushed task's pull request is reviewed, and the task closes when it lands (Phase 2b).
+- 8.3 The spend cap for a day stops autopilot (Phase 2c).
+- 8.4 `board watch` runs on a timer and alerts George (Phase 4).
+- 8.5 Sessions run inside the sandbox (when `socat` is installed).

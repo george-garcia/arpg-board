@@ -1,7 +1,7 @@
 """Every message the board's code puts in front of an agent inside a session.
 
 A skill or prompt never tells an agent what to do with a task (docs/reference/specs/prose.md, rule 2.2). The few
-words an agent needs about the board's commands come from here and nowhere else, and tests/test_messages.py checks
+words an agent needs about the board's commands come from here and nowhere else, and tests/test_gate.py checks
 that every command named here exists.
 """
 
@@ -18,3 +18,29 @@ what is done, record the rest with board split, and end your turn."""
 
 STOP_NUDGE = """\
 BOARD: task {task} is still open. Before stopping, end it one of the three ways: board done, board split or board ask."""
+
+PAST_STOP = """\
+BOARD: this session is past its size limit ({context} of {limit} tokens). Only git commands and the board's own commands \
+still run. Commit what is done, record the rest with board split (give its body with --body), and end your turn."""
+
+HELPER_CAP = """\
+BOARD: this session has already started {cap} helper sessions, which is the limit. Do the rest in this session."""
+
+SKILL_FILES = """\
+The skill below names files by paths relative to its own folder, which is {folder}"""
+
+WORK_PAGE = """\
+# What {kind} work is
+
+This task is {kind} work. The page below is the game repo's {path}."""
+
+EARLIER_WORK = """\
+An earlier session on this task left {n} commit(s) on branch {branch} in this folder. Read them before you start: \
+git log origin/main..HEAD"""
+
+UNDER = "This task sits under these, nearest first:"
+ANSWERED = "George answered a question on this task."
+RULES = "George's rules in force:"
+TALK = """\
+George opened this session to talk about the task below. Nothing here starts, ends or changes the task."""
+

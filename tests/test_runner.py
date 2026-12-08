@@ -1,0 +1,422 @@
+"""The runner: starting, workspaces, what a session is given, what it may do, and what happens after it exits.
+Spec: docs/reference/specs/runner.md. Claude Code and gh are stand-ins (tests/fake_claude.py, tests/fake_gh.py)."""
+import json, os, shlex, signal, subprocess, sys, time
+
+from board import cli, hooks, locks, messages, migrations, questions, records, runner, tasks, workspace
+from board.store import Refused
+from tests.support import HERE, RunnerCase, sh
+
+ROOT = os.path.dirname(HERE)
+COMMIT = "echo work > work.txt && git add -A && git commit -qm work"
+DONE = "board done --outcome 'The assertion is in.'"
+
+
+def wait_for(what, seconds=20):
+    end = time.time() + seconds
+    while time.time() < end:
+        v = what()
+        if v: return v
+        time.sleep(0.1)
+    raise AssertionError("waited %d seconds for nothing" % seconds)
+
+
+class Starting(RunnerCase):
+    def test_only_a_ready_task_whose_role_can_run_starts(self):
+        """spec: runner 1.1"""
+        t = self.task(); tasks.flag(self.store, t, "old wording")
+        with self.assertRaises(Refused) as r: self.run_task(t)
+        self.assertIn("can't start: it is flagged: old wording", str(r.exception))
+        p = self.task("Give the monsters tasks their owner", owner="producer")
+        with self.assertRaises(Refused) as r: self.run_task(p)
+        self.assertIn("nobody can work %s yet" % p, str(r.exception))
+        ui = self.task("The options screen", owner="ui")                       # a planned role runs as its stand-in
+        self.assertEqual(self.run_row(self.run_task(ui, [{"sh": DONE}]))["role"], "engineering")
+        self.assertEqual(self.store.all("SELECT id FROM runs WHERE task_id IN (%s, %s)", t, p), [])
+
+    def test_a_start_takes_a_seat_and_is_refused_when_none_is_free(self):
+        """spec: runner 1.2"""
+        records.set_setting(self.store, "seats", "1")
+        taken = locks.take_seat(1, task="t-else"); self.addCleanup(taken.release)
+        t = self.task()
+        with self.assertRaises(Refused) as r: self.run_task(t)
+        self.assertIn("no seat is free: all 1 are taken", str(r.exception))
+        self.assertEqual(self.row(t)["status"], "open"); self.assertFalse(locks.live(t))
+        taken.release()
+        out = self.run_task(t, [{"sh": DONE}])
+        self.assertEqual(out["ended"], "done"); self.assertIsNone(locks.holder(locks.seat(1)))
+
+    def test_the_editor_and_batch_unity_are_one_at_a_time(self):
+        """spec: runner 1.3"""
+        editor = locks.take(locks.EDITOR, task="t-else"); batch = locks.take(locks.BATCH_UNITY, task="t-else")
+        self.addCleanup(editor.release); self.addCleanup(batch.release)
+        e = self.task("Light the culverts", needs=["editor"]); b = self.task("Run the arena suite", needs=["batch-unity"])
+        with self.assertRaises(Refused) as r: self.run_task(e)
+        self.assertIn("the Unity Editor is held by t-else", str(r.exception))
+        with self.assertRaises(Refused) as r: self.run_task(b)
+        self.assertIn("batch Unity is held by t-else", str(r.exception))
+        self.assertEqual(self.run_task(self.task("Neither"), [{"sh": DONE}])["ended"], "done")     # a third task needs neither
+        batch.release()
+        out = self.run_task(b, [{"sh": DONE}])
+        self.assertEqual(out["ended"], "done"); self.assertEqual(self.fake(out)["env"]["ARPG_UNITY_SLOTS"], "1")
+
+    def test_a_task_has_one_session_at_a_time(self):
+        """spec: runner 1.4"""
+        t = self.task(); mine = locks.take(locks.task(t), task=t); self.addCleanup(mine.release)
+        with self.assertRaises(Refused) as r: self.run_task(t)
+        self.assertIn("%s already has a session" % t, str(r.exception))
+
+    def test_a_lock_is_free_the_moment_its_holder_dies(self):
+        """spec: runner 1.5"""
+        p = subprocess.Popen([sys.executable, "-c", "import time\nfrom board import locks\nlocks.take(locks.seat(1), task='t-dead')\n"
+                              "locks.take(locks.task('t-dead'), task='t-dead')\nprint('held', flush=True)\ntime.sleep(60)"],
+                             cwd=ROOT, stdout=subprocess.PIPE, text=True)
+        self.addCleanup(p.stdout.close); self.addCleanup(p.kill); p.stdout.readline()
+        self.assertEqual(locks.holder(locks.seat(1))["task"], "t-dead"); self.assertTrue(locks.live("t-dead"))
+        self.assertIsNone(locks.take(locks.seat(1), task="t-new"))
+        p.send_signal(signal.SIGKILL); p.wait()
+        self.assertIsNone(locks.holder(locks.seat(1))); self.assertFalse(locks.live("t-dead"))
+
+
+class Workspaces(RunnerCase):
+    def test_each_task_has_its_own_folder_and_branch_from_fresh_main(self):
+        """spec: runner 2.1"""
+        sh(self.tmp, "git clone -q origin.git other && cd other && echo new > new.txt && git add -A && git commit -qm new && git push -q origin main")
+        t = self.task()
+        out = self.run_task(t, [{"sh": COMMIT}])                               # it ends without saying how
+        folder = os.path.join(self.workspaces, t)
+        self.assertEqual(self.fake(out)["cwd"], folder); self.assertTrue(os.path.exists(os.path.join(folder, "new.txt")))
+        self.assertEqual(sh(folder, "git rev-parse --abbrev-ref HEAD"), "task/" + t)
+        self.assertEqual(self.row(t)["branch"], "task/" + t)
+        self.assertEqual(sh(self.game, "git status --porcelain"), "")           # George's own folder is untouched
+        tasks.flag(self.store, t, None)
+        again = self.run_task(t, [{"sh": DONE}])                                # started again: same folder, its commit still there
+        self.assertEqual(self.fake(again)["cwd"], folder); self.assertTrue(os.path.exists(os.path.join(folder, "work.txt")))
+        self.assertIn(messages.EARLIER_WORK.format(n=1, branch="task/" + t), self.fake(again)["stdin"])
+        self.assertNotIn("An earlier session", self.fake(out)["stdin"])
+
+    def test_a_reviews_fixes_are_made_on_the_reviewed_tasks_branch(self):
+        """spec: runner 2.2"""
+        t = self.task(); self.run_task(t, [{"sh": COMMIT}, {"sh": DONE}])
+        with self.store.change("test") as (cur, _):
+            cur.execute("INSERT INTO tasks (id, parent_id, origin, title, body, owner, created_by, created_at) "
+                        "VALUES ('t-fix1', %s, 'review', 'Fix review round 1', 'Two findings.', 'qa', 'test', NOW())", (t,))
+        out = self.run_task("t-fix1", [{"sh": "echo fix > fix.txt && git add -A && git commit -qm fix"}, {"sh": "board done --outcome Fixed."}])
+        self.assertEqual(self.fake(out)["cwd"], os.path.join(self.workspaces, t))
+        fix = self.row("t-fix1")
+        self.assertEqual((fix["status"], fix["branch"], fix["pull_request"]), ("review", "task/" + t, self.row(t)["pull_request"]))
+        self.assertIn("fix", sh(self.origin, "git log --format=%s task/" + t))
+
+    def test_an_editor_task_works_in_the_editors_checkout(self):
+        """spec: runner 2.3"""
+        t = self.task("Light the culverts", needs=["editor"])
+        with self.assertRaises(Refused) as r: self.run_task(t)
+        self.assertIn("the editor_checkout setting is not set", str(r.exception))
+        sh(self.tmp, "git clone -q origin.git editor"); editor = os.path.join(self.tmp, "editor")
+        records.set_setting(self.store, "editor_checkout", editor)
+        sh(editor, "echo half > half.txt")
+        with self.assertRaises(Refused) as r: self.run_task(t)
+        self.assertIn("the editor checkout has uncommitted changes on branch main", str(r.exception))
+        os.unlink(os.path.join(editor, "half.txt"))
+        out = self.run_task(t, [{"sh": DONE}])
+        self.assertEqual(self.fake(out)["cwd"], editor); self.assertEqual(sh(editor, "git rev-parse --abbrev-ref HEAD"), "task/" + t)
+        self.assertFalse(os.path.exists(os.path.join(self.workspaces, t)))
+
+    def test_tidy_removes_only_what_is_closed_and_safe_on_github(self):
+        """spec: runner 2.4"""
+        landed = self.task("Landed"); self.run_task(landed, [{"sh": COMMIT}, {"sh": DONE}])
+        unpushed = self.task("Not pushed"); self.run_task(unpushed, [{"sh": COMMIT}])
+        dirty = self.task("Has loose files"); self.run_task(dirty, [{"sh": "echo x > loose.txt"}])
+        going = self.task("Still open"); self.run_task(going, [{"sh": COMMIT}, {"sh": DONE}])
+        with self.store.change("test") as (cur, _):
+            cur.execute("UPDATE tasks SET status = 'closed', flag = NULL, outcome = 'Done.' WHERE id IN (%s, %s, %s)", (landed, unpushed, dirty))
+        os.makedirs(os.path.join(self.workspaces, "notes"))
+        where = lambda t: os.path.join(self.workspaces, t)
+        removed, kept = workspace.tidy(self.store, dry_run=True)
+        self.assertEqual(removed, [where(landed)]); self.assertTrue(os.path.isdir(where(landed)))
+        removed, kept = workspace.tidy(self.store)
+        self.assertEqual(removed, [where(landed)]); self.assertFalse(os.path.exists(where(landed)))
+        self.assertEqual(dict(kept), {where(unpushed): "it has commits that are not on GitHub", where(dirty): "it has uncommitted changes",
+                                      where(going): "its task is not closed", where("notes"): "it is not a task's workspace"})
+        self.assertTrue(os.path.exists(os.path.join(where(unpushed), "work.txt")))
+
+
+class TheSession(RunnerCase):
+    def run_dir(self, out): return os.path.join(os.environ["BOARD_STATE"], "runs", out["run"])
+
+    def test_the_system_prompt_is_the_role_its_skill_and_its_kind_of_work(self):
+        """spec: runner 3.1"""
+        out = self.run_task(self.task(work="copy"), [{"sh": DONE}])
+        with open(os.path.join(self.run_dir(out), "system-prompt.md")) as f: prompt = f.read()
+        self.assertTrue(prompt.startswith("You are the QA tester of George's ARPG studio.\n\nThe skill below names files"))
+        self.assertIn(os.path.join(ROOT, "skills", "qa"), prompt); self.assertNotIn("\n---\n", prompt[:600])
+        self.assertIn("# What copy work is", prompt); self.assertIn("Copy PoE2 exactly.", prompt)
+        self.assertNotIn("stun assertion", prompt)                              # nothing about this task
+        with open(os.path.join(self.run_dir(out), "settings.json")) as f: settings = json.load(f)
+        self.assertIn("Skill", settings["permissions"]["deny"])
+        self.assertEqual(settings["permissions"]["additionalDirectories"], [os.path.join(ROOT, "skills", "qa")])
+        self.assertIn("Edit(/%s/**)" % os.path.join(self.workspaces, out["task"]), settings["permissions"]["allow"])
+        argv = self.fake(out)["argv"]
+        self.assertEqual(argv[argv.index("--append-system-prompt-file") + 1], os.path.join(self.run_dir(out), "system-prompt.md"))
+        self.assertEqual(argv[argv.index("--permission-mode") + 1], "dontAsk"); self.assertNotIn("--bare", argv)
+        plain = self.run_task(self.task("No kind of work"), [{"sh": DONE}])
+        with open(os.path.join(self.run_dir(plain), "system-prompt.md")) as f: self.assertNotIn("work is", f.read())
+
+    def test_the_first_message_is_the_task_what_it_sits_under_georges_answers_and_his_rules(self):
+        """spec: runner 3.2"""
+        from tests.test_questions import GOOD, TITLE
+        root = self.task("Monsters D3b"); t = self.task("The 22 mod rows", parent=root)
+        tasks.remove_wait(self.store, t, root) if self.store.one("SELECT 1 AS x FROM waits WHERE task_id = %s", t) else None
+        q = questions.ask(self.store, t, TITLE, GOOD); questions.answer(self.store, q, "Stop at the wall.")
+        d = records.decide(self.store, "Copy first", "We copy PoE2."); records.add_rule(self.store, "Copy before tuning.", d)
+        records.add_rule(self.store, "Level design only.", d, "level-design")
+        text = self.fake(self.run_task(t, [{"sh": DONE}]))["stdin"]
+        self.assertTrue(text.startswith("# Task %s: The 22 mod rows\n\nIn the combo test." % t))
+        self.assertIn("%s\n- %s: Monsters D3b (Ready)" % (messages.UNDER, root), text)
+        self.assertIn("The question: " + TITLE, text); self.assertIn("George's answer: Stop at the wall.", text)
+        self.assertIn(messages.RULES + "\n- Copy before tuning.", text); self.assertNotIn("Level design only.", text)
+        self.assertTrue(text.rstrip().endswith(messages.FOOTER.format(task=t).splitlines()[-1]))
+
+    def test_every_session_is_new_and_is_recorded_as_a_run(self):
+        """spec: runner 3.3"""
+        t = self.task()
+        a = self.run_task(t, []); tasks.flag(self.store, t, None); b = self.run_task(t, [{"sh": DONE}])
+        self.assertNotEqual(a["run"], b["run"])
+        for out in (a, b):
+            argv = self.fake(out)["argv"]; self.assertEqual(argv[argv.index("--session-id") + 1], out["run"])
+            r = self.run_row(out); self.assertEqual((r["kind"], r["role"], r["started_by"], r["workspace"]), ("work", "qa", "george", os.path.join(self.workspaces, t)))
+        self.assertEqual(self.fake(b)["env"]["BOARD_TASK"], t); self.assertEqual(self.fake(b)["env"]["BOARD_RUN"], b["run"])
+
+    def test_the_sessions_size_is_kept_for_the_hooks_and_a_helpers_size_is_not_counted(self):
+        """spec: runner 3.4"""
+        out = self.run_task(self.task(), [{"context": 50000}, {"context": 900000, "helper": True}, {"context": 61000}, {"context": 60000}, {"sh": DONE}])
+        self.assertEqual(out["peak"], 61000); self.assertEqual(self.run_row(out)["context_peak"], 61000)
+        with open(os.path.join(self.run_dir(out), "usage.json")) as f:
+            self.assertEqual(json.load(f), {"context": 60000, "warn": 150000, "stop": 200000, "helper_cap": 4})
+
+    def hook(self, what, event, tool="Edit", tool_input=None, context=None, d=None):
+        d = d or os.path.join(self.tmp, "hookrun"); os.makedirs(d, exist_ok=True)
+        if context is not None:
+            with open(os.path.join(d, "usage.json"), "w") as f: json.dump({"context": context, "warn": 150000, "stop": 200000, "helper_cap": 2}, f)
+        p = subprocess.run([sys.executable, os.path.join(ROOT, "board", "hooks.py"), what], env=dict(os.environ, BOARD_RUN_DIR=d), text=True, capture_output=True,
+                           input=json.dumps({"hook_event_name": event, "tool_name": tool, "tool_input": tool_input or {}}))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return json.loads(p.stdout) if p.stdout.strip() else None
+
+    def test_the_budget_hook_warns_past_the_warning_size_and_refuses_work_past_the_stop_size(self):
+        """spec: runner 3.5"""
+        self.assertIsNone(self.hook("budget", "PostToolUse", context=149999)); self.assertIsNone(self.hook("budget", "PreToolUse"))
+        told = self.hook("budget", "PostToolUse", context=150000)
+        self.assertEqual(told["hookSpecificOutput"], {"hookEventName": "PostToolUse", "additionalContext": messages.OVER_BUDGET.format(context=150000, limit=150000)})
+        self.assertIsNone(self.hook("budget", "PreToolUse"))                    # past the warning, work is still allowed
+        no = self.hook("budget", "PreToolUse", context=200000)["hookSpecificOutput"]
+        self.assertEqual((no["permissionDecision"], no["permissionDecisionReason"]), ("deny", messages.PAST_STOP.format(context=200000, limit=200000)))
+        self.assertEqual(self.hook("budget", "PreToolUse", "Bash", {"command": "python3 Tools/build.py"})["hookSpecificOutput"]["permissionDecision"], "deny")
+        for command in ("git add -A && git commit -m rows", "board split --title Rest --body Rows --why Size --checked Tests", "git status"):
+            self.assertIsNone(self.hook("budget", "PreToolUse", "Bash", {"command": command}), command)
+        self.assertIsNone(self.hook("budget", "PreToolUse", d=os.path.join(self.tmp, "no-reading")))      # nothing to read: say nothing
+
+    def test_the_stop_hook_reminds_three_times_while_no_ending_is_declared(self):
+        """spec: runner 3.6"""
+        t = self.task()
+        with self.store.change("test") as (cur, _):
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at) VALUES ('run-1', %s, 'work', 'qa', 'george', NOW())", (t,))
+        os.environ.update(BOARD_RUN="run-1", BOARD_TASK=t)
+        for _ in range(3):
+            self.assertEqual(self.hook("stop", "Stop"), {"decision": "block", "reason": messages.STOP_NUDGE.format(task=t)})
+        self.assertIsNone(self.hook("stop", "Stop"))
+        with self.store.change("test") as (cur, _): cur.execute("UPDATE runs SET declared = 'done' WHERE id = 'run-1'")
+        self.assertIsNone(self.hook("stop", "Stop", d=os.path.join(self.tmp, "second")))
+        os.environ["BOARD_PORT"] = "1"                                         # the store is away: the hook stays out of the way
+        self.assertIsNone(self.hook("stop", "Stop", d=os.path.join(self.tmp, "third")))
+
+    def test_a_session_is_started_with_the_turn_and_spend_caps_and_the_model_in_settings(self):
+        """spec: runner 3.7"""
+        argv = self.fake(self.run_task(self.task(), [{"sh": DONE}]))["argv"]
+        self.assertEqual((argv[argv.index("--max-turns") + 1], argv[argv.index("--max-budget-usd") + 1]), ("400", "25"))
+        self.assertNotIn("--model", argv); self.assertNotIn("--effort", argv)
+        for name, value in (("max_turns", "50"), ("task_spend_cap", "7.5"), ("model", "opus"), ("effort", "high")): records.set_setting(self.store, name, value)
+        argv = self.fake(self.run_task(self.task("Another"), [{"sh": DONE}]))["argv"]
+        self.assertEqual([argv[argv.index(f) + 1] for f in ("--max-turns", "--max-budget-usd", "--model", "--effort")], ["50", "7.5", "opus", "high"])
+
+    def test_helper_sessions_past_the_cap_are_refused(self):
+        """spec: runner 3.8"""
+        self.assertIsNone(self.hook("budget", "PreToolUse", "Agent", context=1000)); self.assertIsNone(self.hook("budget", "PreToolUse", "Agent"))
+        no = self.hook("budget", "PreToolUse", "Agent")["hookSpecificOutput"]
+        self.assertEqual((no["permissionDecision"], no["permissionDecisionReason"]), ("deny", messages.HELPER_CAP.format(cap=2)))
+        self.assertIsNone(self.hook("budget", "PreToolUse", "Edit"))
+
+
+class InsideASession(RunnerCase):
+    def test_a_session_runs_only_its_own_commands_on_its_own_task(self):
+        """spec: runner 4.1"""
+        mine = self.task(); other = self.task("Another task")
+        out = self.run_task(mine, [{"sh": "board settings seats 1"}, {"sh": "board done %s --outcome Closed." % other}, {"sh": "board unflag " + other},
+                                   {"sh": "board file --from %s --owner qa --title Mine --body Body." % other},
+                                   {"sh": "board show " + other}, {"sh": "board file --owner qa --title 'Found work' --body Body."}, {"sh": DONE}])
+        log = self.shell_log(out)
+        self.assertEqual([l["code"] for l in log], [1, 1, 1, 1, 0, 0, 0])
+        self.assertIn("a session can't run board settings", log[0]["out"]); self.assertIn("can't done for another task", log[1]["out"])
+        self.assertEqual(records.setting(self.store, "seats"), "3"); self.assertEqual(self.row(other)["status"], "open")
+        found = self.store.one("SELECT parent_id, origin, created_by FROM tasks WHERE title = 'Found work'")
+        self.assertEqual((found["parent_id"], found["origin"], found["created_by"]), (mine, "found", "run:" + out["run"]))
+
+    def test_done_and_split_are_refused_while_work_is_not_committed(self):
+        """spec: runner 4.2"""
+        t = self.task()
+        out = self.run_task(t, [{"sh": "echo work > work.txt"}, {"sh": DONE},
+                                {"sh": "board split --title Rest --body Rows. --why Size. --checked Tests."},
+                                {"sh": "git add -A && git commit -qm work"}, {"sh": DONE}])
+        log = self.shell_log(out)
+        self.assertEqual([l["code"] for l in log], [0, 1, 1, 0, 0])
+        self.assertIn("1 file(s) have changes that are not committed (work.txt). Commit your work", log[1]["out"])
+        self.assertEqual(out["ended"], "done"); self.assertEqual(self.store.all("SELECT id FROM tasks WHERE origin = 'split'"), [])
+
+
+class AfterItExits(RunnerCase):
+    def test_done_with_commits_is_pushed_and_goes_to_review(self):
+        """spec: runner 5.1"""
+        t = self.task(); out = self.run_task(t, [{"context": 30000}, {"sh": COMMIT}, {"sh": DONE}])
+        row = self.row(t)
+        self.assertEqual((out["ended"], row["status"], row["pull_request"], row["outcome"]), ("done", "review", 1, "The assertion is in."))
+        self.assertEqual(sh(self.origin, "git log --format=%s -1 task/" + t), "work")
+        with open(os.path.join(os.environ["FAKE_GH_DIR"], "prs.json")) as f: pr = json.load(f)["task/" + t]
+        self.assertEqual((pr["title"], pr["body"]), ("Add the stun assertion", "The assertion is in.\n\nTask %s on the board." % t))
+
+    def test_done_with_nothing_to_merge_closes_the_task(self):
+        """spec: runner 5.2"""
+        t = self.task(); child = tasks.file(self.store, "Found", "Body.", "qa", from_task=t)
+        out = self.run_task(t, [{"sh": DONE}]); row = self.row(t)
+        self.assertEqual((out["ended"], row["status"], row["pull_request"]), ("done", "closed", None)); self.assertIsNotNone(row["closed_at"])
+        self.assertEqual(tasks.Board(self.store).not_ready(child), [])            # what waited on it can start
+
+    def test_a_session_that_asks_leaves_the_task_asking_and_its_seat_free(self):
+        """spec: runner 5.3"""
+        from tests.test_questions import GOOD, TITLE
+        body = os.path.join(self.tmp, "q.md")
+        with open(body, "w") as f: f.write(GOOD)
+        t = self.task(); out = self.run_task(t, [{"sh": COMMIT}, {"sh": "board ask --title %s --body-file %s" % (shlex.quote(TITLE), body)}])
+        self.assertEqual((out["ended"], self.row(t)["status"], self.run_row(out)["ended_as"]), ("asking", "asking", "asking"))
+        self.assertIsNone(locks.holder(locks.seat(1))); self.assertTrue(os.path.exists(os.path.join(self.workspaces, t, "work.txt")))
+        q = questions.open_ones(self.store)[0]; questions.answer(self.store, q["id"], "Stop at the wall.")
+        again = self.run_task(t, [{"sh": DONE}])
+        self.assertIn("George's answer: Stop at the wall.", self.fake(again)["stdin"]); self.assertEqual(self.row(t)["status"], "review")
+
+    def test_a_split_ends_the_task_like_done_and_its_outcome_says_so(self):
+        """spec: runner 5.4"""
+        split = "board split --title 'The other 11 rows' --body Rows. --why 'The session is near its size budget' --checked 'The suite passes.'"
+        t = self.task(); out = self.run_task(t, [{"sh": COMMIT}, {"sh": split}])
+        child = self.store.one("SELECT id FROM tasks WHERE origin = 'split'")["id"]; row = self.row(t)
+        self.assertEqual((out["ended"], row["status"], row["pull_request"]), ("split", "review", 1))
+        self.assertEqual(row["outcome"], "Split: The session is near its size budget. The rest is %s." % child)
+        self.assertEqual(tasks.Board(self.store).not_ready(child), ["it waits on " + t])
+        bare = self.task("Nothing to merge"); self.run_task(bare, [{"sh": split}])
+        self.assertEqual(self.row(bare)["status"], "closed")
+
+    def test_a_session_that_ends_any_other_way_leaves_the_task_open_and_flagged(self):
+        """spec: runner 5.5"""
+        for steps, why in (([{"context": 1000}], "its session stopped without board done, board split or board ask"),
+                           ([{"subtype": "error_max_turns"}], "its session reached the turn cap"),
+                           ([{"subtype": "error_max_budget_usd"}], "its session reached the spend cap"),
+                           ([{"exit": 3}], "its session exited with no result (3)")):
+            t = self.task("A task"); out = self.run_task(t, steps); row = self.row(t)
+            self.assertEqual((out["ended"], row["status"], row["flag"]), ("badly", "open", "ended badly: " + why))
+            self.assertEqual(tasks.Board(self.store).not_ready(t), ["it is flagged: ended badly"])
+
+    def test_the_run_records_how_it_ended_its_size_and_cost_and_everything_is_free_again(self):
+        """spec: runner 5.6"""
+        t = self.task(needs=["batch-unity"]); out = self.run_task(t, [{"context": 42000}, {"sh": DONE}]); r = self.run_row(out)
+        self.assertEqual((r["ended_as"], r["declared"], r["context_peak"], float(r["cost_usd"])), ("done", "done", 42000, 0.42))
+        self.assertIsNotNone(r["ended_at"])
+        for name in (locks.seat(1), locks.task(t), locks.BATCH_UNITY): self.assertIsNone(locks.holder(name))
+        ev = self.store.one("SELECT actor, details FROM events WHERE kind = 'run.end'")
+        self.assertEqual(json.loads(ev["details"])["ended"], "done")
+
+    def test_a_push_that_fails_leaves_the_task_flagged_and_board_push_finishes_it(self):
+        """spec: runner 5.7"""
+        os.environ["FAKE_GH_FAIL"] = "1"
+        t = self.task(); out = self.run_task(t, [{"sh": COMMIT}, {"sh": DONE}]); row = self.row(t)
+        self.assertEqual((out["ended"], row["status"], row["pull_request"]), ("done", "open", None))
+        self.assertTrue(row["flag"].startswith("not pushed: gh pr create: gh: could not reach GitHub"), row["flag"])
+        with self.assertRaises(Refused): runner.push(self.store, t)
+        del os.environ["FAKE_GH_FAIL"]
+        self.assertEqual(runner.push(self.store, t), 1); row = self.row(t)
+        self.assertEqual((row["status"], row["flag"], row["pull_request"]), ("review", None, 1))
+        with self.assertRaises(Refused): runner.push(self.store, t)
+
+
+class StoppingAndCrashes(RunnerCase):
+    def background(self, t):
+        self.steps([{"sleep": 60}])
+        p = subprocess.Popen([sys.executable, "-m", "board.cli", "start", t, "--here"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(p.wait); self.addCleanup(p.kill)
+        run = wait_for(lambda: self.store.one("SELECT id FROM runs WHERE task_id = %s", t))["id"]
+        fake = wait_for(lambda: os.path.exists(os.path.join(os.environ["BOARD_STATE"], "runs", run, "fake.json")) and self.fake({"run": run}))
+        return p, run, fake["pid"]
+
+    def gone(self, pid):
+        try: os.kill(pid, 0); return False
+        except ProcessLookupError: return True
+
+    def test_stop_ends_the_session_and_leaves_the_task_open_flagged_with_its_workspace(self):
+        """spec: runner 6.1"""
+        t = self.task(); p, run, session_pid = self.background(t)
+        self.assertEqual(tasks.Board(self.store).stage_of(t), "Running")
+        st = runner.status(self.store)["seats"][0]
+        self.assertEqual((st["task"], st["role"], st["what"]), (t, "qa", "running"))
+        runner.stop(self.store, t); p.wait(10)
+        row = self.row(t)
+        self.assertEqual((row["status"], row["flag"]), ("open", "stopped: its session was stopped"))
+        self.assertEqual(self.store.one("SELECT ended_as FROM runs WHERE id = %s", run)["ended_as"], "stopped")
+        self.assertTrue(self.gone(session_pid)); self.assertTrue(os.path.isdir(os.path.join(self.workspaces, t)))
+        with self.assertRaises(Refused): runner.stop(self.store, t)
+
+    def test_a_task_whose_runner_is_gone_shows_as_crashed_and_watch_sets_it_open_and_flagged(self):
+        """spec: runner 6.2"""
+        t = self.task(); p, run, session_pid = self.background(t)
+        self.assertEqual(runner.watch(self.store), [])                          # alive: nothing to find
+        p.send_signal(signal.SIGKILL); p.wait(10)
+        self.assertFalse(locks.live(t)); self.assertIsNone(locks.holder(locks.seat(1)))       # free at once
+        self.assertEqual(tasks.Board(self.store).stage_of(t), "Crashed")
+        wait_for(lambda: self.gone(session_pid))                                # no session outlives its runner
+        self.assertEqual(runner.watch(self.store), [t]); row = self.row(t)
+        self.assertEqual((row["status"], row["flag"].split(":")[0]), ("open", "crashed"))
+        self.assertEqual(self.store.one("SELECT ended_as FROM runs WHERE id = %s", run)["ended_as"], "crashed")
+        self.assertEqual(runner.watch(self.store), []); self.assertTrue(os.path.isdir(os.path.join(self.workspaces, t)))
+
+
+class TheSchema(RunnerCase):
+    def test_migrate_brings_an_older_store_up_and_a_new_store_is_current(self):
+        """spec: runner 7.1"""
+        self.assertEqual(migrations.version(self.store), migrations.CURRENT); self.assertEqual(migrations.migrate(self.store), [])
+        cur = self.store.conn.cursor()                                         # make it the store as Phase 1 left it
+        cur.execute("ALTER TABLE runs DROP CONSTRAINT run_ended_as")
+        cur.execute("ALTER TABLE runs ADD CONSTRAINT run_ended_as CHECK (ended_as IS NULL OR ended_as IN ('done', 'split', 'asking', 'badly', 'crashed'))")
+        cur.execute("DELETE FROM settings WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
+        self.assertEqual(migrations.version(self.store), 1)
+        self.assertEqual(migrations.migrate(self.store), [2]); self.assertEqual(migrations.version(self.store), 2)
+        t = self.task()
+        with self.store.change("test") as (cur, _):
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_as) VALUES ('r', %s, 'work', 'qa', 'george', NOW(), 'stopped')", (t,))
+
+
+class TheCommands(RunnerCase):
+    def run_(self, *argv):
+        import contextlib, io
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err): code = cli.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_start_status_log_tidy_and_watch_as_george_types_them(self):
+        t = self.task(); self.steps([{"context": 30000}, {"sh": COMMIT}, {"sh": DONE}])
+        code, out, _ = self.run_("start", t, "--here")
+        self.assertEqual(code, 0); self.assertIn("started %s as qa in seat 1" % t, out)
+        self.assertIn("%s ended: done; pull request 1; peak 30,000 tokens; $0.42 at list prices" % t, out)
+        self.assertIn("0 of 3 seats taken.", self.run_("status")[1])
+        log = self.run_("log", t)[1]
+        self.assertIn("> Bash: " + COMMIT, log); self.assertIn("== ended: success", log)
+        shown = self.run_("show", t)[1]
+        self.assertIn("stage: In review", shown); self.assertIn("pull request: 1", shown); self.assertIn("ended: done; peak 30,000 tokens; $0.42", shown)
+        self.assertIn("kept  %s  (its task is not closed)" % os.path.join(self.workspaces, t), self.run_("tidy", "--dry-run")[1])
+        self.assertEqual(self.run_("watch")[1].strip(), "Nothing has crashed.")
+        code, _, err = self.run_("start", t, "--here"); self.assertEqual(code, 1); self.assertIn("can't start: it is in review", err)
+        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 2.")

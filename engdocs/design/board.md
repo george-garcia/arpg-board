@@ -4,10 +4,9 @@
 |---|---|
 | Status | Accepted by George, 7 Dec 2026 |
 | Date | 2026-12-07 |
-| Decisions behind it | `adr/0001` to `adr/0008` |
+| Decisions behind it | `adr/0001` to `adr/0009` |
 
-Lines marked **(my choice)** are things I decided while writing this that you haven't seen yet. Section 11 lists
-them together with the questions still open.
+Section 11 lists what George decided. `adr/0009` records what building the runner settled.
 
 ## 1. Context
 
@@ -125,7 +124,7 @@ stateDiagram-v2
   a ready task can start, by George or by autopilot.
 - **Closed** needs an outcome. The database refuses a closed task without one (tested in the store spike).
 - A split or found task **waits on its parent** until the parent closes, so nothing starts before the work it
-  came from is on main. **(my choice, from the old board)** A review task doesn't wait: it works on its parent's
+  came from is on main. A review task doesn't wait: it works on its parent's
   branch, and closes with it.
 - **Flagged** is a note on an open task, not a status. It says why: "ended badly" (its session ended without
   done, split or ask) or "crashed". Autopilot skips a flagged task until George clears the flag.
@@ -173,8 +172,9 @@ A crashed task that is started again works in the same workspace, with its commi
 1. Refuses a task that isn't ready, or when no seat is free.
 2. Takes a seat, and the editor lock or a batch-Unity slot if the task needs one. These are file locks held by the
    runner process. The kernel releases them when the process ends, however it ends, so a crash never leaves one
-   taken. This is how the game repo's `Tools/ci/unity_slots.py` already works. **(my choice: replaces the timed
-   leases in the plan, same outcome, no timers)**
+   taken. This is how the game repo's `Tools/ci/unity_slots.py` already works. The board's batch-Unity lock stops two
+   such tasks running together; each Unity launch inside a session still takes the game's own slot, which is what
+   protects the machine's memory.
 3. Makes the workspace: a git worktree of the game repo on the task's own branch, from fresh main. A review-fix
    task uses its parent's branch instead. An editor task uses the editor's checkout (open question Q2).
 4. Builds the session's context in code:
@@ -183,7 +183,11 @@ A crashed task that is started again works in the same workspace, with its commi
    - **First message**: the task (title, body), its answered questions, one line for each ancestor, the rules in
      force, and a fixed footer naming the three ways to end and the command to file found work.
 5. Starts one headless Claude Code session as that role, with the Skill tool denied, permissions set to deny what
-   isn't allowed, and the budget and stop hooks installed.
+   isn't allowed, and the budget and stop hooks installed. The session takes none of George's personal Claude
+   settings, plugins or connected services.
+
+The runner is started in the background as its own systemd unit, so it outlives the terminal that started it.
+`board start --here` runs it in the terminal instead.
 
 ### 5.2 During the session
 
@@ -195,8 +199,9 @@ A crashed task that is started again works in the same workspace, with its commi
 | `board done` | Records the outcome | Uncommitted changes, or no passing check recorded since the last commit |
 
 The runner follows the session's output and keeps its size up to date. Past the warning budget, the budget hook
-tells the agent between tool calls to commit, split and stop. `--max-turns` and `--max-budget-usd` are the hard
-stop behind it.
+tells the agent between tool calls to commit, split and stop. Past the stop budget the same hook refuses every tool
+call that isn't a git or board command, so the session can only wrap up. `--max-turns` and `--max-budget-usd` are
+the hard stop behind it.
 
 ### 5.3 After the session exits
 
@@ -218,7 +223,7 @@ Then it records the run (how it ended, peak context, cost) and frees the seat.
   the diff, the task and the recorded check results, and requires its report in a fixed form.
 - Each finding is graded P0 to P3 and stored. The existing severity check carries over.
 - If any P0, P1 or P2 is open, the script files **one fix task for that review round**, listing the findings, as a
-  child with origin `review`. **(my choice: one task per round, not one per finding)** A re-review sends back
+  child with origin `review`. A re-review sends back
   only P0 and P1. After the number of rounds in settings, the task is flagged for George.
 - **Landing.** A task autopilot started lands by itself once CI is green and no P0 to P2 finding is open: the
   landing script takes one pull request at a time, brings it up to date with main, waits for CI on the result and
@@ -270,17 +275,18 @@ runner or the whole machine went down.
 | For | Commands |
 |---|---|
 | Making and arranging work | `new`, `show`, `tree`, `page`, `move`, `owner`, `orders`, `priority`, `defer`, `wait`, `flag` |
-| Running work | `start`, `stop`, `talk`, `status`, `autopilot`, `tidy` |
+| Running work | `start`, `stop`, `talk`, `status`, `log`, `push`, `autopilot`, `tidy` |
 | Inside a session | `file`, `split`, `ask`, `done`, `check` |
 | George's records | `answer`, `decide`, `rule`, `rules`, `settings` |
 | Scripts on timers | `review`, `land`, `watch`, `sync`, `notify` |
+| Upkeep | `migrate`, `import`, `docs` |
 
 **Hooks**: two. The budget hook (after each tool call) and the stop hook (a nudge that names the three endings).
 
 **The page**: a local web page. Pages and their trees, closed tasks greyed, questions with an Answer box, Start
 buttons, moves staged and then applied, a live log per running task, cost per task and per day, settings.
 
-**Built with** Python and one library (PyMySQL, to talk to Dolt). **(my choice)**
+**Built with** Python and one library (PyMySQL, to talk to Dolt).
 
 ## 8. Budgets
 
@@ -293,14 +299,17 @@ Every number is a setting, and each is enforced by code.
 | Batch Unity | 1 | `unity_slots.py` |
 | Session context, warn | 150,000 tokens | Budget hook |
 | Session context, stop | 200,000 tokens | Budget hook, then the turn and spend caps |
-| Spend per task and per day | set in Phase 2 from real runs | Runner, autopilot |
+| Spend per task | 25 dollars at list prices, to begin with | The session's spend cap |
+| Spend per day | set with autopilot | Autopilot |
+| Turns per session | 400, to begin with | The session's turn cap |
+| Helper sessions per session | 4 | Budget hook |
 | Review rounds | 5 | Review script |
 | Session silent before it counts as stalled | 10 minutes | Watch script |
 | Crash to alert | 5 minutes at most | Watch script |
 | Records that aren't one of the ten kinds | 0 | The schema has no place for them |
 | Rules without enforcing code | 0 | Prose gate |
 
-Measured in the spikes: a session starts at about 20,000 tokens before any skill or task is added.
+Measured: a task's session starts at about 16,000 tokens with its skill and task in context (8 Dec 2026).
 
 ## 9. One task, start to finish
 
@@ -335,12 +344,10 @@ Measured in the spikes: a session starts at about 20,000 tokens before any skill
 | Claude Code's `skills:` setting | Spike: it does not preload for a session's main agent |
 | Timed leases with heartbeats | File locks give the same outcome with no timers |
 
-## 11. My choices to check, and open questions
+## 11. Decided by George
 
-**My choices** (each marked above): filed work waits on its parent; file locks, not timed leases; one fix task
-per review round; Python with PyMySQL.
-
-**Decided by George (7 Dec 2026)**
+George approved these choices of mine on 7 Dec 2026: filed work waits on its parent; file locks, not timed leases; one fix
+task per review round, listing every finding; Python with PyMySQL.
 
 | # | Question | Decision |
 |---|---|---|
@@ -350,12 +357,7 @@ per review round; Python with PyMySQL.
 | Q5 | The sandbox needs a system package (`socat`) | Installed in Phase 2; until then, deny-by-default permissions only |
 | Q6 | Which paths always wait for George's merge? | ProjectSettings, Packages, `.github`, and this board's own hooks and settings |
 | Q7 | Do the old studio's 858 decisions get imported? | No. The 14 from this month are; more tasks and pages are imported later, a page at a time |
-
-**Still open**
-
-| # | Question | What the old studio did | My recommendation |
-|---|---|---|---|
-| Q4 | Is the judge a role on the roster? | It was never a skill and never owned a task. It was one agent definition (`.claude/agents/judge.md`): read-only, no skill loaded, started fresh by the session doing the work, and given only the rubric from that craft's skill, the captures or files, and the last verdict. It was kept blind on purpose: it never saw the author's chat or notes | Not a role. A command, `board judge`, that a session runs with a rubric and files: it starts a fresh read-only session that sees nothing else, and records the score and gaps on the run. Built when the first art task needs it |
+| Q4 | Is the judge a role on the roster? | No. On the old studio it was never a skill and never owned a task: one read-only agent, started fresh by the session doing the work, given only the rubric, the captures and the last verdict, and kept blind to the author's notes. Here it is a command, `board judge`, that starts a fresh read-only session with a rubric and files and records the score on the run. Built when the first art task needs it |
 
 ## 12. Migration
 

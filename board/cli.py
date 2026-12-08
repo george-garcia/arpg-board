@@ -1,9 +1,9 @@
 """The board's commands. Every button on the board's page runs one of these; so does every script."""
 from __future__ import annotations
 
-import argparse, os, sys
+import argparse, json, os, subprocess, sys, uuid
 
-from board import importer, questions, records, roster, tasks, tree
+from board import context, importer, locks, migrations, questions, records, roster, runlog, runner, session, tasks, tree, workspace
 from board.store import Refused, Store
 
 
@@ -102,6 +102,11 @@ def c_show(s, a):
         print("\nQuestion %s (%s): %s" % (q["id"], q["state"], q["title"]))
         if q["answer"]: print("George's answer: " + q["answer"])
     if t["outcome"]: print("\nOutcome: " + t["outcome"])
+    if t["branch"]: print("\nbranch: %s%s" % (t["branch"], "    pull request: %d" % t["pull_request"] if t["pull_request"] else ""))
+    for r in s.all("SELECT * FROM runs WHERE task_id = %s ORDER BY started_at", t["id"]):
+        print("session %s  %s  %s, started by %s %s; %s%s%s" % (
+            r["id"][:8], r["kind"], r["role"], r["started_by"], r["started_at"], "ended: " + r["ended_as"] if r["ended_as"] else "ended" if r["ended_at"] else "not ended",
+            "; peak %s tokens" % format(r["context_peak"], ",") if r["context_peak"] else "", "; $%.2f" % r["cost_usd"] if r["cost_usd"] is not None else ""))
 
 def c_tree(s, a):
     b = tasks.Board(s); page = task = None
@@ -189,6 +194,94 @@ def c_sync(s, a):
 def c_docs(s, a): print(reference(), end="")
 
 
+def _ended(out) -> str:
+    words = {"done": "done", "split": "split", "asking": "asking George", "badly": "badly", "stopped": "stopped"}[out["ended"]]
+    bits = ["%s ended: %s" % (out["task"], words)]
+    if out.get("pull_request"): bits.append("pull request %d" % out["pull_request"])
+    if out.get("flag"): bits.append("flagged: " + out["flag"])
+    if out.get("peak"): bits.append("peak %s tokens" % format(out["peak"], ","))
+    if out.get("cost") is not None: bits.append("$%.2f at list prices" % out["cost"])
+    return "; ".join(bits)
+
+def c_start(s, a):
+    if not a.here:
+        runner.preflight(s, a.task)                # what can be refused at once is refused here, in this terminal
+        lines = runner.launch(a.task, a.by)
+        if lines[-1].startswith("refused: "): raise Refused(lines[-1][9:])
+        print("\n".join(lines)); return
+    def say(text):
+        print(text, flush=True)
+        if a.note:
+            with open(a.note, "a") as f: f.write(text + "\n")
+    try: out = runner.start(s, a.task, a.by, say)
+    except Refused as e:
+        if a.note: say("refused: %s" % e)
+        raise
+    print(_ended(out))
+
+def c_stop(s, a):
+    runner.stop(s, a.task); print("Stopped. %s is open again and flagged as stopped; its workspace is kept." % a.task)
+
+def c_status(s, a):
+    st = runner.status(s); taken = [x for x in st["seats"] if x["task"]]
+    print("%d of %d seats taken." % (len(taken), int(records.setting(s, "seats"))))
+    for x in st["seats"]:
+        if not x["task"]: print("  seat %d  free" % x["seat"]); continue
+        bits = [x.get("role") or "", x.get("what") or "starting"]
+        if x.get("context"): bits.append("%s tokens" % format(x["context"], ","))
+        if x.get("silent") is not None: bits.append("last output %d s ago" % x["silent"])
+        print("  seat %d  %s  %s" % (x["seat"], x["task"], "; ".join(b for b in bits if b)))
+    for name, h in (("Unity Editor", st["editor"]), ("Batch Unity", st["batch_unity"])):
+        print("%s: %s" % (name, "held by " + h.get("task", "?") if h else "free"))
+
+def _last_run(s, task, run=None):
+    rows = s.all("SELECT * FROM runs WHERE task_id = %s ORDER BY started_at", task)
+    if run: rows = [r for r in rows if r["id"].startswith(run)]
+    if not rows: raise Refused("%s has no session%s" % (task, " " + run if run else ""))
+    return rows[-1]
+
+def c_log(s, a):
+    r = _last_run(s, a.task, a.run); path = os.path.join(locks.state_dir("runs", r["id"]), "stream.jsonl")
+    if not os.path.exists(path): raise Refused("session %s left no log on this machine" % r["id"][:8])
+    runlog.show(path, a.follow, lambda: r["ended_at"] is None and locks.live(a.task))
+
+def c_talk(s, a):
+    t = tasks.get(s, a.task); b = tasks.Board(s); roles = roster.load(); name = roster.runs_as(t["owner"], roles)
+    if not name: raise Refused("%s's owner, %s, has no agent that can run" % (t["id"], t["owner"]))
+    folder = os.path.join(records.path_setting(s, "workspaces"), workspace.branch_task(b, t["id"])["id"])
+    if not os.path.isdir(folder): folder = records.path_setting(s, "game_repo")
+    run = str(uuid.uuid4()); d = locks.state_dir("runs", run); prompt = os.path.join(d, "system-prompt.md")
+    with open(prompt, "w") as f: f.write(context.system_prompt(s, b, t, roles[name], folder))
+    with s.change("run.start", t["id"], run=run, kind="talk") as (cur, _):
+        cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, workspace) VALUES (%s, %s, 'talk', %s, 'george', %s, %s)",
+                    (run, t["id"], name, records.now(), folder))
+    env = dict(os.environ, BOARD_TASK=t["id"]); env.pop("BOARD_RUN", None)
+    try:
+        subprocess.call([os.environ.get("BOARD_CLAUDE", "claude"), "--session-id", run, "--append-system-prompt-file", prompt,
+                         "--settings", json.dumps({"permissions": {"deny": ["Skill"], "additionalDirectories": context.skill_folders(roles[name])}}),
+                         context.talk_message(s, b, t, name)], cwd=folder, env=env)
+    finally:
+        with s.change("run.end", t["id"], run=run, kind="talk") as (cur, _):
+            cur.execute("UPDATE runs SET ended_at = %s WHERE id = %s", (records.now(), run))
+
+def c_tidy(s, a):
+    removed, kept = workspace.tidy(s, a.dry_run)
+    for f in removed: print("%s  %s" % ("would remove" if a.dry_run else "removed", f))
+    for f, why in kept: print("kept  %s  (%s)" % (f, why))
+    if not removed and not kept: print("There are no workspaces.")
+
+def c_push(s, a): print("Pushed. %s is in review, pull request %d." % (a.task, runner.push(s, a.task)))
+
+def c_watch(s, a):
+    found = runner.watch(s)
+    for t in found: print("%s crashed: it is open again and flagged; its workspace is kept." % t)
+    if not found: print("Nothing has crashed.")
+
+def c_migrate(s, a):
+    done = migrations.migrate(s)
+    print("The store is now at schema %d." % migrations.version(s) if done else "The store is already at schema %d." % migrations.version(s))
+
+
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="board", description="George's work board.")
     sub = p.add_subparsers(dest="command", metavar="<command>")
@@ -248,6 +341,19 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("rules", c_rules, "List the rules in force."); c.add_argument("--for", dest="role")
     c = cmd("settings", c_settings, "Show the settings, or change one."); c.add_argument("name", nargs="?"); c.add_argument("value", nargs="?")
     cmd("roster", c_roster, "Show the roster of roles and check it.", store=False)
+    c = cmd("start", c_start, "Start a task: one fresh session as its owner's role, in its own workspace. Only a ready task starts.")
+    c.add_argument("task"); c.add_argument("--here", action="store_true", help="run in this terminal until the session ends, instead of in the background")
+    c.add_argument("--by", choices=["george", "autopilot"], default="george", help=argparse.SUPPRESS); c.add_argument("--note", help=argparse.SUPPRESS)
+    c = cmd("stop", c_stop, "Stop a task's session. The task is open again, flagged as stopped, and its workspace is kept."); c.add_argument("task")
+    cmd("status", c_status, "Show what is running: each seat, the Unity Editor and batch Unity, and each session's size.")
+    c = cmd("log", c_log, "Print what a task's latest session did."); c.add_argument("task")
+    c.add_argument("--follow", "-f", action="store_true", help="keep printing while the session runs"); c.add_argument("--run", help="an earlier session, by the start of its id")
+    c = cmd("talk", c_talk, "Open an ordinary session to talk about a task, as its owner's role. It changes nothing on the task."); c.add_argument("task")
+    c = cmd("tidy", c_tidy, "Remove the workspaces of closed tasks whose work is safe on GitHub. Anything else is kept, with the reason.")
+    c.add_argument("--dry-run", action="store_true", help="say what would be removed and remove nothing")
+    c = cmd("push", c_push, "Push a finished task's branch and open its pull request, when the runner could not."); c.add_argument("task")
+    cmd("watch", c_watch, "Find tasks whose session and runner are gone, and set them open and flagged as crashed.")
+    cmd("migrate", c_migrate, "Bring the store's tables up to this code's schema.")
     c = cmd("import", c_import, "Import a page built from the retired boards."); c.add_argument("file")
     cmd("sync", c_sync, "Push the store to GitHub.")
     cmd("init", c_init, "Make the store's tables in an empty database.")
@@ -271,6 +377,13 @@ def main(argv=None) -> int:
     if not getattr(a, "fn", None): p.print_help(); return 2
     store = Store()
     try:
+        if os.environ.get("BOARD_RUN"):            # inside a task's session: its own task, and nothing that is George's
+            mine = os.environ.get("BOARD_TASK")
+            if a.command not in session.BOARD_COMMANDS:
+                raise Refused("a session can't run board %s. It can run: %s" % (a.command, ", ".join(session.BOARD_COMMANDS)))
+            for name in ("task", "from_task"):
+                if a.command in ("file", "split", "ask", "done") and getattr(a, name, None) not in (None, mine):
+                    raise Refused("this session works %s, and can't %s for another task" % (mine, a.command))
         if a.needs_store:                          # an id from a retired board is turned into the task it became, once, here
             for name in ("task", "target", "on", "parent", "from_task", "id"):
                 v = getattr(a, name, None)

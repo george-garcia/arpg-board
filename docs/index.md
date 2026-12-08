@@ -10,9 +10,11 @@ description: Every page under docs/, by what it is for.
 ## Runbooks
 
 - [The store](runbooks/store.md): running it, and fixing it.
+- [The runner](runbooks/runner.md): starting, watching and stopping sessions, and what to do when one goes wrong.
 
 ## Specifications
 
 - [Prose](reference/specs/prose.md): what may be written where.
 - [Store](reference/specs/store.md): the records, and what the store and its commands refuse.
 - [Questions](reference/specs/questions.md): what a question to George must contain.
+- [Runner](reference/specs/runner.md): how a session is started, what it is given, and what happens when it ends.

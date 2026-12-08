@@ -12,7 +12,9 @@ OPEN_STATUSES = ("open", "running", "asking", "review", "deferred")
 class Board:
     """The whole board read once, for anything that looks up or down the tree."""
 
-    def __init__(self, store: Store):
+    def __init__(self, store: Store, live=None):
+        from board import locks
+        self.live = live or locks.live           # is a runner alive for this task right now?
         self.tasks = {t["id"]: t for t in store.all(
             "SELECT id, parent_id, origin, page_id, title, owner, status, flag, needs_editor, needs_batch_unity, work, "
             "orders, priority, started_by, pull_request, source, created_at FROM tasks ORDER BY created_at, id")}
@@ -59,7 +61,7 @@ class Board:
     def not_ready(self, task_id: str) -> list[str]:
         """Why a task can't start, one reason each. Empty when it is ready."""
         t = self.tasks[task_id]; why = []
-        if t["status"] != "open": why.append("it is %s" % t["status"])
+        if t["status"] != "open": why.append("it is %s" % {"review": "in review"}.get(t["status"], t["status"]))
         if t["flag"]: why.append("it is flagged: %s" % t["flag"].split(":")[0])
         if task_id in self.asking: why.append("a question on it is open")
         for w in self.waits.get(task_id, []):
@@ -71,7 +73,7 @@ class Board:
         t = self.tasks[task_id]
         if t["status"] == "closed": return "Done"
         if t["status"] == "asking" or task_id in self.asking: return "Asking"
-        if t["status"] == "running": return "Running"
+        if t["status"] == "running": return "Running" if self.live(task_id) else "Crashed"
         if t["status"] == "review": return "In review"
         if t["status"] == "deferred": return "Waiting: deferred"
         why = self.not_ready(task_id)
@@ -169,6 +171,19 @@ def _declare(cur, task_id: str, what: str) -> None:
         cur.execute("UPDATE runs SET declared = %s WHERE id = %s AND task_id = %s", (what, run, task_id))
 
 
+def _committed(store: Store, task_id: str) -> None:
+    """Inside a session, refuse while its workspace holds changes that are not committed: they would be left behind."""
+    run = os.environ.get("BOARD_RUN")
+    if not run or os.environ.get("BOARD_TASK") != task_id: return
+    row = store.one("SELECT workspace FROM runs WHERE id = %s", run)
+    if not row or not row["workspace"] or not os.path.isdir(row["workspace"]): return
+    from board import workspace
+    files = workspace.dirty(row["workspace"])
+    if files:
+        raise Refused("%d file(s) have changes that are not committed (%s%s). Commit your work, then run this again"
+                      % (len(files), ", ".join(files[:5]), ", ..." if len(files) > 5 else ""))
+
+
 def file(store: Store, title: str, body: str, owner: str, from_task: str | None = None, needs=()) -> str:
     """A session files work it came across: a child of its task, which waits until that task is closed."""
     from board.store import actor
@@ -186,6 +201,7 @@ def split(store: Store, title: str, body: str, why: str, checked: str, from_task
     if parent["status"] == "closed": raise Refused("%s is closed: there is no rest of its work to split off" % parent["id"])
     title = _text("the title", title); body = _text("the body", body)
     why = _text("why the work is cut here (--why)", why); checked = _text("what was checked before cutting (--checked)", checked)
+    _committed(store, parent["id"])
     with store.change("task.split", by=actor(), parent=parent["id"]) as (cur, d):
         tid = _insert(store, cur, d, title=title, body=body, owner=parent["owner"], origin="split", parent=parent["id"],
                       needs=needs, why=why, checked=checked, wait_on_parent=True)
@@ -200,6 +216,7 @@ def done(store: Store, task_id: str | None, outcome: str) -> str:
     if store.one("SELECT 1 AS x FROM questions WHERE task_id = %s AND state = 'open'", t["id"]):
         raise Refused("%s has an open question: it can't be done until George answers" % t["id"])
     in_run = os.environ.get("BOARD_RUN") and os.environ.get("BOARD_TASK") == t["id"]
+    if in_run: _committed(store, t["id"])
     with store.change("task.done", t["id"], closed=not in_run) as (cur, d):
         if in_run:
             cur.execute("UPDATE tasks SET outcome = %s WHERE id = %s", (outcome, t["id"]))

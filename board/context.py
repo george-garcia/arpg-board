@@ -1,0 +1,68 @@
+"""What a session is given: its system prompt (who it is, its craft, its kind of work) and its first message (the task).
+Built here in code from the roster, the skill files and the store. Spec: docs/reference/specs/runner.md, 3."""
+from __future__ import annotations
+
+import os
+
+from board import messages, questions, records, roster
+from board.store import Refused, Store
+
+
+def skill_text(path: str) -> str:
+    """A skill file without its front matter."""
+    with open(path) as f: text = f.read()
+    if text.startswith("---\n"):
+        end = text.find("\n---\n", 4)
+        if end != -1: text = text[end + 5:]
+    return text.strip()
+
+
+def skill_folders(role: dict) -> list[str]:
+    return sorted({os.path.dirname(os.path.join(roster.ROOT, s)) for s in role.get("skills", [])})
+
+
+def system_prompt(store: Store, board, task: dict, role: dict, folder: str) -> str:
+    """Who the session is, how its craft is done, and what kind of work this is. Nothing about this task."""
+    parts = [role["identity"]]
+    for s in role.get("skills", []):
+        path = os.path.join(roster.ROOT, s)
+        parts.append(messages.SKILL_FILES.format(folder=os.path.dirname(path)) + "\n\n" + skill_text(path))
+    kind = board.work_page(task["id"])
+    if kind:
+        rel = records.setting(store, kind + "_page")
+        try:
+            with open(os.path.join(folder, rel)) as f: page = f.read().strip()
+        except OSError:
+            raise Refused("%s is %s work, and the %s_page setting names %s, which is not in the game repo" % (task["id"], kind, kind, rel))
+        parts.append(messages.WORK_PAGE.format(kind=kind, path=rel) + "\n\n" + page)
+    return "\n\n".join(parts) + "\n"
+
+
+def task_text(store: Store, board, task: dict, role_name: str) -> str:
+    """The task as a session reads it: the task, what it sits under, George's answers, and the rules in force."""
+    parts = ["# Task %s: %s\n\n%s" % (task["id"], task["title"], task["body"].strip())]
+    above, t = [], board.tasks[task["id"]]
+    while t["parent_id"]:
+        t = board.tasks[t["parent_id"]]
+        above.append("- %s: %s (%s)" % (t["id"], t["title"], board.stage_of(t["id"])))
+    if above: parts.append(messages.UNDER + "\n" + "\n".join(above))
+    for q in questions.of_task(store, task["id"]):
+        if q["state"] == "answered":
+            parts.append("%s\n\nThe question: %s\n\n%s\n\nGeorge's answer: %s" % (messages.ANSWERED, q["title"], q["body"].strip(), q["answer"].strip()))
+    rules = records.rules_in_force(store, role_name)
+    if rules: parts.append(messages.RULES + "\n" + "\n".join("- " + r["text"] for r in rules))
+    return "\n\n".join(parts)
+
+
+def first_message(store: Store, board, task: dict, role_name: str, earlier: int = 0, branch: str = "") -> str:
+    parts = [task_text(store, board, task, role_name)]
+    if earlier: parts.append(messages.EARLIER_WORK.format(n=earlier, branch=branch))
+    parts.append(messages.FOOTER.format(task=task["id"]))
+    return "\n\n".join(parts) + "\n"
+
+
+def talk_message(store: Store, board, task: dict, role_name: str) -> str:
+    parts = [messages.TALK, task_text(store, board, task, role_name)]
+    for q in questions.of_task(store, task["id"]):
+        if q["state"] == "open": parts.append("The question waiting for George: %s\n\n%s" % (q["title"], q["body"].strip()))
+    return "\n\n".join(parts) + "\n"

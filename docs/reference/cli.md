@@ -289,6 +289,93 @@ Show the roster of roles and check it.
 board roster [-h]
 ```
 
+## board start
+
+Start a task: one fresh session as its owner's role, in its own workspace. Only a ready task starts.
+
+```
+board start [-h] [--here] task
+```
+
+| Argument | What it is |
+|---|---|
+| `--here` | run in this terminal until the session ends, instead of in the background |
+| `--by` | ==SUPPRESS== |
+| `--note` | ==SUPPRESS== |
+
+## board stop
+
+Stop a task's session. The task is open again, flagged as stopped, and its workspace is kept.
+
+```
+board stop [-h] task
+```
+
+## board status
+
+Show what is running: each seat, the Unity Editor and batch Unity, and each session's size.
+
+```
+board status [-h]
+```
+
+## board log
+
+Print what a task's latest session did.
+
+```
+board log [-h] [--follow] [--run RUN] task
+```
+
+| Argument | What it is |
+|---|---|
+| `--follow, -f` | keep printing while the session runs |
+| `--run` | an earlier session, by the start of its id |
+
+## board talk
+
+Open an ordinary session to talk about a task, as its owner's role. It changes nothing on the task.
+
+```
+board talk [-h] task
+```
+
+## board tidy
+
+Remove the workspaces of closed tasks whose work is safe on GitHub. Anything else is kept, with the reason.
+
+```
+board tidy [-h] [--dry-run]
+```
+
+| Argument | What it is |
+|---|---|
+| `--dry-run` | say what would be removed and remove nothing |
+
+## board push
+
+Push a finished task's branch and open its pull request, when the runner could not.
+
+```
+board push [-h] task
+```
+
+## board watch
+
+Find tasks whose session and runner are gone, and set them open and flagged as crashed.
+
+```
+board watch [-h]
+```
+
+## board migrate
+
+Bring the store's tables up to this code's schema.
+
+```
+board migrate [-h]
+```
+
 ## board import
 
 Import a page built from the retired boards.
