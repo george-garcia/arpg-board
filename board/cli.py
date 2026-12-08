@@ -168,8 +168,15 @@ def c_rules(s, a):
 
 def c_settings(s, a):
     if a.name and a.value: records.set_setting(s, a.name, a.value); print("%s = %s" % (a.name, a.value)); return
-    for n in ([a.name] if a.name else records.SETTINGS):
-        print("%-16s %-8s %s" % (n, records.setting(s, n), records.SETTINGS[n][1] if n in records.SETTINGS else ""))
+    if a.name: print("%s = %s" % (a.name, records.setting(s, a.name))); return
+    rows = [(n, records.setting(s, n), records.SETTINGS[n][1]) for n in records.SETTINGS]
+    wide = max(len(v) for _, v, _ in rows)
+    for n, v, what in rows: print("%-16s %-*s  %s" % (n, wide, v, what))
+    print("\nEach role's model and effort (change one with: board settings effort.lighting high; undo with inherit):")
+    for name, r in roster.load().items():
+        if r["status"] == "person": continue
+        rs = records.role_settings(s, name)
+        print("  %-22s %-18s %-7s %s" % (name, rs["model"], rs["effort"], "its own" if rs["model_own"] or rs["effort_own"] else ""))
 
 def c_roster(s, a):
     roles = roster.load()
@@ -339,7 +346,8 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("action", choices=["add", "retire"]); c.add_argument("id", nargs="?")
     c.add_argument("--text"); c.add_argument("--decision"); c.add_argument("--for", dest="role", help="one role; everyone if not given")
     c = cmd("rules", c_rules, "List the rules in force."); c.add_argument("--for", dest="role")
-    c = cmd("settings", c_settings, "Show the settings, or change one."); c.add_argument("name", nargs="?"); c.add_argument("value", nargs="?")
+    c = cmd("settings", c_settings, "Show the settings, or change one. A role's own model or effort is model.<role> or effort.<role>.")
+    c.add_argument("name", nargs="?"); c.add_argument("value", nargs="?")
     cmd("roster", c_roster, "Show the roster of roles and check it.", store=False)
     c = cmd("start", c_start, "Start a task: one fresh session as its owner's role, in its own workspace. Only a ready task starts.")
     c.add_argument("task"); c.add_argument("--here", action="store_true", help="run in this terminal until the session ends, instead of in the background")

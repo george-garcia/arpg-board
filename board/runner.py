@@ -60,8 +60,7 @@ def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder
     run = {"id": run_id, "task": task["id"], "role": role_name, "folder": folder, "branch": branch, "dir": d, "by": by,
            "warn": int(records.setting(store, "context_warn")), "stop": int(records.setting(store, "context_stop")),
            "helper_cap": int(records.setting(store, "helper_sessions")),
-           "command": session.command(run_id, d, role.get("model") or records.setting(store, "model"),
-                                      role.get("effort") or records.setting(store, "effort"),
+           "command": session.command(run_id, d, records.setting(store, "model." + role_name), records.setting(store, "effort." + role_name),
                                       records.setting(store, "max_turns"), records.setting(store, "task_spend_cap"))}
     _usage(run, 0)
     with store.change("run.start", task["id"], run=run_id, role=role_name, by=by, folder=folder) as (cur, _):

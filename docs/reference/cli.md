@@ -275,7 +275,7 @@ board rules [-h] [--for ROLE]
 
 ## board settings
 
-Show the settings, or change one.
+Show the settings, or change one. A role's own model or effort is model.<role> or effort.<role>.
 
 ```
 board settings [-h] [name] [value]

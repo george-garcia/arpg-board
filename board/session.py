@@ -56,6 +56,4 @@ def command(run_id: str, run_dir: str, model: str, effort: str, max_turns: str, 
            "--settings", os.path.join(run_dir, "settings.json"),
            "--append-system-prompt-file", os.path.join(run_dir, "system-prompt.md"),
            "--max-turns", max_turns, "--max-budget-usd", spend_cap]
-    if model != "default": cmd += ["--model", model]
-    if effort != "default": cmd += ["--effort", effort]
-    return cmd
+    return cmd + ["--model", model, "--effort", effort]

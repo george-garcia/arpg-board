@@ -23,10 +23,19 @@ SETTINGS = {
     "task_spend_cap":   ("25", "dollars one session may spend, at list prices", lambda v: _is_number(v) and float(v) > 0),
     "max_turns":        ("400", "turns one session may take", lambda v: v.isdigit() and int(v) >= 5),
     "helper_sessions":  ("4", "helper sessions one session may start", lambda v: v.isdigit() and int(v) <= 20),
-    "model":            ("default", "the model sessions use when the roster names none, or default", lambda v: bool(v) and " " not in v),
-    "effort":           ("default", "how hard sessions think when the roster doesn't say: low, medium, high, xhigh, max or default",
-                         lambda v: v in ("low", "medium", "high", "xhigh", "max", "default")),
+    "model":            ("claude-opus-5-5", "the model every role's sessions use, unless the role has its own", lambda v: _is_model(v)),
+    "effort":           ("medium", "how hard every role's sessions think, unless the role has its own: low, medium, high, xhigh or max",
+                         lambda v: v in EFFORTS),
 }
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+
+# A role's own model or effort is the setting "model.<role>" or "effort.<role>". Where George has set none, these
+# stand: the roles that make assets think harder (his defaults on the old board, 2 Dec 2026).
+ROLE_DEFAULTS = {"effort": {r: "high" for r in ("lighting", "environment-art", "technical-art", "character-art", "animation", "vfx")},
+                 "model": {}}
+
+
+def _is_model(v: str) -> bool: return bool(v) and " " not in v and len(v) <= 60
 
 
 def _is_path(v: str) -> bool: return v.startswith(("/", "~/")) and ".." not in v.split("/")
@@ -88,15 +97,47 @@ def rules_in_force(store: Store, role: str | None = None) -> list[dict]:
     return [r for r in rows if role is None or r["applies_to"] in ("all", role)]
 
 
+def _role_name(name: str) -> tuple[str, str] | None:
+    """("model" or "effort", role) when a setting's name is a role's own, such as effort.lighting."""
+    from board import roster
+    field, _, role = name.partition(".")
+    if field not in ROLE_DEFAULTS or not role: return None
+    roles = roster.load()
+    if role not in roles or roles[role]["status"] == "person":
+        raise Refused("%r is not a role that runs sessions. The roles are: %s" % (role, ", ".join(sorted(r for r in roles if roles[r]["status"] != "person"))))
+    return field, role
+
+
+def _unknown(name: str) -> Refused:
+    return Refused("there is no setting %r. The settings are: %s; and model.<role> and effort.<role>" % (name, ", ".join(SETTINGS)))
+
+
 def setting(store: Store, name: str) -> str:
-    if name not in SETTINGS: raise Refused("there is no setting %r. The settings are: %s" % (name, ", ".join(SETTINGS)))
+    own = _role_name(name) if "." in name else None
+    if not own and name not in SETTINGS: raise _unknown(name)
     row = store.one("SELECT value FROM settings WHERE name = %s", name)
-    return row["value"] if row else SETTINGS[name][0]
+    if row and row["value"] != "inherit": return row["value"]
+    if not own: return SETTINGS[name][0]
+    return ROLE_DEFAULTS[own[0]].get(own[1]) or setting(store, own[0])
+
+
+def role_settings(store: Store, role: str) -> dict:
+    """The model and effort a role's sessions run with, and whether each is the role's own or the one for every role."""
+    out = {}
+    for field in ("model", "effort"):
+        row = store.one("SELECT value FROM settings WHERE name = %s", "%s.%s" % (field, role))
+        own = (row and row["value"] != "inherit") or role in ROLE_DEFAULTS[field]
+        out[field] = setting(store, "%s.%s" % (field, role)); out[field + "_own"] = bool(own)
+    return out
 
 
 def set_setting(store: Store, name: str, value: str) -> None:
-    if name not in SETTINGS: raise Refused("there is no setting %r. The settings are: %s" % (name, ", ".join(SETTINGS)))
-    if not SETTINGS[name][2](value): raise Refused("%r is not a value %s can take (%s)" % (value, name, SETTINGS[name][1]))
+    own = _role_name(name) if "." in name else None
+    if own:                                        # a role's own value, or "inherit" to go back to the one for every role
+        if value != "inherit" and not SETTINGS[own[0]][2](value):
+            raise Refused("%r is not a value %s can take (%s, or inherit)" % (value, name, SETTINGS[own[0]][1]))
+    elif name not in SETTINGS: raise _unknown(name)
+    elif not SETTINGS[name][2](value): raise Refused("%r is not a value %s can take (%s)" % (value, name, SETTINGS[name][1]))
     was = setting(store, name)
     with store.change("setting.set", name=name, value=value, was=was) as (cur, d):
         cur.execute("REPLACE INTO settings (name, value, changed_at) VALUES (%s, %s, %s)", (name, value, now()))

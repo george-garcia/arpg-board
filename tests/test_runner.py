@@ -231,12 +231,20 @@ class TheSession(RunnerCase):
 
     def test_a_session_is_started_with_the_turn_and_spend_caps_and_the_model_in_settings(self):
         """spec: runner 3.7"""
-        argv = self.fake(self.run_task(self.task(), [{"sh": DONE}]))["argv"]
-        self.assertEqual((argv[argv.index("--max-turns") + 1], argv[argv.index("--max-budget-usd") + 1]), ("400", "25"))
-        self.assertNotIn("--model", argv); self.assertNotIn("--effort", argv)
-        for name, value in (("max_turns", "50"), ("task_spend_cap", "7.5"), ("model", "opus"), ("effort", "high")): records.set_setting(self.store, name, value)
-        argv = self.fake(self.run_task(self.task("Another"), [{"sh": DONE}]))["argv"]
-        self.assertEqual([argv[argv.index(f) + 1] for f in ("--max-turns", "--max-budget-usd", "--model", "--effort")], ["50", "7.5", "opus", "high"])
+        def flags(out):
+            argv = self.fake(out)["argv"]
+            return [argv[argv.index(f) + 1] for f in ("--max-turns", "--max-budget-usd", "--model", "--effort")]
+        self.assertEqual(flags(self.run_task(self.task(), [{"sh": DONE}])), ["400", "25", "claude-opus-5-5", "medium"])
+        art = self.task("A wet floor", owner="technical-art")                  # a role that makes assets thinks harder
+        self.assertEqual(flags(self.run_task(art, [{"sh": DONE}]))[2:], ["claude-opus-5-5", "high"])
+        for name, value in (("max_turns", "50"), ("task_spend_cap", "7.5"), ("model", "sonnet"), ("effort.qa", "low"), ("effort.technical-art", "inherit")):
+            records.set_setting(self.store, name, value)
+        self.assertEqual(flags(self.run_task(self.task("Another"), [{"sh": DONE}])), ["50", "7.5", "sonnet", "low"])
+        self.assertEqual(flags(self.run_task(self.task("A dry floor", owner="technical-art"), [{"sh": DONE}]))[2:], ["sonnet", "high"])
+        records.set_setting(self.store, "model.technical-art", "claude-fable-5-2"); records.set_setting(self.store, "effort.technical-art", "medium")
+        self.assertEqual(records.role_settings(self.store, "technical-art"), {"model": "claude-fable-5-2", "model_own": True, "effort": "medium", "effort_own": True})
+        for name, value in (("effort.qa", "enormous"), ("effort.wizard", "high"), ("model.george", "opus"), ("colour.qa", "blue")):
+            with self.assertRaises(Refused): records.set_setting(self.store, name, value)
 
     def test_helper_sessions_past_the_cap_are_refused(self):
         """spec: runner 3.8"""
