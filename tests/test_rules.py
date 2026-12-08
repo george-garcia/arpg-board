@@ -201,7 +201,8 @@ class TheCheck(RuleCase):
         with open(cs, "w") as f: f.write("// rule: LT18\npublic void WallTorchesStayInTheirBand() { }\n// rule: LT99\n")
         self.rule(); self.rule(code="LT19", enforced="test:CandlesStayUnderThePlayer"); self.rule(code="LT20", enforced="test:LightsHaveNoShadowMap")
         with open(cs, "a") as f: f.write("public void LightsHaveNoShadowMap() { }\n")
+        with open(os.path.join(self.game, "Assets", "Tests", "Lighting", "OtherTests.cs"), "w") as f: f.write("// rule: LT20\npublic void SomethingElse() { }\n")
         problems = rulecheck.check(self.store, self.game)
         self.assertEqual(problems, ["LT19 says it is enforced by the test CandlesStayUnderThePlayer, which no test file in the repo defines",
-                                    "LT20's test LightsHaveNoShadowMap exists but doesn't name the rule (rule: LT20)",
+                                    "LT20's test LightsHaveNoShadowMap exists but its file doesn't name the rule (rule: LT20)",
                                     "Assets/Tests/Lighting/LightTests.cs names rule LT99, which is not in force"])

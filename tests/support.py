@@ -76,7 +76,7 @@ class RunnerCase(StoreCase):
                           BOARD_DB=self.store.database, GIT_AUTHOR_NAME="Tests", GIT_AUTHOR_EMAIL="tests@board",
                           GIT_COMMITTER_NAME="Tests", GIT_COMMITTER_EMAIL="tests@board", GIT_CONFIG_GLOBAL=os.devnull)
         os.environ.pop("FAKE_GH_FAIL", None)
-        os.environ.update(BOARD_REVIEWS="off", BOARD_CODEX=os.path.join(HERE, "fake_codex.py"), FAKE_REVIEWS=os.path.join(self.tmp, "reviews.json"))
+        os.environ.update(BOARD_REVIEWS="off", BOARD_STARTS="off", BOARD_CODEX=os.path.join(HERE, "fake_codex.py"), FAKE_REVIEWS=os.path.join(self.tmp, "reviews.json"))
         self.origin = os.path.join(self.tmp, "origin.git"); self.game = os.path.join(self.tmp, "game")
         self.workspaces = os.path.join(self.tmp, "workspaces")
         sh(self.tmp, "git init -q --bare -b main origin.git && git init -q -b main game")

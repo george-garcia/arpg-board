@@ -288,6 +288,31 @@ def status(store: Store) -> dict:
     return out
 
 
+def loops(store: Store, only: list[str] | None = None) -> list[str]:
+    """Start each review fix task that can start now (a seat and what it needs are free). Its task is in review, so
+    the start that began the task began its review loop too; the fix is started as by whoever started the task. A
+    follow-up for minor points is new work, and waits for a start like any other."""
+    mode = os.environ.get("BOARD_STARTS", "unit")
+    if mode == "off": return []
+    rows = store.all("SELECT f.id, p.id AS parent, p.started_by FROM tasks f JOIN tasks p ON p.id = f.parent_id "
+                     "WHERE f.origin = 'review' AND f.status = 'open' AND p.status = 'review' ORDER BY f.created_at, f.id")
+    seats = int(records.setting(store, "seats")); did = []
+    for r in rows:
+        if only is not None and r["id"] not in only: continue
+        if all(locks.holder(locks.seat(n)) is not None for n in range(1, seats + 1)): break
+        if locks.live(r["id"]) or locks.live(r["parent"]): continue          # a session or a review is in its folder
+        try: preflight(store, r["id"])
+        except Refused: continue                    # flagged, deferred, waiting: it starts when that clears
+        by = r["started_by"] or "george"
+        try:
+            if mode == "inline": start(store, r["id"], by); said = "started"
+            else: said = launch(r["id"], by)[-1]
+        except Refused: continue
+        if said.startswith("refused"): continue
+        did.append("%s started on its own: it fixes what was sent back on %s" % (r["id"], r["parent"]))
+    return did
+
+
 def launch(task_id: str, by: str = "george") -> list[str]:
     """Start a task's runner in the background, as its own systemd unit, so it outlives this terminal. Returns its
     progress lines, the last of which says it started or why it was refused."""

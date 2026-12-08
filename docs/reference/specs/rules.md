@@ -48,5 +48,5 @@ The words "must", "must not" and "may" are normative in this page.
 
 ## 6. The check
 
-- 6.1 `board rules --check` fails a rule in force whose named test doesn't exist, a test that exists but doesn't
-  name its rule, and a test that names a rule not in force.
+- 6.1 `board rules --check` fails a rule in force whose named test doesn't exist, a test whose own file doesn't
+  name its rule (a marker elsewhere doesn't count), and a test that names a rule not in force.

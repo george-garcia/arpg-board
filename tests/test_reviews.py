@@ -245,6 +245,32 @@ class Reviews(ReviewCase):
         with self.assertRaises(Refused): reviews.review(self.store, other)          # nothing pushed: nothing to review
 
 
+class Loops(ReviewCase):
+    def test_a_fix_task_starts_on_its_own_while_a_seat_is_free_and_a_follow_up_does_not(self):
+        """spec: reviews 2.10"""
+        os.environ["BOARD_STARTS"] = "inline"
+        try:
+            t = self.pushed(by="autopilot")
+            self.answers({"summary": "s", "findings": [finding("P2", "An edge case")], "earlier": []})
+            seats = [locks.take(locks.seat(n), task="t-zzzz") for n in (1, 2, 3)]          # every seat taken: it waits
+            try: fix = reviews.review(self.store, t)["fix_task"]; self.assertEqual(runner.loops(self.store), [])
+            finally:
+                for s in seats: s.release()
+            self.steps([{"sh": FIX}, {"sh": "board done --outcome Fixed."}])
+            self.assertEqual(runner.loops(self.store), ["%s started on its own: it fixes what was sent back on %s" % (fix, t)])
+            run = self.store.one("SELECT started_by FROM runs WHERE task_id = %s", fix)
+            self.assertEqual((self.row(fix)["status"], run["started_by"]), ("review", "autopilot"))     # as by whoever started the task
+            self.answers({"summary": "s", "findings": [], "earlier": [{"id": self.findings(t)[0]["id"], "state": "open"}]})
+            follow = reviews.review(self.store, t)["follow_up"]                               # round 2: the P2 left becomes a follow-up
+            self.assertIsNotNone(follow); self.assertEqual(runner.loops(self.store), [])
+            records.set_setting(self.store, "seats", "3"); os.environ["BOARD_STARTS"] = "off"
+            self.answers({"summary": "s", "findings": [finding("P1", "A crash")], "earlier": []})
+            again = reviews.review(self.store, t)["fix_task"]
+            self.assertEqual(runner.loops(self.store), []); self.assertEqual(self.row(again)["status"], "open")    # switched off: nothing starts
+        finally:
+            os.environ["BOARD_STARTS"] = "off"
+
+
 class Landing(ReviewCase):
     def test_a_merged_pull_request_closes_its_task_and_its_fix_tasks_and_the_workspace_goes(self):
         """spec: reviews 3.1"""

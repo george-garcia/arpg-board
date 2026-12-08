@@ -341,7 +341,9 @@ def c_review(s, a):
     out = reviews.review(s, a.task)
     if out.get("failed"): raise Refused("the review of %s failed: %s. Run it again with: board review %s" % (out["task"], out["failed"], out["task"]))
     print("Review round %d of %s: %d new finding(s)." % (out["round"], out["task"], out["new"]))
-    if out["fix_task"]: print("Sent back as %s, which lists what to fix." % out["fix_task"])
+    if out["fix_task"]:
+        print("Sent back as %s, which lists what to fix." % out["fix_task"])
+        for line in runner.loops(s, only=[out["fix_task"]]): print(line)      # its loop goes on by itself while a seat is free
     elif out["stuck"]: print("Still not clean after %d rounds. No fix task was filed; it is yours to decide." % out["round"])
     else: print("Nothing holds its pull request.")
     if out["follow_up"]: print("Minor points left open are filed as %s." % out["follow_up"])

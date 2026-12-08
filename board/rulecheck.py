@@ -21,15 +21,17 @@ def _test_files(repo: str):
                 yield os.path.join(root, f)
 
 
-def scan(repo: str) -> tuple[set[str], dict[str, list[str]]]:
-    """The test names in a repo, and which files name which rules."""
-    names: set[str] = set(); marks: dict[str, list[str]] = {}
+def scan(repo: str) -> tuple[dict[str, set[str]], dict[str, list[str]]]:
+    """Which files define which tests, and which files name which rules."""
+    names: dict[str, set[str]] = {}; marks: dict[str, list[str]] = {}
     for path in _test_files(repo):
         try:
             with open(path, encoding="utf-8", errors="replace") as f: text = f.read()
         except OSError: continue
-        for pattern in NAMES: names.update(pattern.findall(text))
-        for code in MARK.findall(text): marks.setdefault(code, []).append(os.path.relpath(path, repo))
+        here = os.path.relpath(path, repo)
+        for pattern in NAMES:
+            for name in pattern.findall(text): names.setdefault(name, set()).add(here)
+        for code in MARK.findall(text): marks.setdefault(code, []).append(here)
     return names, marks
 
 
@@ -42,8 +44,8 @@ def check(store: Store, repo: str) -> list[str]:
         if r["enforced_kind"] == "test":
             if r["enforced_name"] not in names:
                 out.append("%s says it is enforced by the test %s, which no test file in the repo defines" % (export.ref(r), r["enforced_name"]))
-            elif export.ref(r) not in marks:
-                out.append("%s's test %s exists but doesn't name the rule (rule: %s)" % (export.ref(r), r["enforced_name"], export.ref(r)))
+            elif not names[r["enforced_name"]] & set(marks.get(export.ref(r), [])):     # the marker sits with the test, not anywhere
+                out.append("%s's test %s exists but its file doesn't name the rule (rule: %s)" % (export.ref(r), r["enforced_name"], export.ref(r)))
     for code, files in sorted(marks.items()):
         if code not in known: out.append("%s names rule %s, which is not in force" % (", ".join(sorted(set(files))[:3]), code))
     return out
