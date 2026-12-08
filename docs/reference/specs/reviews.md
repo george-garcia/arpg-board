@@ -114,3 +114,5 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   migrations it ran, the services it restarted and those it left stopped. A migration or restart that fails is
   shown as at 5.2 and tried again on the next pass, and the checkout does not move again until it is done. A pass
   cut off around the fast-forward is finished by the next.
+- 5.6 One landing pass at a time reads and writes what the update means to do and why the checkout is held; a pass
+  that starts while another is at it leaves the update to that one and changes nothing.

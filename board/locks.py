@@ -77,6 +77,7 @@ EDITOR, BATCH_UNITY = "editor", "batch-unity"
 # The board's own checkout: every session and review shares it for as long as it runs, and the update of the checkout
 # (board/update.py) holds it alone, so the code never moves under one and none starts while it moves.
 CODE, CODE_WAIT = "board-code", 120         # the seconds a start or a review waits while the checkout moves
+UPDATE = "board-update"                     # held by the one landing pass that reads and writes the update's state
 
 
 def take_seat(seats: int, **note) -> Lock | None:

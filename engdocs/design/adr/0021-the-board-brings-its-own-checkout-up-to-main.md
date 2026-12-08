@@ -32,6 +32,9 @@
   session holds it the update waits, said once per main commit it waits for; it is not a problem.
 - Before it merges it writes what it means to do (from, to, what to migrate and restart) to its state file, and
   the next pass reconciles that against HEAD, so a pass cut off around the fast-forward is finished by the next.
+- A second kernel lock, `board-update`, is held by a pass from before it reads that state file to after its last
+  write, waiting on the code lock included. A manual pass that overlaps the timer's finds it taken and leaves the
+  update to the other, so it can never save a stale copy over the intent the other wrote.
 - It then runs the new checkout's own `bin/board migrate`, a fresh process, so the migration is the new code's.
 - When the update changed `board/`, `bin/`, `roster.toml` or `requirements.txt`, it asks
   `systemctl --user is-active arpg-board-page.service`, and runs `try-restart` only when it is running. One that is

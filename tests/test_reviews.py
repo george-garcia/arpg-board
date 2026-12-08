@@ -777,6 +777,30 @@ echo "$*" >> %(log)s
         self.assertEqual((e["from"], e["to"], e["restarted"]), (start[:12], code[:12], ["arpg-board-page.service"]))
         self.assertEqual(self.ran_log(), ["v2 migrate"])
 
+    def test_a_pass_that_overlaps_another_leaves_the_update_to_it_and_never_overwrites_its_intent(self):
+        """spec: reviews 5.6"""
+        from board import update
+        records.set_setting(self.store, "board_repo", self.game); self.checkout(self.game)
+        start = sh(self.game, "git rev-parse HEAD"); code = self.george_merges("board/landed.py", V2)
+        real, second = update._git, []
+        def overlapped(repo, *args):                                                                # a manual pass starts while the timer's is
+            if args[0] == "merge":                                                                  # about to fast-forward, its intent saved
+                second.append(update.step(self.store))
+                self.assertEqual(update.state()["pending"]["from"], start)
+            r = real(repo, *args)
+            if args[0] == "merge": raise KeyboardInterrupt                                          # and the timer's pass is cut off just after
+            return r
+        update._git = overlapped
+        try:
+            with self.assertRaises(KeyboardInterrupt): landing.land(self.store)
+        finally:
+            update._git = real
+        self.assertEqual(second, [[]])                                                              # the second said nothing and saved nothing
+        self.assertEqual(sh(self.game, "git rev-parse HEAD"), code)
+        self.assertEqual(self.said(landing.land(self.store)), ["the board runs %s now; the store needed no migration; restarted arpg-board-page.service" % code[:8]])
+        e = json.loads(self.store.one("SELECT details FROM events WHERE kind = 'board.updated'")["details"])
+        self.assertEqual((e["from"], e["to"]), (start[:12], code[:12])); self.assertEqual(self.ran_log(), ["v2 migrate"])
+
     def test_a_fast_forward_does_not_overwrite_an_ignored_local_file(self):
         """spec: reviews 5.2"""
         records.set_setting(self.store, "board_repo", self.game); self.checkout(self.game)

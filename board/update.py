@@ -6,7 +6,8 @@ the old code. The landing pass and the store push start fresh each time and need
 It changes nothing in a checkout that is not on main, has uncommitted changes or untracked files or has commits of
 its own, and says why once, on the page's problems. It holds the board's code lock alone (locks.CODE) for the whole
 update, and every session and review shares it for as long as it runs: so a running session keeps the code it
-started with, and none starts while the checkout moves. An update is finished, migrated, restarted and recorded,
+started with, and none starts while the checkout moves. Its state, what it means to do and why it is held, is read
+and written by one landing pass at a time (locks.UPDATE): a pass that finds another at it leaves it to that one. An update is finished, migrated, restarted and recorded,
 before the checkout moves again. Spec: docs/reference/specs/reviews.md, section 5."""
 from __future__ import annotations
 
@@ -76,6 +77,13 @@ def step(store: Store) -> list[str]:
     try: repo = records.path_setting(store, "board_repo")
     except Refused: return []
     if not repo or not os.path.exists(os.path.join(repo, ".git")): return []
+    turn = locks.take(locks.UPDATE, what="update")    # one pass at a time reads and writes the update's state
+    if not turn: return []                         # another pass is at it, and says what it does
+    try: return _step(store, repo)
+    finally: turn.release()
+
+
+def _step(store: Store, repo: str) -> list[str]:
     st = state()
     try: workspace.git(repo, "fetch", "--quiet", "origin", "main")
     except workspace.GitFailed as e: return _hold(st, "git fetch failed (%s)" % str(e)[:160])
