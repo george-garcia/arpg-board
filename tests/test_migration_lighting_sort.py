@@ -1,6 +1,6 @@
 """The lighting sort's migration (migration/lighting-sort/, task t-b3t7): its reconciliation against the sort, and its
 import into a throwaway board, read back and exported as the game's rules pages. It touches no real board."""
-import contextlib, importlib.util, io, os, sys
+import contextlib, importlib.util, io, os, subprocess, sys, tempfile, unittest
 
 from board import cli, export, rules, tasks
 from tests.support import StoreCase
@@ -83,12 +83,53 @@ class TheSortIsReconciled(StoreCase):
             if any(w.startswith("pointer: ") for w in where[r]) and r not in {x for _t, rs in R.POINTERS for x in rs}:
                 self.assertIn(r, R.HELD)
 
+    def test_a_row_its_page_holds_only_in_part_goes_where_every_part_is_held(self):
+        """Review round 4 (f-wks3): rows read again against their pages; the parts no page states are records."""
+        rows, where, _bad = D.place()
+        self.assertEqual(len(R.HELD), 88)
+        for r in ("C504", "C186", "A11", "C16", "B382", "A3", "C28", "C229"): self.assertNotIn(r, R.HELD)
+        self.assertEqual(where["A11"], ["record RG2e"]); self.assertEqual(where["C186"], ["record RG5l"])
+        c504 = " ".join(where["C504"])
+        for page in ("06-quality-settings.md", "08-lights.md", "filed: rendering_differences.md 4-D22"): self.assertIn(page, c504)
+        rg1a = next(t for c, _s, t, *_ in R.RECORDS if c == "RG1a")
+        self.assertNotIn("doesn't draw", rg1a)                                      # ours draws it now (4-D10)
+
     def test_a_same_row_that_names_what_its_page_lacks_holds_only_part(self):
         for game in ("same: Docs/ArtStandards.md LT7 (without the three floors)", "same: LT9 (check not written there)",
                      "same: DEC D-737 (2.51 m); not in AS §3", "same: 07-area-settings.md; ArtStandards silent",
                      "same: 01-frame.md retires URP SSR (but rendering-ledger R-567 keeps it)"):
             self.assertEqual(D.state(game), "part", game)
         self.assertEqual(D.state("same: Docs/ArtStandards.md LT6 (no rim or fill)"), "same")
+
+
+class TheTaskIsFinishedOnlyWhenTheSkillAndTheGameAreChanged(unittest.TestCase):
+    """Review round 4 (f-7a6k): drafting and placing is not t-b3t7's "Done when"; --finished holds it open until the skill
+    cites every record and the game's main carries the lighting page."""
+
+    def game(self, page: str | None) -> str:
+        d = tempfile.mkdtemp(prefix="game-"); self.addCleanup(lambda: subprocess.run(["rm", "-rf", d]))
+        git = lambda *a: subprocess.run(["git", "-C", d, *a], check=True, capture_output=True)
+        git("init", "-q"); git("config", "user.email", "t@t"); git("config", "user.name", "t")
+        if page is not None:
+            os.makedirs(os.path.join(d, "Docs", "Rules"))
+            with open(os.path.join(d, D.PAGE), "w", encoding="utf-8") as f: f.write(page)
+            git("add", "-A")
+        git("commit", "-q", "--allow-empty", "-m", "main"); git("update-ref", "refs/remotes/origin/main", "HEAD")
+        return d
+
+    def test_it_is_not_finished_today_and_is_once_both_hold(self):
+        left = D.finished(game=self.game(None))
+        self.assertEqual(len(left), 2)
+        self.assertTrue(left[0].startswith("the skill cites 1 of %d records by code" % len(R.RECORDS)), left[0])
+        self.assertIn("has no Docs/Rules/lighting.md", left[1])
+        with contextlib.redirect_stdout(io.StringIO()) as out: self.assertEqual(D.main(["--finished", "--game", self.game(None)]), 1)
+        self.assertIn("not finished:", out.getvalue()); self.assertNotIn("ok:", out.getvalue())
+        skill = tempfile.mkdtemp(prefix="skill-"); self.addCleanup(lambda: subprocess.run(["rm", "-rf", skill]))
+        with open(os.path.join(skill, "SKILL.md"), "w", encoding="utf-8") as f: f.write(" ".join("(%s)" % c for c, *_ in R.RECORDS))
+        page = "".join("**%s.** %s\n" % (c, t) for c, _s, t, *_ in R.RECORDS)
+        self.assertEqual(D.finished(skill=skill, game=self.game(page)), [])
+        short = D.finished(skill=skill, game=self.game(page.replace("**ME10.**", "**ME10**")))
+        self.assertEqual(short, ["the game's Docs/Rules/lighting.md lacks 1 of %d records, the first: ME10" % len(R.RECORDS)])
 
 
 class TheImport(StoreCase):

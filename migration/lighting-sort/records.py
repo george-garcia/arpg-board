@@ -37,7 +37,7 @@ RECORDS = [
      J, ["C3", "B153"]),
     ("LK3", LOOK, "PoE2's code, formats, rules and numbers may be copied; its assets never, and that includes every texture "
      "an area file names.",
-     "Docs/Engineering.md (D-532) and Docs/Reference/PoE2Sources.md: assets never ship.", J, ["B154", "B159"]),
+     "Docs/Engineering.md (D-532) and Docs/Reference/PoE2Sources.md: assets never ship.", J, ["B154", "B159", "C386"]),
     ("LK4", LOOK, "Other games' frames are study material: the director's PoE2 stills may go to the image model as style "
      "reference, a video frame only when no still shows the thing, and a page marked all rights reserved or NoAI "
      "(Schneidereit's, Marra's) goes to neither the game nor an image model.",
@@ -66,7 +66,7 @@ RECORDS = [
      "on and loot; light that serves no play loses to all of them.",
      "Docs/ArtStandards.md LT2; Riot's \"Clarity in League\" and VFX guide; in the director's PoE2 stills a boss's "
      "effects hold 91-99% of the brightest 1%.",
-     J, ["A212"]),
+     J, ["A212", "A204"]),
     ("RD1a", READ, "Decoration holds at most half of the frame's brightest 1% (uncalibrated start).",
      "Idle Diablo IV stills give decor the brightest 1% in eight of eight, the failure LT2 forbids; in PoE2's fights the "
      "effects own it (the director's stills).",
@@ -129,7 +129,7 @@ RECORDS = [
      "chroma over theirs by the chroma gap (uncalibrated start: 15 points, 15 chroma).",
      "The Black Chambers still: a waypoint's bright end 63 against 34 for everything else that isn't combat, chroma 62 "
      "against 38.",
-     z(M9), ["A258", "B317"]),
+     z(M9), ["A258", "B317", "A251"]),
     ("RD9d", READ, "An exit has more light than a fight's pool, and a shape: a visible opening or a stair head.",
      "Culverts round 2: an exit at three times its opening read 16-19 clear but \"a soft pale blob\"; round 3's stair well "
      "gave it a shape.",
@@ -237,7 +237,7 @@ RECORDS = [
      "pass on one with the other more than a point away fails.",
      "D2R: a player \"never gets more or less information by toggling the graphics\"; Culverts round 3 had one monster "
      "row differ, traced to one bundle's shadow map.",
-     z(M11), ["A332", "A330"]),
+     z(M11), ["A332", "A330", "C24"]),
     ("RD19b", READ, "A pair's tolerance is one point: closer than that is \"at the line\", listed and not failed.",
      "Two bundles' frames of an unchanged row differed by up to a point; they differ in upscaler (NIS at full size on "
      "Default, FSR 3 at 1/1.7 on Low).",
@@ -253,15 +253,16 @@ RECORDS = [
      J, ["C501"]),
 
     # 3 The rig
-    ("RG1a", RIG, "No object's `Lights` block carries a `directional_limited` light: ours reads it and doesn't draw it, so "
-     "the area's `directional_light` stays the zone's only key.",
-     "PoE2 draws a block's directional_limited (Docs/Reference/PoE2/rendering/08-lights.md §8.1); a key riding on a prop "
-     "would turn with its tile (LT9).",
+    ("RG1a", RIG, "No object's `Lights` block carries a `directional_limited` light, so the area's `directional_light` "
+     "stays the zone's only key.",
+     "Ours draws one as PoE2 does, a directional light cut to its volume and picked first for a shadow map "
+     "(Docs/Studio/tech/rendering_differences.md 4-D10; 08-lights.md §8.1): on a prop it would turn with its tile (LT9) "
+     "and take a map ahead of the zone's own (LT10).",
      None, ["A9"]),
     ("RG1b", RIG, "A zone's area file has one `directional_light` section, and no tile prefab holds a directional light.",
      "Docs/ArtStandards.md LT9 keeps one key per zone and its direction off tiles, and writes no check of it; a light on "
      "a tile turns and mirrors with it.",
-     None, ["A10"]),
+     None, ["A10", "A7"]),
     ("RG2a", RIG, "A handed light on a tile (a tipped spot, a one-sided block) looks right mirrored as well as turned.",
      "PoE2 lays a tile at orientations 0-7, 4 to 7 mirrored (zone-generation/01-pipeline.md §8); the Culverts test turned "
      "one lit tile eight ways and a tilted opening moved its pool round its grate.",
@@ -340,7 +341,7 @@ RECORDS = [
     ("RG11a", RIG, "A light-only object hangs on a feature the generator's result names (a room, a point of group 8, 3 or "
      "10, a sector, the boss, a transition), never on a seed's position.",
      "Zones are generated at runtime and every load lays a new seed; Assets/Tests/Core.Tests/FeatureLightsTests.cs builds this.",
-     None, ["A146", "C168", "C282", "C466"]),
+     None, ["A146", "C168", "C282", "C466", "A1", "A145"]),
     ("RG11b", RIG, "A feature the layout lacks places nothing and is reported, never guessed.",
      "A guessed place is a light placed by hand on one seed (LT16).", None, ["A153"]),
     ("RG11c", RIG, "A checkpoint's light is its object's `Lights` block; a light_objects.json row on its point stands in only "
@@ -381,7 +382,7 @@ RECORDS = [
      None, ["A196", "A199"]),
     ("RG18b", RIG, "The cloud shadow is the zone's term and never breaks a tile's rotation.",
      "It is the area's key's, laid in world terms (LT9).", z(TURNS), ["A196"]),
-    ("RG18c", RIG, "Our cloud noise is our own texture, never PoE2's.", "PoE2's assets are never copied (LK3).", None, ["A197"]),
+    ("RG18c", RIG, "Our cloud noise is our own texture, never PoE2's.", "PoE2's assets are never copied (LK3).", None, ["A197", "C220"]),
     ("RG18d", RIG, "No light carries a cookie.",
      "PoE2's lights have no cookie key (08-lights.md §8.4); the Culverts grate cookie drew bars that read as a monster's "
      "legs (RD12e).",
@@ -390,7 +391,7 @@ RECORDS = [
     # 4 The ladder of light sources
     ("LT18a", LADDER, "A map's main light is the sun, the moon or the player; small flames and lamps are marks; points of "
      "interest are bright themselves.",
-     "Docs/ArtStandards.md LT18, George's ruling on eleven PoE2 stills (12 Nov 2026, task cp33).", J, ["A82", "C362"]),
+     "Docs/ArtStandards.md LT18, George's ruling on eleven PoE2 stills (12 Nov 2026, task cp33).", J, ["A82", "C362", "A87", "A88"]),
     ("LT18b", LADDER, "A zone's pools are sky light and the player's light; a warm source is a mark, and a warm pool needs a "
      "fire big enough to give one.",
      "Docs/ArtStandards.md LT18; the Culverts test's round 3 made massed candles the zone's warm pool (27 points at the "
@@ -513,7 +514,7 @@ RECORDS = [
      "underground zone, never PoE2's pixels.",
      "Docs/Engineering.md (D-532): PoE2's numbers and formats may be copied, its assets never; a zone's look is its area "
      "file (LT13).",
-     J, ["B14", "B93"]),
+     J, ["B14", "B93", "C245"]),
     ("GI20a", GI, "With the GI on, the walkable floor's median moves by no more than 1.0 point either way.",
      "In PoE2 turning the GI off leaves the floor and lifts the unlit surround (the director's stills).", z(M11), ["B134"]),
     ("GI20b", GI, "With the GI on the unlit surround gets darker and the near-black share rises, the floor's without passing "
@@ -591,7 +592,7 @@ RECORDS = [
      "and URP's Vignette no longer draws.",
      "PoE2's post chain (rendering/12-post.md; its radial blur splits colour only when `blur_params`.xy is over 0.001); "
      "RenderOptionsSetupTests asserts no URP Vignette in the fallback profile.",
-     None, ["B423"]),
+     None, ["B423", "B365"]),
     ("GR11a", GRADE, "A brightness calibration screen and HDR output come later, with the game's UI.",
      "Docs/PARKING_LOT.md (\"A brightness calibration screen and HDR output\").", J, ["B350", "B431"]),
     ("GR11b", GRADE, "The checklist's steps 1 and 4 run again at the dimmest display setting the captures are judged at.",
@@ -692,11 +693,11 @@ RECORDS = [
     ("RG2c", RIG, "A tilted shaft of light is the zone's: a light-only object placed after layout, its direction in world "
      "terms beside the sun's, never on a tile.",
      "Docs/ArtStandards.md LT9 keeps direction off tiles, which PoE2 turns and mirrors; a tilted shaft claims the zone's "
-     "sky, as the key does.", None, ["A17"]),
+     "sky, as the key does.", None, ["A17", "C139"]),
     ("RG5l", RIG, "A prop's `LightSocket_<kind>` empties stay on it as mounts, each named by a block's `bone_name`; the kind "
      "suffix picks nothing.",
      "Docs/ArtStandards.md §2 EA27 asks for sockets by kind; PoE2's blocks name the bone they hang on, so the block, not "
-     "the socket's name, chooses the light.", None, ["A38"]),
+     "the socket's name, chooses the light.", None, ["A38", "C186"]),
     ("RG5m", RIG, "A torch is a small warm point light, the ladder's step 3, and never asks for a shadow map.",
      "Docs/ArtStandards.md LT18's step 3 (small flames are marks) and LT10 (maps are for play, never decoration).",
      None, ["A40"]),
@@ -754,7 +755,7 @@ RECORDS = [
     ("GR8b", GRADE, "The frame's most saturated 1% belongs to effects, telegraphs and beacons, and the floor's chroma and hue "
      "sit inside the targets' band.",
      "Docs/ArtStandards.md LT2 ranks light by threat; PoE2's floors are nearly grey and cool, a waypoint the most "
-     "saturated (the director's stills).", z(M7), ["B422"]),
+     "saturated (the director's stills).", z(M7), ["B422", "B415"]),
     ("GR11c", GRADE, "HDR output is PoE2's `hdr` option, off on both bundles; when it comes it is HDR10 where Windows reports "
      "it, the scene at paper white / 80 x `scene_brightness`, with dither off.",
      "rendering/06-quality-settings.md (default `hdr` false) and 12-post.md (paper white); Docs/PARKING_LOT.md holds HDR "
@@ -764,10 +765,10 @@ RECORDS = [
      "LH1 to LH4 on its own: the player and monsters off the ground, the telegraph, the floor over its edges, the bundles "
      "agreeing; and the way on leads on it.",
      "Docs/ArtStandards.md LT1 makes every zone read on the GI-off set and the GI an addition, so the GI-off set is judged "
-     "without the Default frames; LT1 names no check.", z("GI-off set"), ["A340", "B20", "C163"]),
+     "without the Default frames; LT1 names no check.", z("GI-off set"), ["A340", "B20", "C163", "B17"]),
     ("RG2d", RIG, "One lit tile captured in all eight orientations (0 to 7, four of them mirrored) shows no light that changed.",
      "Docs/ArtStandards.md LT9 keeps direction off tiles; the generator turns tiles four ways and mirrors them, so a light "
-     "that changes with the turn rides on the tile. LT9 names no check.", z(TURNS), ["C167"]),
+     "that changes with the turn rides on the tile. LT9 names no check.", z(TURNS), ["C167", "C381"]),
     ("RG14b", RIG, "A small flame or lamp asks for no shadow map: it is shadowed by the screen-space march, as every tiled "
      "point light is.",
      "Docs/ArtStandards.md LT10 gives the four maps to lights chosen for play and LT18 makes small flames marks; LT10 does "
@@ -787,26 +788,54 @@ RECORDS = [
     ("GR6b", GRADE, "After every grade change the darkest capture's lowest value, p1, p5 and near-black share are recorded.",
      "Docs/ArtStandards.md LT14 measures the black point after every grade change and names no measure; these four are "
      "what GR6a and the bands ME9, ME13 and ME14 read.", z("black point"), ["B399"]),
+    # Review round 4 (f-wks3): parts of "same" rows that no game page states.
+    ("RG2e", RIG, "A tile carries only lights that look the same when it turns or is mirrored: block lights on its "
+     "props' mounts, local emissives, baked occlusion and lamps inside a piece.",
+     "Tiles are rotated and mirrored and zones made at runtime; Docs/ArtStandards.md LT9 keeps direction off tiles and "
+     "names nothing a tile may carry.", z(TURNS), ["A11", "C16"]),
+    ("RG5p", RIG, "Each light kind hangs or stands where PoE2's lights of its kind do.",
+     "D-737 rules it for the crew lantern (2.51 m); a kind's PoE2 share and reach (LT18) hold only at PoE2's height.",
+     None, ["A111"]),
+    ("RG8d", RIG, "A light alone sets its pool and the emissive only the source's look: a light's strength is set and "
+     "measured with the source's emissive at 0 and its bloom off.",
+     "D-727 reads a foot with emissive 0 and bloom off; LT11 authors the three as a set but doesn't say which sets the "
+     "pool.", z(M1), ["A128"]),
+    ("LT6d", READ, "A surround with no form takes it from its material, the sun, the cubes and the GI, never from a fill "
+     "or a rim, and characters are never separated from the floor by more ambient.",
+     "Docs/ArtStandards.md LT6 retires fill and rim and separates characters by the light that reaches them; it doesn't "
+     "say what gives a surround form or rule out raising the ambient.", J, ["A140", "A267"]),
+    ("LT1a", READ, "Both bundles' frames come from one scene and the same zone files, switched only by the display "
+     "options (`RenderOptions.ApplyBundle`): one rig, nothing in a zone's files differs by bundle, and no bundle has a "
+     "scene of its own.",
+     "Docs/ArtStandards.md LT1 and LT17 judge a zone on both bundles and 01-frame.md F4 has every switch read its "
+     "option; no page says the two frames share one scene and one rig.", None, ["A333", "B337", "A415", "C460"]),
+    ("LT13a", GRADE, "Every lit scene has its zone's area file applied, and every built scene's game camera draws post "
+     "with it; an empty or missing cube name binds PoE2's black cube.",
+     "03-device-options-post.md's CameraSetupTests check post on, and 04-area-lights-shadows.md binds the black cube "
+     "for an empty name; neither page says a lit scene must have its area file.", None, ["B341", "C249"]),
+    ("RD3b", READ, "A floor darker than its edges under the review rig fails EA3 and goes back to environment art: light "
+     "is never used to lift a floor its albedo holds down.",
+     "Docs/ArtStandards.md EA3 asks the floor at least 10% over its edges and darkness from light, not paint; no page "
+     "says what happens when the albedo leaves light no room (RD3).", J, ["C183"]),
+    ("RG14c", RIG, "A piece whose shadow a read depends on casts; small dressing casts none.",
+     "Docs/ArtStandards.md EA15 and §1 keep small dressing and floor clutter from casting; no page says which pieces "
+     "must.", None, ["C191"]),
 ]
 
 # Rows the sort marked "same" whose page was read and found to hold all of the rule: each points at the page its sort row
 # names. A "same" row neither here nor placed above fails the check: its page has not been shown to hold all of it.
 # (Review round 3, f-wks3: Docs/ArtStandards.md §3 says each LT rule's full text is in the skill, so a pointer to an LT
-# line holds only a rule the line itself states.)
+# line holds only a rule the line itself states. Review round 4, f-wks3 again: each row was read once more against its
+# pages, strictly, part by part; the 85 found held only in part, or contradicted by a stale page, left this list for the
+# records and pointers above and below that hold every part of them.)
 HELD = [
-    "A1", "A3", "A7", "A11", "A22", "A32", "A36", "A80", "A83", "A86", "A87", "A88", "A89", "A99", "A102", "A111",
-    "A128", "A140", "A145", "A150", "A157", "A170", "A176", "A179", "A181", "A200", "A204", "A214", "A226", "A234",
-    "A251", "A253", "A267", "A279", "A294", "A326", "A333", "A337", "A388", "A391", "A392", "A400", "A406", "A415",
-    "A429", "A430", "A434", "A443", "A450", "A462", "A469", "A475", "A485",
-    "B1", "B11", "B12", "B17", "B22", "B104", "B108", "B120", "B166", "B175", "B176", "B182", "B184", "B186", "B196",
-    "B214", "B221", "B243", "B252", "B258", "B260", "B265", "B298", "B337", "B341", "B365", "B367", "B371", "B375",
-    "B382", "B385", "B392", "B407", "B415",
-    "C4", "C7", "C14", "C16", "C17", "C18", "C20", "C24", "C27", "C28", "C30", "C33", "C34", "C35", "C36", "C38", "C42",
-    "C45", "C50", "C66", "C139", "C183", "C186", "C187", "C190", "C191", "C192", "C202", "C204", "C205", "C212", "C217",
-    "C220", "C222", "C229", "C231", "C235", "C236", "C237", "C239", "C241", "C245", "C246", "C247", "C249", "C251",
-    "C253", "C256", "C258", "C260", "C262", "C265", "C268", "C299", "C311", "C323", "C328", "C330", "C332", "C336",
-    "C340", "C344", "C346", "C348", "C350", "C352", "C354", "C358", "C366", "C367", "C370", "C379", "C381", "C382",
-    "C386", "C398", "C404", "C431", "C432", "C435", "C436", "C442", "C460", "C477", "C502", "C504",
+    "A22", "A32", "A83", "A86", "A99", "A102", "A170", "A176", "A179", "A181", "A214", "A226", "A234", "A253", "A279",
+    "A294", "A326", "A337", "A388", "A391", "A392", "A400", "A430", "A443", "A462", "A469", "A475", "B1", "B120",
+    "B166", "B175", "B182", "B184", "B186", "B214", "B221", "B258", "B265", "B298", "B371", "B375", "B407", "C14",
+    "C17", "C18", "C20", "C27", "C30", "C33", "C34", "C35", "C36", "C38", "C42", "C45", "C66", "C190", "C192", "C202",
+    "C204", "C231", "C236", "C239", "C253", "C256", "C258", "C262", "C311", "C330", "C332", "C336", "C340", "C344",
+    "C346", "C348", "C350", "C352", "C354", "C358", "C366", "C370", "C382", "C398", "C404", "C431", "C432", "C436",
+    "C477",
 ]
 
 # Rules for other roles' areas: proposed, in force when this task lands.  (area, text, why, rows)
@@ -846,7 +875,7 @@ PROPOSALS = [
 POINTERS = [
     ("Docs/ArtStandards.md §2 EA3 (environment art's; filed: lit walls against EA3)", ["A75"]),
     ("Docs/ArtStandards.md LT10; rendering_design/04-area-lights-shadows.md (EmissiveLightPool retired); filed: perf_budgets.json",
-     ["A120", "A319", "B46", "A398", "A418", "A428"]),
+     ["A120", "A319", "B46", "A398", "A418", "A428", "A80"]),
     ("Docs/ArtStandards.md LT10 and \"A zone's lights keep their shadows on Low\"; rendering/09-shadows.md §9.3; filed: perf_budgets.json",
      ["A393"]),
     ("Tools/perf/perf_budgets.json (technical art's; filed)", ["A401"]),
@@ -869,4 +898,78 @@ POINTERS = [
     ("Docs/Studio/DECISIONS.md D-737 (a lantern hangs at 2.51 m) and Docs/ArtStandards.md LT10 (maps are for play)", ["A42"]),
     ("Docs/Studio/DECISIONS.md D-727 (a foot is read with its emissive at 0 and its bloom off)", ["A106"]),
     ("Docs/ArtStandards.md LT6", ["C338"]),
+    # Review round 4 (f-wks3): "same" rows whose own page holds only part, pointed at the pages that hold the rest.
+    ("Docs/ArtStandards.md LT10 and §3 \"The player's light\"; LightGather.cs (WriteReport); FeatureLightsTests.cs (40 seeds, "
+     "no per-seed position)", ["A157"]),
+    ("AreaSchema.cs (127 registered keys, 21 dead) and rendering/tables/area-keys.csv; rendering_design/04-area-lights-shadows.md "
+     "§4.2 (AreaBlender, each key's blend rule)", ["A3"]),
+    ("Docs/ArtStandards.md LT16; rendering_design/04-area-lights-shadows.md §4.3 F and §4.6 (<object>.lights.json beside "
+     "its prefab, the .ao block's keys)", ["A36", "B252", "C187"]),
+    ("Docs/ArtStandards.md LT16; rendering_design.md G3 and 04-area-lights-shadows.md §4.2 (the .env keys); FeatureLights.cs "
+     "(each light on the feature it names)", ["C7"]),
+    ("Docs/ArtStandards.md LT16 and Docs/Engineering.md §7 (no hand edits in a generated scene); 04-area-lights-shadows.md "
+     "(EnvironmentSettings applies the area file)", ["C50", "C299"]),
+    ("FeatureLights.cs, FeatureLightAnchor.cs and FeatureLight.cs (anchors, point groups and names, 10.87 cm cells)", ["A150"]),
+    ("Docs/ArtStandards.md LT6; rendering_design/04-area-lights-shadows.md §4.2 (light layers retire) and 05-gi-fog.md "
+     "(the air layer retires)", ["A200"]),
+    ("Docs/ArtStandards.md LT12; rendering_design/05-gi-fog.md D2h (the screenspace_fog keys, the weather attachment, lit "
+     "by every light; distance fog, VolumetricLight, shaft cards and mist sheets retired)", ["A434", "A450", "A485", "C502"]),
+    ("rendering_design/05-gi-fog.md (VolumetricLight, distance fog, shaft cards, mist sheets retire) and "
+     "04-area-lights-shadows.md §4.2 (HazePresets become timed overrides of area files)", ["C260"]),
+    ("Tools/perf/perf_budgets.json (warn_margin 0.2, juiced 50 / 40 fps) and technical art's budgets.md (blocks over 20%, "
+     "post 1.2 ms)", ["A429"]),
+    ("Docs/ArtStandards.md LT10 (an effect's light is its own Lights block); rendering_design/05-gi-fog.md (a lit effect's "
+     "emission enters the GI x 20)", ["B12"]),
+    ("Docs/ArtStandards.md LT1; rendering_design/04-area-lights-shadows.md (the cube ambient) and 05-gi-fog.md (diffuse cube "
+     "x indirect.a; the indirect term multiplies the albedo; D2g, PoE2's own GI at its options)", ["B22", "B104", "B196"]),
+    ("02-materials.md (the GI output given per bucket's pass, _ArpgGiPass) and rendering-ledger R-639, R-644 (what writes "
+     "nothing; ARPG_NO_GI and ARPG_BASIC_DYNAMIC_SHADOWS as they are)", ["B108"]),
+    ("Docs/ArtStandards.md §3 \"The player's light\" (800 units x max(0.5, 1 + stat / 100), D-491)", ["B243"]),
+    ("Docs/ArtStandards.md §3 \"One fixed look per zone\" (whose call it is stays in the skill, decision record 0011)", ["B260"]),
+    ("Docs/ArtStandards.md LT13 and LT16; rendering_design/04-area-lights-shadows.md (AreaFileImporter, EnvironmentSettings, "
+     "AreaSector, AreaRegion)", ["B367"]),
+    ("rendering_design/01-frame.md (GameCameraPose: 21.4 m, offset 16.1 m up and 14.1 m back from the look-at)", ["B382"]),
+    ("Docs/ArtStandards.md LT13; rendering_design/03-device-options-post.md (no Post Exposure; PostChainRenderTests 0.5 "
+     "reads 188, 1.0 reads 255; grading mode and LUT size unused; no Volume carries the look)", ["B385", "B392", "C367"]),
+    ("Docs/ArtStandards.md §3 \"None\" (D-689) and rendering_design/03-device-options-post.md (no curve, a clip at the "
+     "encode)", ["C265"]),
+    ("Docs/ArtStandards.md LT13 and rendering_design/04-area-lights-shadows.md §4.6 (the region and marker blend replaces "
+     "Volume profiles)", ["C268"]),
+    ("ARPG AGENTS.md (Unity 6000.6.5f1); rendering_design.md and its parts (URP 17.6.0 embedded and patched, Forward+, "
+     "PoE2's lights, shadows, GI, fog and post)", ["C4"]),
+    ("rendering_design/04-area-lights-shadows.md §4.3 G (attenuation.y 0: URP's own falloff for scene-view and preview "
+     "lights)", ["C212"]),
+    ("rendering_design/01-frame.md (near 0.75 m, far 30 m); 08-lights.md §8.5 and LightGather.cs (a light's bounds "
+     "against the view's six planes)", ["C217"]),
+    ("rendering_design/04-area-lights-shadows.md §4.3 H (our rows, 42 reserved) and PhotometricProfiles.cs (flat until "
+     "lighting authors them)", ["C222"]),
+    ("rendering_design/04-area-lights-shadows.md §4.2 and 05-gi-fog.md (light layers and the air bit retire); "
+     "RenderLayers.cs (the bits)", ["C241"]),
+    ("rendering_differences.md 4-D15 and AreaEnvironment.cs (URP's own shaders take the diffuse cube as ambient probe and "
+     "the specular as reflection, x env_brightness)", ["C246"]),
+    ("rendering_design/04-area-lights-shadows.md §4.2 (ambient gradient, RenderSettings ambient, RoomBounce, BounceLights, "
+     "RoomReflections and room probes retire; PoE2 has no static bake)", ["C247"]),
+    ("rendering_design/04-area-lights-shadows.md and 05-gi-fog.md (no SSAO, D-689; material AO x the GI's visibility) and "
+     "02-materials.md (the bent-normal contact shadow)", ["C251"]),
+    ("rendering_design/04-area-lights-shadows.md (Assets/Game/Art/Areas/<zone>/*.env, AreaFileImporter; Cubemaps/; "
+     "lighting_rig.json retires) and 05-gi-fog.md; FeatureLights.cs (light_objects.json version 2); .gitattributes (LFS)",
+     ["C323", "C435"]),
+    ("Docs/Direction.md and rendering_differences.md 3-D12 (our own 16-cubed LUTs); rendering_design/04-area-lights-shadows.md "
+     "§4.4 (CubemapBake)", ["C442"]),
+    # The rows a stale page contradicts: the page D-798 (23 Nov 2026) rewrote wins, and the stale ones are filed to
+    # technical art (rendering_differences.md 4-D19, 4-D22; 04-area-lights-shadows.md §4.1, §4.2, §4.6 and its
+    # ShadowPickTests line; rendering_design.md's D-631 row; perf_budgets.json's _lights; 03's light_quality column).
+    ("Docs/ArtStandards.md §3 \"The player's light\" (no map; the march on channel 0, D-798 \"1d\") and "
+     "04-area-lights-shadows.md §4.2 (raster bias); filed: rendering_differences.md 4-D19, 04 §4.1, §4.2 and §4.6, "
+     "rendering_design.md's D-631 row", ["C28", "C235", "C237"]),
+    ("Docs/ArtStandards.md LT1, LT10 and \"A zone's lights keep their shadows on Low\" (D-798 \"1e\"); 04-area-lights-shadows.md "
+     "(the pick by type, no hysteresis or fade; maps S/2 of a 4,096 or 2,048 atlas); filed: rendering_differences.md 4-D22, "
+     "04 §4.1, §4.6 and ShadowPickTests, perf_budgets.json's _lights", ["A406", "B11", "B176", "C229", "C328", "C379"]),
+    ("Docs/ArtStandards.md §3 (Low is PoE2's Steam Deck block, D-798 \"1a\", \"1e\"); 06-quality-settings.md §6.1 "
+     "(light_quality 0); 08-lights.md §8.5 (above light_quality drops); 04-area-lights-shadows.md (maps S/2); filed: "
+     "rendering_differences.md 4-D22, 03-device-options-post.md's light_quality 2 in every bundle", ["C504"]),
+    ("rendering_differences.md 4-D10 (directional_limited drawn, cut to its volume); Docs/ArtStandards.md LT10 and LT16; "
+     "filed: 04-area-lights-shadows.md's \"parsed and not drawn\"", ["C205"]),
+    ("Docs/ArtStandards.md LT18 (D-738: a mass of candles' foot over the characters); filed: EA3's \"nothing environmental "
+     "brighter than the characters' brightest\" (environment art's)", ["A89"]),
 ]

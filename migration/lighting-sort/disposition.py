@@ -3,6 +3,7 @@
     python3 migration/lighting-sort/disposition.py                          # read-only: reconcile and check, write nothing
     python3 migration/lighting-sort/disposition.py --write                  # also write disposition.md
     python3 migration/lighting-sort/disposition.py --apply --from t-b3t7    # also add the records and proposals, then read them back
+    python3 migration/lighting-sort/disposition.py --finished [--game ~/dev/ARPG]   # is t-b3t7's "Done when" met?
 
 Reconciles the parsed rows against the sort's own counts (the README's total and each file's summary tables). Fails when
 a rule row is in no place; when a row is left to its default pointer (the page its sort row names) without being listed
@@ -13,6 +14,12 @@ the proposals, when that task is not one board show finds or is closed (it is re
 board session, when it is named another task than the session's (board rule propose would give them to the session's).
 It makes the proposals before it adds a record, stops at the first board command that fails, and succeeds only when
 every record and proposal reads back from the board as written.
+
+--finished checks what t-b3t7's "Done when" asks beyond the placing, which its split left to t-4nu5 (review round 4,
+f-7a6k): that the skill cites every record by its code, as it will once each rule statement is replaced by its record
+or pointer, and that the game's main carries Docs/Rules/lighting.md with every record on it, as the first real batch
+writes it. It prints what is left and fails until both hold, so neither the task nor its split is finished before.
+Taking the copies out of the skill, and citing each pointer's page in their place, is judged in review.
 """
 from __future__ import annotations
 
@@ -256,12 +263,44 @@ def apply(task: str | None, board: list[str] | None = None, run=None, say=print)
     return dict(done)
 
 
+SKILL = os.path.join(os.path.dirname(os.path.dirname(HERE)), "skills", "lighting")
+PAGE = "Docs/Rules/lighting.md"
+
+
+def finished(skill: str = SKILL, game: str = "~/dev/ARPG", main_ref: str = "origin/main") -> list[str]:
+    """What is left of t-b3t7's "Done when" once every row is placed: the records the skill does not cite by code, and the
+    records the game's main has no rules page for. Empty when the task is finished."""
+    text = []
+    for d, _dirs, files in os.walk(skill):
+        for f in sorted(files):
+            if f.endswith((".md", ".json", ".env")):
+                with open(os.path.join(d, f), encoding="utf-8") as fh: text.append(fh.read())
+    text = "\n".join(text); codes = [c for c, *_ in R.RECORDS]
+    uncited = [c for c in codes if not re.search(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % re.escape(c), text)]
+    left = []
+    if uncited:
+        left.append("the skill cites %d of %d records by code; not yet: %s" % (len(codes) - len(uncited), len(codes), ", ".join(uncited[:12]) + (", ..." if len(uncited) > 12 else "")))
+    p = subprocess.run(["git", "-C", os.path.expanduser(game), "show", "%s:%s" % (main_ref, PAGE)], capture_output=True, text=True)
+    if p.returncode != 0:
+        left.append("the game's %s has no %s: the first real batch has not landed it" % (main_ref, PAGE))
+    else:
+        off = [c for c in codes if "**%s.**" % c not in p.stdout]
+        if off: left.append("the game's %s lacks %d of %d records, the first: %s" % (PAGE, len(off), len(codes), off[0]))
+    return left
+
+
 def main(argv: list[str], run=None) -> int:
     rows, where, bad = place()
     for b in bad: print(b)
     if bad: return 1
     task = argv[argv.index("--from") + 1] if "--from" in argv[:-1] else None
     if "--from" in argv and not task: print("failed: --from needs a task"); return 1
+    if "--finished" in argv:
+        game = argv[argv.index("--game") + 1] if "--game" in argv[:-1] else "~/dev/ARPG"
+        left = finished(game=game)
+        for l in left: print("not finished: %s" % l)
+        if left: return 1
+        print("finished: every rule row placed, every record cited by the skill and on the game's %s" % PAGE); return 0
     if "--apply" in argv:
         try: apply(task, run=run)
         except Failed as e: print("failed: %s" % e); return 1
