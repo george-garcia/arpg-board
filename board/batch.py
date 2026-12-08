@@ -14,6 +14,8 @@ import json, os, re, subprocess, time
 from board import locks, records, reviews, tasks, workspace
 from board.store import Refused, Store
 
+GENERATED = "generate"                             # the folder, among the workspaces, of the game checkout the generators run in
+GENERATE_MINUTES = 90                              # the first run in a fresh checkout imports the whole Unity project
 WHO = {"GIT_AUTHOR_NAME": "arpg-board", "GIT_AUTHOR_EMAIL": "board@arpg-board", "GIT_COMMITTER_NAME": "arpg-board", "GIT_COMMITTER_EMAIL": "board@arpg-board"}
 
 
@@ -90,14 +92,52 @@ def step(store: Store, board, repo: str, repo_name: str, waiting: list[dict], pr
             want = [t for t in can if t["id"] in halves[0]]; st["next"] = halves[1:]
         else:
             want = can[:int(records.setting(store, "batch_size"))]
-        if want or repo_name == "game": did += _build(store, repo, repo_name, st, want)
+        if want or repo_name == "game": did += _build(store, repo, repo_name, st, want, half=bool(halves))
         _save(repo, st)
     except workspace.GitFailed as e:
         did.append("the batch queue could not go on: %s" % str(e)[:200])
     return did
 
 
-def _build(store: Store, repo: str, repo_name: str, st: dict, want: list[dict]) -> list[str]:
+def generate(store: Store, repo: str, base: str) -> tuple[str, str | None]:
+    """Run the game_generate command on a commit, in the game checkout the board keeps for it (its Library and the like
+    stay between batches), holding batch Unity. Returns ("tree", the tree it leaves), ("none", None) when no command is
+    set, ("wait", why) when batch Unity is taken, or ("failed", why)."""
+    cmd = records.setting(store, "game_generate")
+    if cmd == "none": return "none", None
+    lock = locks.take(locks.BATCH_UNITY, batch=base[:12])
+    if not lock:
+        who = locks.holder(locks.BATCH_UNITY) or {}
+        return "wait", "batch Unity is held by %s" % (who.get("task") or "another process")
+    try:
+        folder = os.path.join(records.path_setting(store, "workspaces"), GENERATED)
+        if os.path.exists(os.path.join(folder, ".git")):
+            workspace.git(folder, "checkout", "--quiet", "--detach", "--force", base)
+            workspace.git(folder, "clean", "-q", "-f", "-d")       # what the last batch's command left; ignored files (Unity's Library) stay
+        else:
+            workspace.git(repo, "worktree", "prune")
+            workspace.git(repo, "worktree", "add", "--quiet", "--detach", folder, base)
+        try:
+            p = subprocess.run(["bash", "-c", cmd], cwd=folder, capture_output=True, text=True, timeout=GENERATE_MINUTES * 60,
+                               env=dict(os.environ, BOARD_BATCH_BASE=base))
+        except subprocess.TimeoutExpired:
+            return "failed", "%s ran past %d minutes" % (cmd, GENERATE_MINUTES)
+        if p.returncode != 0: return "failed", "%s ended with %d: %s" % (cmd, p.returncode, (p.stdout + p.stderr).strip()[-400:])
+        workspace.git(folder, "add", "-A")
+        return "tree", workspace.git(folder, "write-tree")
+    finally:
+        lock.release()
+
+
+def _aside(store: Store, st: dict, t: dict, head: str, title: str, body: str, **details) -> None:
+    """Set one pull request aside until its branch changes, and file its owner a task to fix it."""
+    st.setdefault("aside", {})[t["id"]] = head
+    with store.change("batch.failed", t["id"], **details) as (cur, d):
+        tasks._insert(store, cur, dict(d, by="land"), title=(title + t["title"])[:290], owner=t["owner"], origin="review", parent=t["id"], repo=t["repo"],
+                      needs=tasks.needs_of(t), body=body)
+
+
+def _build(store: Store, repo: str, repo_name: str, st: dict, want: list[dict], half: bool = False) -> list[str]:
     main = _head(repo, workspace.MAIN); acc = main; members, heads, left = [], {}, []
     env = dict(os.environ, **WHO)
     for t in want:
@@ -111,24 +151,53 @@ def _build(store: Store, repo: str, repo_name: str, st: dict, want: list[dict]) 
         if c.returncode != 0: raise workspace.GitFailed("git commit-tree: %s" % c.stderr.strip()[-200:])
         acc = c.stdout.strip(); members.append(t["id"]); heads[t["id"]] = head
     did = ["%s is left out of this batch: %s" % x for x in left]
-    pages_tree = None
-    if repo_name == "game":                        # the rules pages, as the store and this batch's own proposals have them
+    pages_tree, generated = None, False
+    if repo_name == "game":                        # one generated commit: what the game's generators write, and the rules pages
         from board import export
-        made = export.commit(repo, acc, export.pages(store, members))
-        if made: acc, pages_tree = made
+        base = workspace.git(repo, "rev-parse", acc + "^{tree}"); tree = base
+        if members:                                # the generators only run on a batch that changes the game
+            how, got = generate(store, repo, acc)
+            if how == "wait":
+                if half: st["next"] = [[t["id"] for t in want]] + (st.get("next") or [])
+                return did + ["the batch waits for batch Unity, which its generators need: %s" % got]
+            if how == "failed":
+                with store.change("batch.generate_failed", members=members, why=got[:300]): pass
+                if len(members) > 1:
+                    cut = (len(members) + 1) // 2
+                    st["next"] = [members[:cut], members[cut:]] + (st.get("next") or [])
+                    return did + ["the generators fail on a batch of %s (%s); its pull requests are tried again in two halves, to find the one that fails" % (", ".join(members), got[:200])]
+                t = next(x for x in want if x["id"] == members[0])
+                _aside(store, st, t, heads[t["id"]], "The batch's generators fail with this change: ",
+                       "When pull request %s for %s is merged onto main by itself, the command the board's batch runs before CI (%s) fails:\n\n%s\n\n"
+                       "Find what the change breaks and fix it on the same branch.\n\nDone when that command passes on the branch merged with main."
+                       % (t["pull_request"], t["id"], records.setting(store, "game_generate"), got), why=got[:300])
+                return did + ["%s makes the generators fail by itself; a task to fix it is filed, and it is left out until its branch changes" % t["id"]]
+            if how == "tree": tree = got; generated = tree != base
+        final = export.tree_with(repo, tree, export.pages(store, members))
+        if final != tree: pages_tree = final
+        if final != base:
+            made = "Generated by the board: " + " and ".join(x for x in (generated and "what %s writes" % records.setting(store, "game_generate"),
+                                                                          pages_tree and "the rules pages, from its rule records") if x)
+            c = subprocess.run(["git", "commit-tree", final, "-p", acc, "-m", made], cwd=repo, capture_output=True, text=True, env=env)
+            if c.returncode != 0: raise workspace.GitFailed("git commit-tree: %s" % c.stderr.strip()[-200:])
+            acc = c.stdout.strip()
     if not members and (not pages_tree or st.get("aside_pages") == pages_tree): return did
     st["made"] = st.get("made", 0) + 1                                       # every batch has a name of its own, even one rebuilt in the same second
     branch = "batch/%s-%d" % (time.strftime("%Y%m%dt%H%M%S", time.gmtime()), st["made"])
     workspace.git(repo, "push", "--quiet", "origin", "%s:refs/heads/%s" % (acc, branch))
-    body = "The board's batch of %d reviewed pull request(s), merged onto main at %s. When CI passes on this commit, main moves to it.\n\n%s%s" % (
+    body = "The board's batch of %d reviewed pull request(s), merged onto main at %s. When CI passes on this commit, main moves to it.\n\n%s%s%s" % (
         len(members), main[:8], "\n".join("- #%s %s (%s)" % (t["pull_request"], t["title"], t["id"]) for t in want if t["id"] in members),
+        "\n- What %s writes, run on the merged result" % records.setting(store, "game_generate") if generated else "",
         "\n- The rules pages under Docs/Rules/, written from the board's rule records" if pages_tree else "")
     title = "Batch of %d: %s" % (len(members), want[0]["title"][:80]) if members else "The rules pages, from the board's rule records"
     url = workspace.git(repo, "pr", "create", "--head", branch, "--base", "main", "--title", title, "--body", body, tool="gh")
     number = int(re.search(r"/pull/(\d+)", url).group(1))
     st["batch"] = {"members": members, "heads": heads, "sha": acc, "base": main, "branch": branch, "pr": number, "tries": 1, "since": int(time.time()), "pages": pages_tree}
-    with store.change("batch.start", members=members, pull_request=number, commit=acc[:12], pages=bool(pages_tree)): pass
-    what = (", ".join(members) + (" and the rules pages" if pages_tree else "")) if members else "the rules pages alone"
+    with store.change("batch.start", members=members, pull_request=number, commit=acc[:12], pages=bool(pages_tree), generated=generated): pass
+    if not members: what = "the rules pages alone"
+    else:
+        parts = [", ".join(members)] + [x for x in (pages_tree and "the rules pages", generated and "what the generators wrote") if x]
+        what = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
     return did + ["batch %s started with %s (pull request %d); CI tests it once" % (branch, what, number)]
 
 
@@ -174,10 +243,7 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
         st["aside_pages"] = b.get("pages")
         return out + ["the rules pages alone fail CI; no batch carries them again until a rule changes"]
     tid = b["members"][0]; t = waiting[tid]
-    st.setdefault("aside", {})[tid] = b["heads"][tid]
-    with store.change("batch.failed", tid, checks=failed) as (cur, d):
-        tasks._insert(store, cur, dict(d, by="land"), title=("CI fails with this change: " + t["title"])[:290], owner=t["owner"], origin="review", parent=tid, repo=t["repo"],
-                      needs=tasks.needs_of(t),
-                      body="Pull request %s for %s fails CI when it is merged onto main by itself, twice running. The checks that failed: %s. The run is on the board's batch pull request %s.\n\nFind what the change breaks and fix it on the same branch.\n\nDone when those checks pass on the branch merged with main."
-                      % (t["pull_request"], tid, ", ".join(failed), n))
+    _aside(store, st, t, b["heads"][tid], "CI fails with this change: ",
+           "Pull request %s for %s fails CI when it is merged onto main by itself, twice running. The checks that failed: %s. The run is on the board's batch pull request %s.\n\nFind what the change breaks and fix it on the same branch.\n\nDone when those checks pass on the branch merged with main."
+           % (t["pull_request"], tid, ", ".join(failed), n), checks=failed)
     return out + ["%s fails CI by itself; a task to fix it is filed, and it is left out until its branch changes" % tid]

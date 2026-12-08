@@ -18,6 +18,7 @@ SETTINGS = {
     "batch_size":       ("4", "pull requests in one batch", lambda v: v.isdigit() and 1 <= int(v) <= 12),
     "game_checks":      ("Core rules (.NET), All suites (Unity EditMode and PlayMode)", "the checks CI must pass on a batch in the game repo, by name, with commas between; or none", lambda v: bool(v.strip())),
     "board_checks":     ("none", "the checks CI must pass on a batch in the board's repo; or none", lambda v: bool(v.strip())),
+    "game_generate":    ("none", "a command a batch in the game repo runs on its merged result before CI, in a game checkout the board keeps for it, holding batch Unity; what it writes goes into the batch's generated commit. Or none", lambda v: bool(v.strip())),
     "batch_takes":      ("all", "whose reviewed pull requests a batch takes: all, or autopilot (only what autopilot started)", lambda v: v in ("all", "autopilot")),
     "stalled_minutes":  ("10", "minutes of silence before a session counts as stalled", lambda v: v.isdigit() and int(v) >= 1),
     "game_repo":        ("~/dev/ARPG", "the game's checkout that task workspaces are made from", lambda v: _is_path(v)),
