@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft for George's review (Phase 0) |
+| Status | Accepted by George, 7 Dec 2026 |
 | Date | 2026-12-07 |
 | Decisions behind it | `adr/0001` to `adr/0008` |
 

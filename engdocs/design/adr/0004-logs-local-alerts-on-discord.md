@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Proposed, 2026-12-07 (accepted when George approves the design document) |
+| Status | Accepted, 2026-12-07 |
 
 ## Context
 

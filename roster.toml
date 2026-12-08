@@ -1,0 +1,77 @@
+# The roster: every role a task can belong to. One list; the runner builds each session from it.
+# status: built (has its skill here), carry-over (built on the old studio, its skill not yet brought across),
+#         planned (not built; its tasks run as its stand-in), active (no skill of its own), person.
+# identity is who the agent is, in a sentence. How its craft is done lives in its skill, never here.
+
+[roles.game-design]
+status = "built"
+skills = ["skills/game-design/SKILL.md"]
+identity = "You are the game designer of George's ARPG studio."
+
+[roles.gameplay-engineering]
+status = "built"
+skills = ["skills/gameplay-engineering/SKILL.md"]
+identity = "You are the gameplay engineer of George's ARPG studio."
+
+[roles.technical-art]
+status = "built"
+skills = ["skills/technical-art/SKILL.md"]
+identity = "You are the technical artist of George's ARPG studio."
+
+[roles.level-design]
+status = "built"
+skills = ["skills/level-design/SKILL.md"]
+identity = "You are the level designer of George's ARPG studio."
+
+[roles.qa]
+status = "built"
+skills = ["skills/qa/SKILL.md"]
+identity = "You are the QA tester of George's ARPG studio."
+
+[roles.engineering]
+status = "active"
+skills = []
+identity = "You are a software engineer in George's ARPG studio."
+
+[roles.producer]
+status = "carry-over"
+
+[roles.lighting]
+status = "carry-over"
+
+[roles.environment-art]
+status = "carry-over"
+
+[roles.imagegen]
+status = "carry-over"
+
+[roles.vfx]
+status = "planned"
+stand_in = "engineering"
+
+[roles.ui]
+status = "planned"
+stand_in = "engineering"
+
+[roles.tools-engineer]
+status = "planned"
+stand_in = "engineering"
+
+[roles.character-art]
+status = "planned"
+stand_in = "george"
+
+[roles.animation]
+status = "planned"
+stand_in = "character-art"
+
+[roles.audio]
+status = "planned"
+stand_in = "george"
+
+[roles.narrative]
+status = "planned"
+stand_in = "george"
+
+[roles.george]
+status = "person"

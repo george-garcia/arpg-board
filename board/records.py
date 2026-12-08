@@ -1,0 +1,78 @@
+"""George's records: decisions (why, and when), the rules in force that they set, and the board's settings."""
+from __future__ import annotations
+
+import datetime
+
+from board import tasks
+from board.store import Refused, Store, now
+
+# name: (default, what it is, how to check a new value)
+SETTINGS = {
+    "seats":            ("3", "sessions at once", lambda v: v.isdigit() and 1 <= int(v) <= 8),
+    "context_warn":     ("150000", "tokens of context at which a session is told to wrap up", lambda v: v.isdigit() and int(v) >= 20000),
+    "context_stop":     ("200000", "tokens of context by which a session must have stopped", lambda v: v.isdigit() and int(v) >= 20000),
+    "review_rounds":    ("5", "review rounds before a task is flagged for George", lambda v: v.isdigit() and 1 <= int(v) <= 20),
+    "reviewer":         ("codex", "which reviewer reads pull requests: codex or neon", lambda v: v in ("codex", "neon")),
+    "autopilot":        ("off", "whether autopilot may start tasks: on or off", lambda v: v in ("on", "off")),
+    "stalled_minutes":  ("10", "minutes of silence before a session counts as stalled", lambda v: v.isdigit() and int(v) >= 1),
+}
+
+
+def _next_decision(cur) -> str:
+    cur.execute("SELECT COALESCE(MAX(CAST(SUBSTRING(id, 3) AS UNSIGNED)), 0) + 1 AS n FROM decisions")
+    return "d-%d" % cur.fetchone()["n"]
+
+
+def decide(store: Store, title: str, words: str, reason: str | None = None, on: str | None = None, source: str | None = None) -> str:
+    """Record a decision: George's words, the date, the reason. Never read as an instruction."""
+    title = tasks._text("the decision's title", title); words = tasks._text("George's words (--words)", words)
+    try: day = datetime.date.fromisoformat(on) if on else now().date()
+    except ValueError: raise Refused("the date must look like 2026-12-07")
+    with store.change("decision.new", title=title) as (cur, d):
+        did = _next_decision(cur)
+        cur.execute("INSERT INTO decisions (id, decided_on, title, words, reason, source, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                    (did, day, title, words, reason, source, now()))
+        d["decision"] = did
+    return did
+
+
+def add_rule(store: Store, text: str, decision_id: str, applies_to: str = "all") -> str:
+    """Put a rule in force. Every rule names the decision that set it."""
+    from board import roster
+    text = tasks._text("the rule's text", text)
+    if not store.one("SELECT 1 AS x FROM decisions WHERE id = %s", decision_id):
+        raise Refused("there is no decision %s: a rule names the decision that set it" % decision_id)
+    if applies_to != "all": roster.check_owner(applies_to)
+    with store.change("rule.add", decision=decision_id) as (cur, d):
+        rid = store.new_id(cur, "r", "rules")
+        cur.execute("INSERT INTO rules (id, text, decision_id, applies_to, set_at) VALUES (%s, %s, %s, %s, %s)", (rid, text, decision_id, applies_to, now()))
+        d["rule"] = rid
+    return rid
+
+
+def retire_rule(store: Store, rule_id: str) -> None:
+    r = store.one("SELECT active FROM rules WHERE id = %s", rule_id)
+    if not r: raise Refused("there is no rule %s" % rule_id)
+    if not r["active"]: raise Refused("%s is already retired" % rule_id)
+    with store.change("rule.retire", rule=rule_id) as (cur, d):
+        cur.execute("UPDATE rules SET active = FALSE, retired_at = %s WHERE id = %s", (now(), rule_id))
+
+
+def rules_in_force(store: Store, role: str | None = None) -> list[dict]:
+    """The rules a session of this role works under: those for everyone, and those for its role."""
+    rows = store.all("SELECT * FROM rules WHERE active ORDER BY set_at, id")
+    return [r for r in rows if role is None or r["applies_to"] in ("all", role)]
+
+
+def setting(store: Store, name: str) -> str:
+    if name not in SETTINGS: raise Refused("there is no setting %r. The settings are: %s" % (name, ", ".join(SETTINGS)))
+    row = store.one("SELECT value FROM settings WHERE name = %s", name)
+    return row["value"] if row else SETTINGS[name][0]
+
+
+def set_setting(store: Store, name: str, value: str) -> None:
+    if name not in SETTINGS: raise Refused("there is no setting %r. The settings are: %s" % (name, ", ".join(SETTINGS)))
+    if not SETTINGS[name][2](value): raise Refused("%r is not a value %s can take (%s)" % (value, name, SETTINGS[name][1]))
+    was = setting(store, name)
+    with store.change("setting.set", name=name, value=value, was=was) as (cur, d):
+        cur.execute("REPLACE INTO settings (name, value, changed_at) VALUES (%s, %s, %s)", (name, value, now()))
