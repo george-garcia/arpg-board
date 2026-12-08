@@ -103,4 +103,5 @@ task is decided by the runner, after the session has exited.
 
 ## 7. The schema
 
-- 7.1 `board migrate` brings an older store up to the current schema. A new store is made current.
+- 7.1 `board migrate` brings an older store up to the current schema. A new store is made current. A store at a
+  newer schema than the code knows is refused and left as it is.

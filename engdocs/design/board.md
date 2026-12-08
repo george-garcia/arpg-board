@@ -245,7 +245,8 @@ Then it records the run (how it ended, peak context, cost) and frees the seat.
 - **The board's own code.** When the board repo's main moves, the same timer's next pass fast-forwards the checkout
   the services run from, runs `board migrate` from the new code and restarts the page if the code changed and the
   migration worked. It waits while a session or a `board talk` runs, and leaves a checkout George is working in as it
-  is, saying why (`adr/0021`, `adr/0022`).
+  is, saying why. An action whose pass was cut off before its event has the event written by the next pass, before
+  it moves the checkout on (`adr/0021`, `adr/0022`).
 
 ### 5.5 Questions
 

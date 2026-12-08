@@ -631,6 +631,25 @@ open(%r, "w").write(said)
         finally:
             locks.CODE_WAIT = wait; mine.release()
 
+    def test_a_talk_whose_command_is_killed_holds_the_boards_code_until_claude_exits(self):
+        """spec: reviews 5.3 (f-c6d6)"""
+        t = self.task(); pid = os.path.join(self.tmp, "claude.pid"); fake = os.path.join(self.tmp, "claude")
+        with open(fake, "w") as f: f.write("#!/bin/sh\necho $$ > %s\nexec sleep 60\n" % shlex.quote(pid))
+        os.chmod(fake, 0o755)
+        talk = subprocess.Popen([os.path.join(HERE, "..", "bin", "board"), "talk", t], env=dict(os.environ, BOARD_CLAUDE=fake),
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        end = time.monotonic() + 20
+        while not os.path.exists(pid) and time.monotonic() < end: time.sleep(0.05)
+        with open(pid) as f: claude = int(f.read())
+        try:
+            talk.send_signal(signal.SIGKILL); talk.wait()                               # the command dies; Claude runs on
+            self.assertIsNone(locks.take(locks.CODE))                                   # and the checkout still cannot move
+        finally:
+            os.kill(claude, signal.SIGKILL)
+        end = time.monotonic() + 5
+        while (mine := locks.take(locks.CODE)) is None and time.monotonic() < end: time.sleep(0.05)
+        self.assertIsNotNone(mine); mine.release()                                      # free once Claude has exited
+
     def test_as_opens_a_session_of_georges_own_with_a_roles_skill_and_no_task(self):
         """line: roster.toml game-design"""
         os.environ["FAKE_ARGV_FILE"] = os.path.join(self.tmp, "argv.json")

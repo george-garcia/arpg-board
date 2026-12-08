@@ -105,13 +105,14 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   as it is, and nothing is migrated or restarted from it; a fast-forward never overwrites an ignored file. The reason
   is said once by the pass, and shown among the problems on the page until the checkout can move or has caught up.
 - 5.3 While a session, a review or a `board talk` is running, whatever its task's status, the checkout waits, so a
-  running session keeps the code it started with; and none of them starts while the checkout is being updated.
+  running session keeps the code it started with; and none of them starts while the checkout is being updated. The
+  Claude Code that a `board talk` starts holds the checkout until it exits, even when the command is killed first.
 - 5.4 The page's service, `arpg-board-page`, is restarted when the code its process loaded (`board/`, `bin/`,
   `roster.toml`, `requirements.txt`) differs from the checkout's, or when it has failed. One that is stopped is left
   stopped; an update that changed nothing the page loads restarts nothing. A page that does not come up on the
   checkout's code is shown as a problem until it does, and restarted again on each pass. While the checkout's
   `board migrate` fails, the page is not restarted, whatever it runs, and the failure is shown as a problem until it
-  works. The landing pass and the store push start fresh each time and are never restarted.
+  works; a store at a newer schema than the checkout's code knows is such a failure. The landing pass and the store push start fresh each time and are never restarted.
 - 5.5 No file or row holds what an update means to do. Each pass looks at the checkout, origin/main, the store's
   schema and the page, and does only the steps still owed, each safe to repeat: a pass cut off after any step leaves
   the next to do only the rest, and a pass with nothing owed changes nothing. A failed fetch is shown as at 5.2 and
@@ -119,8 +120,9 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 - 5.6 Each action taken is one event, written after it, naming what was seen before and after: `board.moved` (the
   commit it moved from and to), `board.migrated` (the checkout's commit and the schema before and after) and
   `board.restarted` (the page's state and code before and after). An action whose pass was cut off before its event
-  is written by a later pass, marked `seen`: a fast-forward git's reflog names that no `board.moved` does, migrations
-  the store logged after the last `board.moved` or `board.migrated`, and a page running the checkout's code when its
-  code changed in the moves since the last `board.restarted`.
+  is written by a later pass, marked `seen`, before that pass moves the checkout again: a fast-forward git's reflog
+  names that no `board.moved` does, migrations the store logged after the last `board.moved` or `board.migrated`,
+  and a page running the checkout's code in a systemd invocation the last `board.restarted` does not name (before
+  any names one: when its code changed in the moves since the last `board.restarted`).
 - 5.7 One landing pass at a time looks and acts on the board's own code; a pass that starts while another is at it
   leaves it to that one and changes nothing.

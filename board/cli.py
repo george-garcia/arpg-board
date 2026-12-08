@@ -321,10 +321,10 @@ def c_log(s, a):
 def c_talk(s, a):
     code = locks.share(locks.CODE, locks.CODE_WAIT)    # as a runner does: the checkout does not move under the talk
     if not code: raise Refused("the board's own checkout is being brought up to main; try again in a minute")
-    try: _talk(s, a)
+    try: _talk(s, a, code)
     finally: code.release()
 
-def _talk(s, a):
+def _talk(s, a, code):
     t = tasks.get(s, a.task); b = tasks.Board(s); roles = roster.load(); name = roster.runs_as(t["owner"], roles)
     if not name: raise Refused("%s's owner, %s, has no agent that can run" % (t["id"], t["owner"]))
     folder = os.path.join(records.path_setting(s, "workspaces"), workspace.branch_task(b, t["id"])["id"])
@@ -338,7 +338,8 @@ def _talk(s, a):
     try:
         subprocess.call([os.environ.get("BOARD_CLAUDE", "claude"), "--session-id", run, "--append-system-prompt-file", prompt,
                          "--settings", json.dumps({"permissions": {"deny": ["Skill"], "additionalDirectories": context.skill_folders(roles[name])}}),
-                         context.talk_message(s, b, t, name)], cwd=folder, env=env)
+                         context.talk_message(s, b, t, name)], cwd=folder, env=env,
+                        pass_fds=(code.fd,))    # Claude holds the shared lock too, until it exits, however talk ends
     finally:
         with s.change("run.end", t["id"], run=run, talk=True) as (cur, _):
             cur.execute("UPDATE runs SET ended_at = %s WHERE id = %s", (records.now(), run))
@@ -385,6 +386,8 @@ def c_serve(s, a):
     except KeyboardInterrupt: pass
 
 def c_migrate(s, a):
+    if migrations.version(s) > migrations.CURRENT:     # its code expects tables this code does not make
+        raise Refused("the store is at schema %d, newer than this code's %d: run the code that migrated it" % (migrations.version(s), migrations.CURRENT))
     done = migrations.migrate(s)
     print("The store is now at schema %d." % migrations.version(s) if done else "The store is already at schema %d." % migrations.version(s))
 
