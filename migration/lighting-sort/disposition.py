@@ -1,0 +1,314 @@
+"""Where every rule row of the lighting sort went: a record, a proposal, or a pointer to a game page that says all of it.
+
+    python3 migration/lighting-sort/disposition.py                          # read-only: reconcile and check, write nothing
+    python3 migration/lighting-sort/disposition.py --write                  # also write disposition.md
+    python3 migration/lighting-sort/disposition.py --apply --from t-b3t7    # also add the records and proposals, then read them back
+    python3 migration/lighting-sort/disposition.py --finished [--game ~/dev/ARPG]   # is t-b3t7's "Done when" met?
+
+Reconciles the parsed rows against the sort's own counts (the README's total and each file's summary tables). Fails when
+a rule row is in no place; when a row is left to its default pointer (the page its sort row names) without being listed
+in records.HELD as read and found to hold all of it, or a row so listed is one the sort found on no page or only partly
+on one; when a judged row is not a record marked judged; when a record's enforcement is not one the board takes; or
+when a record names a row that isn't a rule row of the sort. --apply refuses before any write when it has no task for
+the proposals, when that task is not one board show finds or is closed (it is resolved to its own id first), or, inside a
+board session, when it is named another task than the session's (board rule propose would give them to the session's).
+It makes the proposals before it adds a record, stops at the first board command that fails, and succeeds only when
+every record and proposal reads back from the board as written.
+
+--finished checks what t-b3t7's "Done when" asks beyond the placing, which its split left to t-4nu5 (review round 4,
+f-7a6k): that the skill cites every record by its code, as it will once each rule statement is replaced by its record
+or pointer, and that the game's main carries Docs/Rules/lighting.md with every record on it, as the first real batch
+writes it. It prints what is left and fails until both hold, so neither the task nor its split is finished before.
+Taking the copies out of the skill, and citing each pointer's page in their place, is judged in review.
+"""
+from __future__ import annotations
+
+import collections, os, re, subprocess, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import records as R  # noqa: E402
+
+PIPE = re.compile(r"(?<!\\)\|")
+# A game cell that starts "same:" says the page holds the rule, unless it goes on to name a part it lacks or a page it
+# disagrees with, or says what it lacks ("without the three floors", "check not written there", "not in AS §3",
+# "ArtStandards silent", "but R-567 keeps it"). Every other "same ..." (in part, in kind, for the interior column) holds
+# only part of it.
+GAP = re.compile(r"in part|in kind|in substance|missing|not named|not stated|not written|not in |only in|without|silent|\(but |differs")
+
+
+def lines(name: str) -> list[str]:
+    with open(os.path.join(HERE, name), encoding="utf-8") as f: return f.readlines()
+
+
+def cells(line: str) -> list[str]:
+    """A markdown table row's cells; an escaped pipe (\\|) is a pipe inside a cell."""
+    return [c.strip().replace("\\|", "|") for c in PIPE.split(line.strip().strip("|"))]
+
+
+def state(game: str) -> str:
+    if game.startswith("differs"): return "differs"
+    if game.startswith("missing"): return "missing"
+    if game.startswith("same:") and not GAP.search(game): return "same"
+    return "part"
+
+
+def table_rows() -> dict[str, dict]:
+    """Every row of the sort's six-column tables, named by file and place: A9 is A.md's ninth."""
+    out = {}
+    for f in "ABC":
+        n = 0; part = None
+        for line in lines(f + ".md"):
+            if line.startswith("## "): part = line[3:].strip()
+            if not line.startswith("|") or line.startswith("|---"): continue
+            c = cells(line)
+            if len(c) != 6 or c[0] == "Where": continue
+            n += 1
+            out[f + str(n)] = dict(part=part, where=c[0], text=c[1], kind=c[2], enforced=c[4].split(" ")[0], game=c[5], state=state(c[5]))
+    return out
+
+
+def rule_rows() -> dict[str, dict]:
+    return {k: r for k, r in table_rows().items() if r["kind"] == "rule"}
+
+
+def summary() -> dict[str, dict]:
+    """What the sort's summary tables say of each skill file: its rows, its rule rows and how they are enforced."""
+    out: dict[str, dict] = collections.defaultdict(dict)
+    for f in "ABC":
+        head = None
+        for line in lines(f + ".md"):
+            if line.startswith("## ") and line[3:].strip() != "Summary": break
+            if not line.startswith("|") or line.startswith("|---"): head = None if not line.startswith("|") else head; continue
+            c = cells(line)
+            if c[0] == "File": head = c; continue
+            if not head or c[0].startswith("**"): continue
+            for h, v in zip(head[1:], c[1:]):
+                m = re.match(r"\d+", v)
+                if m: out[c[0]][h.lower()] = int(m.group())
+    return out
+
+
+def reconcile(rows: dict[str, dict]) -> list[str]:
+    """The parsed rows against the sort's own counts. Every difference is a problem."""
+    bad = []
+    readme = "".join(lines("README.md"))
+    total = int(re.search(r"([\d,]+) rows:", readme).group(1).replace(",", "")); rules = int(re.search(r"(\d+) game rules", readme).group(1))
+    every = table_rows()
+    if len(every) != total: bad.append("the sort has %d rows; %d were parsed" % (total, len(every)))
+    if len(rows) != rules: bad.append("the sort has %d rule rows; %d were parsed" % (rules, len(rows)))
+    by = collections.defaultdict(collections.Counter)
+    for r in every.values(): by[r["part"]]["rows"] += 1
+    for r in rows.values():
+        by[r["part"]]["rule"] += 1; by[r["part"]][{"data": "data check"}.get(r["enforced"], r["enforced"])] += 1
+    for f, said in sorted(summary().items()):
+        rows_said = said.get("rows", said.get("total"))
+        if rows_said is not None and by[f]["rows"] != rows_said: bad.append("%s: the sort counts %d rows, %d parsed" % (f, rows_said, by[f]["rows"]))
+        for k in ("rule", "data check", "measured", "judged"):
+            if k in said and by[f][k] != said[k]: bad.append("%s: the sort counts %d %s rows, %d parsed" % (f, said[k], k, by[f][k]))
+    return bad
+
+
+def place() -> tuple[dict, dict, list[str]]:
+    rows = rule_rows(); where: dict[str, list[str]] = collections.defaultdict(list); bad = reconcile(rows)
+    enforced = {}
+    for code, _s, _t, _w, e, rs in R.RECORDS:
+        if not (e is None or e == R.J or re.match(r"^(zone|test):\S", e)): bad.append("%s's enforcement %r is not one the board takes" % (code, e))
+        for r in rs: where[r].append("record " + code); enforced.setdefault(r, []).append(e)
+    for area, _t, _w, rs in R.PROPOSALS:
+        for r in rs: where[r].append("proposal (" + area + ")")
+    for target, rs in R.POINTERS:
+        for r in rs: where[r].append("pointer: " + target)
+    for r in where:
+        if r not in rows: bad.append("%s is named but is not a rule row of the sort" % r)
+    held = set(R.HELD)
+    for r in R.HELD:
+        if r not in rows: bad.append("%s is held but is not a rule row of the sort" % r)
+        elif rows[r]["state"] != "same": bad.append("%s is held, but the sort found its page %s" % (r, rows[r]["game"][:120]))
+        elif where.get(r): bad.append("%s is held and also placed: %s" % (r, "; ".join(where[r])))
+    for c, k in collections.Counter(R.HELD).items():
+        if k > 1: bad.append("%s is held %d times" % (c, k))
+    for r, row in rows.items():
+        if not where.get(r):
+            if r in held and row["state"] == "same":
+                where[r].append("pointer: " + row["game"].split(":", 1)[-1].strip())
+            elif row["state"] == "same":
+                bad.append("%s (same, %s) has no record and no pointer, and its page is not shown to hold all of it (HELD)" % (r, row["enforced"]))
+            else:
+                bad.append("%s (%s, %s) has no record and no pointer" % (r, row["state"], row["enforced"]))
+        kinds = {w.split(" ")[0] for w in where[r]}
+        if row["enforced"] == "judged" and R.J not in enforced.get(r, []):
+            bad.append("%s is judged but no record of it is marked judged" % r)
+        if row["enforced"] == "measured" and r in enforced and not any(e and (e == R.J or e.startswith("zone:")) for e in enforced[r]):
+            bad.append("%s is measured but no record of it names a zone check" % r)
+        if row["state"] == "missing" and kinds == {"pointer:"}:
+            bad.append("%s is on no game page but only points" % r)
+    codes = [c for c, *_ in R.RECORDS]
+    for c, k in collections.Counter(codes).items():
+        if k > 1: bad.append("code %s is used %d times" % (c, k))
+    texts = [t[:60] for _a, t, *_ in R.PROPOSALS]
+    for t, k in collections.Counter(texts).items():
+        if k > 1: bad.append("two proposals start %r" % t)
+    return rows, where, bad
+
+
+def write(rows, where) -> str:
+    fate = collections.Counter(); by_state = collections.Counter()
+    for r, row in rows.items():
+        k = where[r][0].split(" ")[0].rstrip(":")
+        fate[k] += 1; by_state[(row["state"], k)] += 1
+    out = ["# The lighting sort's rule rows, and where each went", "",
+           "Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is its sort file and its place among "
+           "that file's table rows. A record is a rule in force in the board's `lighting` area, written to the game's "
+           "`Docs/Rules/lighting.md` by the next batch; a proposal is a rule for another role's area, in force when the "
+           "task lands; a pointer is a rule a game page already holds in full, read and found so (`records.HELD` for a row's own "
+           "page, `records.POINTERS` for another), which the skill cites instead of restating.", "",
+           "%d rule rows, as the sort's README counts. %d went first to a record, %d to a proposal and %d to a pointer; they "
+           "make %d records and %d proposals." % (len(rows), fate["record"], fate["proposal"], fate["pointer"], len(R.RECORDS), len(R.PROPOSALS)), "",
+           "| In the game before | record | proposal | pointer |", "|---|---:|---:|---:|"]
+    for s in ("missing", "part", "same", "differs"):
+        out.append("| %s | %d | %d | %d |" % ({"part": "same in part"}.get(s, s), by_state[(s, "record")], by_state[(s, "proposal")], by_state[(s, "pointer")]))
+    judged = [r for r in rows if rows[r]["enforced"] == "judged"]
+    out += ["", "%d rows are judged, and each is in a record marked judged." % len(judged), "",
+            "| Row | Where in the skill | Before | Now |", "|---|---|---|---|"]
+    for r, row in rows.items():
+        out.append("| %s | %s %s | %s | %s |" % (r, row["part"].replace("references/", ""), row["where"].replace("|", "/"),
+                                                 row["state"], "; ".join(where[r]).replace("|", "/")))
+    return "\n".join(out) + "\n"
+
+
+# The import. A command is a list of arguments; run(args) gives (exit status, output).
+
+def _run(args: list[str]) -> tuple[int, str]:
+    p = subprocess.run(args, capture_output=True, text=True)
+    return p.returncode, (p.stdout + p.stderr).strip()
+
+
+def _how(e: str | None) -> str:
+    if not e: return "not yet named"
+    if e == R.J: return "judged"
+    kind, _, name = e.partition(":")
+    return ("test %s" if kind == "test" else "zone check %s") % name
+
+
+def expected(task: str) -> tuple[list[str], list[str]]:
+    """The lines board rules --area lighting and board rules --proposed show for each record and proposal, less the id."""
+    recs = ["%s. %s  [%s; enforced by %s]" % (code, text, R.L, _how(e)) for code, _s, text, _w, e, _r in R.RECORDS]
+    props = ["%s  [%s; enforced by not yet named]  (proposed by %s)" % (text, area, task) for area, text, _w, _r in R.PROPOSALS]
+    return recs, props
+
+
+def _listed(out: str) -> set[str]:
+    """board rules output, each rule's line without its leading id."""
+    return {line.strip().split("  ", 1)[1] for line in out.splitlines() if line.startswith("    r-") or line.startswith("r-")}
+
+
+class Failed(Exception):
+    pass
+
+
+def owner(named: str | None) -> str:
+    """The task the proposals will belong to, as board rule propose decides it: inside a session its own task, whatever
+    --from says, so a --from naming another task is refused; outside one, --from, else BOARD_TASK."""
+    mine = os.environ.get("BOARD_TASK")
+    if os.environ.get("BOARD_RUN"):
+        if named and named != mine:
+            raise Failed("this session works %s, so its proposals would belong to %s, not %s: run it outside a session "
+                         "to make them for %s" % (mine, mine, named, named))
+        return mine
+    task = named or mine
+    if not task: raise Failed("the proposals need a task: run inside a board session, or name it with --from <task>")
+    return task
+
+
+def receiver(task: str, call) -> str:
+    """The task's own id, as board show gives it (a retired board's id finds the task it became), once it is shown to be
+    a task that can take a proposal: board rule propose refuses a closed one."""
+    out = call("show", task).splitlines()
+    head = out[0].split("  ", 1)[0].strip() if out else ""
+    stage = next((l.split("stage: ", 1)[1].split("  ", 1)[0].strip() for l in out if l.startswith("stage: ")), "")
+    if not head.startswith("t-") or not stage: raise Failed("board show %s did not show a task" % task)
+    if stage == "Done": raise Failed("%s is closed: its proposals would be refused, so nothing is written" % head)
+    return head
+
+
+def apply(task: str | None, board: list[str] | None = None, run=None, say=print) -> dict:
+    """Make the proposals not yet made and add the records not yet in force as written, then read both back. Nothing is
+    written until the proposals' task is resolved and shown open, and the proposals go first: a record is in force the
+    moment it is added, a proposal only when its task lands, so a refusal leaves no record in force."""
+    board = board or ["board"]; run = run or _run
+    task = owner(task)
+
+    def call(*args) -> str:
+        code, out = run(board + list(args))
+        if code != 0: raise Failed("board %s failed (exit %d): %s" % (" ".join(args[:2]), code, out[-400:]))
+        return out
+
+    task = receiver(task, call)
+    recs, props = expected(task)
+    have = _listed(call("rules", "--area", R.L)); proposed = _listed(call("rules", "--proposed"))
+    done = collections.Counter()
+    for (area, text, why, _rows), line in zip(R.PROPOSALS, props):
+        if line in proposed: done["proposal kept"] += 1; continue
+        call("rule", "propose", "--area", area, "--text", text, "--why", why, "--from", task); done["proposal made"] += 1
+    for (code, section, text, why, e, _rows), line in zip(R.RECORDS, recs):
+        if line in have: done["record kept"] += 1; continue
+        args = ["rule", "add", "--area", R.L, "--code", code, "--section", section, "--text", text, "--why", why]
+        if e: args += ["--enforced", e]
+        call(*args); done["record added"] += 1
+    have = _listed(call("rules", "--area", R.L)); proposed = _listed(call("rules", "--proposed"))
+    missing = [l for l in recs if l not in have] + [l for l in props if l not in proposed]
+    if missing: raise Failed("%d rules don't read back as written, the first: %s" % (len(missing), missing[0][:200]))
+    say("; ".join("%d %s" % (n, k) for k, n in sorted(done.items())))
+    return dict(done)
+
+
+SKILL = os.path.join(os.path.dirname(os.path.dirname(HERE)), "skills", "lighting")
+PAGE = "Docs/Rules/lighting.md"
+
+
+def finished(skill: str = SKILL, game: str = "~/dev/ARPG", main_ref: str = "origin/main") -> list[str]:
+    """What is left of t-b3t7's "Done when" once every row is placed: the records the skill does not cite by code, and the
+    records the game's main has no rules page for. Empty when the task is finished."""
+    text = []
+    for d, _dirs, files in os.walk(skill):
+        for f in sorted(files):
+            if f.endswith((".md", ".json", ".env")):
+                with open(os.path.join(d, f), encoding="utf-8") as fh: text.append(fh.read())
+    text = "\n".join(text); codes = [c for c, *_ in R.RECORDS]
+    uncited = [c for c in codes if not re.search(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % re.escape(c), text)]
+    left = []
+    if uncited:
+        left.append("the skill cites %d of %d records by code; not yet: %s" % (len(codes) - len(uncited), len(codes), ", ".join(uncited[:12]) + (", ..." if len(uncited) > 12 else "")))
+    p = subprocess.run(["git", "-C", os.path.expanduser(game), "show", "%s:%s" % (main_ref, PAGE)], capture_output=True, text=True)
+    if p.returncode != 0:
+        left.append("the game's %s has no %s: the first real batch has not landed it" % (main_ref, PAGE))
+    else:
+        off = [c for c in codes if "**%s.**" % c not in p.stdout]
+        if off: left.append("the game's %s lacks %d of %d records, the first: %s" % (PAGE, len(off), len(codes), off[0]))
+    return left
+
+
+def main(argv: list[str], run=None) -> int:
+    rows, where, bad = place()
+    for b in bad: print(b)
+    if bad: return 1
+    task = argv[argv.index("--from") + 1] if "--from" in argv[:-1] else None
+    if "--from" in argv and not task: print("failed: --from needs a task"); return 1
+    if "--finished" in argv:
+        game = argv[argv.index("--game") + 1] if "--game" in argv[:-1] else "~/dev/ARPG"
+        left = finished(game=game)
+        for l in left: print("not finished: %s" % l)
+        if left: return 1
+        print("finished: every rule row placed, every record cited by the skill and on the game's %s" % PAGE); return 0
+    if "--apply" in argv:
+        try: apply(task, run=run)
+        except Failed as e: print("failed: %s" % e); return 1
+    if "--write" in argv or "--apply" in argv:
+        with open(os.path.join(HERE, "disposition.md"), "w", encoding="utf-8") as f: f.write(write(rows, where))
+    print("ok: %d rule rows placed, as the sort counts them; %d records, %d proposals" % (len(rows), len(R.RECORDS), len(R.PROPOSALS)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
