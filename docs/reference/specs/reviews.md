@@ -28,8 +28,8 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 
 - 2.1 When a task's work is pushed, its pull request is reviewed by the reviewer in settings. When a fix task ends,
   the task it fixes is reviewed again.
-- 2.2 The reviewer is given the task, its outcome, the recorded checks, the findings still open and what the fixes'
-  author said. It must answer in the form. An answer that does not fit the form changes nothing, and the task shows
+- 2.2 The reviewer is given the task, its outcome, the recorded checks, the findings still open, each with the
+  fixing session's answer beside it, and what the fixes' author said. It must answer in the form. An answer that does not fit the form changes nothing, and the task shows
   that its review failed.
 - 2.3 Each finding is stored with its grade, P0 to P3.
 - 2.4 A first review sends back every open finding at P0, P1 or P2, as one fix task for the round that lists them
@@ -45,6 +45,18 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 - 2.10 A fix task of a task in review starts by itself when a seat and what it needs are free: at once after the
   review that filed it, or on a later pass. It is started as by whoever started the task. A follow-up for minor
   points waits for a start, like other work.
+- 2.11 The reviewer is given each task the reviewed task split into (origin split): its title, its body and why it
+  was split off, and is told that a part of the asked work one of them holds is not a finding. A task that split
+  into none is given none.
+- 2.12 A fix task's session can't be recorded done, nor split, until it answers each finding it was sent, by its
+  id: fixed, does not apply (saying why), or held by a task split off from the reviewed task (naming it). An answer
+  that names a finding it was not sent, or is not in that form, is refused.
+- 2.13 A finding answered as held by a task that exists, whose parent is the reviewed task and whose origin is
+  split, moves to that task as accepted and no longer holds the pull request. An answer naming any other task is
+  refused. The task that holds it is given each such finding, by its id and in full, in its session's first message
+  and in its own review prompt.
+- 2.14 An answer of fixed or does not apply changes no finding's state: the reviewer reads it beside its finding and
+  judges it (2.6). A finding sent back again carries no answer until its next fix answers it.
 
 ## 3. Landing
 

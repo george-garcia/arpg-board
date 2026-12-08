@@ -42,6 +42,12 @@ MIGRATIONS = [
         "ALTER TABLE rules ADD CONSTRAINT rule_decision FOREIGN KEY (decision_id) REFERENCES decisions (id)",
         "ALTER TABLE rules ADD CONSTRAINT rule_task FOREIGN KEY (task_id) REFERENCES tasks (id)",
     ]),
+    (6, "a fixing session answers each finding by its id", [
+        "ALTER TABLE findings ADD COLUMN answer VARCHAR(8)",
+        "ALTER TABLE findings ADD COLUMN answer_note MEDIUMTEXT",
+        "ALTER TABLE findings ADD CONSTRAINT finding_answer CHECK (answer IS NULL OR answer IN ('fixed', 'not', 'held'))",
+        "ALTER TABLE findings ADD CONSTRAINT answer_says_why CHECK (answer IS NULL OR answer = 'fixed' OR (answer_note IS NOT NULL AND CHAR_LENGTH(TRIM(answer_note)) > 0))",
+    ]),
 ]
 CURRENT = MIGRATIONS[-1][0]
 

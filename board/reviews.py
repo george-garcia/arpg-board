@@ -31,7 +31,9 @@ SCALE = """\
 - P0, blocker. Blocks release, operation or major use. A universal bug or a security flaw that does not depend on assumptions about input.
 - P1, major. A significant bug, logic error or reliability risk that should be dealt with now.
 - P2, minor. A moderate issue: a maintainability concern, a performance risk, a non-fatal edge case.
-- P3, advisory. Nice to have: small cleanup, style or quality suggestions."""
+- P3, advisory. Nice to have: small cleanup, style or quality suggestions.
+
+Grade a finding by what it does with input the people and sessions who use this would actually write. A defect that only an input built to defeat it can reach is P3, unless the change guards against someone hostile: security, untrusted input from outside, money. A check over the repo's own documents, rules or records guards against honest mistakes, as a review of a .md page would."""
 
 ASK = """\
 You are reviewing one pull request for George's ARPG studio. You only read: change no file and run nothing that writes.
@@ -45,7 +47,7 @@ is described in {qa}; use it.
 Task {id}: {title}
 
 {body}
-
+{split}{held}
 ## What the author says was done
 
 {outcome}
@@ -75,6 +77,35 @@ Do not list any of them again under "findings".
 
 {list}
 {answers}"""
+
+ANSWER_FIXED = "The author's answer: fixed."
+ANSWER_NOT = "The author's answer: it does not apply, because {note}"
+NO_ANSWER = "The author gave no answer to this one."
+
+SPLIT = """
+## What was split off
+
+The author split the rest of the asked work into these tasks, each done and reviewed on its own. A part of the asked
+work that one of them holds is not a finding here.
+
+{list}
+"""
+
+SPLIT_CHILD = """\
+### {id}: {title}
+
+{body}
+
+Split off because: {why}"""
+
+HELD = """
+## Findings this task took over
+
+A review of {reviewed} found these, and they were answered as held by this task. Its change must settle each; one it
+leaves unsettled is a finding here.
+
+{list}
+"""
 
 ANSWERS = """
 What the author says about the fixes:
@@ -129,16 +160,23 @@ def prompt(store: Store, task: dict, first: bool) -> str:
     earlier = ""
     if still:
         answers = "\n".join("- %s" % f["outcome"].strip() for f in fixes if f["outcome"])
-        earlier = EARLIER.format(list="\n".join("- %s (%s): %s" % (f["id"], f["severity"], f["text"].replace("\n", " ")[:600]) for f in still),
+        earlier = EARLIER.format(list="\n".join("- %s (%s): %s\n  %s" % (f["id"], f["severity"], f["text"].replace("\n", " ")[:600],
+                                                                       {"fixed": ANSWER_FIXED, "not": ANSWER_NOT}.get(f["answer"], NO_ANSWER).format(note=f["answer_note"]))
+                                                for f in still),
                                  answers=ANSWERS.format(list=answers) if answers else "")
     again = "" if first else AGAIN
+    children = tasks.split_children(store, task["id"])
+    split = SPLIT.format(list="\n\n".join(SPLIT_CHILD.format(id=c["id"], title=c["title"], body=c["body"].strip(), why=(c["split_why"] or "").strip())
+                                           for c in children)) if children else ""
     from board import context, roster, rules as rulebook
+    taken = tasks.held_findings(store, task["id"])
+    held = HELD.format(reviewed=taken[0]["task_id"], list=context.finding_list(taken)) if taken else ""
     role = roster.runs_as(task["owner"]) or task["owner"]
     own = rulebook.in_force(store, role=role, extra=[task["id"]] + [f["id"] for f in fixes])
     rules = KEEP.format(rules=context.rule_list(own)) if own else ""
     return ASK.format(qa=os.path.join(ROOT, "skills", "qa", "references", "review-method.md"), id=task["id"], title=task["title"],
                       body=task["body"].strip(), outcome=(task["outcome"] or NO_OUTCOME).strip(),
-                      checks="\n".join(lines) or NO_CHECKS, earlier=earlier, rules=rules, scale=SCALE, again=again)
+                      checks="\n".join(lines) or NO_CHECKS, split=split, held=held, earlier=earlier, rules=rules, scale=SCALE, again=again)
 
 
 def parse(text: str, known: set[str]) -> dict:
@@ -247,9 +285,10 @@ def _apply(store: Store, task: dict, run_id: str, n: int, answer: dict, commit: 
             out["stuck"] = True
         elif back:
             out["fix_task"] = child("review", "Fix review round %d of: %s" % (n, task["title"]),
-                                    "The review of %s (pull request %s, round %d) found these. Fix every one, on the same branch.\n\n%s\n\nDone when each finding is fixed, or the outcome says why it does not apply, and the checks pass."
-                                    % (task["id"], task["pull_request"], n, listed(back)), False)
-            cur.execute("UPDATE findings SET fix_task_id = %%s WHERE id IN (%s)" % ", ".join(["%s"] * len(back)), (out["fix_task"], *[f["id"] for f in back]))
+                                    "The review of %s (pull request %s, round %d) found these. Fix every one, on the same branch.\n\n%s\n\nDone when each finding is answered by its id: fixed, does not apply (and why), or held by a task split off from %s; and the checks pass."
+                                    % (task["id"], task["pull_request"], n, listed(back), task["id"]), False)
+            cur.execute("UPDATE findings SET fix_task_id = %%s, answer = NULL, answer_note = NULL WHERE id IN (%s)" % ", ".join(["%s"] * len(back)),
+                        (out["fix_task"], *[f["id"] for f in back]))
         cur.execute("UPDATE runs SET ended_at = %s, ended_as = 'done' WHERE id = %s", (now(), run_id))
         out["sends_back"] = [f["id"] for f in back]
         d.update(fix_task=out["fix_task"], follow_up=out["follow_up"], stuck=out["stuck"], sends_back=out["sends_back"]); d.pop("by", None); d.pop("task", None)

@@ -29,14 +29,14 @@ each other. This page gives every kind of statement one home.
 | 1.7 | Why and when something was decided | Decision records in the store | Read by nothing as an instruction |
 | 1.8 | How to build, test and find things in a repo | That repo's `AGENTS.md` | — |
 | 1.9 | What the board itself says to a session: its notices, the frame of a first message, the form of a question, the head of a page it writes | Named text in `board/messages.py`, `board/questions.py`, `board/export.py`, `board/importer.py` | Skills, identities, AGENTS.md |
-| 1.10 | How a reviewer is asked to review a pull request, and the scale it grades by | Named text in `board/reviews.py` | Skills, identities, task records |
+| 1.10 | How a reviewer reads and grades a pull request: what it is given, what is a finding, the scale it grades by | The review prompt: named text in `board/reviews.py`, read by the reviewer and by no task's session | Skills, identities, task records |
 
 ## 2. Rules
 
-- 2.2 A skill or a role's identity must not tell an agent what to do with a task: no filing, closing, splitting,
-  routing, asking or reviewing instructions, no board commands, no task ids. The only text that names a board
+- 2.2 A skill, a role's identity or the review prompt must not tell an agent what to do with a task: no filing,
+  closing, splitting, routing, asking or reviewing instructions, no board commands, no task ids. The only text that names a board
   command to an agent inside a session is in `board/messages.py`, and every command it names must exist.
-- 2.3 A skill or a role's identity must not cite a decision by its id. A decision that changes behaviour changes
+- 2.3 A skill, a role's identity or the review prompt must not cite a decision by its id. A decision that changes behaviour changes
   code or a rule record.
 - 2.4 A rule that must hold must be enforced by code: every numbered rule in a spec must be named by a test.
 - 2.5 AGENTS.md must stay under 80 lines.
@@ -61,8 +61,9 @@ each other. This page gives every kind of statement one home.
 
 `checks/prose_gate.py` must fail when:
 
-- 3.1 a skill or a role's identity contains a board command, task-handling wording or a task id (§2.2);
-- 3.3 a skill or a role's identity cites a decision id (§2.3);
+- 3.1 a skill, a role's identity or the review prompt contains a board command, task-handling wording or a task id
+  (§2.2);
+- 3.3 a skill, a role's identity or the review prompt cites a decision id (§2.3);
 - 3.4 AGENTS.md is 80 lines or longer (§2.5);
 - 3.5 a numbered rule in any spec is not named by a test (§2.4);
 - 3.6 a page under `docs/` is not listed in `docs/index.md`;

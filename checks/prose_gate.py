@@ -11,8 +11,22 @@ import ast, glob, io, os, re, sys, tokenize, tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+def read(root: str, rel: str) -> str:
+    path = os.path.join(root, rel)
+    if not os.path.isfile(path): return ""
+    with open(path, encoding="utf-8") as f: return f.read()
+
+
+def board_commands() -> list[str]:
+    """Every command the board's CLI registers, read from board/cli.py's cmd("<name>", ...) calls, so a command added
+    there is caught here at once."""
+    tree = ast.parse(read(ROOT, "board/cli.py"))
+    return [n.args[0].value for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+            and n.func.id == "cmd" and n.args and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str)]
+
+
 TASK_WORDING = [
-    (r"\bboard (?:new|file|split|done|ask|answer|start|stop|talk|move|owner|flag|defer|wait|tree|show)\b", "a board command"),
+    (r"\bboard (?:%s)\b" % "|".join(map(re.escape, board_commands())), "a board command"),
     (r"\b(?:bd|gc) (?:create|close|update|show|list|sling|ready|dep|gate|mail)\b", "a retired board's command"),
     (r"\b(?:file|open|create|raise) (?:a|an|the) (?:new |follow-?up )?(?:task|bead|ticket)\b", "an instruction to file a task"),
     (r"\bclose (?:the|this|your|a) (?:task|bead)\b", "an instruction to close a task"),
@@ -41,12 +55,6 @@ COMMAND_OUTPUT = {"board/batch.py", "board/cli.py", "board/landing.py", "board/p
                   "board/tree.py", "board/workspace.py"}
 
 
-def read(root: str, rel: str) -> str:
-    path = os.path.join(root, rel)
-    if not os.path.isfile(path): return ""
-    with open(path, encoding="utf-8") as f: return f.read()
-
-
 # --- The places the board hands text to an agent ---------------------------------------------------------------
 
 def identities(root: str) -> dict[str, str]:
@@ -55,11 +63,17 @@ def identities(root: str) -> dict[str, str]:
     return {n: r["identity"] for n, r in roles.items() if r.get("identity")}
 
 
+# The review prompt's home (prose 1.10): read by the reviewer alone, and by no task's session.
+REVIEW_PROMPT = "board/reviews.py"
+
+
 def prose_files(root: str) -> list[tuple[str, str]]:
-    """Every piece of prose an agent is given as who it is or how its craft is done: (where, text)."""
+    """Every piece of prose an agent is given as who it is, how its craft is done or how a pull request is reviewed:
+    (where, text)."""
     out = []
     for path in sorted(glob.glob(os.path.join(root, "skills", "**", "*.md"), recursive=True)):
         with open(path, encoding="utf-8") as f: out.append((os.path.relpath(path, root), f.read()))
+    out += [("%s %s" % (REVIEW_PROMPT, n), t) for n, t in text_constants(root).get(REVIEW_PROMPT, {}).items()]
     return out + [("roster.toml, %s's identity" % n, t) for n, t in identities(root).items()]
 
 

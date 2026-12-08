@@ -53,11 +53,11 @@ def c_file(s, a):
     print("%s  filed under %s" % (t, tasks.get(s, t)["parent_id"])); _warn_similar(s, a.title, t)
 
 def c_split(s, a):
-    t = tasks.split(s, a.title, _body(a), a.why, a.checked, from_task=a.from_task, needs=a.needs or ())
+    t = tasks.split(s, a.title, _body(a), a.why, a.checked, from_task=a.from_task, needs=a.needs or (), answers=a.answer or ())
     print("%s  holds the rest of %s, and waits for it" % (t, tasks.get(s, t)["parent_id"]))
 
 def c_done(s, a):
-    r = tasks.done(s, a.task, a.outcome)
+    r = tasks.done(s, a.task, a.outcome, a.answer or ())
     print("Outcome recorded." if r == "recorded" else "Closed.")
 
 def c_ask(s, a):
@@ -405,8 +405,12 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--title", required=True); body(c)
     c.add_argument("--why", required=True, help="why the work is cut here"); c.add_argument("--checked", required=True, help="what was checked before cutting")
     c.add_argument("--from", dest="from_task", metavar="TASK", help="the task being split, when not inside a session"); needs(c)
+    c.add_argument("--answer", action="append", metavar="ANSWER",
+                   help='for a task fixing a review\'s findings, one for each finding, as for done')
     c = cmd("done", c_done, "Record a task's outcome. Outside a session this closes it.")
     c.add_argument("task", nargs="?"); c.add_argument("--outcome", required=True, help="what was done, in a sentence or two")
+    c.add_argument("--answer", action="append", metavar="ANSWER",
+                   help='for a task fixing a review\'s findings, one for each finding: "<id> fixed", "<id> does not apply: <why>" or "<id> held by <task>", a task split off from the task reviewed')
     c = cmd("ask", c_ask, "Ask George a question that a task must wait for. The question is checked against his rules.")
     c.add_argument("task", nargs="?"); c.add_argument("--title", help="one plain question ending in '?'"); body(c)
     c.add_argument("--rules", action="store_true", help="print the question rules and the template")

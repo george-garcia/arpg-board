@@ -315,30 +315,94 @@ def file(store: Store, title: str, body: str, owner: str, from_task: str | None 
                        wait_on_parent=parent["status"] != "closed", repo=repo or parent["repo"])
 
 
-def split(store: Store, title: str, body: str, why: str, checked: str, from_task: str | None = None, needs=()) -> str:
-    """A session files the rest of its own task's work: same owner, and it must say why and what it checked."""
+def split(store: Store, title: str, body: str, why: str, checked: str, from_task: str | None = None, needs=(), answers=()) -> str:
+    """A session files the rest of its own task's work: same owner, and it must say why and what it checked. The
+    runner finishes a split like a done, so a session fixing a review's findings answers each of them here too."""
     from board.store import actor
     parent = get(store, _session_task(from_task))
     if parent["status"] == "closed": raise Refused("%s is closed: there is no rest of its work to split off" % parent["id"])
     title = _text("the title", title); body = _text("the body", body)
     why = _text("why the work is cut here (--why)", why); checked = _text("what was checked before cutting (--checked)", checked)
+    in_run = os.environ.get("BOARD_RUN") and os.environ.get("BOARD_TASK") == parent["id"]
+    answered = answers_to(store, parent, answers, required=bool(in_run) and parent["origin"] == "review")
     _committed(store, parent["id"]); _merges(store, parent["id"]); _checked(store, parent["id"])
-    with store.change("task.split", by=actor(), parent=parent["id"]) as (cur, d):
+    with store.change("task.split", by=actor(), parent=parent["id"], **({"answers": [list(a) for a in answered]} if answered else {})) as (cur, d):
+        _answer(cur, answered)
         tid = _insert(store, cur, d, title=title, body=body, owner=parent["owner"], origin="split", parent=parent["id"],
                       needs=needs, why=why, checked=checked, wait_on_parent=True, repo=parent["repo"])
         _declare(cur, parent["id"], "split")
         return tid
 
 
-def done(store: Store, task_id: str | None, outcome: str) -> str:
-    """Record a task's outcome. Inside a session the runner finishes the job; otherwise the task closes now."""
+ANSWER = re.compile(r"\s*(f-\w+)\s*:?\s+(fixed|does not apply|held by)\b\s*:?\s*(.*)", re.S | re.I)
+
+
+def answers_to(store: Store, t: dict, given, required: bool) -> list[tuple[str, str, str | None]]:
+    """A fixing session's answer to each finding its task was sent, by id: (finding, fixed | not | held, why or the
+    task that holds it). Held by a task is settled here: that task must exist, sit under the task the finding is on
+    and have been split off from it. Refused unless each answer is in the form and names a finding this task was
+    sent, and, when required, unless every finding it was sent has one."""
+    form = '"<id> fixed", "<id> does not apply: <why>" or "<id> held by <the split-off task that holds it>"'
+    sent = {f["id"]: f for f in store.all("SELECT id, task_id FROM findings WHERE fix_task_id = %s AND state = 'open' ORDER BY id", t["id"])}
+    out = []
+    for a in given or ():
+        m = ANSWER.fullmatch(a or "")
+        if not m: raise Refused("an answer to a finding is %s, not %r" % (form, a))
+        fid, what, rest = m.group(1), m.group(2).lower(), m.group(3).strip()
+        if fid not in sent: raise Refused("%s is not a finding %s was sent to fix%s" % (fid, t["id"], ": those are " + ", ".join(sent) if sent else ""))
+        if fid in [o[0] for o in out]: raise Refused("%s is answered twice" % fid)
+        if what == "fixed":
+            if rest: raise Refused("an answer of fixed takes nothing after it (%s): say what was done in the outcome" % fid)
+            out.append((fid, "fixed", None))
+        elif what == "does not apply":
+            if not rest: raise Refused("say why %s does not apply: \"%s does not apply: <why>\"" % (fid, fid))
+            out.append((fid, "not", rest))
+        else:
+            under = sent[fid]["task_id"]
+            child = store.one("SELECT id, parent_id, origin FROM tasks WHERE id = %s", rest)
+            if not child: raise Refused("%s is held by %r, which is no task" % (fid, rest))
+            if child["parent_id"] != under or child["origin"] != "split":
+                raise Refused("%s is not a task split off from %s, so it can't hold %s; the tasks that can are: %s" % (
+                    rest, under, fid, ", ".join(c["id"] for c in split_children(store, under)) or "none"))
+            out.append((fid, "held", child["id"]))
+    missing = [f for f in sent if f not in [o[0] for o in out]]
+    if required and missing:
+        raise Refused("answer each finding %s was sent, by its id, with --answer: %s. Not yet answered: %s" % (t["id"], form, ", ".join(missing)))
+    return out
+
+
+def split_children(store: Store, task_id: str) -> list[dict]:
+    """The tasks a task split the rest of its work into, oldest first."""
+    return store.all("SELECT id, title, body, split_why FROM tasks WHERE parent_id = %s AND origin = 'split' ORDER BY created_at, id", task_id)
+
+
+def held_findings(store: Store, task_id: str) -> list[dict]:
+    """The findings a review made on another task that a fixing session answered as held by this one, oldest first."""
+    return store.all("SELECT id, task_id, severity, text FROM findings WHERE fix_task_id = %s AND answer = 'held' ORDER BY id", task_id)
+
+
+def _answer(cur, answers) -> None:
+    """Store each answer beside its finding. A finding held by a split-off task moves to it and holds the pull
+    request no longer; fixed and does not apply stay the reviewer's to judge."""
+    for fid, what, note in answers:
+        if what == "held":
+            cur.execute("UPDATE findings SET answer = 'held', answer_note = %s, state = 'accepted', fix_task_id = %s WHERE id = %s", (note, note, fid))
+        else:
+            cur.execute("UPDATE findings SET answer = %s, answer_note = %s WHERE id = %s", (what, note, fid))
+
+
+def done(store: Store, task_id: str | None, outcome: str, answers=()) -> str:
+    """Record a task's outcome. Inside a session the runner finishes the job; otherwise the task closes now. A session
+    fixing a review's findings answers each of them (answers_to)."""
     t = get(store, _session_task(task_id)); outcome = _text("the outcome (--outcome)", outcome)
     if t["status"] == "closed": raise Refused("%s is already closed" % t["id"])
     if store.one("SELECT 1 AS x FROM questions WHERE task_id = %s AND state = 'open'", t["id"]):
         raise Refused("%s has an open question: it can't be done until George answers" % t["id"])
     in_run = os.environ.get("BOARD_RUN") and os.environ.get("BOARD_TASK") == t["id"]
+    answered = answers_to(store, t, answers, required=bool(in_run) and t["origin"] == "review")
     if in_run: _committed(store, t["id"]); _merges(store, t["id"]); _checked(store, t["id"])
-    with store.change("task.done", t["id"], closed=not in_run) as (cur, d):
+    with store.change("task.done", t["id"], closed=not in_run, **({"answers": [list(a) for a in answered]} if answered else {})) as (cur, d):
+        _answer(cur, answered)
         if in_run:
             cur.execute("UPDATE tasks SET outcome = %s WHERE id = %s", (outcome, t["id"]))
             _declare(cur, t["id"], "done")
