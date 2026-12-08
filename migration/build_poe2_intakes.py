@@ -120,11 +120,8 @@ tasks.append({"key": OWNERS_TASK, "sources": [], "parent": None, "origin": "root
     "title": "Give the 11 monsters tasks that came from Gas City their right owner",
     "owner": "producer", "status": "open", "step": None, "was": "new",
     "body": "Gas City recorded no owner for these tasks. Each was imported with a proposed owner so that it has one, and waits "
-            "on this task. For each, read the task and confirm or change its owner.
-
-"
-            + "
-".join("- %s (proposed: %s): %s" % (i, o, gc[i]["title"]) for i, _, _, o in GC_OPEN),
+            "on this task. For each, read the task and confirm or change its owner.\n\n"
+            + "\n".join("- %s (proposed: %s): %s" % (i, o, gc[i]["title"]) for i, _, _, o in GC_OPEN),
     "outcome": None, "priority_line": None, "waits": [], "created": "2026-12-07", "moved_back_from_intakes_page": False, "needs": []})
 T = {t["key"]: t for t in tasks}
 ch = collections.defaultdict(list)

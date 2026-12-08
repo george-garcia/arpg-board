@@ -4,7 +4,7 @@ Built by `migration/build_poe2_intakes.py` from the old board's archive and the 
 
 Page: **Take in PoE2's systems whole: one intake per system (22 Nov 2026)** (from `ar-bn8a`)
 
-156 tasks: 117 done, 37 open, 2 deferred. An intake's steps sit together under its first task.
+160 tasks: 117 done, 40 open, 3 deferred. An intake's steps sit together under its first task.
 
 - done `ar-b8bb` Make the intake a kind of task the tools know: its brief, its child limit, its inbox
   - done `ar-da2g` An intake's stops for you aren't counted against its child limit: keep?
@@ -15,38 +15,38 @@ Page: **Take in PoE2's systems whole: one intake per system (22 Nov 2026)** (fro
       - done `ar-p4rf` Make a free NVIDIA Developer account and download the Reflex and DLSS SDKs (hfz2, D-798)
       - done `ar-bw8x` Build PoE2's ground, grass, fade and effect-frame parts the design left unbuilt, with a chasm object and the scatte...
         - done `ar-ay7e` Build the roof fade's two load-time object checks once a tall object needs them? (bw8x, 8-D28)
-          - **OPEN** `ar-ff99` Build the roof fade's two load-time object checks as PoE2's (ay7e, D-834) [owner technical-art]
+          - **OPEN** `ar-ff99` Build the roof fade's two load-time object checks as PoE2's (ay7e, D-834) [owner technical-art; old wording]
         - done `ar-dx5b` Does a chasm's ground blend take the ground under it? (bw8x, 7-D29)
       - done `ar-en2s` Read how PoE2's PlayerTrailingGhost lags the player and copy it in place of the fog ghost's 0.5 s (hfz2, D-798; R-542)
       - done `ar-h4v9` Add NVIDIA DLSS, NVIDIA Reflex and Intel XeSS as PoE2 offers them, beside FSR 3 and NIS (hfz2, D-798)
-        - *deferred* `ar-m2qs` Tell NVIDIA before the commercial release that the game uses DLSS (h4v9) [owner george]
+        - *deferred* `ar-m2qs` Tell NVIDIA before the commercial release that the game uses DLSS (h4v9) [owner george; old wording]
         - done `ar-mpe9` DLSS through Unity's NVIDIA module and Reflex through NVAPI, not Streamline (h4v9, D-800)?
-          - **OPEN** `ar-r3t9` Mark DLSS's and Reflex's route as decided: Unity's module and NVAPI, as they ship (mpe9, D-837) [owner technical-art]
+          - **OPEN** `ar-r3t9` Mark DLSS's and Reflex's route as decided: Unity's module and NVAPI, as they ship (mpe9, D-837) [owner technical-art; old wording]
         - done `ar-y4ys` NVIDIA's marks and the vendors' notices on the splash, credits and options (h4v9)
-          - *deferred* `ar-u48x` Send NVIDIA a sample of its marks on the splash and credits, with its own RTX artwork, before any public build (y4ys) [owner george]
-        - **OPEN** `ar-rzt4` Read DLSS's, Reflex's and XeSS's fallbacks on an AMD or Intel GPU (h4v9) [owner technical-art]
+          - *deferred* `ar-u48x` Send NVIDIA a sample of its marks on the splash and credits, with its own RTX artwork, before any public build (y4ys) [owner george; old wording]
+        - **OPEN** `ar-rzt4` Read DLSS's, Reflex's and XeSS's fallbacks on an AMD or Intel GPU (h4v9) [owner technical-art; old wording]
       - done `ar-h5ds` Build PoE2's area, light and device parts the design left unbuilt: quest-flag environment rows, the six transition ... (+4 done below)
       - done `ar-h98t` Build PoE2's water parts the design left unbuilt: the ocean family, uvwater, the rocky coast, the minor wetness gra...
         - done `ar-zyt6` Four provisional choices in the water extras: the flood's phase, the pass noise, uvwater's values, empty node value...
-        - **OPEN** `ar-f7yy` Give Engine/terrain.agraph PoE2's effect order 0 [owner technical-art]
-        - **OPEN** `ar-sud2` Default HeightMapProject's ProjectionOffset to PoE2's 10 cm [owner technical-art]
-        - **OPEN** `ar-xrd4` Write the baked tiles' cell map 2 so the ocean field's grid path runs on our zones [owner level-design]
+        - **OPEN** `ar-f7yy` Give Engine/terrain.agraph PoE2's effect order 0 [owner technical-art; old wording]
+        - **OPEN** `ar-sud2` Default HeightMapProject's ProjectionOffset to PoE2's 10 cm [owner technical-art; old wording]
+        - **OPEN** `ar-xrd4` Write the baked tiles' cell map 2 so the ocean field's grid path runs on our zones [owner level-design; old wording]
       - done `ar-pr8c` Rewrite Engineering.md §10's effect collision and lighting rules to PoE2's way, with CLAUDE.md's line (hfz2, D-798)
-        - **OPEN** `ar-ttb6` Bring SkillFx.md and SkillFxBrief.md to Engineering.md §10's PoE2 collision and lighting (D-798) [owner vfx]
-      - **OPEN** `ar-xfk5` Rain on screen and rain rings on water as PoE2 draws them (hfz2, D-798; 6-D09) [owner vfx]
+        - **OPEN** `ar-ttb6` Bring SkillFx.md and SkillFxBrief.md to Engineering.md §10's PoE2 collision and lighting (D-798) [owner vfx; waits on ar-g2bu; old wording]
+      - **OPEN** `ar-xfk5` Rain on screen and rain rings on water as PoE2 draws them (hfz2, D-798; 6-D09) [owner vfx; waits on ar-g2bu; old wording]
     - done `ar-hu7f` Take the rendering design into level design: the camera's planes, roof-fade placements, water lines and ports, ligh...
     - done `ar-m7ar` Take the rendering design into lighting: the zone lighting definition as PoE2's area file, objects' light blocks, P...
       - done `ar-azy4` Keep the culverts test's player light at George's base (1.595) or copy PoE2's 1.907?
       - done `ar-f7tw` May the producer bring ArtStandards §3's lighting rows into line with the rendering rebuild (D-798)?
         - done `ar-s5hr` Bring ArtStandards §3's lighting rows into line with the rendering rebuild (f7tw)
           - done `ar-eqa5` May the producer bring ArtStandards §3's three other phrases the rendering rebuild overtook into line (s5hr)?
-          - **OPEN** `ar-kug6` Say in rulebook-decisions §1 that ArtStandards §3 now holds the restated rows (s5hr) [owner lighting]
+          - **OPEN** `ar-kug6` Say in rulebook-decisions §1 that ArtStandards §3 now holds the restated rows (s5hr) [owner lighting; old wording]
     - done `ar-ykn6` Take the rendering design into environment art: material recipes, PoE2's ground packing and water families, decal a...
       - done `ar-kj2s` Accept environment art's provisional choices from the rendering hand-over (ykn6)
-        - **OPEN** `ar-p4f9` Say George's answers on kj2s in environment art's files (kj2s, D-840) [owner environment-art]
-        - **OPEN** `ar-v3w2` Read PoE2's sewer ground materials one by one, and its decal atlases' spacing, for the culverts (kj2s items 1 and 4) [owner environment-art]
-    - **OPEN** `ar-v8de` Take the rendering design into arpg-ui: the graphics options as PoE2's [DISPLAY] keys (rt6m) [owner ui]
-    - **OPEN** `ar-wj8a` Take the rendering design into arpg-vfx's build: the bucket table, blend and effect-order keys, depth write, fades ... [owner vfx]
+        - **OPEN** `ar-p4f9` Say George's answers on kj2s in environment art's files (kj2s, D-840) [owner environment-art; old wording]
+        - **OPEN** `ar-v3w2` Read PoE2's sewer ground materials one by one, and its decal atlases' spacing, for the culverts (kj2s items 1 and 4) [owner environment-art; old wording]
+    - **OPEN** `ar-v8de` Take the rendering design into arpg-ui: the graphics options as PoE2's [DISPLAY] keys (rt6m) [owner ui; waits on ar-y62r; old wording]
+    - **OPEN** `ar-wj8a` Take the rendering design into arpg-vfx's build: the bucket table, blend and effect-order keys, depth write, fades ... [owner vfx; waits on ar-g2bu; old wording]
   - done `ar-xw57` Intake, rendering and lighting: stage D: rewrite, step D1
   - done `ar-n8rm` Intake, rendering and lighting: stage D: rewrite, step D1b
   - done `ar-wx6c` Intake, rendering and lighting: stage D: rewrite, step D1c
@@ -80,31 +80,31 @@ Page: **Take in PoE2's systems whole: one intake per system (22 Nov 2026)** (fro
     - done `ar-b5gd` Main's PlayMode suite fails on the culverts test layer set CI can't load (+2 done below)
   - done `ar-gd3n` Intake, rendering and lighting: stage D: rewrite, step D4g [priority line P2; was on the Intakes page]
   - done `ar-x1c3z` Intake, rendering and lighting: stage D: rewrite, step D4i
-  - **OPEN** `ar-rm1tg` Intake, rendering and lighting: stage D: rewrite, step D4h [owner technical-art]
+  - **OPEN** `ar-rm1tg` Intake, rendering and lighting: stage D: rewrite, step D4h [owner technical-art; waits on ar-qkb5; old wording]
 - done `ar-e7ap` Census of the whole PoE2 client: every folder, file kind and loader, each given to a system
 - done `ar-f3mf` Intake, zone generation: stage A, census
   - done `ar-ff5t` Intake, zone generation: stage B: full read
   - done `ar-wu9d` Intake, zone generation: stage C: design
     - done `ar-c8tr` Zone generation's design: the differences from PoE2 and the provisional choices (page 1 of 2)
       - done `ar-g83j` Drop the never-twice-on-one-screen pick: props drawn by weight alone, as PoE2's (D-799)
-        - **OPEN** `ar-ur8f` Re-dress the culverts' test slice scenes with g83j's placements [owner environment-art]
+        - **OPEN** `ar-ur8f` Re-dress the culverts' test slice scenes with g83j's placements [owner environment-art; old wording]
       - done `ar-mj7s` ArtStandards §1's tile and map-size lines and PIPELINE.md's zone folder follow the zone-generation rewrite (D-799) (+1 done below)
       - done `ar-nr8q` ArtStandards §2 EA17 drops its no-repeat clause (D-799)
     - done `ar-b5cz` Follow the zone-generation rewrite: ground types, scatter, no-overlap and the tile baker
       - done `ar-y5v3` Are a kit tile's plane-bake conventions (pivot at its corner, 0.1 m and 1.2 m blockers, a DoodadMask trigger) right?
-        - **OPEN** `ar-e9fk` Recheck ArtStandards §1's blocker classes against PoE2's client files (y5v3, D-841) [owner level-design]
-        - **OPEN** `ar-sre7` A kit tile's colliders say what they block, as PoE2's hulls, in place of the two heights (y5v3, D-838) [owner technical-art]
+        - **OPEN** `ar-e9fk` Recheck ArtStandards §1's blocker classes against PoE2's client files (y5v3, D-841) [owner level-design; old wording]
+        - **OPEN** `ar-sre7` A kit tile's colliders say what they block, as PoE2's hulls, in place of the two heights (y5v3, D-838) [owner technical-art; old wording]
     - done `ar-f2pf` Follow the zone-generation rewrite: packs on PoE2's point groups, feature rows, body sizes
       - done `ar-cw8z` Zone generation's population and area inputs: five provisional readings f2pf took (+1 done below)
-      - **OPEN** `ar-fu7y` Move SPEC-052's generated-zone rows onto the population on PoE2's point groups (after zone generation's D4) [owner game-design]
+      - **OPEN** `ar-fu7y` Move SPEC-052's generated-zone rows onto the population on PoE2's point groups (after zone generation's D4) [owner game-design; old wording]
     - done `ar-ux2x` Follow the zone-generation rewrite: the 2.5 m kit, dressing as PoE2's passes, the culverts test
       - done `ar-hh8f` Camera-side low walls as tile-list lines of their own orientations (kit.md K5, provisional)
-        - **OPEN** `ar-ur3q` Read how PoE2's tile lists file camera-side low walls, and set K5 by it (hh8f, D-836) [owner environment-art]
+        - **OPEN** `ar-ur3q` Read how PoE2's tile lists file camera-side low walls, and set K5 by it (hh8f, D-836) [owner environment-art; old wording]
       - done `ar-apd9` Dress the culverts' round-4 untyped rooms once the zone has its own (C5)
-        - **OPEN** `ar-g5z5` Dress the culverts' round-4 corridor tiles (.tmd) so C5 holds on every seed [owner environment-art]
+        - **OPEN** `ar-g5z5` Dress the culverts' round-4 corridor tiles (.tmd) so C5 holds on every seed [owner environment-art; old wording]
       - done `ar-j5kq` The piece catalog and the culverts' round-4 kit: the zone's ids resolved to prefabs (L-276)
         - done `ar-z8gx` Four provisional choices in the culverts' round-4 kit (camera side, solid caps, parapet, floor tiles)
-        - **OPEN** `ar-qef6` CR-004: the culverts' tile list names environment art's baked tiles and their low lines (j5kq) [owner level-design]
+        - **OPEN** `ar-qef6` CR-004: the culverts' tile list names environment art's baked tiles and their low lines (j5kq) [owner level-design; old wording]
       - done `ar-z3q6` Join environment art's culverts fragment into round 4's pack (CR-003)
     - done `ar-ze6p` Follow the zone-generation rewrite: markers on the generator's features
   - done `ar-wu2t` Intake, zone generation: stage D: rewrite, step D1
@@ -115,32 +115,32 @@ Page: **Take in PoE2's systems whole: one intake per system (22 Nov 2026)** (fro
   - done `ar-f55g` Intake, zone generation: stage D: rewrite, step D5b [priority line P2; was on the Intakes page]
   - done `ar-yup1u` Intake, zone generation: stage D: rewrite, step D5c
   - done `ar-7z5y5` Intake, zone generation: stage D: rewrite, step D5d
-  - **OPEN** `ar-xc9vf` Intake, zone generation: stage D: rewrite, step D5e [owner level-design]
+  - **OPEN** `ar-xc9vf` Intake, zone generation: stage D: rewrite, step D5e [owner level-design; old wording]
 - done `ar-xy34` Intake, monsters: stage A, census
   - done `ar-x6a6` Intake, monsters: stage B: full read
   - done `ar-z8rh` Intake, monsters: stage C: design
     - done `ar-y5cn` Monsters on PoE2's model: the design's 18 provisional choices and the differences it keeps (z8rh)
-    - **OPEN** `ar-nr92` Monsters' seam: pack points carry their ground, one placement function for a body, patrol nodes (SPEC-054 §6) [owner level-design]
+    - **OPEN** `ar-nr92` Monsters' seam: pack points carry their ground, one placement function for a body, patrol nodes (SPEC-054 §6) [owner level-design; old wording]
   - done `ar-exs6` Intake, monsters: stage D: rewrite
   - done `ar-ga7n` Intake, monsters: stage D: rewrite, step D2 [priority line P2; was on the Intakes page]
   - done `ar-lj9lf` Intake, monsters: stage D: rewrite, step D2b
-  - done `ar-dqk7l` Intake, monsters: stage D: rewrite, step D2c [also rpg-iml, rpg-dgl]
-    - **OPEN** `rpg-o2n` Add the short-stun assertion to the combo test, and correct its stun comments [owner gameplay-engineering (proposed)]
-    - **OPEN** `rpg-u9j` Confirm in the client that component values follow the object type through the variety [owner game-design (proposed)]
-    - **OPEN** `rpg-wtb` Read the order of ExecuteGEAL's duration and interval checks in the client, or list it as a kept difference [owner game-design (proposed)]
-    - **OPEN** `rpg-zot` Apply the skill's radius multiplier to ExecuteGEAL's area size [owner gameplay-engineering (proposed)]
+  - done `ar-dqk7l` Intake, monsters: stage D: rewrite, step D2c [old wording; also rpg-iml, rpg-dgl]
+    - **OPEN** `rpg-o2n` Add the short-stun assertion to the combo test, and correct its stun comments [owner gameplay-engineering (proposed); waits on new-owners]
+    - **OPEN** `rpg-u9j` Confirm in the client that component values follow the object type through the variety [owner game-design (proposed); waits on new-owners]
+    - **OPEN** `rpg-wtb` Read the order of ExecuteGEAL's duration and interval checks in the client, or list it as a kept difference [owner game-design (proposed); waits on new-owners]
+    - **OPEN** `rpg-zot` Apply the skill's radius multiplier to ExecuteGEAL's area size [owner gameplay-engineering (proposed); waits on new-owners]
   - done `rpg-9pi` Monsters D3a: the mods' apply step, buffs and auras, packs and the seam, pushing and knockback [also rpg-bka]
     - done `rpg-c3v` Finish monsters D3a: make the failing push play test pass on pull request #1233
-    - **OPEN** `rpg-8k1` Import the push keys per object type and the move's pushiness modifier [owner gameplay-engineering (proposed)]
-    - **OPEN** `rpg-du5` Give hand-made areas a walk grid so SpawnPack always places through BodyPlacement [owner level-design (proposed)]
-    - **OPEN** `rpg-y31` Follow up the D3a buff and entropy readings' open questions [owner game-design (proposed)]
-    - **OPEN** `rpg-wvo` Copy the rectangle wave's Left/Right sweep and targeting size, or keep them as differences [owner game-design (proposed)]
-    - **OPEN** `rpg-kmfa` Hook pull play test failed once on CI: a landed hit pulled her 0 m [owner gameplay-engineering (proposed)]
-    - **OPEN** `rpg-69fs` Keep kill-loot scratch allocations visible in the fight profiler [owner gameplay-engineering (proposed)]
-  - **OPEN** `rpg-59r` Monsters D3b: daemons, the 22 mod rows, minion versions, pulses and enrage as daemons and buffs [owner gameplay-engineering (proposed)]
+    - **OPEN** `rpg-8k1` Import the push keys per object type and the move's pushiness modifier [owner gameplay-engineering (proposed); waits on new-owners]
+    - **OPEN** `rpg-du5` Give hand-made areas a walk grid so SpawnPack always places through BodyPlacement [owner level-design (proposed); waits on new-owners]
+    - **OPEN** `rpg-y31` Follow up the D3a buff and entropy readings' open questions [owner game-design (proposed); waits on new-owners]
+    - **OPEN** `rpg-wvo` Copy the rectangle wave's Left/Right sweep and targeting size, or keep them as differences [owner game-design (proposed); waits on new-owners]
+    - **OPEN** `rpg-kmfa` Hook pull play test failed once on CI: a landed hit pulled her 0 m [owner gameplay-engineering (proposed); waits on new-owners]
+    - **OPEN** `rpg-69fs` Keep kill-loot scratch allocations visible in the fight profiler [owner gameplay-engineering (proposed); waits on new-owners]
+  - **OPEN** `rpg-59r` Monsters D3b: daemons, the 22 mod rows, minion versions, pulses and enrage as daemons and buffs [owner gameplay-engineering (proposed); waits on new-owners]
 - done `ar-tsk9` PoE2 sources, client first, and look it up before filing (24 Nov 2026)
   - done `ar-syf2` Write the client-first source order and the look-it-up rule into the rules and producer.py (D-803 to D-807)
-    - **OPEN** `ar-ds4g` Imagegen's ban covers every PoE2 file, the client's included (D-805) [owner imagegen]
+    - **OPEN** `ar-ds4g` Imagegen's ban covers every PoE2 file, the client's included (D-805) [owner imagegen; old wording]
       - done `ar-n7g6h` Give built tools an agent, and say why a bead with no agent can't start (ds4g)
     - done `ar-hp5u` Game design's sources follow CLAUDE.md's order, and CombatMaths records client readings (D-803, D-804)
     - done `ar-nr8z` Environment art's sources follow CLAUDE.md's order; S42's art readings checked against the client (D-803, D-805)
@@ -151,8 +151,12 @@ Page: **Take in PoE2's systems whole: one intake per system (22 Nov 2026)** (fro
     - done `ar-d5bk` poe2_dat.py reads the installed client by default and names its build (D-805)
     - done `ar-xt78` Wait on an intake's later stage, and re-point the hand-overs and waits the board audit found (D-806, D-807) (+1 done below)
 - done `ar-vuwj2` Answer George's open decisions in the tree of ar-bn8a
-  - **OPEN** `ar-nxz75` Name D-883 to D-885 and D-887 where the docs still say open question h8qy, j9fc, pq57, zyt6 [owner technical-art]
-  - **OPEN** `ar-r03ht` Name D-886 where the culverts' round-4 kit still says provisional z8gx [owner environment-art]
+  - **OPEN** `ar-nxz75` Name D-883 to D-885 and D-887 where the docs still say open question h8qy, j9fc, pq57, zyt6 [owner technical-art; old wording]
+  - **OPEN** `ar-r03ht` Name D-886 where the culverts' round-4 kit still says provisional z8gx [owner environment-art; old wording]
+- **OPEN** `ar-g2bu` Build arpg-vfx [owner vfx; old wording; from another tree, under ar-vt6u]
+- *deferred* `ar-y62r` Build arpg-ui [owner ui; old wording; from another tree, under ar-en4f]
+- **OPEN** `ar-qkb5` Lay the generated culverts test zone's floor per corner before gpn2 (t5jc) [owner technical-art; old wording; from another tree, under ar-t5jc]
+- **OPEN** `new-owners` Give the 11 monsters tasks that came from Gas City their right owner [owner producer]
 
 ## Left out
 
@@ -168,8 +172,3 @@ Page: **Take in PoE2's systems whole: one intake per system (22 Nov 2026)** (fro
 
 ## Waits on tasks outside this page
 
-- `ar-ttb6` waits on `ar-g2bu` (open): Build arpg-vfx
-- `ar-xfk5` waits on `ar-g2bu` (open): Build arpg-vfx
-- `ar-rm1tg` waits on `ar-qkb5` (open): Lay the generated culverts test zone's floor per corner before gpn2 (t5jc)
-- `ar-v8de` waits on `ar-y62r` (deferred): Build arpg-ui
-- `ar-wj8a` waits on `ar-g2bu` (open): Build arpg-vfx

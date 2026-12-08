@@ -24,6 +24,8 @@
    "waits": [],
    "created": "2026-11-22",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -44,6 +46,8 @@
    "waits": [],
    "created": "2026-11-22",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -64,6 +68,8 @@
    "waits": [],
    "created": "2026-11-22",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -84,6 +90,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -104,6 +112,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -124,6 +134,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -144,6 +156,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -164,6 +178,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -186,6 +202,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -206,6 +224,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -228,6 +248,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -248,6 +270,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -270,6 +294,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -292,6 +318,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -312,6 +340,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -332,6 +362,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -352,6 +384,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -372,6 +406,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -392,6 +428,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -412,6 +450,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -434,6 +474,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -454,6 +496,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -474,6 +518,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -494,6 +540,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -514,6 +562,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -536,6 +586,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -556,6 +608,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -578,6 +632,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -600,6 +656,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -620,6 +678,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -637,9 +697,13 @@
    "body": "Engineering.md §10's collision and lighting rules are PoE2's since `pr8c` (George, 23 Nov 2026, D-798: \"1f poe2's way, but have afpg-vfx review as well\"): particles collide mostly with a ground plane at the terrain's height, analytic shapes and the walkability field, the depth buffer rarely (Docs/Reference/PoE2/rendering/17-effects-in-the-frame.md §17.7); each element is lit or unlit as its PoE2 counterpart (57 % of PoE2's effect draws unlit, §17.8).\n\nThe skill FX plan still says the old rules: `Docs/SkillFx.md` (lines 18, 28, 88 and 166: particles collide with and settle on the depth buffer; §7 Glacial Bloom's design, lines 210, 276-277 and 349: \"Lit, not glowing\", the depth buffer while a piece moves faster than 1 m/s) and `Docs/SkillFxBrief.md`:4 (\"lit not glowing\"). Bring both to §10 as it now reads, as part of `arpg-vfx`'s design review (its hand-over `wj8a` carries D-798's note). Glacial Bloom's colliders and its ice's lighting take its PoE2 counterpart's where there is one (the extract's `.mat` graphs: `bouncegroundbox`, `bouncescenecolliderssphere`, `bouncescreendepth`; `lighting_disabled`).\n\nDone when SkillFx.md and SkillFxBrief.md say what Engineering.md §10 says on collision and lighting, with D-798 beside it.",
    "outcome": null,
    "priority_line": null,
-   "waits": [],
+   "waits": [
+    "ar-g2bu"
+   ],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -657,9 +721,13 @@
    "body": "George's answer on `hfz2` (D-798, item B): \"I want everything built even if a zone doesn't need it yet\"; \"B's everything includes the extra lines\" (George, 23 Nov 2026).\n\nThe rendering design carries PoE2's rain keys and leaves the rain effects unbuilt because `arpg-vfx` is not built (`Docs/Studio/tech/rendering_differences.md` 6-D09; D-675). Build PoE2's rain on screen (`ScreenspaceRain`) and the rain rings on water, from the area's rain keys, as PoE2's client draws them (`Docs/Reference/PoE2/rendering/13-water.md`, 17), on the design's bucket table and effect keys. The ground's `RainAdd_Ground` is technical art's (`bw8x`).\n\nDone when a zone with rain keys shows PoE2's screen rain and rings in every bundle, and 6-D09 leaves the differences list.",
    "outcome": null,
    "priority_line": null,
-   "waits": [],
+   "waits": [
+    "ar-g2bu"
+   ],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -680,6 +748,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -700,6 +770,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -720,6 +792,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -740,6 +814,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -760,6 +836,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -780,6 +858,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -800,6 +880,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -820,6 +902,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -842,6 +926,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -864,6 +950,8 @@
    "waits": [],
    "created": "2026-11-25",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -886,6 +974,8 @@
    "waits": [],
    "created": "2026-11-25",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -908,6 +998,8 @@
    "waits": [],
    "created": "2026-11-25",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -930,6 +1022,8 @@
    "waits": [],
    "created": "2026-11-25",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -950,6 +1044,8 @@
    "waits": [],
    "created": "2026-11-25",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -972,6 +1068,8 @@
    "waits": [],
    "created": "2026-11-25",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -994,6 +1092,8 @@
    "waits": [],
    "created": "2026-11-25",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1016,6 +1116,8 @@
    "waits": [],
    "created": "2026-11-26",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1038,6 +1140,8 @@
    "waits": [],
    "created": "2026-11-26",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1060,6 +1164,8 @@
    "waits": [],
    "created": "2026-11-26",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1082,6 +1188,8 @@
    "waits": [],
    "created": "2026-11-26",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1104,6 +1212,8 @@
    "waits": [],
    "created": "2026-11-26",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1126,6 +1236,8 @@
    "waits": [],
    "created": "2026-11-26",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1148,6 +1260,8 @@
    "waits": [],
    "created": "2026-11-26",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1170,6 +1284,8 @@
    "waits": [],
    "created": "2026-11-27",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1192,6 +1308,8 @@
    "waits": [],
    "created": "2026-11-27",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1214,6 +1332,8 @@
    "waits": [],
    "created": "2026-11-27",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1236,6 +1356,8 @@
    "waits": [],
    "created": "2026-11-27",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1258,6 +1380,8 @@
    "waits": [],
    "created": "2026-11-27",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1280,6 +1404,8 @@
    "waits": [],
    "created": "2026-11-27",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1302,6 +1428,8 @@
    "waits": [],
    "created": "2026-11-28",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1324,6 +1452,8 @@
    "waits": [],
    "created": "2026-11-28",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1346,6 +1476,8 @@
    "waits": [],
    "created": "2026-11-28",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1368,6 +1500,8 @@
    "waits": [],
    "created": "2026-11-28",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1390,6 +1524,8 @@
    "waits": [],
    "created": "2026-11-28",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1412,6 +1548,8 @@
    "waits": [],
    "created": "2026-11-28",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1434,6 +1572,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1454,6 +1594,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1476,6 +1618,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1496,6 +1640,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1516,6 +1662,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1536,6 +1684,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": true,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1558,6 +1708,8 @@
    "waits": [],
    "created": "2026-12-04",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1577,9 +1729,13 @@
    "body": "George approved the intake plan (`Docs/Studio/production/poe2-intake-plan.md`; D-791, D-792; `bn8a`): \"We want a full read and a full rewrite of these systems without spawning 100+ sub tasks, they should read the client which has every bit of information that extract has I think\" (George, 22 Nov 2026). This is the plan's I2, rendering (§5), with lighting inside it. It runs as **one task in five stages** (plan §3: census, full read, design, rewrite, close-out), each stage a pull request or a few, the task `started` between them with a \"Where it stopped\" note naming the stage. It runs under the plan's seven rules (§4): read the client; no child tasks, a ledger instead; a reading question is answered by reading more; copy PoE2's architecture, not only its numbers; other skills' files stay theirs; an inbox for what others find; standing orders. Its brief (`b8bb`) carries them. It waits for that brief and for the client's census (`e7ap`).\n\n**The system:** how PoE2 draws a frame: the order of its passes and buckets, its material types and shaders (ground, water, the kit's surfaces, decals, fades, mist), its lights, shadows, global light, fog and tone mapping, and its quality settings. How the ground types are laid is the zone-generation intake's; the effects' own files are `arpg-vfx`'s build.\n\n**Read so far, in slices** (`Docs/Studio/research/technical-art/` notes F, G and G1 to G5d, I, J, K, L; `Docs/Studio/production/rjw2-client-check-*.md`; lighting's note H): the 197 shader sources, the frame order and three ground steps in client code, four client checks on 22 Nov 2026, all 870 area-settings files and every object's light block. **Never read:** the 12,453 material graphs (counted only), the compiled shader caches, the frame order's sort keys and each material's depth write (note L, \"Not settled\"), the rest of the render code. **Lighting** (plan §5): the census lists lighting's file kinds too, and the read settles note H's readings marked INFERRED and the two values it could not read (`desaturation`, `gi_additional_env_light`).\n\n**Ours today:** the shader library (`Assets/Game/Art/Shaders/`: 22 includes, 13 Shader Graph templates), the renderer features and tiers (`Assets/Game/Presentation/Rendering/`, `Assets/Game/Editor/Rendering/`, `Assets/Settings/`), and the skill's references. The engine stays Unity's URP: the design is PoE2's frame rebuilt on it, each PoE2 pass, bucket and material type given one of ours, and every difference URP forces listed with its reason. PoE2's assets are never copied (D-532).\n\n**Absorbs** (plan §6): stage A reads technical art's open tasks and lists the ones that read or re-implement the renderer, each with a ledger line; the producer closes them from that list (D-793). A task that only serves a zone's content keeps running. **Skills that follow** (one hand-over task each, filed when the design merges): lighting (its rig and profiles), environment art (its materials), `arpg-vfx` (its buckets).\n\nDone when the reference `Docs/Reference/PoE2/rendering.md` holds the system as the client has it, the design and its list of differences are merged, our shaders, features and tiers are rebuilt to it with their tests and the skill's references, the absorbed tasks are closed from the ledger, and the close-out's page and hand-overs are filed.\n\n## Stage D's remaining steps: one fixed list (George, 27 Nov 2026)\n\nCopied from `h2fn` as it stood when D3d merged, D3e's cut (D3f, D3g) and D3f's (D3h) below, and D3h's note (its fourth row split in two: D3d the ground, D3e grass, decals and the ground's per-material graphs, the design's own cut, 7.9). George asked for the rest of stage D as one list planned now, each step one session and one pull request, so the chain stops\ngrowing a step at a time. A step is added only if this list proves wrong, and then this section says why. Each step's session\nreads this section, the design part it names and the files it lists; nothing else of the earlier stages.\n\n| Step | What it builds | Ledger lines | Reads | Takes |\n|---|---|---|---|---|\n| **D3c-1** | Part 6's shader side: `Water.hlsl` as `water.ffx`'s order (surface, edge ratio, Snell bend, three-step march, colour split, caustics, murk, PoE2's own lighting with the cubes before the tiled lights, mix, discards); the engine water graphs `Engine/water_flowing`, `Engine/water_default` on the material model, picked by the recipe's `shadertype` (`WaterFamily`, 0x1413d27d0), Unlit with URP's light variants (`self_lit`); the Wetness pass and `_ArpgWetnessTex` (`FrameOrderFeature.WetnessPass`, `WaterWetness.shader`, `WetnessVolume.shader`); `Wetness.hlsl`'s PoE2 nodes and the graphs `Engine/specular_wetness_mult`, `Engine/specular_wetness_mult_wspace`, `Materials/Environment/Wetness/wetness_blend` (hook 2a, `MultiplySpecularLight`, in the URP patch); `_ArpgWetness` retired; the area's water keys as PoE2's pass uniforms (`WaterAreaSettings` in `EnvironmentSettings`); the six lookups drawn in code (F10) and the grey field fallbacks; tests: `WaterFamilyTests`, `WaterUniformTests`, `WaterMarchTests`, `WaterShadingTests`, `WetnessReadTests`, `FrameOrderTests`' wetness rows, `UrpPatchTests` | R-033, R-419 to R-422, R-433, R-543, R-638 (water half), R-640, R-643, R-006, R-204, R-223, R-414, R-415 | 06-water.md 6.2 to 6.5; 13-water.md 13.4 to 13.7, 13.10; material-model.md | packages, unity |\n| **D3c-2** | Part 6's CPU side: `Game.Core` `RiverField` (PoE2's grid fluid solve, F4a) and `OceanField` (the tile-map path, F5), `WaterMarkup.ToLines` and the bake input (F6), `WaterFields.Build` in `ZoneFinish` step 4 with the per-round upload; `WaterFlow`, `FlowMaps`, `FlowMapWriter` retired; Low's six-step half-size water (Water Detail Low, F8) in `FrameOrderFeature`; `WaterSplashes`; the markers and `environments.json` | R-023, R-027, R-417, R-424, R-426, R-430, R-432, R-435, R-437, R-635 | 06-water.md 6.3 F4 to F9, 6.4; 13-water.md 13.3, 13.9; 07 §7.6 (0x142ad2780, 0x141e8db00 read first) | catalog, unity |\n| **D3c-3** | Part 6's content side: `SG_MeshWater` (family B, PoE2's graph parameters, F3); `SG_Water`, `FlowingSurface.hlsl`, `StillSurface.hlsl`, `CryptWater.shader`, `WaterRipples.cs` and the SurfaceFx water materials retired; the scene builders, the culverts' water and the example scenes moved onto recipes with a shadertype; the SurfaceFx example's last reflection probe replaced by an area file with cubes; the water tests rewritten (`StillWaterTests`, `WaterDefaultsTests`, `WaterViewRayTests`, `CulvertsWaterTests`, `GeneratedZoneWaterTests`); `water.md` rewritten; environment art's and level design's hand-overs for their water files | R-004, R-093, R-628, R-425, R-431, R-440 | 06-water.md 6.2's family-B and \"ours with no PoE2 element\" rows, 6.6 | unity |\n| **D3d** | Part 7's ground, PoE2's cell whole (done: ledger §28) | R-005, R-578, R-200, R-201, R-217, R-235, R-288, R-013i, R-663, R-544, R-545, R-673, the `_V` arrays | 07-*.md (part 7) | unity |\n| **D3e** | Part 7's per-material graphs, the masked tiles, the grass's data and Core (done: ledger §29): `Puddles_BlendGround` and `Wetness_BlendGround` on the ground's table (eight rows), the masked tiles in `GroundExampleScene`, the `.dlp` importer and `GroundScatterPattern`'s PoE2 keys (over zone generation's `DlpFormat`), `DoodadChunks`, `DoodadRecord`, `GrassDisturbers`; R-732 (the capture's hang) and R-001 on the Surface FX example | R-732, R-001, R-730, R-727, R-713 (read in part) | 07-ground-grass-decals.md 7.2, 7.3 items 3 and 7, 7.5 | unity |\n| **D3f** | Part 7's grass at run time (done: ledger §30): `GroundScatterRenderer` on one `BatchRendererGroup`, the 7 x 7 window and its placement jobs, the disturbers and the footfall hook, the doodad draw list (`draw: \"doodad\"`, `Engine/doodad`, `grass_burn`, `grass_wind`, `grass_disturbance`), the area's `ground_scale`, footprints per live chunk; `GroundScatterBatch` retired; R-024 measured, R-673 closed | R-731 and R-713 (to D3h), R-673, R-736, R-030, R-024, R-041, R-446, R-447, R-450, R-460, R-467 | 07-ground-grass-decals.md 7.2's grass rows, 7.3 items 7 and 8, 7.4, 7.5; `scatter.md` §9 | unity |\n| **D3g** | Part 7's decals (done: ledger §31): the `.atlas` importer and `DecalAtlas`, `GroundDecals` and its 7.5 m grid, caps and lock (beside zone generation's `DecalManager` adds), `GroundDecalMesh` over `GroundSurface`, `SG_GroundDecal` with its `RenderStateOverwrite` bias, `SG_ContactProjectiveDecal`, `ParallaxDecal`'s march, `HeightTerrainProject`, `ContactZBias`; tests as 7.5's decal rows | R-544's three reads (first), R-200, R-039, R-474 to R-477, R-490 | 07-ground-grass-decals.md 7.2's decal rows, 7.3 items 9 to 12, 7.4, 7.5 | unity |\n| **D3h** | Part 7's scatter on PoE2's `.mtd` lines (added by D3f, below; done: ledger §32): `GroundScatterSet` retired into the rules' material lines naming their `.dlp` layers and the ground pass's `GroundMaps.CornerLines` (each corner's picked line, the zone generator's `CornerMaterials` where it picks), placement by line (a layer where its material leads and a corner of the cell carries its line), the examples and `ZoneFinish` on it; R-731, the scatter's weights on masked tiles (the tiles' G masks in Core beside `GroundTiles`, through `GroundCorners.Weights`' user-mask delegate); R-713's read (the `srgb` flag's conversion in 0x1412c7a70's callers) | R-738, R-731, R-713 | 07-ground-grass-decals.md 7.3 items 1 and 5, 7.10; `scatter.md` §9 and §10; zone generation's `ClientFinish` and `CornerPick` (`zone-generation-design.md` §10) | unity |\n| **D4** | Part 8's fades and outlines (done: ledger §33): PoE2's roof fade (`Engine/roof_fade` behind `roofsection`, the graph flag `sideeffects`, Core's ramp, probes, fan and region keys, `RoofFadeSystem`, `RoofFadeObject`), the see-through cut (`General/SeeThroughFade`, `PlayerPositionGlobal`), the outline (`Hidden/ARPG/Outline`, `OutlineDraws` in the frame order's Outline step, `Outlinable`, `OutlineTarget`); the silhouettes, the capsule occluder fade, the hover outline, the foliage reveal and `OcclusionFader` retired | R-007, R-009, R-059, R-470 to R-473, R-480, R-482, R-484 to R-489, R-588 | 08 §8.2's §16 rows, 8.3, 8.5 tests 1 (§16), 3 to 9, 17; reference 16, 23 | unity |\n| **D4b** | Part 8's effects' frame side (added by D4, below; done: ledger §34): the effect keys (`ArpgBucket` on every effect material, each shared VFX layer's `.passes.json`), PoE2's depth-write rule with D-781's default (`FrameOrder.EffectDepthWrite`), `EffectFades.hlsl` and `DepthDistance.hlsl` (soft, no-bias, camera and noise fades, `FadeByTime`, `ContactRender`, `ContactZBias`, `cameradepthbias`, R-684's `ProjectionWithBias`), VFX outputs sorted by camera depth, the caps, the trail rule, the fixed sub-steps, `EffectSpawnDedup`; R-772, R-645 (read), R-680/R-691 (unlisted combinations moved out), R-032; tests 1 (§17), 2, 10's effect rows, 11, 16. The culling, R-567 and R-287 moved to D4d | R-645, R-684, R-680, R-032, R-691, R-268, R-652, R-020, R-060, R-094, R-772 | 08 §8.2's §17.1 to §17.10 and §17.15 rows, 8.3 Effect keys, Fades, 8.4, 8.5; reference 17 | unity, packages |\n| **D4c** | Part 8's world-space targets (added by D4, below; done: ledger §35): the wind target (`_ArpgWindTex` 512², the eight shapes, `WindEvent`, the player's Wake, `_ArpgWindVector`), the burn map (`_ArpgBurnTex`, `TerrainBurn.compute`, `AddTerrainBurn`), the walkability field (`DynamicWalkability.compute`; R-755's walkability fade on it), all in `WorldSpaceTargets` and the frame order's WorldSpace step; their readers in `Include/WorldSpaceTargets.hlsl` (the fog, R-668; the grass's burn; the shared VFX layers' `environmentwind`); R-707 read; tests 12 to 14. R-739, R-746, R-747, `MeshDecalBatch`'s retirement and the retire lines moved to D4e | R-755, R-668, R-707 | 08 §8.2's §17.11 to §17.13 rows, 8.3 Wind, Burn, Walkability, 8.5 tests 12 to 14 | unity, packages |\n| **D4d** | Part 8's dynamic culling and PoE2's debug views (added by D4b, below; done: ledger §36): `ParticleCulling` (`particles_culling_data`, the meta and tile buffers, main 128 × 64 × 512 and persistent 32 × 16 × 32), the update's `DynamicCullingOutput` as a VFX custom block in every shared layer (gpuparticles.ffx:4193-4279, read whole in D4b's session), `ParticleCullingResolve.compute` (4085-4190), `ParticleCullingController` after the frame (the budget, the two gates, `FrameTimingManager`), the option `use_dynamic_particle_culling2` (Low on, as the Deck's), the layers' `culling_prio`, `culling_tag`, `optional` and `is_persistent` read at run time (what an absent `culling_prio` means read first, R-782), an effect whose outputs are all optional not started above 0.5; R-567's placeholder Glacial Bloom scale retired onto it; R-287, PoE2's 55 debug views (`sources-debug-views.csv`: each an engine graph appended behind a debug switch, the culling, wind, burn and walkability views on D4c's and this step's targets); test 15 | R-567, R-287, R-782 | 08 §8.2's §17.5 rows, 8.3 Culling, 8.5 test 15; reference 17.5; `effects.md` EF7 | unity |\n| **D4e** | Part 8's leftovers that lean on the targets (added by D4c, below; cut, below; done: ledger §37): R-739's grass burn on PoE2's spline table (`spline_lut`'s 128 points and its keys' curve read, the flammability from the vertex before the wind, the discard in every pass through the graph's `sideeffects`), R-783 and R-792 read | R-739, R-783, R-792 | 08 8.14, 8.15; `scatter.md` §10; reference 25; ledger §35, §36 | unity |\n| **D4f** | The decals' leftovers (added by D4e's cut, below; done but for the retire lines, moved: ledger §38): R-746's lit position (the URP patch's hook for the projective and parallax decals' `positionWS`; `LightLift` with it); R-747 on the first effect decal drawn, against a capture; `MeshDecalBatch` and `SG_DecalMesh` retired onto ground decals (the SurfaceFx example, the technical showcase, the culverts' test slice, lighting's test scenes through its hand-over `m7ar`, `PerfCapture`, `MeshDecalBatchMirrorTests`); the retire lines that wait on them (R-005, R-657, R-717, R-720, R-759) | R-746, R-747, R-005, R-657, R-717, R-720, R-759 | 08 8.14 to 8.16; `decals.md` §11, §12; reference 15, 21; ledger §31, §35, §37 | unity, packages |\n| **D4g** | The effects' engine pieces moved back from `wj8a` (added by D4e's cut, below; the note \"After D4d\"; done but R-805: ledger §39): R-775's radial soft fade as a VFX-compatible output option (PoE2's `softalphaparticle` through `EffectFades.hlsl`), R-786's `air` drag toward the wind as an update option, R-776's start limits called where effects start today, R-805's group rule on VFX strips (tested on a test strip graph), R-808's optional block compiled in a real layer; each a library part with PoE2's defaults, on only where PoE2 turns it on, today's layers' look unchanged | R-775, R-776, R-786, R-808 (R-805 to D4i) | 08 8.13 to 8.16; `effects.md` EF3, EF5, EF9; reference 17.5, 17.9, 24, 25, 26; ledger §34 to §37 | unity |\n| **D4i** | The culling's particle groups on strips (added by D4g's cut, below): PoE2's group rule (reference 28.3) as passes of their own between the VFX update and the resolve: each strip member of a grouped layer records its tile, trigger and index into a group table (a strip of a `VisualEffect` its group, the instance's salt beside the strip index), a pass before the resolve arrives once a tile for each group's lead with its members' count (SPAWN + 1, COUNT + count − 1, one slot), a pass after it gives each group its verdict (culled at max(1, trunc(triggered^¼ + 0.5)) of its leads refused, `ParticleCullingRules.GroupThreshold`), the members read it at their next update; `independent_group_culling` keeps today's single path; the CPU twin, the GPU test against it, a test strip graph in `VFX_EnginePieces`'s fixtures; R-831 (the soft fade's 1.4 cm read on the depth copy) | R-805, R-831 | reference 28.3, 17.5, 26; `effects.md` EF9; ledger §36, §39; `Include/ParticleCulling.hlsl`, `WorldSpace/ParticleCullingResolve.compute` | unity |\n| **D4h** | The last surfaces PoE2 has no form of, retired (added by D4f's note, below): the splat floor, absorbed `gpn2`'s work after `qkb5` (technical art's own task, which lays the generated culverts zone per corner first): the Surface FX example's and the technical showcase's floors onto the per-corner floor, `SG_GroundLayered` and its splat template, the splat sets' `_V` arrays (R-005) and the channel-line placement (R-759); the projector decals and URP's `DecalRendererFeature` on `PC_Renderer` (R-818); `TechTestKit`'s prefabs onto recipes so `SG_KitLit` and SH2 retire (R-678, inbox `ykn6`) | R-005, R-759, R-818, R-678 | ledger §38; `ground.md` §9, §10; `decals.md` §5; `kit.md`; `gpn2`'s and `qkb5`'s files | unity |\n| **E** | The close-out: George's page (LC1 to LC4, R-670, R-681 to R-683, R-685, D3g's R-745, R-748 to R-750, and D4c's R-784, R-785), the hand-overs (environment art's with R-748, R-752, D3h's R-758 and D4f's R-819; zone generation's R-751, D3h's R-757 and D4f's R-823; game design's for R-790 and D4e's R-812), `PoE2Sources.md` (with R-795, R-796 and D4e's R-817), R-788's cost (with D4e's R-815, D4f's R-825 and R-679 on the culverts' slices), the absorbed tasks closed; the deferral audit (D4f's R-657, R-717, R-720 and R-820 read again: retired where no file uses them any more, else on George's page; R-809: every ledger line marked a difference, a seam or moved, read again, and any left undone because something was taken for temporary in a shipped system built before the intake closes); D-675's wording on George's page (R-810) | the rest | the ledger | none |\n\n**D3f's cut** (27 Nov 2026, ledger §30): the D3f row held the grass's renderer and run time and the `.mtd` lines. The renderer, the\nwindow, the disturbers, the doodad draw list and the old batch's retirement filled the session; the `.mtd` lines reach through the\nground pass's corner pick and the zone generator's `CornerMaterials` into the placement, a change of their own, so they and the two reads\nthat sit beside them (R-731, R-713) are the new **D3h**, after D3g. The burn's glow ramp (PoE2's spline table), its interpolated\nflammability and its prepass discard need part 8's burn map and go with it in **D4** (ledger R-739). D3g, D4 and E follow unchanged.\n\nR-001 (the frame's cost, level design's water read) is measured in the step that first draws water in a scene the capture players\nshoot (D3c-3), and again in E.\n\n**D3e's cut** (27 Nov 2026, ledger §29): the D3e row proved wrong in size, as D3d's did. It held the per-material graphs, the tile-mask\nexample, the grass's data and run time, and the decals; the grass's run time touches audio's footprints, `ZoneFinish`, the capture\nharness, two example scenes and five test classes, and the decals add an importer, a manager, a mesh builder and four graphs, each a\nrenderer rewrite of a session's size. D3e holds the first three and the grass's pure Core; **D3f** the grass's run time and **D3g** the\ndecals. D4 and E follow unchanged. R-578 (the wet walk) is E's: the culverts' corner floors take puddles with environment art's\n`ykn6`.\n\n**D3g's note** (28 Nov 2026, ledger §31): the D3g row held as planned and is in, whole: no cut. Its three reads changed three things\nthe list's other rows lean on: a decal has no depth bias (PoE2's is truncated to 0 on the device), the scene height map is PoE2's\n(0.25 m texels in 16-bit float, 0.5 m above 10,000 tile squares), and the ground scroll's pause is the server's instance pause. The\ndecals' cost is measured (a bucket at its cap +0.026 ms GPU on Low, +0.054 ms on Default: ledger 31d). D4 gains the\nlit position's URP hook (R-746), so it takes `packages` too.\n\n**D3h's note** (28 Nov 2026, ledger §32): the D3h row held as planned and is in, whole: no cut. Each corner keeps its picked `.mtd` line\n(`GroundMaps.CornerLines`), the ground rules write PoE2's line form (`materials` naming their `.dlp` layers, `material_names`), a zone finds\nthe layers in a `DoodadLayerSet`, and `GroundScatterSet` is gone. Which points of a cell a layer takes stays today's lead test until zone\ngeneration ports 0x142ae2e90 (R-757, in its inbox). R-713's read found no conversion of an `srgb` parameter anywhere in the client: ours\nalready matches. E's hand-overs gain R-757 (zone generation) and R-758 (environment art: the culverts' rules name no layer yet).\n\n**D4's cut** (28 Nov 2026, ledger §33): the D4 row held all of part 8, three systems a session each, as D3e's row held three. D4 took\nthe fades and outlines (reference §16), whole; the effects' frame side (§17.1 to §17.10, §17.15) is the new **D4b** and the wind, burn and\nwalkability targets (§17.11 to §17.13), with the decal and retire lines that lean on them, **D4c**. D4's reads corrected the reference's\nroof test (the screen distances shift the probes, not the box: R-762; part 23). E follows unchanged; its page gains R-763, R-765, R-767,\nits hand-overs R-769 to R-771 and R-773, R-774 to check.\n\n**D4b's cut** (28 Nov 2026, ledger §34): the D4b row held the effects' frame side and PoE2's dynamic culling, which proved a system of its own:\nits first step runs inside every VFX Graph's update as a custom block over GPU buffers its resolve writes, with a controller after the frame and\nthe option, as D3e's and D4's rows held more than a session. D4b took the keys, the depth write, the fades, the sort, the caps, the trail rule,\nthe sub-steps and the CPU spawn limits, whole; the culling is the new **D4d**, after D4c, with R-567 (the placeholder Glacial Bloom's scale,\nwhich waits on the controller) and R-287 (PoE2's debug views, which include the culling's, the wind's, the burn's and the walkability's, so\nthey follow D4c's targets). D4b's reads corrected the design twice (8.13): `ProjectionWithBias` lowers clip w and is copied exactly (R-684),\nand the Low bundle turns the culling on, as D-798's Deck block does (R-777). D4c follows unchanged; E's `arpg-vfx` hand-over (`wj8a`, filed)\ntakes R-775 and R-776.\n\n**D4c's cut** (28 Nov 2026, ledger §35): the D4c row held the three world-space targets and five more pieces: R-739's grass burn, R-746's\nlit-position hook in the URP patch, R-747 against a capture, `MeshDecalBatch`'s retirement through five scenes of three owners, and the retire\nlines that wait on it. The targets, their WorldSpace step, their readers (the fog, the grass, the particles' `environmentwind` in the VFX\nlayers, `HeightTerrainProject`) and their GPU tests against the Core twins filled the session, as D4b's row did; the rest is the new **D4e**,\nafter D4d. Its reads (reference part 25) settled the walkability mask's cell rule and the region's snap, and found the Directional's gust two\nturned copies of its axis. D4d follows unchanged; E's page gains R-784 and R-785, its hand-overs game design's (R-790), and it measures R-788.\n\n**D4d's note** (29 Nov 2026, ledger §36): the D4d row held as planned and is in, whole: no cut. PoE2's culling runs end to end on our VFX layers (the\nupdate's step as each system's last block, the resolve after URP's VFX pass, the controller from `FramePacing`), with three differences VFX Graph forces:\nadmission by key into an admit list (R-800), a culled arrival dying at its next update rather than hidden at once (R-798), and the kept count taken at\na particle's first update in a culling frame (R-799). Its reads (reference part 26) found the controller resets the aggression to 0 when either gate is\noff (R-797) and an absent `culling_prio` is Gameplay (R-782). PoE2's 55 debug views are one Core table, seven overlays and URP's Rendering Debugger\n(R-287); `debug_overlay_strength` is unreadable (R-802). D4e follows unchanged; E's page gains R-798, R-799, R-800, R-802 and R-803, E measures R-804\nwith R-788, and `wj8a`'s E checks take R-801, R-805 and R-808.\n\n**D4e's cut** (29 Nov 2026, ledger §37): the D4e row held part 8's decal and grass leftovers and the five engine pieces, three systems a session\neach, as D4c's and D4b's rows held more than one. D4e took the grass burn whole (PoE2's spline table read by running the client's builder in an\nemulator and built, PoE2's vertex colours carried to the pixel as custom interpolators, the burn's discard in every pass) and the two wind reads;\nthe decals' lit position, R-747 and `MeshDecalBatch`'s retirement with its retire lines are the new **D4f**, the effects' engine pieces the new\n**D4g**, after it. Its reads (reference part 27) found that a wind source follows its bone only when its template sets `is_attached`, so the\nplayer's Wake stays where it starts (R-783; PoE2 restarts it from animation events, R-812), and that the Jet's phase is the Explosion's (R-792).\nThe combination writer's version moved to 5 (R-816). E's hand-overs gain R-812, its PoE2Sources R-817, its measurement R-815.\n\n**D4f's note** (29 Nov 2026, ledger §38): the D4f row's first three parts are in, whole: hook 3 of the URP patch lights a pixel where its\ngraph moved it (R-746), the first effect decal drawn settles d.z's side as the scene in front (R-747), and the mesh-decal quad and its batch\nare gone, the three scenes on ground decals. Its retire lines proved not to wait on the quad: R-005 and R-759 wait on the splat floor's last\nusers, whose retirement is absorbed `gpn2`'s work with no row of its own, so the list gains **D4h**, after D4g and `qkb5`, with the projector\ndecals (R-818) and the TechTest kit's move onto recipes (R-678) beside it, the other surfaces PoE2 has no form of. R-657, R-717 and R-720 wait on\nlighting's `c4qa` and the pre-studio scenes (D-688), not ours: E's audit reads them again. E's hand-overs gain R-819 and R-823, its\nmeasurement R-825, its audit R-820 (lighting's two test scenes keep the quad's missing components until `c4qa` rebuilds them).\n\n**After D4d: the effects' engine pieces come back to D4e** (George in chat, 29 Nov 2026, ledger §36d). George: \"every skill effect in the game is temporary,\nthis only applies to skills\"; \"every water, fog, mist, decal, everything but our skills is permanent and will be shipped\". D4b and D4d had moved five\nlines to `arpg-vfx`'s hand-over `wj8a` as effect work. Read again by GGG's split, the particle engine (graphics programming, technical art here) against\neffect content (the VFX artist, every effect: skills, monsters, a torch's fire), they are ports of the client's own mechanisms, with one right answer\nwhoever types them; George: \"continue with the client copy until it has completed but keep the owner as arpg-vfx once its been built\". So D4e ports\nR-775, R-776, R-786, R-805 and R-808 as library parts, held to the client by test, on only where PoE2 turns each on, leaving today's layers' look as it\nis, and `arpg-vfx` owns them once built, with the shared graphs and their generator (`SharedVfxGraphs.cs`, `VfxGraphBuilder.cs`, its brief's\nproposal), reviews them against its references and decides where else each is used. Left to it and `[engineering]`: each effect's own values (its\nfade's centre and steepness, wind influence, culling priority: 8-D11) and an effect director. R-805 is not a platform limit, as 8.15 said: VFX\nstrips number their particles by strip, so a strip is PoE2's group. If D4e proves too large for one session, it is cut as D4c's row was, and this\nnote says where.\n\n**D4g's cut** (4 Dec 2026, ledger §39): the D4g row held as planned but for R-805. R-775 (`SG_VfxSoftSprite`, PoE2's softalphaparticle per\npixel on a VFX quad output), R-776 (`EffectStarts`: the optional rule and both CPU limits where the shared layers start), R-786 (PoE2's `air` graph\nwhole as `SharedVfxGraphs.AirBlock`, twin `AirRules`) and R-808 (the optional pass in the test layer `VFX_EnginePieces`) are in, whole, measured in the\nframe. R-805 proved a system of its own: PoE2 elects a group's tile lead and judges the group by a broadcast across the group's threads\n(`DynamicCullingPrefix`, the lifetime state's group verdict: reference 28.3), which VFX Graph's update cannot run inside a Custom HLSL block (no\nbarrier, no wave operation), so the lead's arrival and the verdict become passes over a group table between the update and the resolve, with their\nbuffers, twin, GPU test and test strip graph, a renderer rewrite of a session's size as D4d's culling was. It is the new **D4i**, after D4g and before\nD4h, with R-831 (the soft fade reads about 1.4 cm long near a face, measured in D4g's frame test). E's page gains R-830, its measurement R-833, its\nhand-overs R-832 and R-834 (`wj8a`), its PoE2Sources R-835 to R-837.\n\n## From stage D\n\n# D4h: the last surfaces PoE2 has no form of, retired\n\n**4 Dec 2026: D4i is in** (x1c3z D4i; ledger §40; design 8.19; reference 28.3 corrected): PoE2's particle groups run in the dynamic culling. A layer\nwhose keys set PoE2's `group_size` is one strip system of that many a strip; its effect reserves a range of the group table\n(`ParticleCulling.ReserveGroups`, `Game.Presentation.ParticleGroups`), each member's update writes its record (`ArpgDynamicCullingGroupMember`), and\nthe frame order's culling step runs `GroupLeads` before the resolve and `GroupVerdicts` after it (`WorldSpace/ParticleCullingResolve.compute`;\ntwin `Game.Core.ParticleGroupRules`; tests `ParticleGroupRulesTests`, `ParticleGroupsTests`, `ParticleGroupsPlayTests`; the test strip layer\n`Assets/Tests/EditorTools.Tests/Fixtures/Vfx/VFX_CullingGroups.vfx`). R-831 is closed: the soft fade's gap is the geometry's within 0.6 mm\n(`SoftFadeDepthPlayTests`); D4g's 1.4 cm was the follow camera still moving and PoE2's GI (R-846). This task is **D4h**, the fixed list's D4h row; **E**\nfollows it.\n\nWhat D4h starts from:\n\n• **The row**: the fixed list's D4h row and its ledger lines (R-005, R-759, R-818, R-678); \"D4f's note\" above (ledger §38): the splat floor retires\nonly once its last users are on the per-corner floor, which is absorbed `gpn2`'s work after `qkb5` (the generated culverts zone laid per corner,\ntechnical art's own task): the Surface FX example's and the technical showcase's floors onto the per-corner floor, `SG_GroundLayered` and its splat\ntemplate, the splat sets' `_V` arrays (R-005) and the channel-line placement (R-759); the projector decals and URP's `DecalRendererFeature` on\n`PC_Renderer` (R-818); `TechTestKit`'s prefabs onto recipes so `SG_KitLit` and SH2 retire (R-678, inbox `ykn6`).\n• **Reads**: ledger §38; `ground.md` §9, §10; `decals.md` §5; `kit.md`; `gpn2`'s and `qkb5`'s files.\n• **Waits on** `qkb5`: D4h retires the splat floor only once no zone's rules name layers or variants.\n• **What D4i leaves to keep**: the frame tests of a fade hold the follow camera still (`IsometricCamera` disabled) and read with PoE2's GI off or away\nfrom an edge (R-846); batch Unity on this desktop needs the session's display (DISPLAY=:0 and the Xwayland auth file under /run/user/1000) and rewrites\nthe heroine's three materials (restore them).\n• **Takes**: unity.\n\nThen file **E** (the close-out) with producer.py stage <id> --body-file <file>: E's page gains R-838 to R-841, its measurement R-843 (with R-788), its\nhand-overs R-844 (wj8a).",
    "outcome": null,
    "priority_line": null,
-   "waits": [],
+   "waits": [
+    "ar-qkb5"
+   ],
    "created": "2026-12-04",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1602,6 +1758,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1624,6 +1782,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1644,6 +1804,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1664,6 +1826,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1683,9 +1847,13 @@
    "body": "`arpg-ui`'s hand-over from technical art's design of our rendering rebuilt on PoE2's (stage C of the intake, `rt6m`; plan §4 rule 5). `arpg-ui` (build 7) owns screens; this is what its graphics screen takes when it is built.\n\nD1 (the chain starts at `xw57`) replaces Low, Medium and High with PoE2's `[DISPLAY]` options in the settings file (`03-device-options-post.md` §3.2, §3.3, §3.6), with three bundles Low, Medium and High reproducing today's tier table (the design's G1). The Escape menu keeps its three choices until this screen exists; D1 changes no screen beyond that. The screen then shows: the bundles; each option with PoE2's names, values and defaults (`tables/device-options.csv` in the reference); `ui_brigthness` (PoE2's spelling, kept so the key set matches); the target frame rate; dynamic particle culling (off by default, as PoE2's PC).\n\nDone when the graphics screen offers the options and bundles as the settings file holds them.\n\n## Producer's notes\n\n- **23 Nov 2026** (D-798, `hfz2`): the bundles are two (PoE2's defaults and a Low from its Steam Deck block), not three; `screenspace_effects_resolution` is in the menu at 0 to 2, default 0; the key is spelt `ui_brightness`, not PoE2's `ui_brigthness`; a `renderer_type` option is to be built (`h5ds`); DLSS, XeSS and Reflex join the upscaler options (`h4v9`).\n- **24 Nov 2026** (xt78): stage D's first pull request was split (`xw57`'s Outcome, 24 Nov 2026): `xw57` landed part 1, the frame; the `[DISPLAY]` options and bundles of part 3 are D1b, `n8rm`, and D-798 makes them two bundles, PoE2's defaults and a Low, in place of Low, Medium and High (`n8rm`'s body). Its wait is now `ck38@D1b` (flow.md FL2).",
    "outcome": null,
    "priority_line": null,
-   "waits": [],
+   "waits": [
+    "ar-y62r"
+   ],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1703,9 +1871,13 @@
    "body": "`arpg-vfx`'s hand-over from technical art's design of our rendering rebuilt on PoE2's (stage C of the intake, `rt6m`; plan §4 rule 5). For its build (`g2bu`) and its rewrite of the placeholders (`a8fq`); it takes in `g9bh` (ledger R-094): the reference `Docs/Reference/PoE2/rendering.md` §17 replaces note G's \"For arpg-vfx\" part as what the skill cites for the frame side of effects.\n\nWhat its skill and data take (parts' §N.6 \"arpg-vfx\" lines; after D1 and D4, the chain starts at `xw57`):\n1. **The frame** (part 1, `01-frame.md` §1.3 F1, F2): the bucket table every effect cites; an effect's data carries PoE2's `blend_mode` (default ForegroundAlphaBlend) and `effect_order`; VFX Graph outputs take their queue from the bucket and the effect order as `rendererPriority`; GPU outputs start at bucket 7 as PoE2's.\n2. **Effects' frame side** (part 8, `08-fades-outlines-effects.md` §8.2, §8.3): the `BlendMode` and `EffectOrder` keys, PoE2's depth-write rule (R-020's count), the soft, camera and timed fades as one include, sorted outputs, `CullingPriority`/`CullingTag`/`Optional` (dynamic culling off on every bundle), the wind (512² `_ArpgWindTex`), burn and walkability readers, trail segments; the lighting split (57 % of PoE2's draws unlit) against Engineering.md §10's \"lit, not glowing\", which stands until George decides.\n3. **Post and GI** (parts 3 and 5): bloom has no threshold, so an effect's glow is its HDR value × 0.3 × exposure; effects write no motion vectors; buckets 19 and 20 are a quarter of the render size and carry no GI; a lit effect's emission enters the GI × 20; fog cards are bucket 19.\n4. **Lights, water, ground** (parts 4, 6, 7): effects carry their own `Lights` blocks (no pool, 256 a frame); splash effects, rain and ripples are its; effect ground marks use the contact projective decal or the height projection, never ground decals; no skill disturbs grass.\n5. **Formats** (part 2): the recipe and graph formats, the `lighting_disabled` → Unlit rule, the dead-macro list.\n\nDone when the skill (once built) cites the reference's §17 and the design's bucket table, and `g9bh` is closed into it.\n\n## Producer's notes\n\n- **23 Nov 2026** (D-798, `hfz2`): effects collide and light as PoE2's (8-D06, 8-D27), not as Engineering.md §10 had it: \"1f poe2's way, but have afpg-vfx review as well\" (George); the rule's rewrite is `pr8c`. Rain on screen and rain rings are `xfk5`.",
    "outcome": null,
    "priority_line": null,
-   "waits": [],
+   "waits": [
+    "ar-g2bu"
+   ],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1726,6 +1898,8 @@
    "waits": [],
    "created": "2026-11-22",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1746,6 +1920,8 @@
    "waits": [],
    "created": "2026-11-22",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1766,6 +1942,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1786,6 +1964,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1806,6 +1986,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1826,6 +2008,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1846,6 +2030,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -1868,6 +2054,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1888,6 +2076,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1908,6 +2098,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1928,6 +2120,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1948,6 +2142,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1968,6 +2164,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -1988,6 +2186,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2010,6 +2210,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2030,6 +2232,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2050,6 +2254,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2070,6 +2276,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2092,6 +2300,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2112,6 +2322,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2132,6 +2344,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2152,6 +2366,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2172,6 +2388,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2192,6 +2410,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2214,6 +2434,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2234,6 +2456,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2256,6 +2480,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2278,6 +2504,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2300,6 +2528,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2322,6 +2552,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2344,6 +2576,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2366,6 +2600,8 @@
    "waits": [],
    "created": "2026-11-25",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2388,6 +2624,8 @@
    "waits": [],
    "created": "2026-11-25",
    "moved_back_from_intakes_page": true,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2410,6 +2648,8 @@
    "waits": [],
    "created": "2026-12-04",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2432,6 +2672,8 @@
    "waits": [],
    "created": "2026-12-04",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2454,6 +2696,8 @@
    "waits": [],
    "created": "2026-12-04",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2476,6 +2720,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2496,6 +2742,8 @@
    "waits": [],
    "created": "2026-11-22",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2516,6 +2764,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2536,6 +2786,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2556,6 +2808,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2576,6 +2830,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2598,6 +2854,8 @@
    "waits": [],
    "created": "2026-11-29",
    "moved_back_from_intakes_page": true,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2620,6 +2878,8 @@
    "waits": [],
    "created": "2026-12-04",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2644,6 +2904,8 @@
    "waits": [],
    "created": "2026-12-04",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2666,6 +2928,8 @@
    "waits": [],
    "created": "2026-11-23",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2686,6 +2950,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2706,6 +2972,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2726,6 +2994,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2746,6 +3016,8 @@
    "waits": [],
    "created": "2026-12-03",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2766,6 +3038,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2786,6 +3060,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2806,6 +3082,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2826,6 +3104,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2846,6 +3126,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2866,6 +3148,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2886,6 +3170,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2906,6 +3192,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2926,6 +3214,8 @@
    "waits": [],
    "created": "2026-11-24",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2946,6 +3236,8 @@
    "waits": [],
    "created": "2026-12-03",
    "moved_back_from_intakes_page": false,
+   "flag": null,
+   "came_from_another_tree": null,
    "needs": []
   },
   {
@@ -2966,6 +3258,8 @@
    "waits": [],
    "created": "2026-12-03",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
    "needs": [
     "unity"
    ]
@@ -2988,6 +3282,78 @@
    "waits": [],
    "created": "2026-12-03",
    "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": null,
+   "needs": [
+    "unity"
+   ]
+  },
+  {
+   "key": "ar-g2bu",
+   "sources": [
+    "ar-g2bu"
+   ],
+   "parent": null,
+   "origin": "root",
+   "title": "Build arpg-vfx",
+   "owner": "vfx",
+   "status": "open",
+   "step": null,
+   "was": "task",
+   "body": "Build `arpg-vfx` from `Docs/Studio/briefs/build-arpg-vfx.md` and `Docs/Studio/research/vfx/`. The hold lifts when the brief's PR merges. George's videos and PoE2 captures are done (12 Nov 2026): the videos in `C:\\Users\\jorge\\Videos\\claude-vfx-skill`, the captures under its `captures\\` folder as long videos, laid out as `CAPTURES.md` \"One long video is fine\" describes; ask him if they aren't there. The README's 22 decisions and E's 22 gaps, and the moments he means from Elden Ring and Expedition 33, are settled in the build's two reviews with George, not as separate tasks. The brief's test (§8) names `arpg-lighting` as a reviewer, so that step waits until lighting is built.\n\n## Producer's notes\n\n- **22 Nov 2026** (D-791, D-792): effects are taken in through this build, not a separate intake: its research is a census of PoE2's effect files in the client and a full read of them (`Docs/Studio/production/poe2-intake-plan.md` §3 stages A and B, §5 I4), starting from engineering's census of the whole client (`e7ap`). The build brief has no section saying so yet.",
+   "outcome": null,
+   "priority_line": null,
+   "waits": [],
+   "created": "2026-11-12",
+   "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": "ar-vt6u",
+   "needs": [
+    "unity"
+   ]
+  },
+  {
+   "key": "ar-y62r",
+   "sources": [
+    "ar-y62r"
+   ],
+   "parent": null,
+   "origin": "root",
+   "title": "Build arpg-ui",
+   "owner": "ui",
+   "status": "deferred",
+   "step": null,
+   "was": "task",
+   "body": "Build `arpg-ui`, `Docs/Studio/STUDIO_PLAN.md` §6 build 7, from its build brief (`Docs/Studio/briefs/build-arpg-ui.md`, written as this build's first step if it isn't there yet) and its roster entry (`Docs/Studio/ROSTER.md`, `arpg-ui`, status planned).\n\nFiled on hold, until George schedules it (D-861, 2 Dec 2026): every task waiting on `arpg-ui` being built waits on this task, so nothing alerts George while the skill is only planned. Done when the roster marks `arpg-ui` built.\n\n## Split from en4f\n\nWhy: George's answers on en4f (2 Dec 2026, D-861): a planned skill's build is filed on hold\n\nChecked: ROSTER.md (status planned), STUDIO_PLAN.md §6, Docs/Studio/briefs/ (no brief yet), the three skill gates in the city",
+   "outcome": null,
+   "priority_line": null,
+   "waits": [],
+   "created": "2026-12-02",
+   "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": "ar-en4f",
+   "needs": []
+  },
+  {
+   "key": "ar-qkb5",
+   "sources": [
+    "ar-qkb5"
+   ],
+   "parent": null,
+   "origin": "root",
+   "title": "Lay the generated culverts test zone's floor per corner before gpn2 (t5jc)",
+   "owner": "technical-art",
+   "status": "open",
+   "step": null,
+   "was": "task",
+   "body": "Environment art's `t5jc` laid the culverts test slice's floor per corner (`Docs/Act 1 scenes/waterlogged culverts/20_env_test/kit/ground_rules.json`, `validation/ground_corners_t5jc.md`). The generated culverts test zone has not been laid per corner yet: `Assets/Game/Content/Zones/WaterloggedCulvertsTest/ground_rules.json` is a copy of technical art's example `Docs/Studio/tech/examples/ground_rules_culverts_test.json` (`ZoneLayoutImport.CulvertsTestGroundRules`), still on the splat's `layers` over `GLS_CulvertsTest`, and the generated zone's shared floor is a splat-template material. Both are technical art's (its example and its test layer set) and the import's.\n\nLay it per corner: rewrite the example as ground types per corner over `GLS_CulvertsTest`'s four slices (or point the import at environment art's rules once the generated zone draws `GLS_WC_Ground`), re-import the zone (`ARPG > Level Design > Import Culverts Test Zone Layout`), and make the generated zone's floor a Material Variant of `M_Ground_Corners_Template`, so `ZoneFinish` lays its corners (`GroundCornerMaterial.Apply`). Environment art's culverts rules (`path`, a wall-foot trim, the sump's silt, increment 32, from the Apex of Filth's `materials.mtd`) are the worked example for a culvert.\n\n`gpn2` retires the splat's floor once no zone's rules name `layers` or `variants`, so it needs this first.\n\nDone when the generated culverts test zone's rules lay `types` and its floor draws per corner, with its tests (`Performance.Tests/GeneratedZoneGroundVariantTests` and the import's) passing.\n\n## Producer's notes\n\n- **20 Nov 2026** (D-750, `p94f`): a per-corner floor's ground types are to come from the tiles' corners, read before the rules (`k5dr`, `vv9j`); D-749 (`a75f`): the corner pick is to take the layout generator's stream after its last draw (`ctm6`). The rules and the fresh stream stand until those land.",
+   "outcome": null,
+   "priority_line": null,
+   "waits": [],
+   "created": "2026-11-20",
+   "moved_back_from_intakes_page": false,
+   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "came_from_another_tree": "ar-t5jc",
    "needs": [
     "unity"
    ]
@@ -3048,7 +3414,9 @@
    "body": "The monsters intake's D3b (SPEC-054 §9 table row \"D3b\", split from D3 on 7 Dec 2026; D3a merged as rpg-bka's PR). Build on D3a's buff model (Assets/Game/Core/Combat/Buffs/) and apply step (MonsterModApply):\n- daemons as hidden varieties (abstractdaemon.ot: immobile, hidden, can't be damaged/stunned/knocked back, no drops/xp, untargetable) spawned with their bearer; on-death daemons where the bearer dies (SPEC-054 §2.11; P-12);\n- the 22 rows (ledger L-026, chapter 7 §4) with their skill rows and damage by level (L-064);\n- minion versions (L-062, acceptance 13): every mod's minion version collected for the pack's minions (CODE 0x1423d2a0a);\n- L-063's rest: no_minion_revival, Last Gasp's GodmodeGhost, the mod visuals;\n- the pulses and the enrage (SPEC-053 §5.6) as daemons and buffs, numbers unchanged (today in EnemyBrain via MonsterModKept);\n- server-only buff implementations (D25); acceptance 14 and 14a.\nDone when SPEC-054 §9 gets a \"What D3b built\" section, those ledger lines are cleared, and CI's two checks pass. Read Docs/Reference/PoE2CopyWork.md and PoE2Intake.md (intake work and copy work).",
    "outcome": null,
    "priority_line": null,
-   "waits": [],
+   "waits": [
+    "new-owners"
+   ],
    "created": "2026-12-07",
    "moved_back_from_intakes_page": false,
    "needs": [],
@@ -3069,7 +3437,9 @@
    "body": "From D2c's final review (review-report-rpg-jeb.md) and final report (final-report-rpg-kom.md, \"Remaining Risks\"):\n\n\"Nonblocking test gap. The checked-in combo fixture still passes with the recovery timer release removed. The independent short-stun probe below catches that mutation. Some test comments also describe the default melee stun as 1.5 s. In this fixture the duration is 0.35 × 1.5 = 0.525 s. See MonsterComboAndComponentTests.cs:268, :277, :286, and Ailments.cs:430.\"\n\nThe review's probe: one trial, seed 42, a stun at 1.2 s lasting 0.1 s; the special roll is absent at 1.75 s and present by 1.9 s, before the original recovery ends at 2.0 s. Removing only the recovery timer release (side.BusyUntil = _time in FightSimulator.BreakAction) made that probe fail.\n\nDone when Assets/Tests/Core.Tests/MonsterComboAndComponentTests.cs has a short-stun early-release assertion that fails if the recovery timer release is removed, its stun comments say 0.525 s for this fixture, and the Core tests pass. (Also the Neon review's NEON-3.)\n\nFound by the monsters D2c run (bead rpg-iml, merged in PR #1231, 6 Dec 2026). The run recorded it in its reports but did not file it; filed on George's word, 7 Dec 2026, from the report text quoted above. The reports are local files under ~/dev/ARPG/plans/monsters-d2c/build/ and are not in git, so this bead carries what they say.",
    "outcome": null,
    "priority_line": null,
-   "waits": [],
+   "waits": [
+    "new-owners"
+   ],
    "created": "2026-12-07",
    "moved_back_from_intakes_page": false,
    "needs": [],
@@ -3090,7 +3460,9 @@
    "body": "From D2c's final report (final-report-rpg-kom.md, \"Remaining Risks\"): \"Drift recorded during review: component storage follows the object type through the variety ... Both are inferences, recorded in the review reports for a ledger follow-up.\"\n\nD2c stores a monster's component values (turn time, blend to idle, corpse sink) on the variety because they come from its object type, which was a departure from the plan's proposed holder and is INFERRED, not read.\n\nThis is copy work: follow Docs/Reference/PoE2CopyWork.md.\n\nDone when the installed client has been read to confirm or correct where component values come from, Docs/Reference/PoE2/monsters-ledger.md has a line recording the reading (CODE or INFERRED, with addresses), and the code follows it if the read shows otherwise.\n\nFound by the monsters D2c run (bead rpg-iml, merged in PR #1231, 6 Dec 2026). The run recorded it in its reports but did not file it; filed on George's word, 7 Dec 2026, from the report text quoted above. The reports are local files under ~/dev/ARPG/plans/monsters-d2c/build/ and are not in git, so this bead carries what they say.",
    "outcome": null,
    "priority_line": null,
-   "waits": [],
+   "waits": [
+    "new-owners"
+   ],
    "created": "2026-12-07",
    "moved_back_from_intakes_page": false,
    "needs": [],
@@ -3111,7 +3483,9 @@
    "body": "From D2c's final report (\"Remaining Risks\": \"ExecuteGEAL first collects on interval expiration ... an inference, recorded in the review reports for a ledger follow-up\") and the Neon review's NEON-2 (P3):\n\n\"ExecuteGealRules.Collections (Assets/Game/Core/Combat/MonsterSkills.cs, lines 499–503) marks the duration-expiry vs interval-tick order in client 0x1419d8690 as INFERRED ('the order of the two checks in 0x1419d8690 was not read') ... but SPEC-054 §3 (D28–D36) does not list this item. Today's mend has DurationMs = 0, IntervalMs = 0, so it is not exercised in gameplay. Recommended fix: either read the check order at 0x1419d8690 in the next ExecuteGEAL pass or list it in SPEC-054 §3 alongside D31–D32.\"\n\nThis is copy work: follow Docs/Reference/PoE2CopyWork.md (a reading question is answered by reading more).\n\nDone when the order of the two checks at 0x1419d8690 is read and ExecuteGealRules.Collections follows it with the reading recorded in the ledger, or, if the client truly does not hold it, it is listed in SPEC-054 §3 as a kept difference with its reason.\n\nFound by the monsters D2c run (bead rpg-iml, merged in PR #1231, 6 Dec 2026). The run recorded it in its reports but did not file it; filed on George's word, 7 Dec 2026, from the report text quoted above. The reports are local files under ~/dev/ARPG/plans/monsters-d2c/build/ and are not in git, so this bead carries what they say.",
    "outcome": null,
    "priority_line": null,
-   "waits": [],
+   "waits": [
+    "new-owners"
+   ],
    "created": "2026-12-07",
    "moved_back_from_intakes_page": false,
    "needs": [],
@@ -3132,7 +3506,9 @@
    "body": "From the Neon review of D2c, NEON-1 (P3):\n\n\"EnemyBrain.GealSize omits MonsterSkillRules.RadiusMultiplier: In Assets/Game/Gameplay/AI/EnemyBrain.Skills.cs (GealSize, lines 588–596), ExecuteGEAL area scaling applies MonsterRules.AreaRadiusMultiplier(_effects) and _meleeScale, but unlike PlanArea does not multiply by MonsterSkillRules.RadiusMultiplier(s.Damage) (active_skill_area_of_effect_radius_+%_final). Today's mend (mskill.orchard_harvester_mend) sets neither ScaleToAreaModifiers nor RadiusPercentFinal, so current behavior is unaffected. Recommended fix: pass s.Damage into GealSize and multiply by MonsterSkillRules.RadiusMultiplier(s.Damage) so future ExecuteGEAL skills honor skill-level radius modifiers.\"\n\nDone when GealSize multiplies by MonsterSkillRules.RadiusMultiplier(s.Damage) as PlanArea does, a test covers an ExecuteGEAL skill with a radius modifier, and the tests pass.\n\nFound by the monsters D2c run (bead rpg-iml, merged in PR #1231, 6 Dec 2026). The run recorded it in its reports but did not file it; filed on George's word, 7 Dec 2026, from the report text quoted above. The reports are local files under ~/dev/ARPG/plans/monsters-d2c/build/ and are not in git, so this bead carries what they say.",
    "outcome": null,
    "priority_line": null,
-   "waits": [],
+   "waits": [
+    "new-owners"
+   ],
    "created": "2026-12-07",
    "moved_back_from_intakes_page": false,
    "needs": [],
@@ -3153,7 +3529,9 @@
    "body": "SPEC-054 §3 D43 (D3a, rpg-bka): PushRules (Core) has the client's rule with both exemptions, but MonsterPushes passes no move modifier (the client sets +0x479 from the move's data at 0x141df1112, not imported), pushes Away for every monster (movement_push_direction +0x2e and the second mode +0x47c not imported per .ot), and no monster sets ignore_being_pushed / does_not_push_when_pushed (not imported), and the pushed body moves by the bodies' overlap (the shape pusher 0x141dede90 not read). Wanted: monsters_import.py reads those .ot keys per variety and the move modifier, EnemyDefinition carries them, MonsterPushes uses them; read 0x141dede90 for the push distance. Done when D43 leaves SPEC-054 §3 or names only what the client doesn't hold.",
    "outcome": null,
    "priority_line": null,
-   "waits": [],
+   "waits": [
+    "new-owners"
+   ],
    "created": "2026-12-07",
    "moved_back_from_intakes_page": false,
    "needs": [],
@@ -3174,7 +3552,9 @@
    "body": "SPEC-054 §3 D37 (D3a, rpg-bka): on a generated zone EnemySpawner.SpawnPack places each pack member by zone generation's BodyPlacement on TerrainResult.Walk (EnemySpawner.UseBodySpace); a hand-made area (AreaGenerator's non-zone path) and the proving ground have no walk grid, so they keep the NavMesh sampling (a 2.5 m disc, NavMesh.SamplePosition 2 m then 4 m). Wanted: a walk grid for those areas (zone generation's design §5.6) so every SpawnPack goes through the seam, then the NavMesh path and PackSpread deleted. Done when no SpawnPack path samples the NavMesh and D37 leaves SPEC-054 §3.",
    "outcome": null,
    "priority_line": null,
-   "waits": [],
+   "waits": [
+    "new-owners"
+   ],
    "created": "2026-12-07",
    "moved_back_from_intakes_page": false,
    "needs": [],
@@ -3195,7 +3575,9 @@
    "body": "From chapter 7 Reading 4 and chapter 9 Reading 3 (D3a, rpg-bka; client 0.5.5.10): (1) where the buff instance's +0x24 base rate comes from (not the message; follow 0x141dd0ca0); (2) how often the world entity update 0x14213fec0 runs (each frame or a tick), which sets the entropy's 101-update restart time; (3) what each of the 16 buff classes monsters reach outside mods does on the client (buffclasses_rows.py --outside); (4) who reads instance +0x30 and +0x3c (message +0x80, +0x82); (5) the action class whose table is 0x1431f6618 (stored by 0x1405de070). Also fix Tools/poe2/monsters_read/rows_actionkinds.py registry(): it picks the preload slot instead of the factory when the preload is stored after it and skips rsp-framed registrations (loose_rolls.py reads the factory from +0x10). Done when each is answered in its chapter with CODE/DATA origins, or named the server's.",
    "outcome": null,
    "priority_line": null,
-   "waits": [],
+   "waits": [
+    "new-owners"
+   ],
    "created": "2026-12-07",
    "moved_back_from_intakes_page": false,
    "needs": [],
@@ -3216,7 +3598,9 @@
    "body": "SPEC-054 §3 D44 (D3a, rpg-bka; 06-skills.md Reading 4, rect_extent.py): MonsterSkillRules.Covers now is the client's box-against-square test, but a Left/Right wave is tested as Out (the client sweeps a band L thick at aim·L/2 sideways, with a units quirk at 0x14199d2ec that covers only 0.092 of the width), and waves and the ExecuteGEAL other-index path test the body radius instead of the targeting size (+0x1fa). No rectangle row of ours uses Left/Right today. Wanted: either copy both when a row needs them, or keep D44 with that reason. Done when a rectangle row of ours with Left/Right or a wave is checked against the client's test.",
    "outcome": null,
    "priority_line": null,
-   "waits": [],
+   "waits": [
+    "new-owners"
+   ],
    "created": "2026-12-07",
    "moved_back_from_intakes_page": false,
    "needs": [],
@@ -3237,7 +3621,9 @@
    "body": "MonsterSkillsOfOursPlayTests.SPEC054_D2c_TheHookLeavesAtItsContactFliesAtItsRowsSpeedAndPullsOnlyOnAHit(True) failed once on CI: Unity run 47891033416 (PR #1233, head b0a66b3ce), \"a landed hit pulled her toward it: Expected > 1.0, But was 0.0\" at MonsterSkillsOfOursPlayTests.cs:169. The hook struck her (struck >= 0 passed) but she was not pulled. In CI's order it ran after AuraModPlayTests.ABuffTheAuraCheckDidntGiveStays and LootStreamPlayTests.T10 (test index 209; results XML in that run's unity-test-results-PlayMode artifact). Checked: alone it passes, and replaying CI's first 210 tests in order on Linux (-orderedTestListFile) it passes; the next CI run (47904983131, head 6dcf74505) passed. So it looks timing- or order-dependent. Done when the cause is found (replay that run's order on Windows, or bisect) and the test or the pull is fixed so the case can't come back, or it is shown to be a one-off with its reason.",
    "outcome": null,
    "priority_line": null,
-   "waits": [],
+   "waits": [
+    "new-owners"
+   ],
    "created": "2026-12-07",
    "moved_back_from_intakes_page": false,
    "needs": [],
@@ -3258,11 +3644,31 @@
    "body": "PR #1233 at 6dcf74505 broadens the dropped-item exemption in Assets/Tests/Performance.Tests/FightAllocationsPlayTests.cs:189 to any sampled stack containing LootGenerator.RollKill or KillScatter.Roll. A List<T> backing-array growth for KillScatter._rolled or the output list in Assets/Game/Core/Items/KillScatter.cs:76–90 is consequently classified as bytes spent creating dropped items. The fixture documents actual item creation as its allowed exception and otherwise asserts zero. Classify the actual object creation paths, including the gem constructor path, while keeping transient collection allocations accountable. Use deterministic cases to show an actual dropped gem is allowed and list growth is detected, then run the fight allocation fixture.",
    "outcome": null,
    "priority_line": null,
-   "waits": [],
+   "waits": [
+    "new-owners"
+   ],
    "created": "2026-12-07",
    "moved_back_from_intakes_page": false,
    "needs": [],
    "owner_is_a_proposal": true
+  },
+  {
+   "key": "new-owners",
+   "sources": [],
+   "parent": null,
+   "origin": "root",
+   "title": "Give the 11 monsters tasks that came from Gas City their right owner",
+   "owner": "producer",
+   "status": "open",
+   "step": null,
+   "was": "new",
+   "body": "Gas City recorded no owner for these tasks. Each was imported with a proposed owner so that it has one, and waits on this task. For each, read the task and confirm or change its owner.\n\n- rpg-59r (proposed: gameplay-engineering): Monsters D3b: daemons, the 22 mod rows, minion versions, pulses and enrage as daemons and buffs\n- rpg-o2n (proposed: gameplay-engineering): Add the short-stun assertion to the combo test, and correct its stun comments\n- rpg-u9j (proposed: game-design): Confirm in the client that component values follow the object type through the variety\n- rpg-wtb (proposed: game-design): Read the order of ExecuteGEAL's duration and interval checks in the client, or list it as a kept difference\n- rpg-zot (proposed: gameplay-engineering): Apply the skill's radius multiplier to ExecuteGEAL's area size\n- rpg-8k1 (proposed: gameplay-engineering): Import the push keys per object type and the move's pushiness modifier\n- rpg-du5 (proposed: level-design): Give hand-made areas a walk grid so SpawnPack always places through BodyPlacement\n- rpg-y31 (proposed: game-design): Follow up the D3a buff and entropy readings' open questions\n- rpg-wvo (proposed: game-design): Copy the rectangle wave's Left/Right sweep and targeting size, or keep them as differences\n- rpg-kmfa (proposed: gameplay-engineering): Hook pull play test failed once on CI: a landed hit pulled her 0 m\n- rpg-69fs (proposed: gameplay-engineering): Keep kill-loot scratch allocations visible in the fight profiler",
+   "outcome": null,
+   "priority_line": null,
+   "waits": [],
+   "created": "2026-12-07",
+   "moved_back_from_intakes_page": false,
+   "needs": []
   }
  ],
  "left_out": [
@@ -3312,36 +3718,5 @@
    "title": "RoofFadeRenderTests fails on the desktop CI runner: the roof section's [closed, 0 below it]"
   }
  ],
- "waits_on_tasks_outside_this_page": [
-  {
-   "task": "ar-ttb6",
-   "waits_on": "ar-g2bu",
-   "its_status": "open",
-   "its_title": "Build arpg-vfx"
-  },
-  {
-   "task": "ar-xfk5",
-   "waits_on": "ar-g2bu",
-   "its_status": "open",
-   "its_title": "Build arpg-vfx"
-  },
-  {
-   "task": "ar-rm1tg",
-   "waits_on": "ar-qkb5",
-   "its_status": "open",
-   "its_title": "Lay the generated culverts test zone's floor per corner before gpn2 (t5jc)"
-  },
-  {
-   "task": "ar-v8de",
-   "waits_on": "ar-y62r",
-   "its_status": "deferred",
-   "its_title": "Build arpg-ui"
-  },
-  {
-   "task": "ar-wj8a",
-   "waits_on": "ar-g2bu",
-   "its_status": "open",
-   "its_title": "Build arpg-vfx"
-  }
- ]
+ "waits_on_tasks_outside_this_page": []
 }
