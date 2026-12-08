@@ -30,6 +30,17 @@ class Commands(StoreCase):
         code, out, _ = self.run_("tree")
         self.assertIn("[Done]", out)
 
+    def test_an_old_id_works_wherever_a_task_is_named(self):
+        """spec: store 8.1"""
+        _, out, _ = self.run_("new", "--title", "Monsters D3b", "--owner", "qa", "--body", "Body."); t = out.split()[0]
+        with self.store.change("test") as (cur, _):
+            cur.execute("UPDATE tasks SET source = 'rpg-59r, rpg-bka' WHERE id = %s", (t,))
+        code, out, _ = self.run_("show", "rpg-59r"); self.assertEqual(code, 0); self.assertTrue(out.startswith(t))
+        self.assertEqual(self.run_("flag", "rpg-bka", "check", "this")[0], 0)
+        self.assertEqual(tasks.get(self.store, t)["flag"], "check this")
+        self.assertEqual(self.run_("tree", "rpg-59r")[0], 0)
+        self.assertEqual(self.run_("show", "rpg-nope")[0], 1)
+
     def test_a_refusal_exits_1_and_says_why(self):
         """spec: store 1.3"""
         code, out, err = self.run_("new", "--title", "A task", "--owner", "wizard", "--body", "Body.")

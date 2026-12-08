@@ -271,6 +271,11 @@ def main(argv=None) -> int:
     if not getattr(a, "fn", None): p.print_help(); return 2
     store = Store()
     try:
+        if a.needs_store:                          # an id from a retired board is turned into the task it became, once, here
+            for name in ("task", "target", "on", "parent", "from_task", "id"):
+                v = getattr(a, name, None)
+                if isinstance(v, str) and a.command != "rule" and v[:2] not in ("t-", "p-", "q-", "d-", "r-"):
+                    setattr(a, name, tasks.get(store, v)["id"])
         a.fn(store if a.needs_store else None, a); return 0
     except Refused as e:
         print("refused: %s" % e, file=sys.stderr); return 1
