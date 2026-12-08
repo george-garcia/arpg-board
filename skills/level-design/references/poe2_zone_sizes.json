@@ -1,0 +1,2617 @@
+{
+ "source": "the installed client, build 0.5.5.10: data/balance/worldareas.datc64, topologies.datc64, the graph files they name, their tileset configs (.tsi) and room headers (.arm); Docs/Studio/research/level-design/P_poe2_zone_size.md",
+ "build": "0.5.5.10",
+ "script": "Docs/Studio/research/level-design/P_scripts/zone_size.py",
+ "bands": {
+  "terrain": {
+   "areas": 7,
+   "route_m": {
+    "min": {
+     "m": 92.4,
+     "area": "G1_4",
+     "name": "The Grelwood"
+    },
+    "max": {
+     "m": 329.0,
+     "area": "G2_1",
+     "name": "Vastiri Outskirts"
+    }
+   },
+   "area_m2": {
+    "min": {
+     "m": 14400,
+     "area": "P1_3",
+     "name": "The Blackwood"
+    },
+    "max": {
+     "m": 119925,
+     "area": "P2_1",
+     "name": "The Khari Crossing"
+    }
+   },
+   "short_side_m": {
+    "min": {
+     "m": 112.5,
+     "area": "G1_2",
+     "name": "Clearfell"
+    },
+    "max": {
+     "m": 307.5,
+     "area": "P2_1",
+     "name": "The Khari Crossing"
+    }
+   },
+   "long_side_m": {
+    "min": {
+     "m": 120.0,
+     "area": "P1_3",
+     "name": "The Blackwood"
+    },
+    "max": {
+     "m": 390.0,
+     "area": "P2_1",
+     "name": "The Khari Crossing"
+    }
+   },
+   "route_median_m": 194.6,
+   "area_median_m2": 27225
+  },
+  "dungeon": {
+   "areas": 71,
+   "route_m": {
+    "min": {
+     "m": 75.0,
+     "area": "G1_7",
+     "name": "Cemetery of the Eternals"
+    },
+    "max": {
+     "m": 538.2,
+     "area": "G2_10_1",
+     "name": "Mawdun Quarry"
+    }
+   },
+   "area_m2": {
+    "min": {
+     "m": 12556,
+     "area": "G1_3",
+     "name": "Mud Burrow"
+    },
+    "max": {
+     "m": 182256,
+     "area": "P3_2",
+     "name": "Kriar Village"
+    }
+   },
+   "short_side_m": {
+    "min": {
+     "m": 92.5,
+     "area": "G4_8a",
+     "name": "Arastas"
+    },
+    "max": {
+     "m": 392.5,
+     "area": "P3_6",
+     "name": "Etched Ravine"
+    }
+   },
+   "long_side_m": {
+    "min": {
+     "m": 122.5,
+     "area": "G1_3",
+     "name": "Mud Burrow"
+    },
+    "max": {
+     "m": 602.5,
+     "area": "P3_2",
+     "name": "Kriar Village"
+    }
+   },
+   "route_median_m": 252.0,
+   "area_median_m2": 46994
+  }
+ },
+ "areas": {
+  "G1_1": {
+   "name": "The Riverbank",
+   "act": 1,
+   "kind": "terrain",
+   "graphs": 5,
+   "short_side_m": [
+    150.0,
+    165.0
+   ],
+   "long_side_m": [
+    165.0,
+    180.0
+   ],
+   "area_m2": [
+    24750,
+    29700
+   ],
+   "route_m": [
+    152.8,
+    188.3
+   ],
+   "route_median_m": 159.2,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G1_2": {
+   "name": "Clearfell",
+   "act": 1,
+   "kind": "terrain",
+   "graphs": 18,
+   "short_side_m": [
+    112.5,
+    150.0
+   ],
+   "long_side_m": [
+    150.0,
+    187.5
+   ],
+   "area_m2": [
+    21094,
+    24750
+   ],
+   "route_m": [
+    125.5,
+    240.6
+   ],
+   "route_median_m": 186.4,
+   "main_exit_tags": [
+    "entrance3"
+   ],
+   "left_out": null
+  },
+  "G1_3": {
+   "name": "Mud Burrow",
+   "act": 1,
+   "kind": "dungeon",
+   "graphs": 4,
+   "short_side_m": [
+    102.5,
+    102.5
+   ],
+   "long_side_m": [
+    122.5,
+    122.5
+   ],
+   "area_m2": [
+    12556,
+    12556
+   ],
+   "route_m": [
+    124.7,
+    144.7
+   ],
+   "route_median_m": 135.8,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G1_4": {
+   "name": "The Grelwood",
+   "act": 1,
+   "kind": "terrain",
+   "graphs": 12,
+   "short_side_m": [
+    180.0,
+    180.0
+   ],
+   "long_side_m": [
+    180.0,
+    180.0
+   ],
+   "area_m2": [
+    32400,
+    32400
+   ],
+   "route_m": [
+    92.4,
+    264.7
+   ],
+   "route_median_m": 178.4,
+   "main_exit_tags": [
+    "entrance3"
+   ],
+   "left_out": null
+  },
+  "G1_5": {
+   "name": "The Red Vale",
+   "act": 1,
+   "kind": "terrain",
+   "graphs": 8,
+   "short_side_m": [
+    127.5,
+    150.0
+   ],
+   "long_side_m": [
+    150.0,
+    172.5
+   ],
+   "area_m2": [
+    21038,
+    25875
+   ],
+   "route_m": [
+    185.2,
+    226.2
+   ],
+   "route_median_m": 195.4,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G1_6": {
+   "name": "The Grim Tangle",
+   "act": 1,
+   "kind": "dungeon",
+   "graphs": 4,
+   "short_side_m": [
+    137.5,
+    152.5
+   ],
+   "long_side_m": [
+    137.5,
+    167.5
+   ],
+   "area_m2": [
+    18906,
+    23256
+   ],
+   "route_m": [
+    146.7,
+    182.4
+   ],
+   "route_median_m": 162.8,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G1_7": {
+   "name": "Cemetery of the Eternals",
+   "act": 1,
+   "kind": "dungeon",
+   "graphs": 12,
+   "short_side_m": [
+    137.5,
+    152.5
+   ],
+   "long_side_m": [
+    167.5,
+    182.5
+   ],
+   "area_m2": [
+    23031,
+    25544
+   ],
+   "route_m": [
+    75.0,
+    188.1
+   ],
+   "route_median_m": 162.4,
+   "main_exit_tags": [
+    "entrance3"
+   ],
+   "left_out": null
+  },
+  "G1_8": {
+   "name": "Mausoleum of the Praetor",
+   "act": 1,
+   "kind": "dungeon",
+   "graphs": 12,
+   "short_side_m": [
+    107.5,
+    107.5
+   ],
+   "long_side_m": [
+    122.5,
+    122.5
+   ],
+   "area_m2": [
+    13169,
+    13169
+   ],
+   "route_m": [
+    89.9,
+    258.7
+   ],
+   "route_median_m": 145.5,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G1_9": {
+   "name": "Tomb of the Consort",
+   "act": 1,
+   "kind": "dungeon",
+   "graphs": 12,
+   "short_side_m": [
+    137.5,
+    152.5
+   ],
+   "long_side_m": [
+    152.5,
+    167.5
+   ],
+   "area_m2": [
+    23031,
+    23256
+   ],
+   "route_m": [
+    128.6,
+    198.4
+   ],
+   "route_median_m": 160.6,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G1_10": {
+   "name": "Root Hollow",
+   "act": 1,
+   "kind": "dungeon",
+   "graphs": 4,
+   "short_side_m": [
+    77.5,
+    77.5
+   ],
+   "long_side_m": [
+    77.5,
+    77.5
+   ],
+   "area_m2": [
+    6006,
+    6006
+   ],
+   "route_m": [
+    76.0,
+    160.9
+   ],
+   "route_median_m": 105.8,
+   "main_exit_tags": [],
+   "left_out": "boss-only arena or one hand-made room (6 nodes or fewer)"
+  },
+  "G1_11": {
+   "name": "Hunting Grounds",
+   "act": 1,
+   "kind": "dungeon",
+   "graphs": 12,
+   "short_side_m": [
+    167.5,
+    167.5
+   ],
+   "long_side_m": [
+    167.5,
+    182.5
+   ],
+   "area_m2": [
+    28056,
+    30569
+   ],
+   "route_m": [
+    109.9,
+    233.6
+   ],
+   "route_median_m": 167.4,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G1_12": {
+   "name": "Freythorn",
+   "act": 1,
+   "kind": "dungeon",
+   "graphs": 12,
+   "short_side_m": [
+    217.5,
+    217.5
+   ],
+   "long_side_m": [
+    435.0,
+    435.0
+   ],
+   "area_m2": [
+    94612,
+    94612
+   ],
+   "route_m": [
+    148.4,
+    195.3
+   ],
+   "route_median_m": 177.8,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G1_13_1": {
+   "name": "Ogham Farmlands",
+   "act": 1,
+   "kind": "dungeon",
+   "graphs": 16,
+   "short_side_m": [
+    107.5,
+    197.5
+   ],
+   "long_side_m": [
+    197.5,
+    257.5
+   ],
+   "area_m2": [
+    26069,
+    41969
+   ],
+   "route_m": [
+    182.4,
+    256.1
+   ],
+   "route_median_m": 221.4,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G1_13_2": {
+   "name": "Ogham Village",
+   "act": 1,
+   "kind": "dungeon",
+   "graphs": 12,
+   "short_side_m": [
+    152.5,
+    212.5
+   ],
+   "long_side_m": [
+    197.5,
+    257.5
+   ],
+   "area_m2": [
+    36044,
+    48344
+   ],
+   "route_m": [
+    180.3,
+    300.5
+   ],
+   "route_median_m": 221.0,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G1_14": {
+   "name": "The Manor Ramparts",
+   "act": 1,
+   "kind": "dungeon",
+   "graphs": 6,
+   "short_side_m": [
+    212.5,
+    212.5
+   ],
+   "long_side_m": [
+    227.5,
+    242.5
+   ],
+   "area_m2": [
+    48344,
+    51531
+   ],
+   "route_m": [
+    294.8,
+    368.6
+   ],
+   "route_median_m": 337.4,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G1_15": {
+   "name": "Ogham Manor",
+   "act": 1,
+   "kind": "dungeon",
+   "graphs": 16,
+   "short_side_m": [
+    167.5,
+    272.5
+   ],
+   "long_side_m": [
+    302.5,
+    482.5
+   ],
+   "area_m2": [
+    77519,
+    89369
+   ],
+   "route_m": [
+    142.1,
+    272.3
+   ],
+   "route_median_m": 202.6,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G2_1": {
+   "name": "Vastiri Outskirts",
+   "act": 2,
+   "kind": "terrain",
+   "graphs": 8,
+   "short_side_m": [
+    142.5,
+    247.5
+   ],
+   "long_side_m": [
+    232.5,
+    307.5
+   ],
+   "area_m2": [
+    38475,
+    64969
+   ],
+   "route_m": [
+    234.2,
+    329.0
+   ],
+   "route_median_m": 265.1,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G2_2": {
+   "name": "Traitor's Passage",
+   "act": 2,
+   "kind": "dungeon",
+   "graphs": 8,
+   "short_side_m": [
+    182.5,
+    182.5
+   ],
+   "long_side_m": [
+    282.5,
+    322.5
+   ],
+   "area_m2": [
+    51556,
+    58856
+   ],
+   "route_m": [
+    315.9,
+    480.1
+   ],
+   "route_median_m": 376.9,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G2_3": {
+   "name": "The Halani Gates",
+   "act": 2,
+   "kind": "dungeon",
+   "graphs": 12,
+   "short_side_m": [
+    112.5,
+    112.5
+   ],
+   "long_side_m": [
+    517.5,
+    517.5
+   ],
+   "area_m2": [
+    58219,
+    58219
+   ],
+   "route_m": [
+    264.5,
+    280.8
+   ],
+   "route_median_m": 273.3,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G2_3a": {
+   "name": "The Halani Gates",
+   "act": 2,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    107.5,
+    107.5
+   ],
+   "long_side_m": [
+    122.5,
+    122.5
+   ],
+   "area_m2": [
+    13169,
+    13169
+   ],
+   "route_m": null,
+   "route_median_m": null,
+   "main_exit_tags": [],
+   "left_out": "boss-only arena or one hand-made room (6 nodes or fewer)"
+  },
+  "G2_4_1": {
+   "name": "Keth",
+   "act": 2,
+   "kind": "dungeon",
+   "graphs": 4,
+   "short_side_m": [
+    122.5,
+    167.5
+   ],
+   "long_side_m": [
+    257.5,
+    317.5
+   ],
+   "area_m2": [
+    33381,
+    43131
+   ],
+   "route_m": [
+    172.1,
+    276.2
+   ],
+   "route_median_m": 240.2,
+   "main_exit_tags": [
+    "entrance3"
+   ],
+   "left_out": null
+  },
+  "G2_4_2": {
+   "name": "The Lost City",
+   "act": 2,
+   "kind": "dungeon",
+   "graphs": 6,
+   "short_side_m": [
+    137.5,
+    137.5
+   ],
+   "long_side_m": [
+    257.5,
+    257.5
+   ],
+   "area_m2": [
+    35406,
+    35406
+   ],
+   "route_m": [
+    194.9,
+    244.5
+   ],
+   "route_median_m": 237.4,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G2_4_3": {
+   "name": "Buried Shrines",
+   "act": 2,
+   "kind": "dungeon",
+   "graphs": 8,
+   "short_side_m": [
+    122.5,
+    142.5
+   ],
+   "long_side_m": [
+    282.5,
+    322.5
+   ],
+   "area_m2": [
+    39506,
+    45956
+   ],
+   "route_m": [
+    211.9,
+    291.2
+   ],
+   "route_median_m": 232.3,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G2_5_1": {
+   "name": "Mastodon Badlands",
+   "act": 2,
+   "kind": "dungeon",
+   "graphs": 12,
+   "short_side_m": [
+    137.5,
+    182.5
+   ],
+   "long_side_m": [
+    167.5,
+    212.5
+   ],
+   "area_m2": [
+    23031,
+    38781
+   ],
+   "route_m": [
+    187.1,
+    324.1
+   ],
+   "route_median_m": 267.1,
+   "main_exit_tags": [
+    "entrance3"
+   ],
+   "left_out": null
+  },
+  "G2_5_2": {
+   "name": "The Bone Pits",
+   "act": 2,
+   "kind": "dungeon",
+   "graphs": 4,
+   "short_side_m": [
+    115.0,
+    227.5
+   ],
+   "long_side_m": [
+    272.5,
+    340.0
+   ],
+   "area_m2": [
+    39100,
+    61994
+   ],
+   "route_m": [
+    329.6,
+    432.6
+   ],
+   "route_median_m": 369.9,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G2_6": {
+   "name": "Valley of the Titans",
+   "act": 2,
+   "kind": "dungeon",
+   "graphs": 4,
+   "short_side_m": [
+    182.5,
+    212.5
+   ],
+   "long_side_m": [
+    212.5,
+    242.5
+   ],
+   "area_m2": [
+    44256,
+    51531
+   ],
+   "route_m": [
+    169.5,
+    199.5
+   ],
+   "route_median_m": 184.3,
+   "main_exit_tags": [
+    "entrance3"
+   ],
+   "left_out": null
+  },
+  "G2_7": {
+   "name": "The Titan Grotto",
+   "act": 2,
+   "kind": "dungeon",
+   "graphs": 8,
+   "short_side_m": [
+    167.5,
+    227.5
+   ],
+   "long_side_m": [
+    212.5,
+    317.5
+   ],
+   "area_m2": [
+    38781,
+    61094
+   ],
+   "route_m": [
+    257.8,
+    349.1
+   ],
+   "route_median_m": 293.3,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G2_8": {
+   "name": "Deshar",
+   "act": 2,
+   "kind": "dungeon",
+   "graphs": 4,
+   "short_side_m": [
+    212.5,
+    212.5
+   ],
+   "long_side_m": [
+    302.5,
+    302.5
+   ],
+   "area_m2": [
+    64281,
+    64281
+   ],
+   "route_m": [
+    262.2,
+    353.0
+   ],
+   "route_median_m": 270.6,
+   "main_exit_tags": [
+    "entrance3"
+   ],
+   "left_out": null
+  },
+  "G2_9_1": {
+   "name": "Path of Mourning",
+   "act": 2,
+   "kind": "dungeon",
+   "graphs": 12,
+   "short_side_m": [
+    212.5,
+    272.5
+   ],
+   "long_side_m": [
+    272.5,
+    332.5
+   ],
+   "area_m2": [
+    66081,
+    80631
+   ],
+   "route_m": [
+    247.1,
+    319.5
+   ],
+   "route_median_m": 254.2,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G2_9_2": {
+   "name": "The Spires of Deshar",
+   "act": 2,
+   "kind": "dungeon",
+   "graphs": 4,
+   "short_side_m": [
+    302.5,
+    332.5
+   ],
+   "long_side_m": [
+    332.5,
+    392.5
+   ],
+   "area_m2": [
+    110556,
+    120531
+   ],
+   "route_m": [
+    270.0,
+    307.1
+   ],
+   "route_median_m": 288.6,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G2_10_1": {
+   "name": "Mawdun Quarry",
+   "act": 2,
+   "kind": "dungeon",
+   "graphs": 8,
+   "short_side_m": [
+    222.5,
+    222.5
+   ],
+   "long_side_m": [
+    222.5,
+    222.5
+   ],
+   "area_m2": [
+    49506,
+    49506
+   ],
+   "route_m": [
+    444.5,
+    538.2
+   ],
+   "route_median_m": 470.9,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G2_10_2": {
+   "name": "Mawdun Mine",
+   "act": 2,
+   "kind": "dungeon",
+   "graphs": 4,
+   "short_side_m": [
+    122.5,
+    182.5
+   ],
+   "long_side_m": [
+    182.5,
+    242.5
+   ],
+   "area_m2": [
+    26006,
+    33306
+   ],
+   "route_m": [
+    124.7,
+    248.5
+   ],
+   "route_median_m": 206.1,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G2_11": {
+   "name": "The Dreadnought's Wake",
+   "act": 2,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    182.5,
+    182.5
+   ],
+   "long_side_m": [
+    257.5,
+    257.5
+   ],
+   "area_m2": [
+    46994,
+    46994
+   ],
+   "route_m": [
+    106.5,
+    106.5
+   ],
+   "route_median_m": 106.5,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G2_12": {
+   "name": "Dreadnought",
+   "act": 2,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    172.5,
+    172.5
+   ],
+   "long_side_m": [
+    450.0,
+    450.0
+   ],
+   "area_m2": [
+    77625,
+    77625
+   ],
+   "route_m": [
+    130.1,
+    130.1
+   ],
+   "route_median_m": 130.1,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G2_13": {
+   "name": "Trial of the Sekhemas",
+   "act": 2,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    62.5,
+    62.5
+   ],
+   "long_side_m": [
+    102.5,
+    102.5
+   ],
+   "area_m2": [
+    6406,
+    6406
+   ],
+   "route_m": null,
+   "route_median_m": null,
+   "main_exit_tags": [],
+   "left_out": "trial (a challenge arena, not a zone)"
+  },
+  "G3_1": {
+   "name": "Sandswept Marsh",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 8,
+   "short_side_m": [
+    142.5,
+    142.5
+   ],
+   "long_side_m": [
+    255.0,
+    255.0
+   ],
+   "area_m2": [
+    36338,
+    36338
+   ],
+   "route_m": null,
+   "route_median_m": null,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": "no route in its graphs"
+  },
+  "G3_2_1": {
+   "name": "Infested Barrens",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 9,
+   "short_side_m": [
+    160.0,
+    205.0
+   ],
+   "long_side_m": [
+    205.0,
+    295.0
+   ],
+   "area_m2": [
+    42025,
+    47200
+   ],
+   "route_m": [
+    179.8,
+    299.3
+   ],
+   "route_median_m": 254.3,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G3_2_2": {
+   "name": "The Matlan Waterways",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    227.5,
+    227.5
+   ],
+   "long_side_m": [
+    302.5,
+    302.5
+   ],
+   "area_m2": [
+    68819,
+    68819
+   ],
+   "route_m": null,
+   "route_median_m": null,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": "route under half the footprint's short side: the walk is inside hand-made rooms the graph doesn't trace"
+  },
+  "G3_3": {
+   "name": "Jungle Ruins",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 8,
+   "short_side_m": [
+    205.0,
+    250.0
+   ],
+   "long_side_m": [
+    227.5,
+    295.0
+   ],
+   "area_m2": [
+    46638,
+    67112
+   ],
+   "route_m": [
+    260.5,
+    389.8
+   ],
+   "route_median_m": 362.4,
+   "main_exit_tags": [
+    "entrance2",
+    "entrance3"
+   ],
+   "left_out": null
+  },
+  "G3_4": {
+   "name": "The Venom Crypts",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 4,
+   "short_side_m": [
+    137.5,
+    152.5
+   ],
+   "long_side_m": [
+    152.5,
+    182.5
+   ],
+   "area_m2": [
+    23031,
+    25094
+   ],
+   "route_m": [
+    138.5,
+    171.0
+   ],
+   "route_median_m": 155.3,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G3_5": {
+   "name": "Chimeral Wetlands",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 20,
+   "short_side_m": [
+    137.5,
+    212.5
+   ],
+   "long_side_m": [
+    182.5,
+    257.5
+   ],
+   "area_m2": [
+    30569,
+    47894
+   ],
+   "route_m": [
+    151.5,
+    371.6
+   ],
+   "route_median_m": 206.0,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G3_6_1": {
+   "name": "Jiquani's Machinarium",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 12,
+   "short_side_m": [
+    132.5,
+    132.5
+   ],
+   "long_side_m": [
+    232.5,
+    232.5
+   ],
+   "area_m2": [
+    30806,
+    30806
+   ],
+   "route_m": [
+    204.1,
+    331.8
+   ],
+   "route_median_m": 248.7,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G3_6_2": {
+   "name": "Jiquani's Sanctum",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 4,
+   "short_side_m": [
+    142.5,
+    142.5
+   ],
+   "long_side_m": [
+    182.5,
+    182.5
+   ],
+   "area_m2": [
+    26006,
+    26006
+   ],
+   "route_m": [
+    203.2,
+    223.6
+   ],
+   "route_median_m": 223.2,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G3_7": {
+   "name": "The Azak Bog",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 4,
+   "short_side_m": [
+    107.5,
+    137.5
+   ],
+   "long_side_m": [
+    227.5,
+    242.5
+   ],
+   "area_m2": [
+    24456,
+    31281
+   ],
+   "route_m": [
+    183.3,
+    245.5
+   ],
+   "route_median_m": 219.4,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G3_8": {
+   "name": "The Drowned City",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 6,
+   "short_side_m": [
+    205.0,
+    227.5
+   ],
+   "long_side_m": [
+    317.5,
+    362.5
+   ],
+   "area_m2": [
+    65088,
+    82469
+   ],
+   "route_m": [
+    172.1,
+    301.8
+   ],
+   "route_median_m": 258.6,
+   "main_exit_tags": [
+    "entrance3"
+   ],
+   "left_out": null
+  },
+  "G3_9": {
+   "name": "The Molten Vault",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 2,
+   "short_side_m": [
+    202.5,
+    202.5
+   ],
+   "long_side_m": [
+    202.5,
+    222.5
+   ],
+   "area_m2": [
+    41006,
+    45056
+   ],
+   "route_m": null,
+   "route_median_m": null,
+   "main_exit_tags": [],
+   "left_out": "route under half the footprint's short side: the walk is inside hand-made rooms the graph doesn't trace"
+  },
+  "G3_10": {
+   "name": "The Trial of Chaos",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    90.0,
+    90.0
+   ],
+   "long_side_m": [
+    405.0,
+    405.0
+   ],
+   "area_m2": [
+    36450,
+    36450
+   ],
+   "route_m": [
+    182.0,
+    182.0
+   ],
+   "route_median_m": 182.0,
+   "main_exit_tags": [],
+   "left_out": "trial (a challenge arena, not a zone)"
+  },
+  "G3_10_Airlock": {
+   "name": "The Temple of Chaos",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    90.0,
+    90.0
+   ],
+   "long_side_m": [
+    180.0,
+    180.0
+   ],
+   "area_m2": [
+    16200,
+    16200
+   ],
+   "route_m": null,
+   "route_median_m": null,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": "trial (a challenge arena, not a zone)"
+  },
+  "G3_11": {
+   "name": "Apex of Filth",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 6,
+   "short_side_m": [
+    272.5,
+    272.5
+   ],
+   "long_side_m": [
+    362.5,
+    362.5
+   ],
+   "area_m2": [
+    98781,
+    98781
+   ],
+   "route_m": [
+    280.4,
+    329.4
+   ],
+   "route_median_m": 329.4,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G3_12": {
+   "name": "Temple of Kopec",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 8,
+   "short_side_m": [
+    165.0,
+    165.0
+   ],
+   "long_side_m": [
+    345.0,
+    345.0
+   ],
+   "area_m2": [
+    56925,
+    56925
+   ],
+   "route_m": [
+    167.4,
+    186.0
+   ],
+   "route_median_m": 176.7,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G3_14": {
+   "name": "Utzaal",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 6,
+   "short_side_m": [
+    205.0,
+    272.5
+   ],
+   "long_side_m": [
+    295.0,
+    430.0
+   ],
+   "area_m2": [
+    69700,
+    92706
+   ],
+   "route_m": [
+    189.3,
+    284.6
+   ],
+   "route_median_m": 250.2,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G3_15": {
+   "name": "Library of Kamasa",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    162.5,
+    162.5
+   ],
+   "long_side_m": [
+    172.5,
+    172.5
+   ],
+   "area_m2": [
+    28031,
+    28031
+   ],
+   "route_m": [
+    244.6,
+    244.6
+   ],
+   "route_median_m": 244.6,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G3_16": {
+   "name": "Aggorat",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 6,
+   "short_side_m": [
+    295.0,
+    295.0
+   ],
+   "long_side_m": [
+    385.0,
+    385.0
+   ],
+   "area_m2": [
+    113575,
+    113575
+   ],
+   "route_m": [
+    311.4,
+    460.6
+   ],
+   "route_median_m": 433.5,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G3_17": {
+   "name": "The Black Chambers",
+   "act": 3,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    167.5,
+    167.5
+   ],
+   "long_side_m": [
+    257.5,
+    257.5
+   ],
+   "area_m2": [
+    43131,
+    43131
+   ],
+   "route_m": [
+    241.2,
+    241.2
+   ],
+   "route_median_m": 241.2,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G4_ship": {
+   "name": "[DNT] Ship",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    55.0,
+    55.0
+   ],
+   "long_side_m": [
+    55.0,
+    55.0
+   ],
+   "area_m2": [
+    3025,
+    3025
+   ],
+   "route_m": null,
+   "route_median_m": null,
+   "main_exit_tags": [],
+   "left_out": "not in the game ([DNT])"
+  },
+  "G4_1_1": {
+   "name": "Isle of Kin",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 8,
+   "short_side_m": [
+    227.5,
+    250.0
+   ],
+   "long_side_m": [
+    295.0,
+    295.0
+   ],
+   "area_m2": [
+    67112,
+    73750
+   ],
+   "route_m": [
+    202.5,
+    356.2
+   ],
+   "route_median_m": 294.9,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G4_1_2": {
+   "name": "Volcanic Warrens",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 4,
+   "short_side_m": [
+    160.0,
+    182.5
+   ],
+   "long_side_m": [
+    205.0,
+    250.0
+   ],
+   "area_m2": [
+    37412,
+    41519
+   ],
+   "route_m": [
+    289.6,
+    328.5
+   ],
+   "route_median_m": 314.8,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G4_2_1": {
+   "name": "Kedge Bay",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 8,
+   "short_side_m": [
+    152.5,
+    272.5
+   ],
+   "long_side_m": [
+    272.5,
+    332.5
+   ],
+   "area_m2": [
+    50706,
+    90606
+   ],
+   "route_m": [
+    402.2,
+    517.6
+   ],
+   "route_median_m": 474.4,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G4_2_2": {
+   "name": "Journey's End",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 9,
+   "short_side_m": [
+    182.5,
+    272.5
+   ],
+   "long_side_m": [
+    242.5,
+    377.5
+   ],
+   "area_m2": [
+    52469,
+    78344
+   ],
+   "route_m": [
+    255.0,
+    390.0
+   ],
+   "route_median_m": 347.4,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G4_3_1": {
+   "name": "Whakapanu Island",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 8,
+   "short_side_m": [
+    227.5,
+    272.5
+   ],
+   "long_side_m": [
+    272.5,
+    302.5
+   ],
+   "area_m2": [
+    65406,
+    77894
+   ],
+   "route_m": [
+    151.2,
+    352.0
+   ],
+   "route_median_m": 319.2,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G4_3_2": {
+   "name": "Singing Caverns",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 4,
+   "short_side_m": [
+    182.5,
+    182.5
+   ],
+   "long_side_m": [
+    182.5,
+    257.5
+   ],
+   "area_m2": [
+    33306,
+    46994
+   ],
+   "route_m": [
+    190.8,
+    251.0
+   ],
+   "route_median_m": 207.2,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G4_4_1": {
+   "name": "Eye of Hinekora",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    227.5,
+    227.5
+   ],
+   "long_side_m": [
+    482.5,
+    482.5
+   ],
+   "area_m2": [
+    109769,
+    109769
+   ],
+   "route_m": [
+    330.9,
+    330.9
+   ],
+   "route_median_m": 330.9,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G4_4_2": {
+   "name": "Halls of the Dead",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    182.5,
+    182.5
+   ],
+   "long_side_m": [
+    182.5,
+    182.5
+   ],
+   "area_m2": [
+    33306,
+    33306
+   ],
+   "route_m": null,
+   "route_median_m": null,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": "route under half the footprint's short side: the walk is inside hand-made rooms the graph doesn't trace"
+  },
+  "G4_4_3": {
+   "name": "Trial of the Ancestors",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    152.5,
+    152.5
+   ],
+   "long_side_m": [
+    152.5,
+    152.5
+   ],
+   "area_m2": [
+    23256,
+    23256
+   ],
+   "route_m": null,
+   "route_median_m": null,
+   "main_exit_tags": [],
+   "left_out": "trial (a challenge arena, not a zone)"
+  },
+  "G4_5_1": {
+   "name": "Abandoned Prison",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 4,
+   "short_side_m": [
+    182.5,
+    227.5
+   ],
+   "long_side_m": [
+    227.5,
+    257.5
+   ],
+   "area_m2": [
+    41519,
+    58581
+   ],
+   "route_m": [
+    386.0,
+    471.0
+   ],
+   "route_median_m": 435.8,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G4_5_2": {
+   "name": "Solitary Confinement",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 5,
+   "short_side_m": [
+    242.5,
+    257.5
+   ],
+   "long_side_m": [
+    317.5,
+    332.5
+   ],
+   "area_m2": [
+    76994,
+    81756
+   ],
+   "route_m": [
+    274.6,
+    426.5
+   ],
+   "route_median_m": 291.2,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G4_6": {
+   "name": "[DNT-UNUSED] Vahi Loa",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    200.0,
+    200.0
+   ],
+   "long_side_m": [
+    412.5,
+    412.5
+   ],
+   "area_m2": [
+    82500,
+    82500
+   ],
+   "route_m": [
+    209.6,
+    209.6
+   ],
+   "route_median_m": 209.6,
+   "main_exit_tags": [],
+   "left_out": "not in the game ([DNT])"
+  },
+  "G4_7": {
+   "name": "Shrike Island",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 8,
+   "short_side_m": [
+    340.0,
+    377.5
+   ],
+   "long_side_m": [
+    377.5,
+    415.0
+   ],
+   "area_m2": [
+    128350,
+    156662
+   ],
+   "route_m": [
+    383.9,
+    511.3
+   ],
+   "route_median_m": 436.3,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G4_8a": {
+   "name": "Arastas",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    92.5,
+    92.5
+   ],
+   "long_side_m": [
+    152.5,
+    152.5
+   ],
+   "area_m2": [
+    14106,
+    14106
+   ],
+   "route_m": [
+    150.0,
+    150.0
+   ],
+   "route_median_m": 150.0,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G4_8b": {
+   "name": "Arastas",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 3,
+   "short_side_m": [
+    227.5,
+    257.5
+   ],
+   "long_side_m": [
+    242.5,
+    302.5
+   ],
+   "area_m2": [
+    58806,
+    77894
+   ],
+   "route_m": [
+    309.4,
+    394.3
+   ],
+   "route_median_m": 379.3,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "G4_9_": {
+   "name": "Isle of Decay",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    242.5,
+    242.5
+   ],
+   "long_side_m": [
+    272.5,
+    272.5
+   ],
+   "area_m2": [
+    66081,
+    66081
+   ],
+   "route_m": [
+    423.0,
+    423.0
+   ],
+   "route_median_m": 423.0,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G4_10": {
+   "name": "The Excavation",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 5,
+   "short_side_m": [
+    152.5,
+    302.5
+   ],
+   "long_side_m": [
+    212.5,
+    362.5
+   ],
+   "area_m2": [
+    45156,
+    91506
+   ],
+   "route_m": [
+    266.6,
+    344.2
+   ],
+   "route_median_m": 319.5,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G4_11_1a": {
+   "name": "Ngakanu",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    122.5,
+    122.5
+   ],
+   "long_side_m": [
+    182.5,
+    182.5
+   ],
+   "area_m2": [
+    22356,
+    22356
+   ],
+   "route_m": null,
+   "route_median_m": null,
+   "main_exit_tags": [],
+   "left_out": "no route in its graphs"
+  },
+  "G4_11_1b": {
+   "name": "Ngakanu",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 4,
+   "short_side_m": [
+    152.5,
+    212.5
+   ],
+   "long_side_m": [
+    287.5,
+    347.5
+   ],
+   "area_m2": [
+    52994,
+    70656
+   ],
+   "route_m": null,
+   "route_median_m": null,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": "no route in its graphs"
+  },
+  "G4_11_2": {
+   "name": "Heart of the Tribe",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 3,
+   "short_side_m": [
+    337.5,
+    375.0
+   ],
+   "long_side_m": [
+    412.5,
+    412.5
+   ],
+   "area_m2": [
+    139219,
+    154688
+   ],
+   "route_m": [
+    309.1,
+    361.9
+   ],
+   "route_median_m": 314.9,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "G4_12": {
+   "name": "[DNT-UNUSED] Precursor Forge",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    272.5,
+    272.5
+   ],
+   "long_side_m": [
+    272.5,
+    272.5
+   ],
+   "area_m2": [
+    74256,
+    74256
+   ],
+   "route_m": [
+    397.1,
+    397.1
+   ],
+   "route_median_m": 397.1,
+   "main_exit_tags": [],
+   "left_out": "not in the game ([DNT])"
+  },
+  "G4_13": {
+   "name": "Plunder's Point",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    190.0,
+    190.0
+   ],
+   "long_side_m": [
+    227.5,
+    227.5
+   ],
+   "area_m2": [
+    43225,
+    43225
+   ],
+   "route_m": null,
+   "route_median_m": null,
+   "main_exit_tags": [],
+   "left_out": "boss-only arena or one hand-made room (6 nodes or fewer)"
+  },
+  "G4_14": {
+   "name": "Brinerot Cove",
+   "act": 4,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    242.5,
+    242.5
+   ],
+   "long_side_m": [
+    332.5,
+    332.5
+   ],
+   "area_m2": [
+    80631,
+    80631
+   ],
+   "route_m": null,
+   "route_median_m": null,
+   "main_exit_tags": [],
+   "left_out": "no route in its graphs"
+  },
+  "P1_1": {
+   "name": "Scorched Farmlands",
+   "act": 6,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    152.5,
+    152.5
+   ],
+   "long_side_m": [
+    242.5,
+    242.5
+   ],
+   "area_m2": [
+    36981,
+    36981
+   ],
+   "route_m": [
+    159.8,
+    159.8
+   ],
+   "route_median_m": 159.8,
+   "main_exit_tags": [
+    "entrance3"
+   ],
+   "left_out": null
+  },
+  "P1_2": {
+   "name": "Stones of Serle",
+   "act": 6,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    107.5,
+    107.5
+   ],
+   "long_side_m": [
+    167.5,
+    167.5
+   ],
+   "area_m2": [
+    18006,
+    18006
+   ],
+   "route_m": [
+    194.1,
+    194.1
+   ],
+   "route_median_m": 194.1,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "P1_3": {
+   "name": "The Blackwood",
+   "act": 6,
+   "kind": "terrain",
+   "graphs": 1,
+   "short_side_m": [
+    120.0,
+    120.0
+   ],
+   "long_side_m": [
+    120.0,
+    120.0
+   ],
+   "area_m2": [
+    14400,
+    14400
+   ],
+   "route_m": [
+    194.6,
+    194.6
+   ],
+   "route_median_m": 194.6,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "P1_4": {
+   "name": "Holten",
+   "act": 6,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    182.5,
+    182.5
+   ],
+   "long_side_m": [
+    242.5,
+    242.5
+   ],
+   "area_m2": [
+    44256,
+    44256
+   ],
+   "route_m": [
+    264.9,
+    264.9
+   ],
+   "route_median_m": 264.9,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "P1_5": {
+   "name": "Wolvenhold",
+   "act": 6,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    202.5,
+    202.5
+   ],
+   "long_side_m": [
+    202.5,
+    202.5
+   ],
+   "area_m2": [
+    41006,
+    41006
+   ],
+   "route_m": [
+    160.0,
+    160.0
+   ],
+   "route_median_m": 160.0,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "P1_6": {
+   "name": "Holten Estate",
+   "act": 6,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    152.5,
+    152.5
+   ],
+   "long_side_m": [
+    287.5,
+    287.5
+   ],
+   "area_m2": [
+    43844,
+    43844
+   ],
+   "route_m": [
+    155.0,
+    155.0
+   ],
+   "route_median_m": 155.0,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "P2_1": {
+   "name": "The Khari Crossing",
+   "act": 6,
+   "kind": "terrain",
+   "graphs": 1,
+   "short_side_m": [
+    307.5,
+    307.5
+   ],
+   "long_side_m": [
+    390.0,
+    390.0
+   ],
+   "area_m2": [
+    119925,
+    119925
+   ],
+   "route_m": [
+    277.8,
+    277.8
+   ],
+   "route_median_m": 277.8,
+   "main_exit_tags": [
+    "entrance5"
+   ],
+   "left_out": null
+  },
+  "P2_2": {
+   "name": "Pools of Khatal",
+   "act": 6,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    167.5,
+    167.5
+   ],
+   "long_side_m": [
+    197.5,
+    197.5
+   ],
+   "area_m2": [
+    33081,
+    33081
+   ],
+   "route_m": [
+    212.4,
+    212.4
+   ],
+   "route_median_m": 212.4,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "P2_3": {
+   "name": "Sel Khari Sanctuary",
+   "act": 6,
+   "kind": "dungeon",
+   "graphs": 2,
+   "short_side_m": [
+    115.0,
+    115.0
+   ],
+   "long_side_m": [
+    205.0,
+    205.0
+   ],
+   "area_m2": [
+    23575,
+    23575
+   ],
+   "route_m": null,
+   "route_median_m": null,
+   "main_exit_tags": [],
+   "left_out": "route under half the footprint's short side: the walk is inside hand-made rooms the graph doesn't trace"
+  },
+  "P2_4": {
+   "name": "[DNT] River Barrens",
+   "act": 6,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    225.0,
+    225.0
+   ],
+   "long_side_m": [
+    262.5,
+    262.5
+   ],
+   "area_m2": [
+    59062,
+    59062
+   ],
+   "route_m": [
+    511.9,
+    511.9
+   ],
+   "route_median_m": 511.9,
+   "main_exit_tags": [],
+   "left_out": "not in the game ([DNT])"
+  },
+  "P2_5": {
+   "name": "The Galai Gates",
+   "act": 6,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    152.5,
+    152.5
+   ],
+   "long_side_m": [
+    332.5,
+    332.5
+   ],
+   "area_m2": [
+    50706,
+    50706
+   ],
+   "route_m": [
+    252.0,
+    252.0
+   ],
+   "route_median_m": 252.0,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "P2_6": {
+   "name": "Qimah",
+   "act": 6,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    160.0,
+    160.0
+   ],
+   "long_side_m": [
+    250.0,
+    250.0
+   ],
+   "area_m2": [
+    40000,
+    40000
+   ],
+   "route_m": [
+    207.8,
+    207.8
+   ],
+   "route_median_m": 207.8,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "P2_7": {
+   "name": "Qimah Reservoir",
+   "act": 6,
+   "kind": "dungeon",
+   "graphs": 4,
+   "short_side_m": [
+    152.5,
+    197.5
+   ],
+   "long_side_m": [
+    272.5,
+    317.5
+   ],
+   "area_m2": [
+    45644,
+    53819
+   ],
+   "route_m": [
+    405.0,
+    405.0
+   ],
+   "route_median_m": 405.0,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "P3_1": {
+   "name": "Ashen Forest",
+   "act": 6,
+   "kind": "dungeon",
+   "graphs": 4,
+   "short_side_m": [
+    137.5,
+    160.0
+   ],
+   "long_side_m": [
+    160.0,
+    205.0
+   ],
+   "area_m2": [
+    22000,
+    28188
+   ],
+   "route_m": [
+    274.7,
+    320.9
+   ],
+   "route_median_m": 284.6,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "P3_2": {
+   "name": "Kriar Village",
+   "act": 6,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    302.5,
+    302.5
+   ],
+   "long_side_m": [
+    602.5,
+    602.5
+   ],
+   "area_m2": [
+    182256,
+    182256
+   ],
+   "route_m": [
+    375.0,
+    375.0
+   ],
+   "route_median_m": 375.0,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "P3_3": {
+   "name": "Glacial Tarn",
+   "act": 6,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    182.5,
+    182.5
+   ],
+   "long_side_m": [
+    197.5,
+    197.5
+   ],
+   "area_m2": [
+    36044,
+    36044
+   ],
+   "route_m": [
+    151.0,
+    151.0
+   ],
+   "route_median_m": 151.0,
+   "main_exit_tags": [
+    "entrance3"
+   ],
+   "left_out": null
+  },
+  "P3_4": {
+   "name": "Howling Caves",
+   "act": 6,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    202.5,
+    202.5
+   ],
+   "long_side_m": [
+    222.5,
+    222.5
+   ],
+   "area_m2": [
+    45056,
+    45056
+   ],
+   "route_m": [
+    334.8,
+    334.8
+   ],
+   "route_median_m": 334.8,
+   "main_exit_tags": [],
+   "left_out": null
+  },
+  "P3_5": {
+   "name": "Kriar Peaks",
+   "act": 6,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    452.5,
+    452.5
+   ],
+   "long_side_m": [
+    602.5,
+    602.5
+   ],
+   "area_m2": [
+    272631,
+    272631
+   ],
+   "route_m": null,
+   "route_median_m": null,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": "no route in its graphs"
+  },
+  "P3_6": {
+   "name": "Etched Ravine",
+   "act": 6,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    392.5,
+    392.5
+   ],
+   "long_side_m": [
+    392.5,
+    392.5
+   ],
+   "area_m2": [
+    154056,
+    154056
+   ],
+   "route_m": [
+    362.1,
+    362.1
+   ],
+   "route_median_m": 362.1,
+   "main_exit_tags": [
+    "entrance2"
+   ],
+   "left_out": null
+  },
+  "P3_7": {
+   "name": "The Cuachic Vault",
+   "act": 6,
+   "kind": "dungeon",
+   "graphs": 1,
+   "short_side_m": [
+    162.5,
+    162.5
+   ],
+   "long_side_m": [
+    182.5,
+    182.5
+   ],
+   "area_m2": [
+    29656,
+    29656
+   ],
+   "route_m": [
+    264.7,
+    264.7
+   ],
+   "route_median_m": 264.7,
+   "main_exit_tags": [],
+   "left_out": null
+  }
+ }
+}

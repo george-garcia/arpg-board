@@ -1,0 +1,294 @@
+"""Tasks, pages and waits: every way a task is made, arranged and ended. Spec: docs/reference/specs/store.md."""
+from __future__ import annotations
+
+import os, re
+
+from board import roster
+from board.store import Refused, Store, now
+
+OPEN_STATUSES = ("open", "running", "asking", "review", "deferred")
+
+
+class Board:
+    """The whole board read once, for anything that looks up or down the tree."""
+
+    def __init__(self, store: Store):
+        self.tasks = {t["id"]: t for t in store.all(
+            "SELECT id, parent_id, origin, page_id, title, owner, status, flag, needs_editor, needs_batch_unity, work, "
+            "orders, priority, started_by, pull_request, source, created_at FROM tasks ORDER BY created_at, id")}
+        self.pages = {p["id"]: p for p in store.all("SELECT * FROM pages ORDER BY position, created_at")}
+        self.waits: dict[str, list[str]] = {}
+        for w in store.all("SELECT task_id, waits_on FROM waits"):
+            self.waits.setdefault(w["task_id"], []).append(w["waits_on"])
+        self.asking = {q["task_id"] for q in store.all("SELECT task_id FROM questions WHERE state = 'open'")}
+        self.children: dict[str, list[str]] = {}
+        for t in self.tasks.values():
+            if self.shown_under(t): self.children.setdefault(t["parent_id"], []).append(t["id"])
+
+    def shown_under(self, t) -> bool:
+        """A task sits under its parent unless it has a page of its own (a root, or a task George moved)."""
+        return t["parent_id"] is not None and t["page_id"] is None
+
+    def place_of(self, task_id: str) -> tuple[str, str | None]:
+        """Where a task shows: (its page, the task it sits under or None). The one function every view uses."""
+        t = self.tasks[task_id]
+        if not self.shown_under(t): return t["page_id"], None
+        top = t
+        while self.shown_under(top): top = self.tasks[top["parent_id"]]
+        return top["page_id"], t["parent_id"]
+
+    def roots(self, page_id: str) -> list[str]:
+        return [t["id"] for t in self.tasks.values() if not self.shown_under(t) and t["page_id"] == page_id]
+
+    def inherited(self, task_id: str, field: str):
+        """A value read up the tree, then from the page: the task's own, else its nearest ancestor's, else the page's."""
+        t = self.tasks[task_id]
+        while True:
+            if t.get(field) is not None: return t[field]
+            if not self.shown_under(t): break
+            t = self.tasks[t["parent_id"]]
+        return self.pages[t["page_id"]].get(field)
+
+    def work_page(self, task_id: str) -> str | None:
+        """Which PoE2 work page a session gets: the task's work kind, else what standing orders name."""
+        w = self.inherited(task_id, "work")
+        if w: return w
+        o = self.inherited(task_id, "orders")
+        return o if o in ("copy", "design") else None
+
+    def not_ready(self, task_id: str) -> list[str]:
+        """Why a task can't start, one reason each. Empty when it is ready."""
+        t = self.tasks[task_id]; why = []
+        if t["status"] != "open": why.append("it is %s" % t["status"])
+        if t["flag"]: why.append("it is flagged: %s" % t["flag"].split(":")[0])
+        if task_id in self.asking: why.append("a question on it is open")
+        for w in self.waits.get(task_id, []):
+            if self.tasks[w]["status"] != "closed": why.append("it waits on %s" % w)
+        return why
+
+    def stage_of(self, task_id: str) -> str:
+        """The stage the board shows, worked out and never stored (design document, section 4.5)."""
+        t = self.tasks[task_id]
+        if t["status"] == "closed": return "Done"
+        if t["status"] == "asking" or task_id in self.asking: return "Asking"
+        if t["status"] == "running": return "Running"
+        if t["status"] == "review": return "In review"
+        if t["status"] == "deferred": return "Waiting: deferred"
+        why = self.not_ready(task_id)
+        return "Waiting: " + "; ".join(w.replace("it is ", "").replace("it waits ", "") for w in why) if why else "Ready"
+
+
+def get(store: Store, task_id: str) -> dict:
+    t = store.one("SELECT * FROM tasks WHERE id = %s", task_id)
+    if not t: raise Refused("there is no task %s" % task_id)
+    return t
+
+
+def get_page(store: Store, page_id: str) -> dict:
+    p = store.one("SELECT * FROM pages WHERE id = %s", page_id)
+    if not p: raise Refused("there is no page %s" % page_id)
+    return p
+
+
+def _words(s: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9']+", s.lower()) if len(w) > 2}
+
+
+def similar(store: Store, title: str, limit: int = 3) -> list[dict]:
+    """The open tasks whose titles are most like this one, so the same work is not filed twice."""
+    mine = _words(title); out = []
+    for t in store.all("SELECT id, title FROM tasks WHERE status <> 'closed'"):
+        theirs = _words(t["title"])
+        if mine and theirs:
+            score = len(mine & theirs) / len(mine | theirs)
+            if score >= 0.5: out.append({"id": t["id"], "title": t["title"], "score": round(score, 2)})
+    return sorted(out, key=lambda x: -x["score"])[:limit]
+
+
+def _text(name: str, value: str | None) -> str:
+    if value is None or not value.strip(): raise Refused("%s is missing" % name)
+    return value.strip()
+
+
+def new_page(store: Store, title: str, description: str | None = None) -> str:
+    title = _text("the page's title", title)
+    with store.change("page.new", title=title) as (cur, d):
+        pid = store.new_id(cur, "p", "pages")
+        cur.execute("INSERT INTO pages (id, title, description, position, created_at) "
+                    "SELECT %s, %s, %s, COALESCE(MAX(position), 0) + 1, %s FROM pages", (pid, title, description, now()))
+        d["page"] = pid
+    return pid
+
+
+def _insert(store, cur, d, *, title, body, owner, origin, parent=None, page=None, work=None, needs=(), why=None,
+            checked=None, wait_on_parent=False) -> str:
+    for n in needs:
+        if n not in ("editor", "batch-unity"): raise Refused("a task can need 'editor' or 'batch-unity', not %r" % n)
+    tid = store.new_id(cur, "t", "tasks")
+    cur.execute("INSERT INTO tasks (id, parent_id, origin, page_id, title, body, owner, work, needs_editor, needs_batch_unity, "
+                "split_why, split_checked, created_by, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                (tid, parent, origin, page, title, body, owner, work, "editor" in needs, "batch-unity" in needs, why, checked,
+                 d["by"], now()))
+    if wait_on_parent:
+        cur.execute("INSERT INTO waits (task_id, waits_on) VALUES (%s, %s)", (tid, parent))
+    d["task"] = tid
+    return tid
+
+
+def new(store: Store, title: str, body: str, owner: str, page: str | None = None, parent: str | None = None,
+        work: str | None = None, needs=()) -> str:
+    """George or the producer makes a task: a root on a page (a new page if none is named), or under a parent."""
+    from board.store import actor
+    title = _text("the title", title); body = _text("the body", body); roster.check_owner(_text("the owner", owner))
+    if parent and page: raise Refused("name a parent or a page, not both: a task under a parent is on its parent's page")
+    if parent: get(store, parent)
+    if page: get_page(store, page)
+    with store.change("task.new", by=actor()) as (cur, d):
+        if not parent and not page:
+            page = store.new_id(cur, "p", "pages")
+            cur.execute("INSERT INTO pages (id, title, position, created_at) SELECT %s, %s, COALESCE(MAX(position), 0) + 1, %s FROM pages",
+                        (page, title, now()))
+        return _insert(store, cur, d, title=title, body=body, owner=owner, origin="found" if parent else "root",
+                       parent=parent, page=None if parent else page, work=work, needs=needs)
+
+
+def _session_task(from_task: str | None) -> str:
+    t = from_task or os.environ.get("BOARD_TASK")
+    if not t: raise Refused("which task is this from? Inside a session it is known; otherwise name it with --from")
+    return t
+
+
+def _declare(cur, task_id: str, what: str) -> None:
+    """Inside a session, note how it means to end, for the runner to read after it exits."""
+    run = os.environ.get("BOARD_RUN")
+    if run and os.environ.get("BOARD_TASK") == task_id:
+        cur.execute("UPDATE runs SET declared = %s WHERE id = %s AND task_id = %s", (what, run, task_id))
+
+
+def file(store: Store, title: str, body: str, owner: str, from_task: str | None = None, needs=()) -> str:
+    """A session files work it came across: a child of its task, which waits until that task is closed."""
+    from board.store import actor
+    parent = get(store, _session_task(from_task))
+    title = _text("the title", title); body = _text("the body", body); roster.check_owner(_text("the owner", owner))
+    with store.change("task.file", by=actor(), parent=parent["id"]) as (cur, d):
+        return _insert(store, cur, d, title=title, body=body, owner=owner, origin="found", parent=parent["id"], needs=needs,
+                       wait_on_parent=parent["status"] != "closed")
+
+
+def split(store: Store, title: str, body: str, why: str, checked: str, from_task: str | None = None, needs=()) -> str:
+    """A session files the rest of its own task's work: same owner, and it must say why and what it checked."""
+    from board.store import actor
+    parent = get(store, _session_task(from_task))
+    if parent["status"] == "closed": raise Refused("%s is closed: there is no rest of its work to split off" % parent["id"])
+    title = _text("the title", title); body = _text("the body", body)
+    why = _text("why the work is cut here (--why)", why); checked = _text("what was checked before cutting (--checked)", checked)
+    with store.change("task.split", by=actor(), parent=parent["id"]) as (cur, d):
+        tid = _insert(store, cur, d, title=title, body=body, owner=parent["owner"], origin="split", parent=parent["id"],
+                      needs=needs, why=why, checked=checked, wait_on_parent=True)
+        _declare(cur, parent["id"], "split")
+        return tid
+
+
+def done(store: Store, task_id: str | None, outcome: str) -> str:
+    """Record a task's outcome. Inside a session the runner finishes the job; otherwise the task closes now."""
+    t = get(store, _session_task(task_id)); outcome = _text("the outcome (--outcome)", outcome)
+    if t["status"] == "closed": raise Refused("%s is already closed" % t["id"])
+    if store.one("SELECT 1 AS x FROM questions WHERE task_id = %s AND state = 'open'", t["id"]):
+        raise Refused("%s has an open question: it can't be done until George answers" % t["id"])
+    in_run = os.environ.get("BOARD_RUN") and os.environ.get("BOARD_TASK") == t["id"]
+    with store.change("task.done", t["id"], closed=not in_run) as (cur, d):
+        if in_run:
+            cur.execute("UPDATE tasks SET outcome = %s WHERE id = %s", (outcome, t["id"]))
+            _declare(cur, t["id"], "done")
+            return "recorded"
+        cur.execute("UPDATE tasks SET outcome = %s, status = 'closed', flag = NULL, closed_at = %s WHERE id = %s", (outcome, now(), t["id"]))
+        return "closed"
+
+
+def _set(store: Store, kind: str, task_id: str, sql: str, *args, **details) -> None:
+    get(store, task_id)
+    with store.change(kind, task_id, **details) as (cur, d):
+        cur.execute(sql, (*args, task_id))
+
+
+def defer(store: Store, task_id: str) -> None:
+    t = get(store, task_id)
+    if t["status"] != "open": raise Refused("only an open task can be deferred; %s is %s" % (task_id, t["status"]))
+    _set(store, "task.defer", task_id, "UPDATE tasks SET status = 'deferred' WHERE id = %s")
+
+
+def undefer(store: Store, task_id: str) -> None:
+    t = get(store, task_id)
+    if t["status"] != "deferred": raise Refused("%s is not deferred" % task_id)
+    _set(store, "task.undefer", task_id, "UPDATE tasks SET status = 'open' WHERE id = %s")
+
+
+def flag(store: Store, task_id: str, why: str | None) -> None:
+    """Set a flag (the task can't start until it is cleared), or clear it with no reason."""
+    t = get(store, task_id)
+    if why is not None:
+        why = _text("the reason", why)
+        if t["status"] not in ("open", "deferred"): raise Refused("only a task that hasn't started can be flagged; %s is %s" % (task_id, t["status"]))
+    _set(store, "task.flag" if why else "task.unflag", task_id, "UPDATE tasks SET flag = %s WHERE id = %s", why, flag=why)
+
+
+def set_owner(store: Store, task_id: str, owner: str) -> None:
+    roster.check_owner(owner)
+    t = get(store, task_id)
+    if t["status"] in ("running", "closed"): raise Refused("%s is %s: its owner can't change now" % (task_id, t["status"]))
+    _set(store, "task.owner", task_id, "UPDATE tasks SET owner = %s WHERE id = %s", owner, owner=owner, was=t["owner"])
+
+
+def _target(store: Store, target: str) -> tuple[str, dict]:
+    return ("pages", get_page(store, target)) if target.startswith("p-") else ("tasks", get(store, target))
+
+
+def set_priority(store: Store, target: str, priority: int | None) -> None:
+    """A priority line, P0 (first) to P4, on a task or a page; None removes it."""
+    if priority is not None and priority not in range(5): raise Refused("a priority is 0 (first) to 4, or 'none' to remove the line")
+    table, _ = _target(store, target)
+    with store.change("priority.set", target if table == "tasks" else None, target=target, priority=priority) as (cur, d):
+        cur.execute("UPDATE %s SET priority = %%s WHERE id = %%s" % table, (priority, target))
+
+
+def set_orders(store: Store, target: str, orders: str | None) -> None:
+    """Standing orders (off, copy, design) on a page or a tree's task; None makes a task inherit again."""
+    table, _ = _target(store, target)
+    if orders is None and table == "pages": orders = "off"
+    if orders is not None and orders not in ("off", "copy", "design"): raise Refused("standing orders are off, copy or design")
+    with store.change("orders.set", target if table == "tasks" else None, target=target, orders=orders) as (cur, d):
+        cur.execute("UPDATE %s SET orders = %%s WHERE id = %%s" % table, (orders, target))
+
+
+def set_work(store: Store, task_id: str, work: str | None) -> None:
+    if work is not None and work not in ("copy", "design"): raise Refused("a work kind is copy or design, or 'none'")
+    _set(store, "task.work", task_id, "UPDATE tasks SET work = %s WHERE id = %s", work, work=work)
+
+
+def add_wait(store: Store, task_id: str, on: str) -> None:
+    get(store, task_id); get(store, on)
+    if task_id == on: raise Refused("a task can't wait on itself")
+    seen, todo = set(), [on]
+    while todo:                                    # would this make a ring of waits?
+        x = todo.pop()
+        if x == task_id: raise Refused("%s already waits on %s, directly or through others: that would be a ring" % (on, task_id))
+        if x in seen: continue
+        seen.add(x); todo += [w["waits_on"] for w in store.all("SELECT waits_on FROM waits WHERE task_id = %s", x)]
+    with store.change("wait.add", task_id, on=on) as (cur, d):
+        cur.execute("INSERT IGNORE INTO waits (task_id, waits_on) VALUES (%s, %s)", (task_id, on))
+
+
+def remove_wait(store: Store, task_id: str, on: str) -> None:
+    with store.change("wait.remove", task_id, on=on) as (cur, d):
+        cur.execute("DELETE FROM waits WHERE task_id = %s AND waits_on = %s", (task_id, on))
+
+
+def move(store: Store, task_id: str, page_id: str | None) -> None:
+    """Move a task, with everything under it, to another page. None moves a moved task back under its parent."""
+    t = get(store, task_id)
+    if page_id is None:
+        if t["parent_id"] is None: raise Refused("%s is a root: it has no parent to go back under. Move it to a page" % task_id)
+        if t["page_id"] is None: raise Refused("%s was not moved: it already sits under its parent" % task_id)
+    else:
+        get_page(store, page_id)
+    _set(store, "task.move", task_id, "UPDATE tasks SET page_id = %s WHERE id = %s", page_id, page=page_id, was=t["page_id"])

@@ -4,3 +4,4 @@ __pycache__/
 /store/
 /spikes/*/work/
 .env
+.venv/

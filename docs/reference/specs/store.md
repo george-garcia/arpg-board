@@ -1,0 +1,69 @@
+---
+title: Store specification
+description: What a task, a page and the other records are, and what the store and its commands refuse. Normative.
+---
+
+| | |
+|---|---|
+| Status | In force |
+| Last verified | 2026-12-07 |
+| Implementation | `board/schema.sql`, `board/store.py`, `board/tasks.py`, `board/records.py`, `board/importer.py` |
+| Design | `engdocs/design/board.md`, section 4 |
+
+The words "must", "must not" and "may" are normative in this page.
+
+## 1. The store
+
+- 1.2 Every change must be one transaction that writes an event row (who, what, which task) and one commit.
+- 1.3 A refused change must write nothing.
+
+## 2. What the database refuses
+
+- 2.1 A closed task must have an outcome.
+- 2.2 A task must have an owner and a title.
+- 2.3 A root must be on a page and have no parent; any other task must have a parent.
+- 2.4 A split must say why the work was cut and what was checked.
+- 2.5 Status, origin, standing orders and priority must take only their known values.
+- 2.6 An answered question must have its answer, and an open one none.
+
+## 3. Making tasks
+
+- 3.1 A task's owner must be a role on the roster.
+- 3.2 A new root with no page named gets a page of its own with the same title.
+- 3.3 Work filed from a task is its child, and waits on it until it is closed.
+- 3.4 A split keeps its parent's owner, waits on its parent, and is refused without its why and its checked.
+- 3.5 A task must have a body.
+- 3.6 Making a task shows the open tasks whose titles are most like it.
+
+## 4. Where a task shows
+
+- 4.1 A task sits under its parent unless it has a page of its own. Moving a task to a page makes it a root there
+  with everything under it; moving it back puts it under its parent again. A root can't be moved back.
+- 4.2 Standing orders and priority are read up the tree, then from the page. A moved task reads from its new page.
+- 4.3 A session's PoE2 work page is the task's work kind if it has one, otherwise what standing orders name.
+
+## 5. Ready, and stages
+
+- 5.1 A task is ready only when it is open, not flagged, has no open question, and everything it waits on is closed.
+- 5.2 The ready list is in priority order. Priority never makes a task ready.
+- 5.3 A task's stage is worked out when asked for. The store has no place to keep one.
+
+## 6. Changing and ending tasks
+
+- 6.1 Recording a task as done needs an outcome, and outside a session closes it.
+- 6.2 A task with an open question can't be recorded as done.
+- 6.3 Inside its own session, done records the outcome and what the session declares; it does not close the task.
+- 6.4 Waits must not form a ring.
+- 6.5 Only an open task can be deferred, only an unstarted one flagged, and a running or closed task keeps its owner.
+
+## 7. George's records
+
+- 7.1 A rule must name the decision that set it.
+- 7.2 Decisions are numbered in order.
+- 7.3 A setting takes only a known name and a value that name allows.
+- 7.4 A retired rule is no longer in force, and can't be retired twice.
+
+## 8. Import
+
+- 8.1 An import is one change. Each task keeps the ids it had on the retired boards, and a page can't be imported twice.
+- 8.2 An import with an owner that is not on the roster is refused before anything is written.
