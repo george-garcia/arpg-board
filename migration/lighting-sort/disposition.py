@@ -4,11 +4,13 @@
     python3 migration/lighting-sort/disposition.py --write                  # also write disposition.md
     python3 migration/lighting-sort/disposition.py --apply --from t-b3t7    # also add the records and proposals, then read them back
 
-Reconciles the parsed rows against the sort's own counts (the README's total and each file's summary tables). Fails when a
-rule row is in no place; when a row the sort found on no game page, or only partly on one, is left to its default pointer;
-when a judged row is not a record marked judged; when a record's enforcement is not one the board takes; or when a record
-names a row that isn't a rule row of the sort. --apply refuses before any write when it has no task for the proposals, stops
-at the first board command that fails, and succeeds only when every record and proposal reads back from the board as written.
+Reconciles the parsed rows against the sort's own counts (the README's total and each file's summary tables). Fails when
+a rule row is in no place; when a row the sort found on no game page, or only partly on one, is left to its default
+pointer; when a judged row is not a record marked judged; when a record's enforcement is not one the board takes; or
+when a record names a row that isn't a rule row of the sort. --apply refuses before any write when it has no task for
+the proposals or, inside a board session, is named another task than the session's (board rule propose would give them
+to the session's), stops at the first board command that fails, and succeeds only when every record and proposal reads
+back from the board as written.
 """
 from __future__ import annotations
 
@@ -20,8 +22,10 @@ import records as R  # noqa: E402
 
 PIPE = re.compile(r"(?<!\\)\|")
 # A game cell that starts "same:" says the page holds the rule, unless it goes on to name a part it lacks or a page it
-# disagrees with. Every other "same ..." (in part, in kind, for the interior column) holds only part of it.
-GAP = re.compile(r"in part|in kind|in substance|missing|not named|not stated|only in|differs")
+# disagrees with, or says what it lacks ("without the three floors", "check not written there", "not in AS §3",
+# "ArtStandards silent", "but R-567 keeps it"). Every other "same ..." (in part, in kind, for the interior column) holds
+# only part of it.
+GAP = re.compile(r"in part|in kind|in substance|missing|not named|not stated|not written|not in |only in|without|silent|\(but |differs")
 
 
 def lines(name: str) -> list[str]:
@@ -111,7 +115,7 @@ def place() -> tuple[dict, dict, list[str]]:
     for r, row in rows.items():
         if not where.get(r):
             if row["state"] == "same":
-                where[r].append("pointer: " + row["game"].split(":", 1)[-1].strip()[:140])
+                where[r].append("pointer: " + row["game"].split(":", 1)[-1].strip())
             else:
                 bad.append("%s (%s, %s) has no record and no pointer" % (r, row["state"], row["enforced"]))
         kinds = {w.split(" ")[0] for w in where[r]}
@@ -184,11 +188,24 @@ class Failed(Exception):
     pass
 
 
-def apply(task: str | None, board: list[str] | None = None, run=_run, say=print) -> dict:
-    """Add the records not yet in force as written and the proposals not yet made, then read both back."""
-    board = board or ["board"]
-    task = os.environ.get("BOARD_TASK") or task
+def owner(named: str | None) -> str:
+    """The task the proposals will belong to, as board rule propose decides it: inside a session its own task, whatever
+    --from says, so a --from naming another task is refused; outside one, --from, else BOARD_TASK."""
+    mine = os.environ.get("BOARD_TASK")
+    if os.environ.get("BOARD_RUN"):
+        if named and named != mine:
+            raise Failed("this session works %s, so its proposals would belong to %s, not %s: run it outside a session "
+                         "to make them for %s" % (mine, mine, named, named))
+        return mine
+    task = named or mine
     if not task: raise Failed("the proposals need a task: run inside a board session, or name it with --from <task>")
+    return task
+
+
+def apply(task: str | None, board: list[str] | None = None, run=None, say=print) -> dict:
+    """Add the records not yet in force as written and the proposals not yet made, then read both back."""
+    board = board or ["board"]; run = run or _run
+    task = owner(task)
 
     def call(*args) -> str:
         code, out = run(board + list(args))
@@ -213,13 +230,14 @@ def apply(task: str | None, board: list[str] | None = None, run=_run, say=print)
     return dict(done)
 
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str], run=None) -> int:
     rows, where, bad = place()
     for b in bad: print(b)
     if bad: return 1
-    task = argv[argv.index("--from") + 1] if "--from" in argv else None
+    task = argv[argv.index("--from") + 1] if "--from" in argv[:-1] else None
+    if "--from" in argv and not task: print("failed: --from needs a task"); return 1
     if "--apply" in argv:
-        try: apply(task)
+        try: apply(task, run=run)
         except Failed as e: print("failed: %s" % e); return 1
     if "--write" in argv or "--apply" in argv:
         with open(os.path.join(HERE, "disposition.md"), "w", encoding="utf-8") as f: f.write(write(rows, where))

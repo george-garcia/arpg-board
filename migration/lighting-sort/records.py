@@ -148,7 +148,7 @@ RECORDS = [
      z(M5), ["A277", "C454", "B314"]),
     ("RD12a", READ, "The player reads in the zone's deepest walkable shadow; where light reaches them, monsters read at a fight "
      "area's far edge and in fog, and a ranged monster 8 m up-screen.",
-     "Level design's C4; LT6 holds a monster to it only where light reaches it.", z(M14), ["A278"]),
+     "Level design's C4; LT6 holds a monster to it only where light reaches it.", z(M14), ["A278", "C22"]),
     ("LT6a", READ, "A monster's own dim effect or glow is its identity, character art's and effects', never a light from "
      "lighting, and no zone is brightened so that far monsters read.",
      "Docs/ArtStandards.md LT6 (George, 11 Nov 2026).", J, ["A281", "C23"]),
@@ -241,7 +241,7 @@ RECORDS = [
     ("RD19b", READ, "A pair's tolerance is one point: closer than that is \"at the line\", listed and not failed.",
      "Two bundles' frames of an unchanged row differed by up to a point; they differ in upscaler (NIS at full size on "
      "Default, FSR 3 at 1/1.7 on Low).",
-     z(M11), ["B296"]),
+     z(M11), ["B296", "C162"]),
     ("LT8a", READ, "A lit zone is judged in play, in greyscale, at the game camera, with a fight running, never from a "
      "beauty shot or an empty room.",
      "Docs/ArtStandards.md LT8; GGG's Sunken City read well in screenshots and failed in play.", J, ["A209", "A341"]),
@@ -258,6 +258,10 @@ RECORDS = [
      "PoE2 draws a block's directional_limited (Docs/Reference/PoE2/rendering/08-lights.md §8.1); a key riding on a prop "
      "would turn with its tile (LT9).",
      None, ["A9"]),
+    ("RG1b", RIG, "A zone's area file has one `directional_light` section, and no tile prefab holds a directional light.",
+     "Docs/ArtStandards.md LT9 keeps one key per zone and its direction off tiles, and writes no check of it; a light on "
+     "a tile turns and mirrors with it.",
+     None, ["A10"]),
     ("RG2a", RIG, "A handed light on a tile (a tipped spot, a one-sided block) looks right mirrored as well as turned.",
      "PoE2 lays a tile at orientations 0-7, 4 to 7 mirrored (zone-generation/01-pipeline.md §8); the Culverts test turned "
      "one lit tile eight ways and a tilted opening moved its pool round its grate.",
@@ -565,6 +569,10 @@ RECORDS = [
      "PoE2's region blend (rendering/07-area-settings.md §7.4); EnvironmentSettingsTests builds it. That `EnvMargin` is "
      "`blend_tiles` is our deduction from the two layouts matching.",
      None, ["B384"]),
+    ("GR3b", GRADE, "Areas blend by where the player stands, never by where the camera looks.",
+     "PoE2 weighs the player's place (Docs/Reference/PoE2/rendering/07-area-settings.md); Docs/ArtStandards.md names no "
+     "point the blend is taken at.",
+     None, ["B381"]),
     ("GR4a", GRADE, "The area file's `camera.exposure` is written in the lighting spec's §6, and nothing adapts exposure at runtime.",
      "Exposure is fixed per area (LT13); PoE2 has no auto exposure (rendering/12-post.md §12.9).", None, ["B388"]),
     ("GR5a", GRADE, "A zone's spec never names a tone curve; a proposal for one carries torch-lit and effect captures with "
@@ -680,7 +688,7 @@ RECORDS = [
      "greyscale, protan, deutan and tritan; a view not measured fails, and a lingering hazard is measured in normal vision "
      "only.",
      "Docs/ArtStandards.md LT7: a warning reads by value and shape, in greyscale and under colour-vision deficiency; a "
-     "lingering hazard may read by colour (RD14b).", z(M6), ["A301"]),
+     "lingering hazard may read by colour (RD14b).", z(M6), ["A301", "C160"]),
     ("RG2c", RIG, "A tilted shaft of light is the zone's: a light-only object placed after layout, its direction in world "
      "terms beside the sun's, never on a tile.",
      "Docs/ArtStandards.md LT9 keeps direction off tiles, which PoE2 turns and mirrors; a tilted shaft claims the zone's "
@@ -699,11 +707,11 @@ RECORDS = [
     ("RG5o", RIG, "A wall lamp's block hangs the light 1.4 m up and 0.40 m off its wall's face on a short bracket, and the "
      "prop is a bare lamp.",
      "PoE2's bastille wall torch holds its light 1.38 m up and 0.40 m off its mount with no hood (DECISIONS.md D-730 has "
-     "the 0.40 m; the height is read from walltorch01_light01.ao, validation/torch_ratio.md §8).", None, ["A66"]),
+     "the 0.40 m; the height is read from walltorch01_light01.ao, validation/torch_ratio.md §8).", None, ["A66", "A59"]),
     ("RG11d", RIG, "A light-only object is placed one of two ways, PoE2's first: as a room's or tile's own object, or as a "
      "row of the zone's light_objects.json v2 that FeatureLights.Place lays.",
      "Docs/ArtStandards.md LT16 names light-only objects; PoE2 hangs its lights on objects (08-lights.md §8.4); "
-     "Assets/Game/Core/World/Lighting/FeatureLights.cs builds the second way.", None, ["A148"]),
+     "Assets/Game/Core/World/Lighting/FeatureLights.cs builds the second way.", None, ["A148", "C371"]),
     ("RG17b", RIG, "A zone's base frames have the player's base light on (stat 0) and one pair has it off, for M5 and the "
      "floor; the checklist runs at the base radius, and light_counts shows the light marched.",
      "Docs/ArtStandards.md §3, \"The player's light\": a dark zone is lit against its base value; the pair shows what the "
@@ -809,6 +817,8 @@ POINTERS = [
     ("Docs/ArtStandards.md §3, \"None\" (D-689)", ["B389"]),
     ("Docs/Reference/PoE2/rendering/08-lights.md §8.5 and Docs/ArtStandards.md LT10 (256 tiled plus 31 dynamic); filed", ["C215"]),
     ("Docs/Reference/PoE2/rendering/09-shadows.md §9.5 (a spot's near plane 0.1 x range); filed", ["C230"]),
-    ("rendering_design/01-frame.md (URP's SSR retired in D1); filed: rendering-ledger R-567", ["C252"]),
+    ("rendering_design/01-frame.md (URP's SSR retired in D1); filed: rendering-ledger R-567", ["C252", "C130"]),
+    ("Docs/Studio/DECISIONS.md D-737 (a lantern hangs at 2.51 m) and Docs/ArtStandards.md LT10 (maps are for play)", ["A42"]),
+    ("Docs/Studio/DECISIONS.md D-727 (a foot is read with its emissive at 0 and its bloom off)", ["A106"]),
     ("Docs/ArtStandards.md LT6", ["C338"]),
 ]

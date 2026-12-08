@@ -48,11 +48,27 @@ class TheSortIsReconciled(StoreCase):
         kept = R.RECORDS[:]
         try:
             R.RECORDS[:] = [x for x in R.RECORDS if x[0] not in ("ME10", "RD3a")]
+            R.RECORDS[:] = [x[:5] + ([r for r in x[5] if r != "C162"],) if x[0] == "RD19b" else x for x in R.RECORDS]
             bad = D.place()[2]
             self.assertIn("B306 (part, measured) has no record and no pointer", bad)
             self.assertIn("A217 is judged but no record of it is marked judged", bad)
+            self.assertIn("C162 (part, measured) has no record and no pointer", bad)     # "same: LT1 (RD19), without the one-point tolerance"
+            R.RECORDS[:] = [x[:4] + ("zone:" if x[0] == "RD3a" else "judged in review",) + x[5:] for x in kept if x[0] in ("RD3a", "ME10")] + [
+                x for x in kept if x[0] not in ("RD3a", "ME10")]
+            bad = D.place()[2]
+            self.assertIn("RD3a's enforcement 'zone:' is not one the board takes", bad)
+            self.assertIn("ME10's enforcement 'judged in review' is not one the board takes", bad)
+            self.assertIn("A217 is judged but no record of it is marked judged", bad)
         finally:
             R.RECORDS[:] = kept
+
+
+    def test_a_same_row_that_names_what_its_page_lacks_holds_only_part(self):
+        for game in ("same: Docs/ArtStandards.md LT7 (without the three floors)", "same: LT9 (check not written there)",
+                     "same: DEC D-737 (2.51 m); not in AS §3", "same: 07-area-settings.md; ArtStandards silent",
+                     "same: 01-frame.md retires URP SSR (but rendering-ledger R-567 keeps it)"):
+            self.assertEqual(D.state(game), "part", game)
+        self.assertEqual(D.state("same: Docs/ArtStandards.md LT6 (no rim or fill)"), "same")
 
 
 class TheImport(StoreCase):
@@ -113,3 +129,26 @@ class TheImport(StoreCase):
         with contextlib.redirect_stdout(io.StringIO()) as out: self.assertEqual(D.main(["--apply"]), 1)   # no task: nothing written
         self.assertIn("--from", out.getvalue())
         self.assertEqual(len(rules.in_force(self.store, area="lighting")), 2)
+
+    def test_the_proposals_belong_to_the_task_board_rule_propose_gives_them(self):
+        other = tasks.new(self.store, "Another task", "Elsewhere.", "lighting")
+        os.environ.update(BOARD_RUN="a-session", BOARD_TASK=other)                  # inside other's session
+        with self.assertRaises(D.Failed) as e: D.apply(self.task, run=self.run_board)
+        self.assertIn("this session works %s" % other, str(e.exception)); self.assertEqual(self.calls, [])
+        self.assertEqual(D.owner(None), other); self.assertEqual(D.owner(other), other)
+        os.environ.pop("BOARD_RUN")                                                 # outside a session --from wins, as for the board
+        self.assertEqual(D.owner(self.task), self.task)
+        D.apply(self.task, run=self.run_board, say=lambda _: None)
+        self.assertEqual(len(rules.proposals(self.store, [self.task])), len(R.PROPOSALS))
+        self.assertEqual(rules.proposals(self.store, [other]), [])
+
+    def test_a_failed_or_partial_import_writes_nothing_and_never_says_ok(self):
+        path = os.path.join(FOLDER, "disposition.md")
+        with open(path, encoding="utf-8") as f: before = f.read()
+        quiet = lambda args: (0, "") if args[1:3] == ["rule", "add"] else self.run_board(args)
+        for run in (lambda args: (1, "refused: no store"), quiet):
+            with contextlib.redirect_stdout(io.StringIO()) as out: self.assertEqual(D.main(["--apply", "--from", self.task], run=run), 1)
+            self.assertIn("failed:", out.getvalue()); self.assertNotIn("ok:", out.getvalue())
+        with open(path, encoding="utf-8") as f: self.assertEqual(f.read(), before)
+        with contextlib.redirect_stdout(io.StringIO()) as out: self.assertEqual(D.main(["--apply", "--from"]), 1)
+        self.assertIn("--from needs a task", out.getvalue())
