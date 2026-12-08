@@ -65,9 +65,20 @@ board rule retire LT18                # a rule by its id or its code
 board rules --check                   # rules against the game's tests
 ```
 
+In a session, a role changes the rules of its own areas the same way, at once; elsewhere it uses `board rule propose`.
 A rule you add is in force at once. A session's proposal comes into force when its task's pull request lands. The next
 batch writes the pages into the game repo as `Docs/Rules/<area>.md`; when no pull request is waiting, a batch carries
 the pages alone.
+
+## What the batch generates
+
+```
+board settings game_generate "bash Tools/ci/make_balance_reports.sh"     # or none
+```
+
+A batch that merges a pull request runs this command on the merged result, in the board's own game checkout
+(`~/dev/arpg-workspaces/generate`), holding batch Unity, and puts what it writes into the batch's generated commit
+with the rules pages. The first run imports the whole project there.
 
 ## Talking to a role yourself
 

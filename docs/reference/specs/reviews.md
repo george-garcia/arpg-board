@@ -62,6 +62,14 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   request fails alone; that one gets a fix task naming the checks that failed, and is left out until its branch
   changes.
 - 3.8 A batch is dropped and built again when main moves under it, or a member's branch changes or closes.
+- 3.9 A batch in the game repo carries one commit the board generates, on top of its merges: what the
+  `game_generate` command writes when it is run on the merged result, and the rules pages (`rules.md`, 4.1). The
+  command runs in a game checkout the board keeps for it, cleaned before each batch, and only on a batch that
+  merges a pull request.
+- 3.10 The command holds batch Unity while it runs. While anything else holds it, the batch waits.
+- 3.11 When the command fails on a batch, the batch is split in half and each half tried, as at 3.7, without
+  waiting for CI. The pull request it fails with alone gets a fix task naming the command and its output, and is left
+  out until its branch changes.
 - 3.6 Every pass test-merges the open branches in a repo against each other, with nothing checked out, and names
   each pair that will clash, once.
 

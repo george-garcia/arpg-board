@@ -35,8 +35,8 @@ The words "must", "must not" and "may" are normative in this page.
 
 ## 4. In the game
 
-- 4.1 A batch for the game repo carries one generated commit: a page per area under `Docs/Rules/`, from the rules in
-  force and the batch's own proposals. Proposals stay proposals until their task lands.
+- 4.1 A batch for the game repo carries one generated commit (`reviews.md`, 3.9). In it is a page per area under
+  `Docs/Rules/`, from the rules in force and the batch's own proposals. Proposals stay proposals until their task lands.
 - 4.2 When the rules change and no pull request waits, a batch carries the pages alone. A page for an area with no
   rule left is removed.
 

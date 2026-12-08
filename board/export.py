@@ -52,18 +52,15 @@ def _git(repo: str, args: list[str], env=None, stdin: str | None = None) -> str:
     return p.stdout.strip()
 
 
-def commit(repo: str, base: str, files: dict[str, str]) -> tuple[str, str] | None:
-    """A commit on top of base whose Docs/Rules/ is exactly these files, made with nothing checked out. Returns
-    (commit, tree), or None when the pages are already as they should be."""
+def tree_with(repo: str, tree: str, files: dict[str, str]) -> str:
+    """The tree that is this one with its Docs/Rules/ exactly these files, made with nothing checked out."""
     with tempfile.TemporaryDirectory(prefix="board-pages-") as d:
         env = dict(os.environ, GIT_INDEX_FILE=os.path.join(d, "index"), **WHO)
-        _git(repo, ["read-tree", base], env)
-        there = [p for p in _git(repo, ["ls-tree", "-r", "--name-only", base, "--", FOLDER]).splitlines() if p]
+        _git(repo, ["read-tree", tree], env)
+        there = [p for p in _git(repo, ["ls-tree", "-r", "--name-only", tree, "--", FOLDER]).splitlines() if p]
         for p in there:
             if p not in files: _git(repo, ["update-index", "--force-remove", p], env)
         for p, text in sorted(files.items()):
             blob = _git(repo, ["hash-object", "-w", "--stdin"], env, text)
             _git(repo, ["update-index", "--add", "--cacheinfo", "100644,%s,%s" % (blob, p)], env)
-        tree = _git(repo, ["write-tree"], env)
-        if tree == _git(repo, ["rev-parse", base + "^{tree}"]): return None
-        return _git(repo, ["commit-tree", tree, "-p", base, "-m", "The rules pages, written by the board from its rule records"], env), tree
+        return _git(repo, ["write-tree"], env)
