@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted by George, 2026-12-08 (plan stage B4, approved with the plan) |
+| Status | Proposed, 2026-12-08: plan stage B4, which George approved with the plan; the details here are accepted when he merges the pull request that brings it |
 
 ## Context
 
