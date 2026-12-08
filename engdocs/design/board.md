@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted by George, 7 Dec 2026 |
 | Date | 2026-12-07 |
-| Decisions behind it | `adr/0001` to `adr/0013` |
+| Decisions behind it | `adr/0001` to `adr/0014` |
 
 Section 11 lists what George decided. `adr/0009` records what building the runner settled.
 
@@ -228,7 +228,8 @@ Then it records the run (how it ended, peak context, cost) and frees the seat.
 - Each finding is graded P0 to P3 and stored. The existing severity check carries over.
 - If any P0, P1 or P2 is open, the script files **one fix task for that review round**, listing the findings, as a
   child with origin `review`. A re-review sends back
-  only P0 and P1. After the number of rounds in settings, the task is flagged for George.
+  only P0 and P1; P2 still open is filed as one follow-up task. After the number of rounds in settings no more fix
+  tasks are filed and the task shows its review as stuck (`adr/0014`).
 - **Landing.** A task autopilot started lands by itself once CI is green and no P0 to P2 finding is open: the
   landing script takes one pull request at a time, brings it up to date with main, waits for CI on the result and
   merges. A pull request that touches a path on the approval list always waits for George. A task George started
@@ -286,7 +287,7 @@ runner or the whole machine went down.
 |---|---|
 | Making and arranging work | `new`, `show`, `tree`, `page`, `move`, `owner`, `rewrite`, `repo`, `orders`, `priority`, `defer`, `wait`, `flag` |
 | Running work | `start`, `stop`, `talk`, `as`, `status`, `log`, `push`, `autopilot`, `tidy` |
-| Inside a session | `file`, `split`, `ask`, `done`, `check` |
+| Inside a session | `file`, `split`, `ask`, `done`, `check` (runs a test command and records the result) |
 | George's records | `answer`, `decide`, `rule`, `rules`, `settings` |
 | Scripts on timers | `review`, `land`, `watch`, `sync`, `notify` |
 | Upkeep | `migrate`, `import`, `docs` |

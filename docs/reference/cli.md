@@ -384,6 +384,34 @@ Open an ordinary session to talk about a task, as its owner's role. It changes n
 board talk [-h] task
 ```
 
+## board review
+
+Review a task's pull request now. A review starts by itself when work is pushed; this runs one by hand.
+
+```
+board review [-h] task
+```
+
+## board check
+
+Inside a session: run a test command in the workspace and record how it ended. Work with commits can't be called done without a passing one.
+
+```
+board check [-h] ...
+```
+
+| Argument | What it is |
+|---|---|
+| `argv` | the command to run, after -- |
+
+## board land
+
+One pass over the open pull requests: close tasks whose pull request merged, reopen ones closed unmerged, and merge what autopilot started once it is clean.
+
+```
+board land [-h]
+```
+
 ## board tidy
 
 Remove the workspaces of closed tasks whose work is safe on GitHub. Anything else is kept, with the reason.

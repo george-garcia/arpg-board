@@ -84,7 +84,8 @@ task is decided by the runner, after the session has exited.
 
 ## 5. After the session exits
 
-- 5.1 Done, with commits: the branch is pushed, its pull request is opened, and the task goes to review.
+- 5.1 Done, with commits: the branch is pushed, its pull request is opened, and the task goes to review. What
+  happens from there is `reviews.md`.
 - 5.2 Done, with nothing to merge: the task is closed.
 - 5.3 Asking: the task stays asking, and the seat is free.
 - 5.4 Split: as for done. A task that recorded no outcome gets one that names the split.
@@ -107,7 +108,5 @@ task is decided by the runner, after the session has exited.
 
 These belong to later phases, and nothing enforces them yet.
 
-- 8.1 `done` is refused when no passing check is recorded since the last commit (Phase 2b).
-- 8.2 A pushed task's pull request is reviewed, and the task closes when it lands (Phase 2b).
 - 8.3 The spend cap for a day stops autopilot (Phase 2c).
 - 8.4 `board watch` runs on a timer and alerts George (Phase 4).

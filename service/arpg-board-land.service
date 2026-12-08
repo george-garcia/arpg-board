@@ -1,0 +1,8 @@
+[Unit]
+Description=arpg-board: one pass over the open pull requests
+After=arpg-board-store.service
+
+[Service]
+Type=oneshot
+Environment=BOARD_ACTOR=land
+ExecStart=/home/george/dev/arpg-board/bin/board land

@@ -1,0 +1,244 @@
+"""Reviews: every pull request a task opens is read by the reviewer in settings, its findings are graded P0 to P3 and
+stored, and what must be fixed goes back as one fix task for the round. A script, not a session of ours: the reviewer
+is asked for an answer in a fixed form, and code decides what follows from it. Spec: docs/reference/specs/reviews.md."""
+from __future__ import annotations
+
+import json, os, subprocess, sys, tempfile, time, uuid
+
+from board import locks, records, tasks, workspace
+from board.store import Refused, Store, now
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HOLDS = ("P0", "P1", "P2")                 # an open finding at one of these holds the pull request
+SENDS_BACK = {True: ("P0", "P1", "P2"), False: ("P0", "P1")}      # first review; any later one
+
+# The form the reviewer must answer in. The reviewer's program enforces it, and so does parse() below.
+SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["summary", "findings", "earlier"],
+    "properties": {
+        "summary": {"type": "string"},
+        "findings": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["severity", "title", "detail", "file", "line"],
+            "properties": {"severity": {"type": "string", "enum": ["P0", "P1", "P2", "P3"]}, "title": {"type": "string"},
+                           "detail": {"type": "string"}, "file": {"type": "string"}, "line": {"type": "integer"}}}},
+        "earlier": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["id", "state", "note"],
+            "properties": {"id": {"type": "string"}, "state": {"type": "string", "enum": ["open", "resolved"]}, "note": {"type": "string"}}}},
+    },
+}
+
+SCALE = """\
+- P0, blocker. Blocks release, operation or major use. A universal bug or a security flaw that does not depend on assumptions about input.
+- P1, major. A significant bug, logic error or reliability risk that should be dealt with now.
+- P2, minor. A moderate issue: a maintainability concern, a performance risk, a non-fatal edge case.
+- P3, advisory. Nice to have: small cleanup, style or quality suggestions."""
+
+ASK = """\
+You are reviewing one pull request for George's ARPG studio. You only read: change no file and run nothing that writes.
+
+The change is everything on this folder's branch that main does not have. See it with: git diff origin/main...HEAD
+Read the files it touches in full where you need the context. How this studio tests a change against what was asked
+is described in {qa}; use it.
+
+## What was asked
+
+Task {id}: {title}
+
+{body}
+
+## What the author says was done
+
+{outcome}
+
+## Checks the author recorded
+
+{checks}
+{earlier}
+## What to report
+
+Every defect you find in this change is a finding: something wrong, missing or risky in what was changed, judged
+against what was asked. Do not report what the change did not touch, and do not report style you would merely have
+written differently. Grade each finding:
+
+{scale}
+
+Give each finding a short title, the detail someone needs to fix it, and the file and line (line 0 when it has none).
+If a check that should exist was not run, or a recorded check does not test the change, that is a finding too.
+{again}"""
+
+EARLIER = """
+## Findings from the earlier review still open
+
+For each of these, say in "earlier" whether it is now resolved or still open, by its id, with one line of why.
+Do not list any of them again under "findings".
+
+{list}
+{answers}"""
+
+
+class ReviewFailed(Exception):
+    """The reviewer could not be run, or did not answer in the form."""
+
+
+def rounds(store: Store, task_id: str) -> int:
+    """How many reviews of this task have been completed."""
+    return store.one("SELECT COUNT(*) AS n FROM runs WHERE task_id = %s AND kind = 'review' AND ended_as = 'done'", task_id)["n"]
+
+
+def holding(store: Store, task_id: str) -> list[dict]:
+    """The findings that hold a task's pull request: open, at P0 to P2."""
+    return store.all("SELECT * FROM findings WHERE task_id = %s AND state = 'open' AND severity IN ('P0', 'P1', 'P2') ORDER BY severity, id", task_id)
+
+
+def checks(store: Store, task_ids: list[str]) -> list[dict]:
+    """The checks sessions recorded for these tasks, oldest first."""
+    marks = ", ".join(["%s"] * len(task_ids))
+    rows = store.all("SELECT at, task_id, details FROM events WHERE kind = 'check' AND task_id IN (%s) ORDER BY id" % marks, *task_ids)
+    return [dict(json.loads(r["details"]), task=r["task_id"], at=r["at"]) for r in rows]
+
+
+def prompt(store: Store, task: dict, first: bool) -> str:
+    fixes = store.all("SELECT id, title, outcome FROM tasks WHERE parent_id = %s AND origin = 'review' ORDER BY created_at", task["id"])
+    recorded = checks(store, [task["id"]] + [f["id"] for f in fixes])
+    lines = ["- %s: %s (at commit %s)" % ("passed" if c["exit"] == 0 else "FAILED, exit %s" % c["exit"], c["command"], c["commit"][:8]) for c in recorded]
+    still = holding(store, task["id"])
+    earlier = ""
+    if still:
+        answers = "\n".join("- %s" % f["outcome"].strip() for f in fixes if f["outcome"])
+        earlier = EARLIER.format(list="\n".join("- %s (%s): %s" % (f["id"], f["severity"], f["text"].replace("\n", " ")[:600]) for f in still),
+                                 answers=("\nWhat the author says about the fixes:\n" + answers + "\n") if answers else "")
+    again = "" if first else "\nThis is a review after fixes. New defects the fixes brought in are findings like any other.\n"
+    return ASK.format(qa=os.path.join(ROOT, "skills", "qa", "references", "review-method.md"), id=task["id"], title=task["title"],
+                      body=task["body"].strip(), outcome=(task["outcome"] or "(nothing recorded)").strip(),
+                      checks="\n".join(lines) or "None was recorded.", earlier=earlier, scale=SCALE, again=again)
+
+
+def parse(text: str, known: set[str]) -> dict:
+    """The reviewer's answer, checked against the form. Raises ReviewFailed with what is wrong."""
+    try: d = json.loads(text)
+    except ValueError: raise ReviewFailed("the reviewer's answer is not JSON")
+    if not isinstance(d, dict) or not isinstance(d.get("findings"), list) or not isinstance(d.get("earlier"), list) or not isinstance(d.get("summary"), str):
+        raise ReviewFailed("the reviewer's answer lacks its summary, findings or earlier list")
+    for f in d["findings"]:
+        if not isinstance(f, dict) or f.get("severity") not in ("P0", "P1", "P2", "P3") or not str(f.get("title") or "").strip():
+            raise ReviewFailed("a finding lacks a severity of P0 to P3 or a title")
+    for e in d["earlier"]:
+        if not isinstance(e, dict) or e.get("state") not in ("open", "resolved"): raise ReviewFailed("an earlier finding's state is not open or resolved")
+    d["earlier"] = [e for e in d["earlier"] if e.get("id") in known]
+    return d
+
+
+def ask(folder: str, text: str, reviewer: str) -> str:
+    """Run the reviewer on a folder, read-only, and return its answer."""
+    with tempfile.TemporaryDirectory(prefix="board-review-") as d:
+        schema, out = os.path.join(d, "schema.json"), os.path.join(d, "answer.json")
+        with open(schema, "w") as f: json.dump(SCHEMA, f)
+        if reviewer == "neon":
+            cmd = [os.environ.get("BOARD_NEON", "agy"), "--mode", "plan", "--output-format", "json", "--json-schema", schema, "--print=" + text]
+        else:
+            cmd = [os.environ.get("BOARD_CODEX", "codex"), "exec", "-C", folder, "-s", "read-only", "--ephemeral",
+                   "--output-schema", schema, "-o", out, text]
+        try: p = subprocess.run(cmd, cwd=folder, capture_output=True, text=True, timeout=1800)
+        except (OSError, subprocess.TimeoutExpired) as e: raise ReviewFailed("the reviewer could not be run: %s" % e)
+        if reviewer == "neon":
+            try: answer = json.loads(p.stdout); answer = answer.get("structured_output") or answer.get("result") or answer
+            except ValueError: raise ReviewFailed("the reviewer's output is not JSON: %s" % (p.stdout or p.stderr)[-300:])
+            return answer if isinstance(answer, str) else json.dumps(answer)
+        if not os.path.exists(out): raise ReviewFailed("the reviewer wrote no answer (exit %s): %s" % (p.returncode, (p.stderr or p.stdout).strip()[-300:]))
+        with open(out) as f: return f.read()
+
+
+def _text(f: dict) -> str:
+    where = (" (%s%s)" % (f["file"], ":%d" % f["line"] if f.get("line") else "")) if f.get("file") else ""
+    return "%s%s\n\n%s" % (f["title"].strip(), where, (f.get("detail") or "").strip())
+
+
+def review(store: Store, task_id: str) -> dict:
+    """Review a task's pull request once, and put what follows from it on the board."""
+    board = tasks.Board(store)
+    owner = workspace.branch_task(board, tasks.get(store, task_id)["id"])
+    task = tasks.get(store, owner["id"])
+    if task["status"] != "review" or not task["pull_request"]:
+        raise Refused("%s has no pull request waiting for review: it is %s" % (task["id"], task["status"]))
+    lock = locks.take(locks.task(task["id"]), task=task["id"], what="review")
+    if not lock: raise Refused("a session or a review is already on %s" % task["id"])
+    reviewer = records.setting(store, "reviewer"); run_id = str(uuid.uuid4())
+    try:
+        folder = workspace.review_folder(store, board, task)
+        n = rounds(store, task["id"]) + 1; first = n == 1
+        text = prompt(store, task, first); known = {f["id"] for f in holding(store, task["id"])}
+        lock.say(task=task["id"], what="review", run=run_id, role=reviewer, since=int(time.time()))
+        with store.change("review.start", task["id"], run=run_id, reviewer=reviewer, round=n) as (cur, _):
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, workspace) VALUES (%s, %s, 'review', %s, %s, %s, %s)",
+                        (run_id, task["id"], reviewer, task["started_by"] or "george", now(), folder))
+        try:
+            answer = parse(ask(folder, text, reviewer), known)
+        except ReviewFailed as e:
+            with store.change("review.failed", task["id"], run=run_id, why=str(e)[:300]) as (cur, _):
+                cur.execute("UPDATE runs SET ended_at = %s, ended_as = 'badly' WHERE id = %s", (now(), run_id))
+            return {"task": task["id"], "round": n, "failed": str(e)}
+        out = _apply(store, task, run_id, n, answer)
+        _comment(store, task, out, answer)
+        return out
+    finally:
+        lock.release()
+
+
+def _apply(store: Store, task: dict, run_id: str, n: int, answer: dict) -> dict:
+    limit = int(records.setting(store, "review_rounds")); first = n == 1
+    out = {"task": task["id"], "round": n, "new": len(answer["findings"]), "fix_task": None, "follow_up": None, "stuck": False}
+    with store.change("review.done", task["id"], run=run_id, round=n) as (cur, d):
+        for e in answer["earlier"]:
+            if e["state"] == "resolved": cur.execute("UPDATE findings SET state = 'fixed' WHERE id = %s AND task_id = %s", (e["id"], task["id"]))
+        for f in answer["findings"]:
+            cur.execute("INSERT INTO findings (id, run_id, task_id, severity, text) VALUES (%s, %s, %s, %s, %s)",
+                        (store.new_id(cur, "f", "findings"), run_id, task["id"], f["severity"], _text(f)))
+        cur.execute("SELECT * FROM findings WHERE task_id = %s AND state = 'open' ORDER BY severity, id", (task["id"],))
+        still = list(cur.fetchall())
+        back = [f for f in still if f["severity"] in SENDS_BACK[first]]
+        later = [] if first else [f for f in still if f["severity"] == "P2"]
+        def listed(fs): return "\n\n".join("%s (%s). %s" % (f["id"], f["severity"], f["text"]) for f in fs)
+        def child(origin, title, body, wait):
+            t = tasks._insert(store, cur, dict(d, by="review:" + run_id[:8]), title=title[:290], body=body, owner=task["owner"], origin=origin,
+                              parent=task["id"], repo=task["repo"], wait_on_parent=wait,
+                              needs=[n_ for n_, on in (("editor", task["needs_editor"]), ("batch-unity", task["needs_batch_unity"])) if on])
+            return t
+        if later:                                  # a P2 still open after a fix round does not send the work back again
+            out["follow_up"] = child("found", "Minor points left by the review of: " + task["title"],
+                                     "The review of %s (pull request %s) left these minor points open after its fixes.\n\n%s\n\nDone when each is fixed or shown not to apply."
+                                     % (task["id"], task["pull_request"], listed(later)), True)
+            cur.execute("UPDATE findings SET state = 'accepted', fix_task_id = %%s WHERE id IN (%s)" % ", ".join(["%s"] * len(later)), (out["follow_up"], *[f["id"] for f in later]))
+        if back and n >= limit:
+            out["stuck"] = True
+        elif back:
+            out["fix_task"] = child("review", "Fix review round %d of: %s" % (n, task["title"]),
+                                    "The review of %s (pull request %s, round %d) found these. Fix every one, on the same branch.\n\n%s\n\nDone when each finding is fixed, or the outcome says why it does not apply, and the checks pass."
+                                    % (task["id"], task["pull_request"], n, listed(back)), False)
+            cur.execute("UPDATE findings SET fix_task_id = %%s WHERE id IN (%s)" % ", ".join(["%s"] * len(back)), (out["fix_task"], *[f["id"] for f in back]))
+        cur.execute("UPDATE runs SET ended_at = %s, ended_as = 'done' WHERE id = %s", (now(), run_id))
+        out["sends_back"] = [f["id"] for f in back]
+        d.update(fix_task=out["fix_task"], follow_up=out["follow_up"], stuck=out["stuck"], sends_back=out["sends_back"]); d.pop("by", None); d.pop("task", None)
+    return out
+
+
+def _comment(store: Store, task: dict, out: dict, answer: dict) -> None:
+    """Post the review on the pull request, for whoever reads it there. A failure to post changes nothing."""
+    lines = ["**Review round %d** (%s)" % (out["round"], records.setting(store, "reviewer")), "", answer["summary"].strip(), ""]
+    for f in answer["findings"]: lines.append("- **%s** %s" % (f["severity"], _text(f).replace("\n\n", ": ", 1).replace("\n", " ")))
+    for e in answer["earlier"]: lines.append("- earlier finding %s: %s. %s" % (e["id"], e["state"], e.get("note", "")))
+    if out["fix_task"]: lines += ["", "Sent back as task %s." % out["fix_task"]]
+    elif out["stuck"]: lines += ["", "Still not clean after %d rounds. No further fix task is filed; George decides." % out["round"]]
+    else: lines += ["", "Nothing holds this pull request."]
+    try: workspace.git(workspace.repo_of(store, task), "pr", "comment", str(task["pull_request"]), "--body", "\n".join(lines), tool="gh")
+    except (workspace.GitFailed, Refused): pass
+
+
+def begin(store: Store, task_id: str) -> None:
+    """Start a task's review as its own background unit, so the runner that finished the work can end."""
+    mode = os.environ.get("BOARD_REVIEWS", "unit")
+    if mode == "off": return
+    if mode == "inline": review(store, task_id); return
+    keep = [k for k in os.environ if k.startswith("BOARD_") and k not in ("BOARD_RUN", "BOARD_TASK", "BOARD_RUN_DIR")] + ["PATH"]
+    subprocess.run(["systemd-run", "--user", "--collect", "--quiet", "--unit", "board-review-%s-%d" % (task_id, int(time.time())),
+                    "--working-directory", ROOT, *["--setenv=%s=%s" % (k, os.environ[k]) for k in keep if k in os.environ],
+                    sys.executable, "-m", "board.cli", "review", task_id], capture_output=True)

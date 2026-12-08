@@ -23,6 +23,11 @@ class Board:
         for w in store.all("SELECT task_id, waits_on FROM waits"):
             self.waits.setdefault(w["task_id"], []).append(w["waits_on"])
         self.asking = {q["task_id"] for q in store.all("SELECT task_id FROM questions WHERE state = 'open'")}
+        self.reviews: dict[str, list] = {}         # each task's reviews so far, as how each ended
+        for r in store.all("SELECT task_id, ended_as FROM runs WHERE kind = 'review' AND ended_at IS NOT NULL ORDER BY started_at"):
+            self.reviews.setdefault(r["task_id"], []).append(r["ended_as"])
+        self.holding = {f["task_id"]: f["n"] for f in store.all(
+            "SELECT task_id, COUNT(*) AS n FROM findings WHERE state = 'open' AND severity IN ('P0', 'P1', 'P2') GROUP BY task_id")}
         self.children: dict[str, list[str]] = {}
         for t in self.tasks.values():
             if self.shown_under(t): self.children.setdefault(t["parent_id"], []).append(t["id"])
@@ -74,10 +79,30 @@ class Board:
         if t["status"] == "closed": return "Done"
         if t["status"] == "asking" or task_id in self.asking: return "Asking"
         if t["status"] == "running": return "Running" if self.live(task_id) else "Crashed"
-        if t["status"] == "review": return "In review"
+        if t["status"] == "review": return self._review_stage(t)
         if t["status"] == "deferred": return "Waiting: deferred"
         why = self.not_ready(task_id)
         return "Waiting: " + "; ".join(w.replace("it is ", "").replace("it waits ", "") for w in why) if why else "Ready"
+
+
+def _review_stage(self, t: dict) -> str:
+    """Where a task with an open pull request stands, from what is alive and what was last seen of the pull request."""
+    from board import landing
+    if t["origin"] == "review": return "Fixed; lands with %s" % t["parent_id"]
+    if self.live(t["id"]): return "Being reviewed"
+    if any(self.tasks[c]["origin"] == "review" and self.tasks[c]["status"] not in ("closed", "review") for c in self.children.get(t["id"], [])):
+        return "Fixes needed"
+    done = self.reviews.get(t["id"], [])
+    if not done: return "Waiting for its review"
+    if done[-1] == "badly": return "Review failed"
+    if self.holding.get(t["id"]): return "Review stuck after %d rounds" % len([d for d in done if d == "done"])
+    pr = landing.seen(t["id"])
+    if pr.get("ci") == "failed": return "CI failed"
+    if pr.get("ci") == "pending": return "Waiting for CI"
+    return "Waiting for your merge" if t["started_by"] != "autopilot" or pr.get("george") else "Landing"
+
+
+Board._review_stage = _review_stage
 
 
 def get(store: Store, task_id: str) -> dict:
@@ -189,6 +214,43 @@ def _committed(store: Store, task_id: str) -> None:
                       % (len(files), ", ".join(files[:5]), ", ..." if len(files) > 5 else ""))
 
 
+def _session_folder(store: Store, task_id: str) -> str | None:
+    """Inside a task's own session, the folder it works in."""
+    run = os.environ.get("BOARD_RUN")
+    if not run or os.environ.get("BOARD_TASK") != task_id: return None
+    row = store.one("SELECT workspace FROM runs WHERE id = %s", run)
+    return row["workspace"] if row and row["workspace"] and os.path.isdir(row["workspace"]) else None
+
+
+def check(store: Store, command: list[str], task_id: str | None = None) -> int:
+    """Inside a session: run a test command in the workspace and record what it was, how it ended and on which commit.
+    The record is what lets the work be called done, and what the reviewer is shown."""
+    import subprocess, time
+    from board import workspace
+    t = get(store, _session_task(task_id)); folder = _session_folder(store, t["id"])
+    if not folder: raise Refused("board check runs inside a task's own session, in its workspace")
+    if not command: raise Refused("give the command to run after --, as in: board check -- dotnet test Tools/ci/CoreTests.csproj")
+    began = time.time()
+    p = subprocess.run(command, cwd=folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    print(p.stdout, end="")
+    with store.change("check", t["id"], command=" ".join(command)[:500], exit=p.returncode, commit=workspace.git(folder, "rev-parse", "HEAD"),
+                      seconds=round(time.time() - began, 1), tail=p.stdout[-1500:]): pass
+    return p.returncode
+
+
+def _checked(store: Store, task_id: str) -> None:
+    """Inside a session, refuse to call work done whose last commit no passing check was recorded for."""
+    import json
+    from board import workspace
+    folder = _session_folder(store, task_id)
+    if not folder or not workspace.commits(folder): return
+    head = workspace.git(folder, "rev-parse", "HEAD")
+    for e in store.all("SELECT details FROM events WHERE kind = 'check' AND task_id = %s", task_id):
+        d = json.loads(e["details"])
+        if d["exit"] == 0 and d["commit"] == head: return
+    raise Refused("no passing check is recorded for the last commit (%s). Run your tests as: board check -- <command>, then run this again" % head[:8])
+
+
 def file(store: Store, title: str, body: str, owner: str, from_task: str | None = None, needs=(), repo: str | None = None) -> str:
     """A session files work it came across: a child of its task, which waits until that task is closed."""
     from board.store import actor
@@ -206,7 +268,7 @@ def split(store: Store, title: str, body: str, why: str, checked: str, from_task
     if parent["status"] == "closed": raise Refused("%s is closed: there is no rest of its work to split off" % parent["id"])
     title = _text("the title", title); body = _text("the body", body)
     why = _text("why the work is cut here (--why)", why); checked = _text("what was checked before cutting (--checked)", checked)
-    _committed(store, parent["id"])
+    _committed(store, parent["id"]); _checked(store, parent["id"])
     with store.change("task.split", by=actor(), parent=parent["id"]) as (cur, d):
         tid = _insert(store, cur, d, title=title, body=body, owner=parent["owner"], origin="split", parent=parent["id"],
                       needs=needs, why=why, checked=checked, wait_on_parent=True, repo=parent["repo"])
@@ -221,7 +283,7 @@ def done(store: Store, task_id: str | None, outcome: str) -> str:
     if store.one("SELECT 1 AS x FROM questions WHERE task_id = %s AND state = 'open'", t["id"]):
         raise Refused("%s has an open question: it can't be done until George answers" % t["id"])
     in_run = os.environ.get("BOARD_RUN") and os.environ.get("BOARD_TASK") == t["id"]
-    if in_run: _committed(store, t["id"])
+    if in_run: _committed(store, t["id"]); _checked(store, t["id"])
     with store.change("task.done", t["id"], closed=not in_run) as (cur, d):
         if in_run:
             cur.execute("UPDATE tasks SET outcome = %s WHERE id = %s", (outcome, t["id"]))
