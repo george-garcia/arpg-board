@@ -11,11 +11,37 @@ board start t-4k2m          # start it in the background; returns when the sessi
 board status                # each seat, who holds the Unity Editor and batch Unity, each session's size
 board log t-4k2m -f         # read what the session is doing, live
 board stop t-4k2m           # end the session; the task is open again and flagged "stopped"
-board tidy --dry-run        # which finished workspaces would be removed, and why the rest are kept
+board tidy --dry-run        # which workspaces would be removed, and why the rest are kept
 ```
 
 `board start t-4k2m --here` runs the session in this terminal until it ends, which is the easiest way to see a
 failure.
+
+## Reviews and merging
+
+Every pull request a task opens is reviewed by Codex as soon as it is pushed. You do nothing to start it.
+
+```
+board show t-4k2m           # its findings, each with its grade, and where it stands
+board review t-4k2m         # run a review by hand: after a failed one, or when you want another
+board land                  # what the two-minute timer runs: closes merged tasks, reopens unmerged ones
+board settings reviewer neon    # use the backup reviewer
+board settings batch off        # the board lands nothing; you merge every pull request yourself
+board settings batch_takes autopilot   # the board lands only what autopilot started
+```
+
+| What a task in review shows | What it means | What to do |
+|---|---|---|
+| Fixes needed | The review sent findings back as one fix task under it, or its branch conflicts with main and a task to bring it up to date was filed | Start that task. It is a new session in the same folder, on the same branch. When it ends, the review runs again by itself |
+| Waiting for the next batch | Reviewed, and nothing holds it | Nothing. The next pass puts it in a batch |
+| Landing: in a batch CI is testing | The board merged it with the other reviewed pull requests and CI is testing that one commit | Nothing. When CI passes, main moves to that commit and the task closes |
+| Waiting for your merge | It changes ProjectSettings, Packages, `.github` or the board's own hooks, or batches are switched off | Read the pull request and merge it yourself. The task closes within two minutes |
+| Review failed | The reviewer could not be run or did not answer in the form | `board review <task>` |
+| Review stuck after N rounds | Findings are still open after the rounds in settings | Yours to decide: merge anyway, fix it yourself, or `board review <task>` after a change |
+| CI failed, Waiting for CI | What GitHub said at the last pass | Look at the pull request's checks |
+
+A session can't call work with commits done until it has run `board check -- <its test command>` and that passed on
+the last commit. If its tests leave files behind (a `__pycache__`, say), the repo's `.gitignore` has to cover them.
 
 ## Talking to a role yourself
 
@@ -26,6 +52,12 @@ board talk t-4k2m                  # a session about one task, as its owner's ro
 ```
 
 These are your own sessions: every board command works in them, and nothing is recorded against a task.
+
+## Workspaces after a task is done
+
+Nothing to do. The two-minute pass removes the workspace of every closed task, with whatever loose files a finished
+session left in it. A closed task's work is on main, or it made none. The one thing it keeps is a closed task's
+folder holding commits that never reached GitHub; `board tidy --dry-run` lists those.
 
 ## Where things are
 

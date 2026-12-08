@@ -7,7 +7,7 @@ from board.store import Refused
 from tests.support import HERE, RunnerCase, sh
 
 ROOT = os.path.dirname(HERE)
-COMMIT = "echo work > work.txt && git add -A && git commit -qm work"
+COMMIT = "echo work > work.txt && git add -A && git commit -qm work && board check -- test -f work.txt"
 DONE = "board done --outcome 'The assertion is in.'"
 
 
@@ -100,7 +100,7 @@ class Workspaces(RunnerCase):
         with self.store.change("test") as (cur, _):
             cur.execute("INSERT INTO tasks (id, parent_id, origin, title, body, owner, created_by, created_at) "
                         "VALUES ('t-fix1', %s, 'review', 'Fix review round 1', 'Two findings.', 'qa', 'test', NOW())", (t,))
-        out = self.run_task("t-fix1", [{"sh": "echo fix > fix.txt && git add -A && git commit -qm fix"}, {"sh": "board done --outcome Fixed."}])
+        out = self.run_task("t-fix1", [{"sh": "echo fix > fix.txt && git add -A && git commit -qm fix && board check -- test -f fix.txt"}, {"sh": "board done --outcome Fixed."}])
         self.assertEqual(self.fake(out)["cwd"], os.path.join(self.workspaces, t))
         fix = self.row("t-fix1")
         self.assertEqual((fix["status"], fix["branch"], fix["pull_request"]), ("review", "task/" + t, self.row(t)["pull_request"]))
@@ -157,7 +157,7 @@ class Workspaces(RunnerCase):
         seen = self.shell_log(self.run_task(b, [{"sh": "ls; git status --porcelain"}, {"sh": DONE}]))[0]["out"]
         self.assertNotIn("half.txt", seen); self.assertNotIn("work.txt", seen)  # the next task sees none of it
         tasks.flag(self.store, a, None)
-        again = self.run_task(a, [{"sh": "cat half.txt work.txt; git status --porcelain"}, {"sh": "git add -A && git commit -qm rest"}, {"sh": DONE}])
+        again = self.run_task(a, [{"sh": "cat half.txt work.txt; git status --porcelain"}, {"sh": "git add -A && git commit -qm rest && board check -- true"}, {"sh": DONE}])
         said = self.shell_log(again)[0]["out"]
         self.assertIn("half\nwork\n", said); self.assertIn(" M Docs/Reference/PoE2CopyWork.md", said); self.assertIn("?? half.txt", said)
         self.assertEqual(workspace.parked(editor), []); self.assertEqual(self.row(a)["status"], "review")
@@ -191,7 +191,7 @@ class Workspaces(RunnerCase):
         with self.store.change("test") as (cur, _): cur.execute("UPDATE tasks SET status = 'closed' WHERE id = %s", (t,))
         self.assertEqual(workspace.tidy(self.store)[0], [folder]); self.assertFalse(os.path.exists(folder))
 
-    def test_tidy_removes_only_what_is_closed_and_safe_on_github(self):
+    def test_tidy_removes_a_closed_tasks_workspace_and_keeps_only_commits_that_are_not_on_github(self):
         """spec: runner 2.4"""
         landed = self.task("Landed"); self.run_task(landed, [{"sh": COMMIT}, {"sh": DONE}])
         unpushed = self.task("Not pushed"); self.run_task(unpushed, [{"sh": COMMIT}])
@@ -201,11 +201,13 @@ class Workspaces(RunnerCase):
             cur.execute("UPDATE tasks SET status = 'closed', flag = NULL, outcome = 'Done.' WHERE id IN (%s, %s, %s)", (landed, unpushed, dirty))
         os.makedirs(os.path.join(self.workspaces, "notes"))
         where = lambda t: os.path.join(self.workspaces, t)
+        sh(where(landed), "echo regenerated >> work.txt && echo junk > left-behind.txt")     # what a finished session leaves is not work
         removed, kept = workspace.tidy(self.store, dry_run=True)
-        self.assertEqual(removed, [where(landed)]); self.assertTrue(os.path.isdir(where(landed)))
+        self.assertEqual(sorted(removed), sorted([where(landed), where(dirty)])); self.assertTrue(os.path.isdir(where(landed)))
         removed, kept = workspace.tidy(self.store)
-        self.assertEqual(removed, [where(landed)]); self.assertFalse(os.path.exists(where(landed)))
-        self.assertEqual(dict(kept), {where(unpushed): "it has commits that are not on GitHub", where(dirty): "it has uncommitted changes",
+        self.assertEqual(sorted(removed), sorted([where(landed), where(dirty)]))
+        self.assertFalse(os.path.exists(where(landed))); self.assertFalse(os.path.exists(where(dirty)))
+        self.assertEqual(dict(kept), {where(unpushed): "it has commits that are not on GitHub",
                                       where(going): "its task is not closed", where("notes"): "it is not a task's workspace"})
         self.assertTrue(os.path.exists(os.path.join(where(unpushed), "work.txt")))
 
@@ -426,9 +428,10 @@ class InsideASession(RunnerCase):
         t = self.task()
         out = self.run_task(t, [{"sh": "echo work > work.txt"}, {"sh": DONE},
                                 {"sh": "board split --title Rest --body Rows. --why Size. --checked Tests."},
-                                {"sh": "git add -A && git commit -qm work"}, {"sh": DONE}])
+                                {"sh": "git add -A && git commit -qm work"}, {"sh": DONE}, {"sh": "board check -- test -f work.txt"}, {"sh": DONE}])
         log = self.shell_log(out)
-        self.assertEqual([l["code"] for l in log], [0, 1, 1, 0, 0])
+        self.assertEqual([l["code"] for l in log], [0, 1, 1, 0, 1, 0, 0])              # committed, but no check yet: still refused
+        self.assertIn("no passing check is recorded for the last commit", log[4]["out"])
         self.assertIn("1 file(s) have changes that are not committed (work.txt). Commit your work", log[1]["out"])
         self.assertEqual(out["ended"], "done"); self.assertEqual(self.store.all("SELECT id FROM tasks WHERE origin = 'split'"), [])
 
@@ -552,10 +555,10 @@ class TheSchema(RunnerCase):
         cur = self.store.conn.cursor()                                         # make it the store as Phase 1 left it
         cur.execute("ALTER TABLE runs DROP CONSTRAINT run_ended_as")
         cur.execute("ALTER TABLE runs ADD CONSTRAINT run_ended_as CHECK (ended_as IS NULL OR ended_as IN ('done', 'split', 'asking', 'badly', 'crashed'))")
-        cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_repo"); cur.execute("ALTER TABLE tasks DROP COLUMN repo")
+        cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_repo"); cur.execute("ALTER TABLE tasks DROP COLUMN repo"); cur.execute("ALTER TABLE tasks DROP COLUMN areas")
         cur.execute("DELETE FROM settings WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 1)
-        self.assertEqual(migrations.migrate(self.store), [2, 3]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), [2, 3, 4]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         t = self.task("Tidy a skill", repo="board"); self.assertEqual(self.row(t)["repo"], "board")
         with self.store.change("test") as (cur, _):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_as) VALUES ('r', %s, 'work', 'qa', 'george', NOW(), 'stopped')", (t,))
@@ -577,11 +580,11 @@ class TheCommands(RunnerCase):
         log = self.run_("log", t)[1]
         self.assertIn("> Bash: " + COMMIT, log); self.assertIn("== ended: success", log)
         shown = self.run_("show", t)[1]
-        self.assertIn("stage: In review", shown); self.assertIn("pull request: 1", shown); self.assertIn("ended: done; peak 30,000 tokens; $0.42", shown)
+        self.assertIn("stage: Waiting for its review", shown); self.assertIn("pull request: 1", shown); self.assertIn("ended: done; peak 30,000 tokens; $0.42", shown)
         self.assertIn("kept  %s  (its task is not closed)" % os.path.join(self.workspaces, t), self.run_("tidy", "--dry-run")[1])
         self.assertEqual(self.run_("watch")[1].strip(), "Nothing has crashed.")
         code, _, err = self.run_("start", t, "--here"); self.assertEqual(code, 1); self.assertIn("can't start: it is in review", err)
-        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 3.")
+        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 4.")
 
     def test_as_opens_a_session_of_georges_own_with_a_roles_skill_and_no_task(self):
         os.environ["FAKE_ARGV_FILE"] = os.path.join(self.tmp, "argv.json")

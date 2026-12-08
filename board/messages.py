@@ -7,7 +7,7 @@ that every command named here exists.
 
 FOOTER = """\
 This session works task {task}. End it in one of three ways:
-- the work is finished and committed: board done --outcome "<what was done, in a sentence or two>"
+- the work is finished and committed: run your tests as board check -- <the test command>, then board done --outcome "<what was done, in a sentence or two>"
 - the rest is too much for this session: commit what is done, then board split --title "<the rest>" --body-file <file> --why "<why it is cut here>" --checked "<what you checked>"
 - George must decide something first: board ask --title "<one question>?" --body-file <file>
 Work you come across that is not this task: board file --owner <role> --title "<it>" --body-file <file>"""

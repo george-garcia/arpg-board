@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted by George, 7 Dec 2026 |
 | Date | 2026-12-07 |
-| Decisions behind it | `adr/0001` to `adr/0013` |
+| Decisions behind it | `adr/0001` to `adr/0015` |
 
 Section 11 lists what George decided. `adr/0009` records what building the runner settled.
 
@@ -145,8 +145,9 @@ The six statuses are all the store holds. The **stage** the board shows is worke
 | Being reviewed | Status review, and a live review session holds its lock |
 | Fixes needed | Status review, and a fix task under it is open |
 | Waiting for CI | Status review, and CI is still running |
-| Waiting for your merge | Status review, CI green, no open P0 to P2 finding, started by George |
-| Landing | Status review, and the landing script holds its lock |
+| Waiting for the next batch | Status review, reviewed as it stands, no open P0 to P2 finding |
+| Waiting for your merge | Status review, and it changes a path only George merges (or batches are switched off) |
+| Landing | Status review, and it is in the batch CI is testing |
 | Done | Closed |
 
 **Every in-between stage has a live owner.** Running needs a session, being reviewed needs a review session,
@@ -228,11 +229,12 @@ Then it records the run (how it ended, peak context, cost) and frees the seat.
 - Each finding is graded P0 to P3 and stored. The existing severity check carries over.
 - If any P0, P1 or P2 is open, the script files **one fix task for that review round**, listing the findings, as a
   child with origin `review`. A re-review sends back
-  only P0 and P1. After the number of rounds in settings, the task is flagged for George.
-- **Landing.** A task autopilot started lands by itself once CI is green and no P0 to P2 finding is open: the
-  landing script takes one pull request at a time, brings it up to date with main, waits for CI on the result and
-  merges. A pull request that touches a path on the approval list always waits for George. A task George started
-  is never merged by the board.
+  only P0 and P1; P2 still open is filed as one follow-up task. After the number of rounds in settings no more fix
+  tasks are filed and the task shows its review as stuck (`adr/0014`).
+- **Landing.** Reviewed pull requests land in batches (`adr/0015`): the board merges them onto main's latest commit,
+  CI tests that one commit, and main moves to exactly it. A batch takes every reviewed pull request, George's own
+  included, unless settings say otherwise. A pull request that touches a path on the approval list always waits for
+  George.
 - **Closing.** A timer checks open pull requests. When one has merged, by the board or by George, its task is
   closed with its outcome and its workspace is tidied.
 
@@ -286,7 +288,7 @@ runner or the whole machine went down.
 |---|---|
 | Making and arranging work | `new`, `show`, `tree`, `page`, `move`, `owner`, `rewrite`, `repo`, `orders`, `priority`, `defer`, `wait`, `flag` |
 | Running work | `start`, `stop`, `talk`, `as`, `status`, `log`, `push`, `autopilot`, `tidy` |
-| Inside a session | `file`, `split`, `ask`, `done`, `check` |
+| Inside a session | `file`, `split`, `ask`, `done`, `check` (runs a test command and records the result) |
 | George's records | `answer`, `decide`, `rule`, `rules`, `settings` |
 | Scripts on timers | `review`, `land`, `watch`, `sync`, `notify` |
 | Upkeep | `migrate`, `import`, `docs` |
@@ -314,6 +316,7 @@ Every number is a setting, and each is enforced by code.
 | Turns per session | 400, to begin with | The session's turn cap |
 | Helper sessions per session | 4 | Budget hook |
 | Review rounds | 5 | Review script |
+| Pull requests in one batch | 4 | Batch queue |
 | Session silent before it counts as stalled | 10 minutes | Watch script |
 | Crash to alert | 5 minutes at most | Watch script |
 | Records that aren't one of the ten kinds | 0 | The schema has no place for them |

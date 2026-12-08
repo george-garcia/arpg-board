@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import ctypes, json, os, signal, subprocess, sys, threading, time, uuid
 
-from board import context, locks, records, roster, session, tasks, workspace
+from board import context, locks, records, reviews, roster, session, tasks, workspace
 from board.store import Refused, Store, now
 
 ROOT = session.ROOT
@@ -33,8 +33,9 @@ def preflight(store: Store, task_id: str):
     return board, task, name, roles[name]
 
 
-def take_locks(store: Store, task: dict) -> list[locks.Lock]:
-    """The task's own lock, a seat, and the shared resources it needs. All or none."""
+def take_locks(store: Store, task: dict, branch_owner: str | None = None) -> list[locks.Lock]:
+    """The task's own lock, a seat, and the shared resources it needs. All or none. A task that fixes a review works
+    in the reviewed task's folder, so it takes that task's lock as well: one session or review in a folder at a time."""
     held: list[locks.Lock] = []
     def need(lock, why):
         if lock is None:
@@ -45,6 +46,9 @@ def take_locks(store: Store, task: dict) -> list[locks.Lock]:
     tid = task["id"]; seats = int(records.setting(store, "seats"))
     need(locks.take(locks.task(tid), task=tid, what="starting"), "%s already has a session" % tid)
     need(locks.take_seat(seats, task=tid), "no seat is free: all %d are taken. board status shows by what" % seats)
+    if branch_owner and branch_owner != tid:
+        need(locks.take(locks.task(branch_owner), task=tid, what="fixing"), "%s's branch is in use: %s is working in it, or it is being reviewed"
+             % (branch_owner, (locks.holder(locks.task(branch_owner)) or {}).get("task", "another session")))
     if task["needs_editor"]: need(locks.take(locks.EDITOR, task=tid), "the Unity Editor is held by %s" % by(locks.EDITOR))
     if task["needs_batch_unity"]: need(locks.take(locks.BATCH_UNITY, task=tid), "batch Unity is held by %s" % by(locks.BATCH_UNITY))
     return held
@@ -184,6 +188,8 @@ def finish(store: Store, run: dict, seen: dict) -> dict:
     if sets.get("flag"): out["flag"] = sets["flag"]
     was = ("running", "open") if out["ended"] in ("done", "split") else ("running",)    # an answer mid-session leaves it open
     _end(store, run["id"], task["id"], out["ended"], seen["peak"], cost, sets, was)
+    if sets.get("status") == "review" or (task["origin"] == "review" and sets.get("status") == "closed"):
+        out["review"] = workspace.branch_task(tasks.Board(store), task["id"])["id"]       # pushed work, or a fix round ended: review it
     return out
 
 
@@ -199,7 +205,7 @@ def _end(store: Store, run_id: str, task_id: str, ended: str, peak, cost, sets: 
 def start(store: Store, task_id: str, by: str = "george", say=lambda text: None) -> dict:
     """Run a task's session from start to finish in this process. Returns how it ended."""
     board, task, role_name, role = preflight(store, task_id)
-    held = take_locks(store, task)
+    held = take_locks(store, task, workspace.branch_task(board, task["id"])["id"])
     try:
         say("making the workspace")
         folder, branch = workspace.prepare(store, board, task)
@@ -210,7 +216,7 @@ def start(store: Store, task_id: str, by: str = "george", say=lambda text: None)
             if run["sandbox"]: session.stand_ins(folder)
             seen = follow(store, run)
             if run["sandbox"]: session.stand_ins(folder, remove=True)
-            return finish(store, run, seen)
+            out = finish(store, run, seen)
         except BaseException as e:                 # the runner itself failed: leave the task where George will see it
             try: _end(store, run["id"], task["id"], "crashed", None, None, {"status": "open", "flag": "crashed: the runner failed: %s" % str(e)[:200]})
             except Exception: pass
@@ -222,6 +228,8 @@ def start(store: Store, task_id: str, by: str = "george", say=lambda text: None)
                 except Exception: pass             # the next editor task's start does it instead
     finally:
         for l in held: l.release()
+    if out.get("review"): reviews.begin(store, out["review"])     # pushed work, or a fix round ended: the review takes the task's lock itself
+    return out
 
 
 def push(store: Store, task_id: str) -> int:

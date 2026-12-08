@@ -10,7 +10,8 @@ Make a task: a root on a page (a new page if none is named), or under a parent.
 ```
 board new [-h] --title TITLE --owner OWNER [--body-file FILE]
                  [--body BODY] [--page PAGE] [--parent PARENT]
-                 [--work {copy,design}] [--needs {editor,batch-unity}]
+                 [--work {copy,design}]
+                 [--needs {editor,batch-unity,catalog,saves,packages}]
                  [--repo {game,board}]
 ```
 
@@ -22,7 +23,7 @@ board new [-h] --title TITLE --owner OWNER [--body-file FILE]
 | `--page` | the page a root goes on |
 | `--parent` | the task it goes under |
 | `--work` | which PoE2 work page its sessions get |
-| `--needs` | a shared resource the task's session must hold |
+| `--needs` | something the task must have alone: the open Editor or a batch Unity run while its session runs; the content catalog, the save format or the package list until its pull request is merged |
 | `--repo` | the repo its sessions work in: the game's (the usual one), or the board's own for the board's code and the skills |
 
 ## board file
@@ -31,7 +32,8 @@ Inside a session: file work you came across, under this session's task. It waits
 
 ```
 board file [-h] --title TITLE --owner OWNER [--body-file FILE]
-                  [--body BODY] [--from TASK] [--needs {editor,batch-unity}]
+                  [--body BODY] [--from TASK]
+                  [--needs {editor,batch-unity,catalog,saves,packages}]
                   [--repo {game,board}]
 ```
 
@@ -41,7 +43,7 @@ board file [-h] --title TITLE --owner OWNER [--body-file FILE]
 | `--body-file` | the task's body, from a file ('-' reads standard input) |
 | `--body` | the task's body, given here |
 | `--from` | the task it was found in, when not inside a session |
-| `--needs` | a shared resource the task's session must hold |
+| `--needs` | something the task must have alone: the open Editor or a batch Unity run while its session runs; the content catalog, the save format or the package list until its pull request is merged |
 | `--repo` | the repo its sessions work in: the game's (the usual one), or the board's own for the board's code and the skills |
 
 ## board split
@@ -51,7 +53,7 @@ Inside a session: file the rest of this task's work as a child with the same own
 ```
 board split [-h] --title TITLE [--body-file FILE] [--body BODY]
                    --why WHY --checked CHECKED [--from TASK]
-                   [--needs {editor,batch-unity}]
+                   [--needs {editor,batch-unity,catalog,saves,packages}]
 ```
 
 | Argument | What it is |
@@ -61,7 +63,7 @@ board split [-h] --title TITLE [--body-file FILE] [--body BODY]
 | `--why` | why the work is cut here |
 | `--checked` | what was checked before cutting |
 | `--from` | the task being split, when not inside a session |
-| `--needs` | a shared resource the task's session must hold |
+| `--needs` | something the task must have alone: the open Editor or a batch Unity run while its session runs; the content catalog, the save format or the package list until its pull request is merged |
 
 ## board done
 
@@ -382,6 +384,34 @@ Open an ordinary session to talk about a task, as its owner's role. It changes n
 
 ```
 board talk [-h] task
+```
+
+## board review
+
+Review a task's pull request now. A review starts by itself when work is pushed; this runs one by hand.
+
+```
+board review [-h] task
+```
+
+## board check
+
+Inside a session: run a test command in the workspace and record how it ended. Work with commits can't be called done without a passing one.
+
+```
+board check [-h] ...
+```
+
+| Argument | What it is |
+|---|---|
+| `argv` | the command to run, after -- |
+
+## board land
+
+One pass over the open pull requests: close tasks whose pull request merged, reopen ones closed unmerged, and merge what autopilot started once it is clean.
+
+```
+board land [-h]
 ```
 
 ## board tidy

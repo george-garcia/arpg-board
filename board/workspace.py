@@ -2,7 +2,7 @@
 Spec: docs/reference/specs/runner.md, 2 and 5."""
 from __future__ import annotations
 
-import os, re, subprocess
+import json, os, re, subprocess
 
 from board import locks, records
 from board.store import Refused, Store
@@ -111,6 +111,20 @@ def parked(repo: str) -> list[str]:
     return [r[len(PARKED):] for r in out.splitlines() if r]
 
 
+def review_folder(store: Store, board, task: dict) -> str:
+    """The folder a review reads a task's branch in: its workspace, or for an editor task (whose folder is shared and
+    has moved on) a folder of its own, set to the branch's last commit and on no branch."""
+    folder = os.path.join(records.path_setting(store, "workspaces"), task["id"])
+    if os.path.exists(os.path.join(folder, ".git")): return folder
+    repo = repo_of(store, task); folder += "-review"
+    try:
+        if os.path.exists(os.path.join(folder, ".git")): git(folder, "checkout", "--quiet", "--detach", task["branch"])
+        else: git(repo, "worktree", "add", "--quiet", "--detach", folder, task["branch"])
+    except GitFailed as e:
+        raise Refused("the folder to review %s in could not be made: %s" % (task["id"], e)) from e
+    return folder
+
+
 def _has_ref(repo: str, ref: str) -> bool:
     return subprocess.run(["git", "rev-parse", "--verify", "--quiet", ref], cwd=repo, capture_output=True).returncode == 0
 
@@ -132,12 +146,20 @@ def commits(folder: str) -> int:
     return int(git(folder, "rev-list", "--count", MAIN + "..HEAD"))
 
 
+def clashes(repo: str, ours: str, theirs: str) -> list[str]:
+    """The files two commits both changed in ways git can't merge. Empty when they merge. Nothing is checked out."""
+    p = subprocess.run(["git", "merge-tree", "--write-tree", "--name-only", "--no-messages", ours, theirs], cwd=repo, capture_output=True, text=True)
+    if p.returncode == 0: return []
+    if p.returncode != 1: raise GitFailed("git merge-tree: %s" % p.stderr.strip()[-300:])
+    return [l for l in p.stdout.splitlines()[1:] if l.strip()]
+
+
 def publish(folder: str, branch: str, title: str, body: str) -> int:
     """Push the branch and open its pull request, or find the one already open. Returns the pull request's number."""
     git(folder, "push", "--quiet", "-u", "origin", branch)
     try:
-        return int(git(folder, "pr", "view", branch, "--json", "number", "--jq", ".number", tool="gh"))
-    except (GitFailed, ValueError):
+        return int(json.loads(git(folder, "pr", "view", branch, "--json", "number", tool="gh"))["number"])
+    except (GitFailed, ValueError, KeyError):
         url = git(folder, "pr", "create", "--head", branch, "--base", "main", "--title", title, "--body", body, tool="gh")
         m = re.search(r"/pull/(\d+)", url)
         if not m: raise GitFailed("gh pr create did not say which pull request it opened: %s" % url[-200:])
@@ -154,34 +176,40 @@ def _on_github(folder: str, task: dict) -> str | None:
     if pushed.returncode == 0 and pushed.stdout.strip() == head: return None
     if task.get("pull_request"):
         try:
-            state = git(folder, "pr", "view", str(task["pull_request"]), "--json", "state,headRefOid", "--jq", ".state + \" \" + .headRefOid", tool="gh")
-            if state == "MERGED " + head: return None
-        except GitFailed: pass
+            pr = json.loads(git(folder, "pr", "view", str(task["pull_request"]), "--json", "state,headRefOid", tool="gh"))
+            if pr.get("state") == "MERGED" and pr.get("headRefOid") == head: return None
+        except (GitFailed, ValueError): pass
     return "it has commits that are not on GitHub"
 
 
 def tidy(store: Store, dry_run: bool = False) -> tuple[list[str], list[tuple[str, str]]]:
-    """Remove the workspace of every closed task whose work is safe on GitHub. Returns (removed, [(kept, why)])."""
+    """Remove the workspace of every closed task. Returns (removed, [(kept, why)]).
+
+    A closed task's folder goes, with whatever loose files are left in it: its work is on main, or it never made any.
+    The one thing kept is a closed task's folder that holds commits which are not on GitHub."""
     root = records.path_setting(store, "workspaces")
     removed, kept, asked = [], [], set()
     for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
         folder = os.path.join(root, name)
         if not os.path.isdir(folder): continue
-        task = store.one("SELECT id, status, pull_request, repo FROM tasks WHERE id = %s", name)
+        reviewing = name.endswith("-review")
+        task = store.one("SELECT id, status, pull_request, repo FROM tasks WHERE id = %s", name[:-7] if reviewing else name)
         try:
-            repo = repo_of(store, task or {})
-            if repo not in asked:                  # ask GitHub once for each repo what is pushed
-                git(repo, "fetch", "--quiet", "--prune", "origin"); asked.add(repo)
             if not task or not os.path.exists(os.path.join(folder, ".git")): why = "it is not a task's workspace"
-            elif locks.live(name): why = "a session is working in it"
-            elif store.one("SELECT 1 AS x FROM tasks WHERE status <> 'closed' AND (id = %s OR (parent_id = %s AND origin = 'review'))", name, name):
+            elif locks.live(task["id"]): why = "a session or a review is working in it"
+            elif store.one("SELECT 1 AS x FROM tasks WHERE status <> 'closed' AND (id = %s OR (parent_id = %s AND origin = 'review'))", task["id"], task["id"]):
                 why = "its task is not closed"
-            elif dirty(folder): why = "it has uncommitted changes"
-            else: why = _on_github(folder, task)
+            elif reviewing: why = None                # a copy made only to be read
+            else:
+                repo = repo_of(store, task)
+                if repo not in asked:                  # ask GitHub once for each repo what is pushed, and only when a folder may go
+                    git(repo, "fetch", "--quiet", "--prune", "origin"); asked.add(repo)
+                why = _on_github(folder, task)
             if why is None and not dry_run:
+                repo = repo_of(store, task)
                 branch = git(folder, "rev-parse", "--abbrev-ref", "HEAD")
-                git(repo, "worktree", "remove", folder)
-                subprocess.run(["git", "branch", "--quiet", "-d", branch], cwd=repo, capture_output=True)   # only goes if merged
+                git(repo, "worktree", "remove", "--force", folder)
+                if not reviewing: subprocess.run(["git", "branch", "--quiet", "-d", branch], cwd=repo, capture_output=True)   # only goes if merged
         except (GitFailed, Refused) as e:
             why = "git could not say: %s" % e
         if why is None: removed.append(folder)

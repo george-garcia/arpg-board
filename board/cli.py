@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import argparse, json, os, subprocess, sys, uuid
 
-from board import context, importer, locks, migrations, questions, records, roster, runlog, runner, session, tasks, tree, workspace
+from board import context, importer, landing, locks, migrations, reviews, questions, records, roster, runlog, runner, session, tasks, tree, workspace
 from board.store import Refused, Store
 
 
@@ -112,7 +112,7 @@ def c_show(s, a):
     pr = b.inherited(i, "priority")
     print("orders: %s    priority line: %s    work page: %s    needs: %s" % (
         b.inherited(i, "orders"), "none" if pr is None else "P%d" % pr, b.work_page(i) or "none",
-        ", ".join(n for n, on in (("editor", t["needs_editor"]), ("batch-unity", t["needs_batch_unity"])) if on) or "nothing")
+        ", ".join(tasks.needs_of(t)) or "nothing")
           + ("    repo: the board's" if t["repo"] == "board" else ""))
     why = b.not_ready(i)
     if why and t["status"] != "closed": print("can't start: " + "; ".join(why))
@@ -124,6 +124,10 @@ def c_show(s, a):
         if q["answer"]: print("George's answer: " + q["answer"])
     if t["outcome"]: print("\nOutcome: " + t["outcome"])
     if t["branch"]: print("\nbranch: %s%s" % (t["branch"], "    pull request: %d" % t["pull_request"] if t["pull_request"] else ""))
+    for other, files in (landing.seen(t["id"]).get("clashes") or {}).items() if t["status"] == "review" else []:
+        print("will clash with %s when both land: %s" % (other, ", ".join(files[:6])))
+    for f in s.all("SELECT * FROM findings WHERE task_id = %s ORDER BY state = 'open' DESC, severity, id", t["id"]):
+        print("finding %s  %s  %s%s  %s" % (f["id"], f["severity"], f["state"], " (in %s)" % f["fix_task_id"] if f["fix_task_id"] else "", f["text"].split("\n")[0][:140]))
     for r in s.all("SELECT * FROM runs WHERE task_id = %s ORDER BY started_at", t["id"]):
         print("session %s  %s  %s, started by %s %s; %s%s%s" % (
             r["id"][:8], r["kind"], r["role"], r["started_by"], r["started_at"], "ended: " + r["ended_as"] if r["ended_as"] else "ended" if r["ended_at"] else "not ended",
@@ -292,6 +296,24 @@ def c_talk(s, a):
         with s.change("run.end", t["id"], run=run, kind="talk") as (cur, _):
             cur.execute("UPDATE runs SET ended_at = %s WHERE id = %s", (records.now(), run))
 
+def c_review(s, a):
+    out = reviews.review(s, a.task)
+    if out.get("failed"): raise Refused("the review of %s failed: %s. Run it again with: board review %s" % (out["task"], out["failed"], out["task"]))
+    print("Review round %d of %s: %d new finding(s)." % (out["round"], out["task"], out["new"]))
+    if out["fix_task"]: print("Sent back as %s, which lists what to fix." % out["fix_task"])
+    elif out["stuck"]: print("Still not clean after %d rounds. No fix task was filed; it is yours to decide." % out["round"])
+    else: print("Nothing holds its pull request.")
+    if out["follow_up"]: print("Minor points left open are filed as %s." % out["follow_up"])
+
+def c_check(s, a):
+    code = tasks.check(s, a.argv[1:] if a.argv[:1] == ["--"] else a.argv)
+    print("board check: %s" % ("passed, and recorded" if code == 0 else "FAILED (exit %d), and recorded" % code))
+    if code: raise SystemExit(code)
+
+def c_land(s, a):
+    did = landing.land(s)
+    print("\n".join(did) if did else "Nothing to do.")
+
 def c_tidy(s, a):
     removed, kept = workspace.tidy(s, a.dry_run)
     for f in removed: print("%s  %s" % ("would remove" if a.dry_run else "removed", f))
@@ -318,7 +340,8 @@ def parser() -> argparse.ArgumentParser:
     def body(c):
         c.add_argument("--body-file", metavar="FILE", help="the task's body, from a file ('-' reads standard input)")
         c.add_argument("--body", help="the task's body, given here")
-    def needs(c): c.add_argument("--needs", action="append", choices=["editor", "batch-unity"], help="a shared resource the task's session must hold")
+    def needs(c): c.add_argument("--needs", action="append", choices=[*tasks.SHARED, *tasks.AREAS],
+                                 help="something the task must have alone: the open Editor or a batch Unity run while its session runs; the content catalog, the save format or the package list until its pull request is merged")
     def repo(c): c.add_argument("--repo", choices=["game", "board"], help="the repo its sessions work in: the game's (the usual one), or the board's own for the board's code and the skills")
 
     c = cmd("new", c_new, "Make a task: a root on a page (a new page if none is named), or under a parent.")
@@ -386,6 +409,11 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("log", c_log, "Print what a task's latest session did."); c.add_argument("task")
     c.add_argument("--follow", "-f", action="store_true", help="keep printing while the session runs"); c.add_argument("--run", help="an earlier session, by the start of its id")
     c = cmd("talk", c_talk, "Open an ordinary session to talk about a task, as its owner's role. It changes nothing on the task."); c.add_argument("task")
+    c = cmd("review", c_review, "Review a task's pull request now. A review starts by itself when work is pushed; this runs one by hand.")
+    c.add_argument("task")
+    c = cmd("check", c_check, "Inside a session: run a test command in the workspace and record how it ended. Work with commits can't be called done without a passing one.")
+    c.add_argument("argv", nargs=argparse.REMAINDER, metavar="-- command", help="the command to run, after --")
+    cmd("land", c_land, "One pass over the open pull requests: close tasks whose pull request merged, reopen ones closed unmerged, and merge what autopilot started once it is clean.")
     c = cmd("tidy", c_tidy, "Remove the workspaces of closed tasks whose work is safe on GitHub. Anything else is kept, with the reason.")
     c.add_argument("--dry-run", action="store_true", help="say what would be removed and remove nothing")
     c = cmd("push", c_push, "Push a finished task's branch and open its pull request, when the runner could not."); c.add_argument("task")

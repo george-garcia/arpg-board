@@ -17,6 +17,9 @@ MIGRATIONS = [
         "ALTER TABLE tasks ADD COLUMN repo VARCHAR(8) NOT NULL DEFAULT 'game'",
         "ALTER TABLE tasks ADD CONSTRAINT task_repo CHECK (repo IN ('game', 'board'))",
     ]),
+    (4, "a task names the things only one task may change at a time", [
+        "ALTER TABLE tasks ADD COLUMN areas VARCHAR(100)",
+    ]),
 ]
 CURRENT = MIGRATIONS[-1][0]
 
