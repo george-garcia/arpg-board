@@ -112,8 +112,12 @@ CREATE TABLE findings (
   text        MEDIUMTEXT  NOT NULL,
   state       VARCHAR(8)  NOT NULL DEFAULT 'open',
   fix_task_id VARCHAR(12),
+  answer      VARCHAR(8),
+  answer_note MEDIUMTEXT,
   CONSTRAINT finding_severity CHECK (severity IN ('P0', 'P1', 'P2', 'P3')),
   CONSTRAINT finding_state    CHECK (state IN ('open', 'fixed', 'accepted')),
+  CONSTRAINT finding_answer   CHECK (answer IS NULL OR answer IN ('fixed', 'not', 'held')),
+  CONSTRAINT answer_says_why  CHECK (answer IS NULL OR answer = 'fixed' OR (answer_note IS NOT NULL AND CHAR_LENGTH(TRIM(answer_note)) > 0)),
   CONSTRAINT finding_run  FOREIGN KEY (run_id)      REFERENCES runs (id),
   CONSTRAINT finding_task FOREIGN KEY (task_id)     REFERENCES tasks (id),
   CONSTRAINT finding_fix  FOREIGN KEY (fix_task_id) REFERENCES tasks (id)
@@ -171,4 +175,4 @@ CREATE TABLE events (
 );
 
 -- The number of this schema. board/migrations.py brings an older store up to it.
-INSERT INTO settings (name, value, changed_at) VALUES ('schema', '5', NOW());
+INSERT INTO settings (name, value, changed_at) VALUES ('schema', '6', NOW());

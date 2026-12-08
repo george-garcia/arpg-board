@@ -13,6 +13,13 @@ This session works task {task}. End it in one of three ways:
 Work you come across that is not this task: board file --owner <role> --title "<it>" --body-file <file>
 The rules of the game: board rules lists them. In your own role's areas, board rule add and board rule retire change them at once; in any other area, board rule propose."""
 
+ANSWER_FINDINGS = """\
+This task fixes the findings {ids} of the review of {reviewed}. End it with board done and one --answer for each \
+finding, by its id: --answer "<id> fixed", --answer "<id> does not apply: <why>", or --answer "<id> held by <task>" \
+when one of the tasks split off from {reviewed} holds that part of the work ({children}). The reviewer reads each \
+answer beside its finding and judges fixed and does not apply itself; a finding held by a split-off task moves to it."""
+NO_SPLIT_CHILDREN = "none was split off"
+
 OVER_BUDGET = """\
 BOARD: this session is over its size budget ({context} of {limit} tokens). Do no further work on the task. Commit \
 what is done, record the rest with board split, and end your turn."""

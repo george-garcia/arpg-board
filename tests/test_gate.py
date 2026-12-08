@@ -5,7 +5,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "checks"))
 import prose_gate                                                              # noqa: E402
 
-from board import cli, messages                                                # noqa: E402
+from board import cli, messages, reviews                                       # noqa: E402
 from tests.support import StoreCase                                            # noqa: E402
 
 
@@ -50,6 +50,19 @@ class Gate(unittest.TestCase):
         """spec: prose 3.3, 1.7"""
         root = tree({"skills/qa/references/rules.md": "Numbers come from the client (D-803).\n"})
         self.assertEqual(prose_gate.decision_ids(root), ["3.3 skills/qa/references/rules.md:1 cites a decision as a rule: 'D-803'"])
+
+    def test_a_review_prompt_that_handles_tasks_or_cites_a_decision_fails(self):
+        """spec: prose 3.1, 3.3, 1.10"""
+        prompt = ('ASK = "You are reviewing one pull request.\\nWhen it is clean, run board done for the author."\n'
+                  'SCALE = "- P1, major. As in t-4k2m, a missing check is P1 (D-803)."\n'
+                  'def prompt(task):\n    """The review prompt."""\n    return ASK + SCALE\n')
+        root = tree({"board/reviews.py": prompt})
+        self.assertEqual(prose_gate.task_wording(root), ["3.1 board/reviews.py ASK:2 has a board command: 'board done'",
+                                                         "3.1 board/reviews.py SCALE:1 has a task id: 't-4k2m'"])
+        self.assertEqual(prose_gate.decision_ids(root), ["3.3 board/reviews.py SCALE:1 cites a decision as a rule: 'D-803'"])
+        clean = tree({"board/reviews.py": 'ASK = "You are reviewing one pull request. Task {id}: {title}"\n'})
+        self.assertEqual(prose_gate.task_wording(clean) + prose_gate.decision_ids(clean), [])
+        self.assertIn(("board/reviews.py SCALE", reviews.SCALE), prose_gate.prose_files(ROOT))
 
     def test_a_long_agents_md_fails(self):
         """spec: prose 3.4"""

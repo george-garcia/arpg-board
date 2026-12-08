@@ -70,12 +70,13 @@ board split [-h] --title TITLE [--body-file FILE] [--body BODY]
 Record a task's outcome. Outside a session this closes it.
 
 ```
-board done [-h] --outcome OUTCOME [task]
+board done [-h] --outcome OUTCOME [--answer ANSWER] [task]
 ```
 
 | Argument | What it is |
 |---|---|
 | `--outcome` | what was done, in a sentence or two |
+| `--answer` | for a task fixing a review's findings, one for each finding: "<id> fixed", "<id> does not apply: <why>" or "<id> held by <task>", a task split off from the task reviewed |
 
 ## board ask
 

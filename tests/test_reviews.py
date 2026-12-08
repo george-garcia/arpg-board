@@ -1,8 +1,8 @@
 """Checks, reviews and landing. Spec: docs/reference/specs/reviews.md. The reviewer and gh are stand-ins
 (tests/fake_codex.py, tests/fake_gh.py)."""
-import json, os
+import json, os, shlex
 
-from board import batch, landing, locks, records, reviews, runner, tasks, workspace
+from board import batch, landing, locks, messages, records, reviews, runner, tasks, workspace
 from board.store import Refused
 from tests.support import RunnerCase, sh
 
@@ -58,6 +58,12 @@ class ReviewCase(RunnerCase):
             pr.update(change)
             with open(path, "w") as f: json.dump(prs, f)
         return pr
+
+    def fixed(self, fix, outcome="Fixed.", **answers):
+        """The board done that ends a fixing session, answering each finding it was sent: fixed, unless answers says
+        otherwise (by finding id, the rest of the answer)."""
+        sent = [f["id"] for f in self.store.all("SELECT id FROM findings WHERE fix_task_id = %s AND state = 'open' ORDER BY id", fix)]
+        return "board done --outcome %s" % shlex.quote(outcome) + "".join(" --answer " + shlex.quote("%s %s" % (i, answers.get(i, "fixed"))) for i in sent)
 
     def stage(self, t): return tasks.Board(self.store).stage_of(t)
     def findings(self, t): return self.store.all("SELECT * FROM findings WHERE task_id = %s ORDER BY severity, id", t)
@@ -117,7 +123,7 @@ class Reviews(ReviewCase):
         self.assertIn("-s read-only", " ".join(self.asked()[0]["argv"]))
         fix = self.store.one("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'review'", t)["id"]
         self.assertEqual(self.stage(t), "Fixes needed")
-        self.run_task(fix, [{"sh": FIX}, {"sh": "board done --outcome 'The assertion now fails when the stun is removed.'"}])
+        self.run_task(fix, [{"sh": FIX}, {"sh": self.fixed(fix, "The assertion now fails when the stun is removed.")}])
         self.assertEqual(reviews.rounds(self.store, t), 2)                           # the fix round's end started the second review
         r = self.store.one("SELECT role, started_by, ended_as FROM runs WHERE kind = 'review' ORDER BY started_at LIMIT 1")
         self.assertEqual((r["role"], r["started_by"], r["ended_as"]), ("codex", "george", "done"))
@@ -135,9 +141,10 @@ class Reviews(ReviewCase):
         for part in ("Task %s: Add the stun assertion" % t, "In the combo test.", "The assertion is in.", "- passed: test -f work.txt (at commit ",
                      "- P0, blocker.", "git diff origin/main...HEAD", "skills/qa/references/review-method.md"):
             self.assertIn(part, said)
+        self.assertIn("A defect that only an input built to defeat it can reach is P3, unless the change guards against someone hostile", said)
         self.assertNotIn("Findings from the earlier review", said)
         first = reviews.review(self.store, t); fix = first["fix_task"]
-        self.run_task(fix, [{"sh": FIX}, {"sh": "board done --outcome 'Flipped the sign back.'"}])
+        self.run_task(fix, [{"sh": FIX}, {"sh": self.fixed(fix, "Flipped the sign back.")}])
         self.assertIn("a severity of P0 to P3", reviews.review(self.store, t)["failed"])
         again = self.asked()[2]["prompt"]; f = self.findings(t)[0]
         self.assertIn("%s (P1): Wrong sign (Assets/Combo.cs:12)" % f["id"], again); self.assertIn("- Flipped the sign back.", again)
@@ -164,7 +171,7 @@ class Reviews(ReviewCase):
         self.assertIn("Wrong sign", fix["body"]); self.assertIn("An edge case", fix["body"]); self.assertNotIn("A name", fix["body"])
         self.assertEqual(tasks.Board(self.store).not_ready(fix["id"]), [])            # it does not wait: it works on the same branch
         self.assertEqual(sorted(f["severity"] for f in self.findings(t) if f["fix_task_id"] == fix["id"]), ["P1", "P2"])
-        done = self.run_task(fix["id"], [{"sh": FIX}, {"sh": "board done --outcome Fixed."}])
+        done = self.run_task(fix["id"], [{"sh": FIX}, {"sh": self.fixed(fix["id"])}])
         self.assertEqual(self.fake(done)["cwd"], os.path.join(self.workspaces, t)); self.assertEqual(self.row(fix["id"])["status"], "review")
         self.assertEqual(self.stage(fix["id"]), "Fixed; lands with " + t)
 
@@ -173,7 +180,8 @@ class Reviews(ReviewCase):
         t = self.pushed()
         self.answers({"summary": "s", "findings": [finding("P2", "An edge case"), finding("P1", "Wrong sign")], "earlier": []})
         first = reviews.review(self.store, t); ids = {f["severity"]: f["id"] for f in self.findings(t)}
-        self.run_task(first["fix_task"], [{"sh": FIX}, {"sh": "board done --outcome 'Sign fixed; the edge case is not worth it.'"}])
+        self.run_task(first["fix_task"], [{"sh": FIX}, {"sh": self.fixed(first["fix_task"], "Sign fixed; the edge case is not worth it.",
+                                                                         **{ids["P2"]: "does not apply: the edge case is not worth it"})}])
         self.answers({"summary": "s", "findings": [finding("P2", "A second edge case")],
                       "earlier": [{"id": ids["P1"], "state": "resolved", "note": "fixed"}, {"id": ids["P2"], "state": "open", "note": "still there"}]})
         second = reviews.review(self.store, t)
@@ -190,7 +198,7 @@ class Reviews(ReviewCase):
         t = self.pushed()
         self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign"), finding("P0", "Saves are lost")], "earlier": []})
         first = reviews.review(self.store, t); ids = {f["severity"]: f["id"] for f in self.findings(t)}
-        self.run_task(first["fix_task"], [{"sh": FIX}, {"sh": "board done --outcome Fixed."}])
+        self.run_task(first["fix_task"], [{"sh": FIX}, {"sh": self.fixed(first["fix_task"])}])
         self.answers({"summary": "s", "findings": [], "earlier": [{"id": ids["P0"], "state": "resolved", "note": "ok"}, {"id": ids["P1"], "state": "open", "note": "no"},
                                                                     {"id": "f-zzzz", "state": "resolved", "note": "not one of ours"}]})
         second = reviews.review(self.store, t)
@@ -203,7 +211,7 @@ class Reviews(ReviewCase):
         t = self.pushed()
         self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign")], "earlier": []})
         first = reviews.review(self.store, t); fid = self.findings(t)[0]["id"]
-        self.run_task(first["fix_task"], [{"sh": FIX}, {"sh": "board done --outcome Tried."}])
+        self.run_task(first["fix_task"], [{"sh": FIX}, {"sh": self.fixed(first["fix_task"], "Tried.")}])
         self.answers({"summary": "s", "findings": [], "earlier": [{"id": fid, "state": "open", "note": "still wrong"}]})
         second = reviews.review(self.store, t)
         self.assertEqual((second["stuck"], second["fix_task"]), (True, None))
@@ -246,6 +254,83 @@ class Reviews(ReviewCase):
         with self.assertRaises(Refused): reviews.review(self.store, other)          # nothing pushed: nothing to review
 
 
+class Answers(ReviewCase):
+    def split_pushed(self, title="Add the stun assertion"):
+        """A task whose session did part of the work and split the rest off: (the task, the task split off)."""
+        t = self.task(title)
+        self.run_task(t, [{"sh": COMMIT}, {"sh": CHECK},
+                          {"sh": "board split --title 'Assert the knockback too' --body 'The knockback half of the combo test.' "
+                                 "--why 'The knockback needs its own fixture' --checked 'The stun half passes'"}])
+        child = tasks.split_children(self.store, t)[0]["id"]
+        self.assertEqual(self.row(t)["status"], "review")
+        return t, child
+
+    def test_a_review_of_a_task_that_split_judges_only_what_was_not_split_off(self):
+        """spec: reviews 2.11; line: reviews.py SPLIT, SPLIT_CHILD"""
+        t, child = self.split_pushed()
+        self.answers(CLEAN); reviews.review(self.store, t); said = self.asked()[0]["prompt"]
+        self.assertIn(reviews.SPLIT.format(list=reviews.SPLIT_CHILD.format(
+            id=child, title="Assert the knockback too", body="The knockback half of the combo test.", why="The knockback needs its own fixture")), said)
+        self.assertIn("A part of the asked\nwork that one of them holds is not a finding here.", said)
+        alone = self.pushed("Add the stagger assertion"); self.answers(CLEAN); reviews.review(self.store, alone)
+        self.assertNotIn("## What was split off", self.asked()[0]["prompt"])
+
+    def test_a_fixing_session_answers_each_finding_by_its_id_before_it_is_done(self):
+        """spec: reviews 2.12; line: messages.py ANSWER_FINDINGS, NO_SPLIT_CHILDREN"""
+        t = self.pushed()
+        self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign"), finding("P2", "An edge case")], "earlier": []})
+        fix = reviews.review(self.store, t)["fix_task"]; a, b = sorted(f["id"] for f in self.findings(t))
+        out = self.run_task(fix, [{"sh": FIX}, {"sh": "board done --outcome Fixed."},
+                                  {"sh": "board done --outcome Fixed. --answer '%s fixed' --answer '%s mended'" % (a, b)},
+                                  {"sh": "board done --outcome Fixed. --answer '%s fixed' --answer 'f-zzzz fixed'" % a},
+                                  {"sh": "board done --outcome Fixed. --answer '%s fixed' --answer '%s does not apply'" % (a, b)},
+                                  {"sh": "board done --outcome Fixed. --answer '%s fixed' --answer '%s does not apply: the edge is unreachable'" % (a, b)}])
+        log = self.shell_log(out)
+        self.assertEqual([l["code"] for l in log], [0, 1, 1, 1, 1, 0]); self.assertEqual(out["ended"], "done")
+        self.assertIn("Not yet answered: %s, %s" % (a, b), log[1]["out"]); self.assertIn("is \"<id> fixed\"", log[2]["out"])
+        self.assertIn("f-zzzz is not a finding %s was sent to fix" % fix, log[3]["out"]); self.assertIn("say why %s does not apply" % b, log[4]["out"])
+        self.assertIn(messages.ANSWER_FINDINGS.format(ids="%s, %s" % (a, b), reviewed=t, children=messages.NO_SPLIT_CHILDREN), self.fake(out)["stdin"])
+        got = {f["id"]: (f["state"], f["answer"], f["answer_note"]) for f in self.findings(t)}
+        self.assertEqual(got, {a: ("open", "fixed", None), b: ("open", "not", "the edge is unreachable")})     # the author resolves nothing
+
+    def test_a_finding_held_by_a_task_split_off_moves_to_it_and_one_held_by_any_other_task_is_refused(self):
+        """spec: reviews 2.13"""
+        t, child = self.split_pushed()
+        other = self.task("Something else entirely")
+        self.answers({"summary": "s", "findings": [finding("P1", "The knockback is not asserted"), finding("P1", "Wrong sign")], "earlier": []})
+        fix = reviews.review(self.store, t)["fix_task"]
+        held, wrong = [f["id"] for f in self.findings(t) if "knockback" in f["text"]][0], [f["id"] for f in self.findings(t) if "sign" in f["text"]][0]
+        found = self.store.one("SELECT id FROM tasks WHERE id = %s", other)["id"]
+        out = self.run_task(fix, [{"sh": FIX}, {"sh": self.fixed(fix, **{held: "held by " + found})}, {"sh": self.fixed(fix, **{held: "held by t-zzzz"})},
+                                  {"sh": self.fixed(fix, **{held: "held by " + fix})}, {"sh": self.fixed(fix, **{held: "held by " + child})}])
+        log = self.shell_log(out); self.assertEqual([l["code"] for l in log], [0, 1, 1, 1, 0])
+        self.assertIn("%s is not a task split off from %s, so it can't hold %s; the tasks that can are: %s" % (found, t, held, child), log[1]["out"])
+        self.assertIn("which is no task", log[2]["out"]); self.assertIn("%s is not a task split off from %s" % (fix, t), log[3]["out"])
+        self.assertIn(messages.ANSWER_FINDINGS.format(ids="%s, %s" % tuple(sorted((held, wrong))), reviewed=t, children=child), self.fake(out)["stdin"])
+        f = {f["id"]: f for f in self.findings(t)}
+        self.assertEqual((f[held]["state"], f[held]["fix_task_id"], f[held]["answer"]), ("accepted", child, "held"))
+        self.assertEqual([h["id"] for h in reviews.holding(self.store, t)], [wrong])
+        self.answers({"summary": "s", "findings": [], "earlier": [{"id": wrong, "state": "resolved", "note": "ok"}]})
+        reviews.review(self.store, t); self.assertNotIn(held, self.asked()[0]["prompt"])
+        self.assertEqual(reviews.holding(self.store, t), []); self.assertEqual(self.stage(t), "Waiting for the next batch")
+
+    def test_the_reviewer_reads_each_answer_beside_its_finding_and_judges_it(self):
+        """spec: reviews 2.14, 2.6; line: reviews.py ANSWER_FIXED, ANSWER_NOT, NO_ANSWER"""
+        t = self.pushed()
+        self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign"), finding("P1", "An edge case")], "earlier": []})
+        fix = reviews.review(self.store, t)["fix_task"]; a, b = [f["id"] for f in self.findings(t) if "sign" in f["text"]][0], [f["id"] for f in self.findings(t) if "edge" in f["text"]][0]
+        self.run_task(fix, [{"sh": FIX}, {"sh": self.fixed(fix, **{b: "does not apply: no input reaches it"})}])
+        self.answers({"summary": "s", "findings": [], "earlier": [{"id": a, "state": "resolved", "note": "ok"}, {"id": b, "state": "open", "note": "it does"}]})
+        second = reviews.review(self.store, t); said = self.asked()[0]["prompt"]
+        self.assertIn("(Assets/Combo.cs:12)  Detail of Wrong sign\n  " + reviews.ANSWER_FIXED, said)
+        self.assertIn("Detail of An edge case\n  " + reviews.ANSWER_NOT.format(note="no input reaches it"), said)
+        self.assertEqual({f["id"]: f["state"] for f in self.findings(t)}, {a: "fixed", b: "open"})       # the reviewer judges, not the author
+        self.assertIsNone({f["id"]: f for f in self.findings(t)}[b]["answer"])                    # sent back again: no answer until the next fix's
+        tasks.done(self.store, second["fix_task"], "George closed it.")                       # outside a session, nothing need be answered
+        self.answers(CLEAN); reviews.review(self.store, t)
+        self.assertIn("Detail of An edge case\n  " + reviews.NO_ANSWER, self.asked()[0]["prompt"])
+
+
 class Loops(ReviewCase):
     def test_a_fix_task_starts_on_its_own_while_a_seat_is_free_and_a_follow_up_does_not(self):
         """spec: reviews 2.10"""
@@ -257,7 +342,7 @@ class Loops(ReviewCase):
             try: fix = reviews.review(self.store, t)["fix_task"]; self.assertEqual(runner.loops(self.store), [])
             finally:
                 for s in seats: s.release()
-            self.steps([{"sh": FIX}, {"sh": "board done --outcome Fixed."}])
+            self.steps([{"sh": FIX}, {"sh": self.fixed(fix)}])
             self.assertEqual(runner.loops(self.store), ["%s started on its own: it fixes what was sent back on %s" % (fix, t)])
             run = self.store.one("SELECT started_by FROM runs WHERE task_id = %s", fix)
             self.assertEqual((self.row(fix)["status"], run["started_by"]), ("review", "autopilot"))     # as by whoever started the task

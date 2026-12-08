@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted by George, 7 Dec 2026 |
 | Date | 2026-12-07 |
-| Decisions behind it | `adr/0001` to `adr/0019` |
+| Decisions behind it | `adr/0001` to `adr/0020` |
 
 Section 11 lists what George decided. `adr/0009` records what building the runner settled.
 
@@ -66,7 +66,7 @@ the history shows who changed what. A timer pushes it to GitHub.
 | **question** | A question to George, tied to a task | id, task, title, body, state, answer, asked at, answered at |
 | **page** | A named group of trees | id, title, orders, priority, position |
 | **run** | One session that worked a task | session id, task, kind (work, review, talk), role, started by, start, end, how it ended, peak context, cost |
-| **finding** | One point from a review | id, review run, task, severity P0 to P3, text, state |
+| **finding** | One point from a review | id, review run, task, severity P0 to P3, text, state, the fixing session's answer |
 | **decision** | Why something was decided: George's words, the date, the reason | id, date, words, reason |
 | **rule** | One rule of the game or of George's direction (`adr/0016`) | id, area, code, section, text, why or decision, how it is enforced, applies to, status (proposed, in force, retired, dropped), the task that proposed it, what it replaces |
 | **setting** | One configurable value | key, value |
@@ -201,7 +201,7 @@ The runner is started in the background as its own systemd unit, so it outlives 
 | `board file` | Files found work as a child of this task | No owner, or no title, or the owner isn't on the roster |
 | `board split` | Files the rest of this task's work as a child | No "why", or no "checked" |
 | `board ask` | Files a question to George and holds the task, or a child of it | The question breaks the question rules |
-| `board done` | Records the outcome | Uncommitted changes, or no passing check recorded since the last commit |
+| `board done` | Records the outcome, and a fix task's answer to each finding | Uncommitted changes, or no passing check recorded since the last commit; a fix task's finding left unanswered, or held by a task that was not split off from the task reviewed |
 
 The runner follows the session's output and keeps its size up to date. Past the warning budget, the budget hook
 tells the agent between tool calls to commit, split and stop. Past the stop budget the same hook refuses every tool
@@ -231,6 +231,10 @@ Then it records the run (how it ended, peak context, cost) and frees the seat.
   child with origin `review`. A re-review sends back
   only P0 and P1; P2 still open is filed as one follow-up task. After the number of rounds in settings no more fix
   tasks are filed and the task shows its review as stuck (`adr/0014`).
+- The reviewer grades by the input the people and sessions who use the change would write, and is shown what the
+  task split off, which is no finding of it. A fixing session answers each finding by its id: fixed, does not
+  apply, or held by a task split off from the one reviewed, which the board's code settles by moving the finding
+  there. The reviewer reads each answer beside its finding and judges the rest (`adr/0020`).
 - **Landing.** Reviewed pull requests land in batches (`adr/0015`): the board merges them onto main's latest commit,
   CI tests that one commit, and main moves to exactly it. A batch takes every reviewed pull request, George's own
   included, unless settings say otherwise. A pull request that touches a path on the approval list always waits for

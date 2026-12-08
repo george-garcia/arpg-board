@@ -55,11 +55,17 @@ def identities(root: str) -> dict[str, str]:
     return {n: r["identity"] for n, r in roles.items() if r.get("identity")}
 
 
+# The review prompt's home (prose 1.10): read by the reviewer alone, and by no task's session.
+REVIEW_PROMPT = "board/reviews.py"
+
+
 def prose_files(root: str) -> list[tuple[str, str]]:
-    """Every piece of prose an agent is given as who it is or how its craft is done: (where, text)."""
+    """Every piece of prose an agent is given as who it is, how its craft is done or how a pull request is reviewed:
+    (where, text)."""
     out = []
     for path in sorted(glob.glob(os.path.join(root, "skills", "**", "*.md"), recursive=True)):
         with open(path, encoding="utf-8") as f: out.append((os.path.relpath(path, root), f.read()))
+    out += [("%s %s" % (REVIEW_PROMPT, n), t) for n, t in text_constants(root).get(REVIEW_PROMPT, {}).items()]
     return out + [("roster.toml, %s's identity" % n, t) for n, t in identities(root).items()]
 
 
