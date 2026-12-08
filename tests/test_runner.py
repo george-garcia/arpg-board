@@ -262,7 +262,7 @@ class TheSession(RunnerCase):
         out = self.run_task(self.task(), [{"context": 50000}, {"context": 900000, "helper": True}, {"context": 61000}, {"context": 60000}, {"sh": DONE}])
         self.assertEqual(out["peak"], 61000); self.assertEqual(self.run_row(out)["context_peak"], 61000)
         with open(os.path.join(self.run_dir(out), "usage.json")) as f:
-            self.assertEqual(json.load(f), {"context": 60000, "warn": 150000, "stop": 200000, "helper_cap": 4})
+            self.assertEqual(json.load(f), {"context": 60000, "warn": 150000, "stop": 200000, "helper_cap": 4, "sandbox": True})
 
     def hook(self, what, event, tool="Edit", tool_input=None, context=None, d=None):
         d = d or os.path.join(self.tmp, "hookrun"); os.makedirs(d, exist_ok=True)
@@ -316,6 +316,46 @@ class TheSession(RunnerCase):
         self.assertEqual(records.role_settings(self.store, "technical-art"), {"model": "claude-fable-5-2", "model_own": True, "effort": "medium", "effort_own": True})
         for name, value in (("effort.qa", "enormous"), ("effort.wizard", "high"), ("model.george", "opus"), ("colour.qa", "blue")):
             with self.assertRaises(Refused): records.set_setting(self.store, name, value)
+
+    def test_with_the_sandbox_on_shell_commands_are_confined_and_board_commands_run_outside_it(self):
+        """spec: runner 3.9, 3.10"""
+        from board import session
+        out = self.run_task(self.task(), [{"sh": DONE}])
+        with open(os.path.join(self.run_dir(out), "settings.json")) as f: box = json.load(f)["sandbox"]
+        folder = os.path.join(self.workspaces, out["task"])
+        self.assertEqual((box["enabled"], box["autoAllowBashIfSandboxed"], box["failIfUnavailable"], box["allowUnsandboxedCommands"]), (True, True, True, False))
+        self.assertEqual(box["filesystem"]["allowWrite"][:2], [folder, os.path.join(self.game, ".git")])      # the workspace, and where its commits go
+        self.assertIn("/tmp", box["filesystem"]["allowWrite"]); self.assertNotIn(os.path.expanduser("~"), box["filesystem"]["allowWrite"])
+        self.assertEqual(box["filesystem"]["denyWrite"], [os.path.join(ROOT, "skills")])                       # readable, never writable
+        self.assertIn("board *", box["excludedCommands"]); self.assertNotIn("github.com", box["network"]["allowedDomains"])
+        self.assertEqual((box["network"]["allowAllUnixSockets"], box["filesystem"]["denyRead"]), (True, ["/run/user/%d" % os.getuid()]))
+        records.set_setting(self.store, "sandbox_sockets", "blocked")
+        with open(os.path.join(self.run_dir(self.run_task(self.task("Sockets blocked"), [{"sh": DONE}])), "settings.json")) as f: strict = json.load(f)["sandbox"]
+        self.assertNotIn("allowAllUnixSockets", strict["network"]); self.assertNotIn("denyRead", strict["filesystem"])
+        env = self.fake(out)["env"]                                            # the session's git ignores the sandbox's placeholder files
+        self.assertEqual(self.shell_log(self.run_task(self.task("Placeholders"), [{"sh": "touch .mcp.json .bashrc real.txt && git status --porcelain"}, {"sh": "rm .mcp.json .bashrc real.txt"}, {"sh": DONE}]))[0]["out"].split(), ["??", "real.txt"])
+        seen = self.run_task(self.task("Stand-ins"), [{"sh": "test -f .gitmodules && test ! -s .gitmodules && git status --porcelain"}, {"sh": COMMIT}, {"sh": DONE}])
+        self.assertEqual((self.shell_log(seen)[0]["code"], self.shell_log(seen)[0]["out"], seen["ended"]), (0, "", "done"))    # there, empty, and not counted as work
+        self.assertFalse(os.path.exists(os.path.join(self.workspaces, seen["task"], ".gitmodules")))                       # and gone when the session is
+        self.assertNotIn(".gitmodules", sh(self.origin, "git ls-tree -r --name-only task/" + seen["task"]))
+        loop = {"command": "for n in 1 2 3; do echo $n; done | wc -l"}       # inside the sandbox any shape of shell command may run
+        d = os.path.join(self.tmp, "boxed")
+        self.hook("budget", "PreToolUse", context=1000, d=d)
+        with open(os.path.join(d, "usage.json"), "w") as f: json.dump({"context": 1000, "warn": 150000, "stop": 200000, "helper_cap": 2, "sandbox": True}, f)
+        self.assertEqual(self.hook("budget", "PreToolUse", "Bash", loop, d=d)["hookSpecificOutput"]["permissionDecision"], "allow")
+        self.assertIsNone(self.hook("budget", "PreToolUse", "Edit", d=d))        # only shell commands: the file tools keep their rules
+        self.assertIsNone(self.hook("budget", "PreToolUse", "Bash", loop, context=1000))     # and only when the sandbox is on
+        records.set_setting(self.store, "sandbox", "off")
+        off = self.run_task(self.task("Unconfined"), [{"sh": DONE}])
+        with open(os.path.join(self.run_dir(off), "settings.json")) as f: self.assertNotIn("sandbox", json.load(f))
+        records.set_setting(self.store, "sandbox", "on")
+        real = session.sandbox_missing; session.sandbox_missing = lambda: ["socat"]; self.addCleanup(setattr, session, "sandbox_missing", real)
+        with self.assertRaises(Refused) as r: self.run_task(self.task("No sandbox here"))
+        self.assertIn("the sandbox is on in settings and socat is not installed", str(r.exception))
+        session.sandbox_missing = real
+        os.environ.update(BOARD_RUN="run-x", BOARD_PORT="1")                   # a board command joined to another runs inside the sandbox,
+        with self.assertRaises(Refused) as r: self.store.__class__().one("SELECT 1")     # where the store can't be reached: say what to do
+        self.assertIn(messages.ALONE, str(r.exception))
 
     def test_helper_sessions_past_the_cap_are_refused(self):
         """spec: runner 3.8"""

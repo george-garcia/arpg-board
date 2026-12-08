@@ -59,6 +59,15 @@ task is decided by the runner, after the session has exited.
 - 3.7 A session is started with the turn cap and spend cap in settings, and with its role's model and effort: the
   role's own setting if George set one, otherwise the default for that role, otherwise the one for every role.
 - 3.8 Helper sessions past the cap in settings are refused.
+- 3.9 With the sandbox setting on, a session's shell commands run inside Claude Code's sandbox. They may write only
+  to the workspace, its repo's git folder, temporary folders and the build tools' caches; they may reach only the
+  listed package feeds; and they can't be run again outside it. The folders a session may only read can't be
+  written. Board commands and the game's Unity launch scripts run outside it. Inside it a shell command of any shape
+  may run. A start is refused when the sandbox is on and the programs it needs are missing.
+
+- 3.10 A sandboxed session's git ignores the placeholder files the sandbox shows in its folder. The empty files the
+  runner stands in for the sandbox are never counted as uncommitted work, never pushed, and gone when the session
+  ends.
 
 ## 4. Inside the session
 
@@ -97,4 +106,3 @@ These belong to later phases, and nothing enforces them yet.
 - 8.2 A pushed task's pull request is reviewed, and the task closes when it lands (Phase 2b).
 - 8.3 The spend cap for a day stops autopilot (Phase 2c).
 - 8.4 `board watch` runs on a timer and alerts George (Phase 4).
-- 8.5 Sessions run inside the sandbox (when `socat` is installed).

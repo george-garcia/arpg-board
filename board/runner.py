@@ -20,6 +20,9 @@ def preflight(store: Store, task_id: str):
     task = tasks.get(store, task_id); board = tasks.Board(store)
     why = board.not_ready(task["id"])
     if why: raise Refused("%s can't start: %s" % (task["id"], "; ".join(why)))
+    if records.setting(store, "sandbox") == "on" and session.sandbox_missing():
+        raise Refused("the sandbox is on in settings and %s is not installed. Install it, or run: board settings sandbox off"
+                      % " and ".join(session.sandbox_missing()))
     roles = roster.load(); name = roster.runs_as(task["owner"], roles)
     if not name:
         raise Refused("nobody can work %s yet: its owner is %s, which has no agent that can run (on the roster it is '%s')"
@@ -58,10 +61,12 @@ def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder
     _write(os.path.join(d, "first-message.md"), context.first_message(store, board, task, role_name, earlier, branch))
     reads = [records.path_setting(store, "game_repo")] if task["repo"] == "board" else []      # a board task may read the game
     reads.append(os.path.join(ROOT, "skills"))     # every role may read every skill: each one's first section says what it covers
-    _write(os.path.join(d, "settings.json"), json.dumps(session.settings(folder, reads, role.get("commands", ())), indent=1))
+    git_folder = workspace.git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir") if records.setting(store, "sandbox") == "on" else None
+    _write(os.path.join(d, "settings.json"), json.dumps(session.settings(
+        folder, reads, role.get("commands", ()), git_folder, records.setting(store, "sandbox_sockets") == "open"), indent=1))
     run = {"id": run_id, "task": task["id"], "role": role_name, "folder": folder, "branch": branch, "dir": d, "by": by,
            "warn": int(records.setting(store, "context_warn")), "stop": int(records.setting(store, "context_stop")),
-           "helper_cap": int(records.setting(store, "helper_sessions")),
+           "helper_cap": int(records.setting(store, "helper_sessions")), "sandbox": git_folder is not None,
            "command": session.command(run_id, d, records.setting(store, "model." + role_name), records.setting(store, "effort." + role_name),
                                       records.setting(store, "max_turns"), records.setting(store, "task_spend_cap"))}
     _usage(run, 0)
@@ -75,7 +80,7 @@ def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder
 
 def _usage(run: dict, context_now: int) -> None:
     _write(os.path.join(run["dir"], "usage.json"), json.dumps(
-        {"context": context_now, "warn": run["warn"], "stop": run["stop"], "helper_cap": run["helper_cap"]}))
+        {"context": context_now, "warn": run["warn"], "stop": run["stop"], "helper_cap": run["helper_cap"], "sandbox": run["sandbox"]}))
 
 
 def _die_with_parent() -> None:
@@ -90,8 +95,9 @@ def follow(store: Store, run: dict) -> dict:
                BOARD_PORT=str(store.port), BOARD_DB=store.database, BOARD_USER=store.user,
                ARPG_UNITY_SLOTS="1",                                # the game's own limit: one batch Unity on this machine
                CLAUDE_CODE_DISABLE_AUTO_MEMORY="1",
-               PATH=os.path.join(ROOT, "bin") + os.pathsep + os.environ.get("PATH", ""))
+               PATH=os.path.join(ROOT, "bin") + os.pathsep + session.tool_path(os.environ.get("PATH", "")))
     env.pop("BOARD_ACTOR", None)
+    if run["sandbox"]: env.update(session.git_ignores(run["dir"]))
     seen = {"result": None, "peak": 0, "stopped": False, "exit": None}
     with open(os.path.join(run["dir"], "first-message.md")) as first, open(os.path.join(run["dir"], "stream.jsonl"), "w") as log:
         try:
@@ -197,12 +203,16 @@ def start(store: Store, task_id: str, by: str = "george", say=lambda text: None)
         held[0].say(task=task["id"], run=run["id"], what="running", role=role_name, folder=folder, since=int(time.time()))
         say("started %s as %s in seat %s (run %s)" % (task["id"], role_name, held[1].name.split("-")[1], run["id"][:8]))
         try:
-            return finish(store, run, follow(store, run))
+            if run["sandbox"]: session.stand_ins(folder)
+            seen = follow(store, run)
+            if run["sandbox"]: session.stand_ins(folder, remove=True)
+            return finish(store, run, seen)
         except BaseException as e:                 # the runner itself failed: leave the task where George will see it
             try: _end(store, run["id"], task["id"], "crashed", None, None, {"status": "open", "flag": "crashed: the runner failed: %s" % str(e)[:200]})
             except Exception: pass
             raise
         finally:
+            if run["sandbox"]: session.stand_ins(folder, remove=True)
             if task["needs_editor"]:               # the session is over: clear the editor's folder before its lock is freed
                 try: workspace.leave(store, folder)
                 except Exception: pass             # the next editor task's start does it instead

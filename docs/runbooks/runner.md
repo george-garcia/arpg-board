@@ -49,6 +49,20 @@ A flagged task can't start. `board show <task>` says why; `board unflag <task>` 
 | crashed | The runner died: killed, or the machine went down | `board watch` set it open. Its workspace is intact. Unflag and start it again |
 | not pushed | The work is done and committed, but the push or the pull request failed | Fix what the flag names (GitHub sign-in, network), then `board push <task>` |
 
+## The sandbox
+
+A session's shell commands run inside Claude Code's sandbox when the `sandbox` setting is on (it is by default). They
+can write only to the workspace, its repo's git folder, `/tmp` and the build tools' caches, and can reach only the
+package feeds. Board commands and the game's Unity launch scripts run outside it.
+
+| What you see | Why | What to do |
+|---|---|---|
+| "the sandbox is on in settings and socat is not installed" | The sandbox needs `bwrap` and `socat` | Install it, or `board settings sandbox off` |
+| A session reports `apply-seccomp ... Permission denied` on every command | `sandbox_sockets` was set to `blocked`, and this machine can't run that filter | `board settings sandbox_sockets open` |
+| A session can't write a folder a build tool needs, or can't reach a package feed | The sandbox's lists are short on purpose | Add the folder or the name in `board/session.py` (`SANDBOX_WRITABLE`, `SANDBOX_DOMAINS`) |
+| "the store is not reachable" from a board command inside a session | It was joined to another command, so it ran inside the sandbox | Nothing: the message tells the session to run it alone |
+| Odd new files such as `.bashrc` in a session's `git status` | A placeholder Claude Code's sandbox shows that the board doesn't know yet | Add its name to `SANDBOX_PLACEHOLDERS` in `board/session.py` |
+
 ## The editor's folder
 
 Editor tasks share one folder, the `editor_checkout` setting, one at a time. The runner clears it when a session

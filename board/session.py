@@ -25,15 +25,94 @@ DENY = ("Skill", "mcp__*", "Workflow", "CronCreate", "CronDelete", "CronList", "
         "Bash(systemd-run *)", "Bash(dolt *)", "Bash(claude *)")
 
 
-def settings(folder: str, read_folders: list[str], role_commands=()) -> dict:
+# With the sandbox on, shell commands run inside it. These run outside, because they can't work inside: a board command
+# has to reach the store on this machine, and Unity needs the display, its licence and its own folders. Each still
+# needs a permission rule above to run at all.
+OUTSIDE_SANDBOX = ("board *", "bash Tools/ci/run_unity_tests.sh *", "bash Tools/ci/make_balance_reports.sh *", "python3 Tools/ci/unity_slots.py *")
+# Folders outside the workspace a sandboxed command may write: temporary files, and the build tools' own caches.
+SANDBOX_WRITABLE = ("/tmp", "~/.nuget", "~/.dotnet", "~/.local/share/NuGet", "~/.cache")
+# Network names a sandboxed command may reach: the package feeds a build restores from. Nothing else.
+SANDBOX_DOMAINS = ("api.nuget.org", "*.nuget.org", "packages.unity.com", "*.unity3d.com", "*.unity.com")
+
+
+def sandbox(folder: str, git_folder: str, read_folders: list[str], sockets_open: bool = True) -> dict:
+    """Claude Code's sandbox for one session: its shell commands may write only the workspace, its repo's git folder
+    and the folders above, may reach only the network names above, and can't be run again outside it.
+
+    sockets_open: on Ubuntu with its limit on user namespaces, the sandbox's filter that blocks Unix sockets can't
+    start and takes the whole sandbox down with it (engdocs/design/adr/0012). So the filter is left off, and the
+    folder that holds this user's service sockets (the session bus, systemd) is made unreadable instead."""
+    writable = [folder, git_folder] + [p for p in SANDBOX_WRITABLE if os.path.exists(os.path.expanduser(p))]
+    out = {"enabled": True, "autoAllowBashIfSandboxed": True, "failIfUnavailable": True, "allowUnsandboxedCommands": False,
+           "excludedCommands": list(OUTSIDE_SANDBOX),
+           "filesystem": {"allowWrite": writable, "denyWrite": list(read_folders)},
+           "network": {"allowedDomains": list(SANDBOX_DOMAINS)}}
+    if sockets_open:
+        out["network"]["allowAllUnixSockets"] = True
+        out["filesystem"]["denyRead"] = ["/run/user/%d" % os.getuid()]
+    return out
+
+
+# Inside the sandbox, Claude Code shows each protected file a folder doesn't have as an empty device, so git sees it
+# as a new file and "git add -A" fails on it. A session's git is told to ignore these names (Claude Code 2.1.339).
+SANDBOX_PLACEHOLDERS = (".bash_profile", ".bashrc", ".profile", ".zprofile", ".zshrc", ".gitconfig", ".gitmodules", ".idea", ".mcp.json",
+                        ".ripgreprc", ".vscode", ".claude/agents", ".claude/commands", ".claude/hooks", ".claude/launch.json", ".claude/loop.md",
+                        ".claude/output-styles", ".claude/routines", ".claude/scheduled_tasks.json", ".claude/settings.json", ".claude/skills",
+                        ".claude/workflows")
+
+
+def git_ignores(run_dir: str) -> dict:
+    """Environment that makes every git command of a sandboxed session ignore the sandbox's placeholders, on top of
+    whatever the user's own git already ignores. Nothing in the repo is changed."""
+    import subprocess
+    mine = subprocess.run(["git", "config", "--global", "--get", "core.excludesFile"], capture_output=True, text=True).stdout.strip()
+    lines = []
+    if mine and os.path.isfile(os.path.expanduser(mine)):
+        with open(os.path.expanduser(mine)) as f: lines = f.read().splitlines()
+    path = os.path.join(run_dir, "git-ignore")
+    with open(path, "w") as f: f.write("\n".join(lines + ["/" + p for p in SANDBOX_PLACEHOLDERS]) + "\n")
+    return {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.excludesFile", "GIT_CONFIG_VALUE_0": path}
+
+
+# The .NET build reads .gitmodules, and can't read the sandbox's placeholder for it. So where a workspace has none, the
+# runner puts an empty one there for the length of the session, which the sandbox then shows as it is.
+STAND_INS = (".gitmodules",)
+
+
+def stand_ins(folder: str, remove: bool = False) -> None:
+    """Put the empty stand-in files into a sandboxed session's folder, or take away the ones still empty."""
+    for name in STAND_INS:
+        path = os.path.join(folder, name)
+        if remove:
+            if os.path.isfile(path) and os.path.getsize(path) == 0: os.unlink(path)
+        elif not os.path.lexists(path):
+            open(path, "w").close()
+
+
+def tool_path(path: str) -> str:
+    """A PATH with the build tools' own folders added where they exist, so a session started by a timer finds what
+    one started from George's terminal finds."""
+    have = path.split(os.pathsep)
+    extra = [p for p in (os.path.expanduser(x) for x in ("~/.dotnet", "~/.dotnet/tools", "~/.local/bin")) if os.path.isdir(p) and p not in have]
+    return os.pathsep.join(have + extra)
+
+
+def sandbox_missing() -> list[str]:
+    """The programs the sandbox needs that are not installed."""
+    import shutil
+    return [p for p in ("bwrap", "socat") if not shutil.which(p)]
+
+
+def settings(folder: str, read_folders: list[str], role_commands=(), git_folder: str | None = None, sockets_open: bool = True) -> dict:
     """The settings file for one session in one workspace folder. read_folders are folders outside the workspace it
-    may read; role_commands are the board commands the roster gives this role."""
+    may read; role_commands are the board commands the roster gives this role; git_folder, when given, switches the
+    sandbox on and names the workspace's repo's git folder, which commits write to."""
     hook = '"%s" "%s"' % (sys.executable, os.path.join(ROOT, "board", "hooks.py"))
     one = lambda what: [{"type": "command", "command": hook + " " + what}]
     allow = (["Bash(board %s *)" % c for c in (*BOARD_COMMANDS, *role_commands)] + ["Bash(board %s)" % c for c in BOARD_COMMANDS]
              + ["Bash(%s*)" % p if p.endswith("/") else "Bash(%s *)" % p for p in PROGRAMS] + ["Bash(%s)" % p for p in PROGRAMS if " " not in p and "/" not in p]
              + ["Edit(/%s/**)" % folder, "Edit(//tmp/**)", "Read(//tmp/**)", "Read(//mnt/c/**)", "Read(/%s)" % os.path.join(ROOT, "roster.toml"), "Bash(board --help)", "WebSearch", "WebFetch", "Agent", "Task"])
-    return {
+    out = {
         "hooks": {
             "PreToolUse": [{"matcher": "*", "hooks": one("budget")}],
             "PostToolUse": [{"matcher": "*", "hooks": one("budget")}],
@@ -46,6 +125,8 @@ def settings(folder: str, read_folders: list[str], role_commands=()) -> dict:
         },
         "autoMemoryEnabled": False,
     }
+    if git_folder: out["sandbox"] = sandbox(folder, git_folder, read_folders, sockets_open)
+    return out
 
 
 def command(run_id: str, run_dir: str, model: str, effort: str, max_turns: str, spend_cap: str) -> list[str]:

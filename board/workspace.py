@@ -120,8 +120,11 @@ def _has_branch(repo: str, branch: str) -> bool:
 
 
 def dirty(folder: str) -> list[str]:
-    """The files with uncommitted changes, untracked ones included."""
-    return [l[3:] for l in git(folder, "status", "--porcelain").splitlines()]
+    """The files with uncommitted changes, untracked ones included. The empty files the runner stands in for the
+    sandbox while a session runs are not work, and are not counted."""
+    from board import session
+    return [l[3:] for l in git(folder, "status", "--porcelain").splitlines()
+            if not (l[3:] in session.STAND_INS and l.startswith("??") and os.path.getsize(os.path.join(folder, l[3:])) == 0)]
 
 
 def commits(folder: str) -> int:

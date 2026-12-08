@@ -24,6 +24,8 @@ SETTINGS = {
     "task_spend_cap":   ("25", "dollars one session may spend, at list prices", lambda v: _is_number(v) and float(v) > 0),
     "max_turns":        ("400", "turns one session may take", lambda v: v.isdigit() and int(v) >= 5),
     "helper_sessions":  ("4", "helper sessions one session may start", lambda v: v.isdigit() and int(v) <= 20),
+    "sandbox":          ("on", "whether a session's shell commands run inside Claude Code's sandbox: on or off", lambda v: v in ("on", "off")),
+    "sandbox_sockets":  ("open", "whether the sandbox blocks Unix sockets: blocked, or open where the machine can't run that filter", lambda v: v in ("open", "blocked")),
     "model":            ("claude-opus-5-5", "the model every role's sessions use, unless the role has its own", lambda v: _is_model(v)),
     "effort":           ("medium", "how hard every role's sessions think, unless the role has its own: low, medium, high, xhigh or max",
                          lambda v: v in EFFORTS),
