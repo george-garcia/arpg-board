@@ -25,13 +25,14 @@ DENY = ("Skill", "mcp__*", "Workflow", "CronCreate", "CronDelete", "CronList", "
         "Bash(systemd-run *)", "Bash(dolt *)", "Bash(claude *)")
 
 
-def settings(folder: str, skill_folders: list[str]) -> dict:
-    """The settings file for one session in one workspace folder."""
+def settings(folder: str, read_folders: list[str], role_commands=()) -> dict:
+    """The settings file for one session in one workspace folder. read_folders are folders outside the workspace it
+    may read; role_commands are the board commands the roster gives this role."""
     hook = '"%s" "%s"' % (sys.executable, os.path.join(ROOT, "board", "hooks.py"))
     one = lambda what: [{"type": "command", "command": hook + " " + what}]
-    allow = (["Bash(board %s *)" % c for c in BOARD_COMMANDS] + ["Bash(board %s)" % c for c in BOARD_COMMANDS]
+    allow = (["Bash(board %s *)" % c for c in (*BOARD_COMMANDS, *role_commands)] + ["Bash(board %s)" % c for c in BOARD_COMMANDS]
              + ["Bash(%s*)" % p if p.endswith("/") else "Bash(%s *)" % p for p in PROGRAMS] + ["Bash(%s)" % p for p in PROGRAMS if " " not in p and "/" not in p]
-             + ["Edit(/%s/**)" % folder, "Edit(//tmp/**)", "Read(//tmp/**)", "Read(//mnt/c/**)", "Bash(board --help)", "WebSearch", "WebFetch", "Agent", "Task"])
+             + ["Edit(/%s/**)" % folder, "Edit(//tmp/**)", "Read(//tmp/**)", "Read(//mnt/c/**)", "Read(/%s)" % os.path.join(ROOT, "roster.toml"), "Bash(board --help)", "WebSearch", "WebFetch", "Agent", "Task"])
     return {
         "hooks": {
             "PreToolUse": [{"matcher": "*", "hooks": one("budget")}],
@@ -41,7 +42,7 @@ def settings(folder: str, skill_folders: list[str]) -> dict:
         "permissions": {
             "allow": allow,
             "deny": list(DENY) + ["Edit(/%s/.claude/**)" % folder],
-            "additionalDirectories": skill_folders,
+            "additionalDirectories": list(read_folders),
         },
         "autoMemoryEnabled": False,
     }

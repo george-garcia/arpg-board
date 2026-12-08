@@ -39,10 +39,14 @@ task is decided by the runner, after the session has exited.
 - 2.6 When that task starts again, its saved work is put back as uncommitted changes. Uncommitted work found in
   the checkout at a start, left by a runner that died, is saved under the task whose branch the checkout is on.
 
+- 2.7 A task in the board's repo works in a folder made from the board's checkout, and its pull request goes to
+  the board's repo. It may read the game's checkout, and its kind-of-work page is read from the game.
+
 ## 3. The session
 
 - 3.1 The session's system prompt is the role's identity, its skill files and, when the task has a kind of work,
-  that work page. It says nothing about the task. The Skill tool is denied.
+  that work page. It says nothing about the task. The Skill tool is denied. The session may read every role's skill
+  and the roster.
 - 3.2 The session's first message is the task, the tasks it sits under, George's answers to its questions, the
   rules in force for its role, and the footer that names the three ways to end.
 - 3.3 Every session is new. Its id is recorded as a run before it starts.
@@ -61,6 +65,8 @@ task is decided by the runner, after the session has exited.
 - 4.1 A session may run only `file`, `split`, `ask`, `done` and the commands that read, and the first four only
   for its own task.
 - 4.2 `done` and `split` are refused while the workspace holds changes that are not committed.
+- 4.3 A role's sessions may also run the board commands the roster gives that role, on any task. The roster can
+  give only `new`, `wait`, `unwait`, `move`, `owner` and `rewrite`: George's commands can be given to no role.
 
 ## 5. After the session exits
 

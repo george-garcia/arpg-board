@@ -17,6 +17,16 @@ board tidy --dry-run        # which finished workspaces would be removed, and wh
 `board start t-4k2m --here` runs the session in this terminal until it ends, which is the easiest way to see a
 failure.
 
+## Talking to a role yourself
+
+```
+board as game-design               # an ordinary session with the game design skill in context, in the game's folder
+board as producer --in board       # the same for the producer, in the board's folder
+board talk t-4k2m                  # a session about one task, as its owner's role
+```
+
+These are your own sessions: every board command works in them, and nothing is recorded against a task.
+
 ## Where things are
 
 | What | Where |

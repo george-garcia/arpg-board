@@ -28,6 +28,7 @@ CREATE TABLE tasks (
   needs_editor      BOOLEAN      NOT NULL DEFAULT FALSE,
   needs_batch_unity BOOLEAN      NOT NULL DEFAULT FALSE,
   work              VARCHAR(8),
+  repo              VARCHAR(8)   NOT NULL DEFAULT 'game',
   orders            VARCHAR(8),
   priority          TINYINT,
   split_why         TEXT,
@@ -50,6 +51,7 @@ CREATE TABLE tasks (
   CONSTRAINT split_says_why      CHECK (origin <> 'split' OR (split_why IS NOT NULL AND split_checked IS NOT NULL)),
   CONSTRAINT flag_on_unstarted   CHECK (flag IS NULL OR status IN ('open', 'deferred')),
   CONSTRAINT task_work           CHECK (work IS NULL OR work IN ('copy', 'design')),
+  CONSTRAINT task_repo           CHECK (repo IN ('game', 'board')),
   CONSTRAINT task_orders         CHECK (orders IS NULL OR orders IN ('off', 'copy', 'design')),
   CONSTRAINT task_priority       CHECK (priority IS NULL OR priority BETWEEN 0 AND 4),
   CONSTRAINT task_started_by     CHECK (started_by IS NULL OR started_by IN ('george', 'autopilot')),
@@ -156,4 +158,4 @@ CREATE TABLE events (
 );
 
 -- The number of this schema. board/migrations.py brings an older store up to it.
-INSERT INTO settings (name, value, changed_at) VALUES ('schema', '2', NOW());
+INSERT INTO settings (name, value, changed_at) VALUES ('schema', '3', NOW());

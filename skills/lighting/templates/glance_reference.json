@@ -1,0 +1,8 @@
+{
+  "_about": "The glance count's reference (metrics.md M14; hard check LH2): of PoE2's own monsters inside the player's light with no effect and no cursor on them, how many two fresh readers found on 320-pixel greyscale thumbnails, group marks counted. From the director's PoE2 stills of 14 Nov 2026 (Docs/Studio/research/lighting/frames/george_monsters_in_light*, scored by Docs/Studio/research/lighting/data/glance_george.py into data/glance_george/glance.md: rows 'clean pale' and 'clean dark'). Made with glance.py's brief, width 320, margin 0.25 and two readers: change any of them and make it again.",
+  "source": "PoE2, the director's stills of 14 Nov 2026",
+  "readers": 2,
+  "of": 27,
+  "every": 13,
+  "some": 21
+}

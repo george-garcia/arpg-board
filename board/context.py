@@ -21,20 +21,34 @@ def skill_folders(role: dict) -> list[str]:
     return sorted({os.path.dirname(os.path.join(roster.ROOT, s)) for s in role.get("skills", [])})
 
 
-def system_prompt(store: Store, board, task: dict, role: dict, folder: str) -> str:
-    """Who the session is, how its craft is done, and what kind of work this is. Nothing about this task."""
+def role_text(role: dict) -> list[str]:
+    """Who a role is and how its craft is done: its identity and its skill files."""
     parts = [role["identity"]]
     for s in role.get("skills", []):
         path = os.path.join(roster.ROOT, s)
         parts.append(messages.SKILL_FILES.format(folder=os.path.dirname(path)) + "\n\n" + skill_text(path))
+    return parts
+
+
+def work_page(store: Store, kind: str, folder: str | None = None) -> str:
+    """The game repo's page on a kind of work (copy or design): from the folder when it is a game workspace, otherwise
+    from main in the game's checkout."""
+    rel = records.setting(store, kind + "_page")
+    try:
+        with open(os.path.join(folder or "", rel)) as f: page = f.read().strip()
+    except OSError:
+        from board import workspace
+        try: page = workspace.git(records.path_setting(store, "game_repo"), "show", workspace.MAIN + ":" + rel)
+        except workspace.GitFailed:
+            raise Refused("the %s_page setting names %s, which is not in the game repo" % (kind, rel))
+    return messages.WORK_PAGE.format(kind=kind, path=rel) + "\n\n" + page
+
+
+def system_prompt(store: Store, board, task: dict, role: dict, folder: str) -> str:
+    """Who the session is, how its craft is done, and what kind of work this is. Nothing about this task."""
+    parts = role_text(role)
     kind = board.work_page(task["id"])
-    if kind:
-        rel = records.setting(store, kind + "_page")
-        try:
-            with open(os.path.join(folder, rel)) as f: page = f.read().strip()
-        except OSError:
-            raise Refused("%s is %s work, and the %s_page setting names %s, which is not in the game repo" % (task["id"], kind, kind, rel))
-        parts.append(messages.WORK_PAGE.format(kind=kind, path=rel) + "\n\n" + page)
+    if kind: parts.append(work_page(store, kind, folder))
     return "\n\n".join(parts) + "\n"
 
 

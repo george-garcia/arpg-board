@@ -1,0 +1,76 @@
+{
+  "disable_mesh_lights": false,
+  "lights": [
+    {
+      "light": "point_light",
+      "bone_name": "LightSocket_flame",
+      "usage_frequency": 0,
+      "randomise_start_time": true,
+      "style_speed": 6,
+      "states": [
+        {
+          "state": "lit",
+          "default_state": true,
+          "colour": [
+            1.4,
+            1.1,
+            0.5
+          ],
+          "position": [
+            0,
+            0,
+            -20
+          ],
+          "radius": 350,
+          "style": 1
+        },
+        {
+          "state": "out",
+          "radius": 350
+        }
+      ]
+    },
+    {
+      "light": "spot_light",
+      "casts_shadow": true,
+      "usage_frequency": 0,
+      "states": [
+        {
+          "state": "lit",
+          "default_state": true,
+          "colour": [
+            1.6,
+            1.9,
+            2.3
+          ],
+          "position": [
+            0,
+            0,
+            -700
+          ],
+          "direction": [
+            0,
+            0,
+            1
+          ],
+          "radius": 1400,
+          "umbra": 0.4363,
+          "penumbra": 0.3316
+        }
+      ]
+    }
+  ],
+  "animations": [
+    {
+      "name": "open",
+      "events": [
+        {
+          "type": "LightStateEventType",
+          "time": 0.19,
+          "end_time": 0.42,
+          "state_name": "lit"
+        }
+      ]
+    }
+  ]
+}

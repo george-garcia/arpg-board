@@ -34,6 +34,9 @@ The words "must", "must not" and "may" are normative in this page.
 - 3.4 A split keeps its parent's owner, waits on its parent, and is refused without its why and its checked.
 - 3.5 A task must have a body.
 - 3.6 Making a task shows the open tasks whose titles are most like it.
+- 3.7 A task works in the game's repo unless it names the board's own. Work filed from a task works where that task
+  does unless it says otherwise; a split always does. A task in the board's repo can't need Unity, and a task that
+  has work on a branch can't be moved to the other repo.
 
 ## 4. Where a task shows
 
@@ -54,7 +57,10 @@ The words "must", "must not" and "may" are normative in this page.
 - 6.2 A task with an open question can't be recorded as done.
 - 6.3 Inside its own session, done records the outcome and what the session declares; it does not close the task.
 - 6.4 Waits must not form a ring.
-- 6.5 Only an open task can be deferred, only an unstarted one flagged, and a running or closed task keeps its owner.
+- 6.5 Only an open task can be deferred, only an unstarted one flagged, and a task that is running, in review or
+  closed keeps its owner.
+- 6.6 Only a task that hasn't started can be reworded. What it said before is kept and can be shown. A flag for
+  old wording is cleared; any other flag stays.
 
 ## 7. George's records
 

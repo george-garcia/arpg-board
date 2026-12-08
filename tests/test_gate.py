@@ -75,8 +75,8 @@ class Gate(unittest.TestCase):
         from board import roster
         roles = roster.load()
         self.assertEqual(roster.problems(roles), [])
-        self.assertEqual((roster.runs_as("vfx", roles), roster.runs_as("qa", roles), roster.runs_as("producer", roles), roster.runs_as("audio", roles)),
-                         ("engineering", "qa", None, None))
+        self.assertEqual((roster.runs_as("vfx", roles), roster.runs_as("qa", roles), roster.runs_as("lighting", roles), roster.runs_as("audio", roles)),
+                         ("engineering", "qa", "lighting", None))
 
 
 class Kinds(StoreCase):

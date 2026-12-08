@@ -11,6 +11,7 @@ Make a task: a root on a page (a new page if none is named), or under a parent.
 board new [-h] --title TITLE --owner OWNER [--body-file FILE]
                  [--body BODY] [--page PAGE] [--parent PARENT]
                  [--work {copy,design}] [--needs {editor,batch-unity}]
+                 [--repo {game,board}]
 ```
 
 | Argument | What it is |
@@ -22,6 +23,7 @@ board new [-h] --title TITLE --owner OWNER [--body-file FILE]
 | `--parent` | the task it goes under |
 | `--work` | which PoE2 work page its sessions get |
 | `--needs` | a shared resource the task's session must hold |
+| `--repo` | the repo its sessions work in: the game's (the usual one), or the board's own for the board's code and the skills |
 
 ## board file
 
@@ -30,6 +32,7 @@ Inside a session: file work you came across, under this session's task. It waits
 ```
 board file [-h] --title TITLE --owner OWNER [--body-file FILE]
                   [--body BODY] [--from TASK] [--needs {editor,batch-unity}]
+                  [--repo {game,board}]
 ```
 
 | Argument | What it is |
@@ -39,6 +42,7 @@ board file [-h] --title TITLE --owner OWNER [--body-file FILE]
 | `--body` | the task's body, given here |
 | `--from` | the task it was found in, when not inside a session |
 | `--needs` | a shared resource the task's session must hold |
+| `--repo` | the repo its sessions work in: the game's (the usual one), or the board's own for the board's code and the skills |
 
 ## board split
 
@@ -109,8 +113,12 @@ board questions [-h]
 Show one task, question, page or decision in full.
 
 ```
-board show [-h] id
+board show [-h] [--before] id
 ```
+
+| Argument | What it is |
+|---|---|
+| `--before` | what a task said before it was last reworded |
 
 ## board tree
 
@@ -148,6 +156,42 @@ Move a task, with everything under it, to another page, or back under its parent
 ```
 board move [-h] [--page PAGE] [--back] task
 ```
+
+## board rewrite
+
+Reword a task that hasn't started. What it said before is kept; a flag for old wording is cleared.
+
+```
+board rewrite [-h] [--body-file FILE] [--body BODY] [--title TITLE]
+                     task
+```
+
+| Argument | What it is |
+|---|---|
+| `--body-file` | the task's body, from a file ('-' reads standard input) |
+| `--body` | the task's body, given here |
+| `--title` | a new title as well |
+
+## board repo
+
+Set which repo a task's sessions work in: the game's, or the board's own.
+
+```
+board repo [-h] task {game,board}
+```
+
+## board as
+
+Open an ordinary session of your own as a role: its skill is in context and no task is attached.
+
+```
+board as [-h] [--in {game,board,here}] [--work {copy,design}] role
+```
+
+| Argument | What it is |
+|---|---|
+| `--in` | the folder it opens in: the game's checkout (the usual one), the board's, or this one |
+| `--work` | also give it the copy-work or design-work page |
 
 ## board owner
 

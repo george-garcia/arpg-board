@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted by George, 7 Dec 2026 |
 | Date | 2026-12-07 |
-| Decisions behind it | `adr/0001` to `adr/0010` |
+| Decisions behind it | `adr/0001` to `adr/0011` |
 
 Section 11 lists what George decided. `adr/0009` records what building the runner settled.
 
@@ -49,6 +49,8 @@ Each goal has a test that passes or fails. Phase verification runs these.
 - More than one machine, or more than one person.
 - Chatting with agents from Discord. Discord only alerts.
 - Any outside logging service.
+- Policing which role may edit which file. A task's owner is the role that does the whole change; the review of
+  every pull request and George's merge are the check (`adr/0011`).
 
 ## 4. The data model
 
@@ -59,7 +61,7 @@ the history shows who changed what. A timer pushes it to GitHub.
 
 | Record | What it is | Main fields |
 |---|---|---|
-| **task** | One piece of work for one session | id, parent, origin, page, title, body, owner, status, flag, needs, orders, priority, started by, outcome, branch, pull request |
+| **task** | One piece of work for one session | id, parent, origin, page, title, body, owner, status, flag, needs, repo (the game's, or the board's own), orders, priority, started by, outcome, branch, pull request |
 | **wait** | "This task can't start until that one is closed" | task, waits on |
 | **question** | A question to George, tied to a task | id, task, title, body, state, answer, asked at, answered at |
 | **page** | A named group of trees | id, title, orders, priority, position |
@@ -269,6 +271,10 @@ runner or the whole machine went down.
 - A role's skill reaches the session as a system prompt file. The spike showed this needs no choice by the agent,
   and that Claude Code's own `skills:` setting does not preload for a session's main agent (`adr/0005`).
 - The **producer** is one role among the others: the one whose skill is planning and knowing what each role covers.
+  It has tasks of its own, run like any role's.
+- The roster can give a role's sessions extra board commands. The producer has `new`, `wait`, `unwait`, `move`,
+  `owner` and `rewrite`. George's commands can be given to no role.
+- `board as <role>` opens an ordinary session of George's own with a role's skill in context and no task.
 - Skills live in `skills/<role>/SKILL.md` in this repo, under the prose rules: craft only.
 
 ## 7. Interfaces
@@ -277,8 +283,8 @@ runner or the whole machine went down.
 
 | For | Commands |
 |---|---|
-| Making and arranging work | `new`, `show`, `tree`, `page`, `move`, `owner`, `orders`, `priority`, `defer`, `wait`, `flag` |
-| Running work | `start`, `stop`, `talk`, `status`, `log`, `push`, `autopilot`, `tidy` |
+| Making and arranging work | `new`, `show`, `tree`, `page`, `move`, `owner`, `rewrite`, `repo`, `orders`, `priority`, `defer`, `wait`, `flag` |
+| Running work | `start`, `stop`, `talk`, `as`, `status`, `log`, `push`, `autopilot`, `tidy` |
 | Inside a session | `file`, `split`, `ask`, `done`, `check` |
 | George's records | `answer`, `decide`, `rule`, `rules`, `settings` |
 | Scripts on timers | `review`, `land`, `watch`, `sync`, `notify` |

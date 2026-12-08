@@ -2,7 +2,7 @@
 Spec: docs/reference/specs/runner.md. Claude Code and gh are stand-ins (tests/fake_claude.py, tests/fake_gh.py)."""
 import json, os, shlex, signal, subprocess, sys, time
 
-from board import cli, hooks, locks, messages, migrations, questions, records, runner, tasks, workspace
+from board import cli, hooks, locks, messages, migrations, questions, records, roster, runner, tasks, workspace
 from board.store import Refused
 from tests.support import HERE, RunnerCase, sh
 
@@ -26,7 +26,7 @@ class Starting(RunnerCase):
         t = self.task(); tasks.flag(self.store, t, "old wording")
         with self.assertRaises(Refused) as r: self.run_task(t)
         self.assertIn("can't start: it is flagged: old wording", str(r.exception))
-        p = self.task("Give the monsters tasks their owner", owner="producer")
+        p = self.task("Score the culverts", owner="audio")                    # a planned role whose stand-in is a person
         with self.assertRaises(Refused) as r: self.run_task(p)
         self.assertIn("nobody can work %s yet" % p, str(r.exception))
         ui = self.task("The options screen", owner="ui")                       # a planned role runs as its stand-in
@@ -172,6 +172,25 @@ class Workspaces(RunnerCase):
         self.run_task(self.task("A third bake", needs=["editor"]), [{"sh": DONE}])
         self.assertEqual(len([p for p in workspace.parked(editor) if p.startswith("unknown-")]), 1)
 
+    def test_a_task_in_the_boards_repo_works_in_a_folder_made_from_it(self):
+        """spec: runner 2.7"""
+        sh(self.tmp, "git init -q --bare -b main board-origin.git && git init -q -b main boardrepo")
+        repo = os.path.join(self.tmp, "boardrepo")
+        sh(repo, "mkdir skills && echo craft > skills/qa.md && git add -A && git commit -qm start && git remote add origin %s/board-origin.git && git push -q -u origin main" % self.tmp)
+        records.set_setting(self.store, "board_repo", repo)
+        t = self.task("Tidy the qa skill", repo="board", work="copy")
+        out = self.run_task(t, [{"sh": "ls"}, {"sh": COMMIT}, {"sh": DONE}])
+        folder = os.path.join(self.workspaces, t)
+        self.assertEqual(self.fake(out)["cwd"], folder); self.assertEqual(self.shell_log(out)[0]["out"].split(), ["skills"])
+        self.assertEqual((self.row(t)["status"], self.row(t)["pull_request"]), ("review", 1))
+        self.assertEqual(sh(os.path.join(self.tmp, "board-origin.git"), "git log --format=%s -1 task/" + t), "work")
+        self.assertEqual(sh(self.origin, "git branch --format='%(refname:short)'"), "main")          # nothing reached the game's repo
+        d = os.path.join(os.environ["BOARD_STATE"], "runs", out["run"])
+        with open(os.path.join(d, "settings.json")) as f: self.assertIn(self.game, json.load(f)["permissions"]["additionalDirectories"])
+        with open(os.path.join(d, "system-prompt.md")) as f: self.assertIn("Copy PoE2 exactly.", f.read())   # the work page, read from the game
+        with self.store.change("test") as (cur, _): cur.execute("UPDATE tasks SET status = 'closed' WHERE id = %s", (t,))
+        self.assertEqual(workspace.tidy(self.store)[0], [folder]); self.assertFalse(os.path.exists(folder))
+
     def test_tidy_removes_only_what_is_closed_and_safe_on_github(self):
         """spec: runner 2.4"""
         landed = self.task("Landed"); self.run_task(landed, [{"sh": COMMIT}, {"sh": DONE}])
@@ -204,7 +223,8 @@ class TheSession(RunnerCase):
         self.assertNotIn("stun assertion", prompt)                              # nothing about this task
         with open(os.path.join(self.run_dir(out), "settings.json")) as f: settings = json.load(f)
         self.assertIn("Skill", settings["permissions"]["deny"])
-        self.assertEqual(settings["permissions"]["additionalDirectories"], [os.path.join(ROOT, "skills", "qa")])
+        self.assertEqual(settings["permissions"]["additionalDirectories"], [os.path.join(ROOT, "skills")])
+        self.assertIn("Read(/%s)" % os.path.join(ROOT, "roster.toml"), settings["permissions"]["allow"])
         self.assertIn("Edit(/%s/**)" % os.path.join(self.workspaces, out["task"]), settings["permissions"]["allow"])
         argv = self.fake(out)["argv"]
         self.assertEqual(argv[argv.index("--append-system-prompt-file") + 1], os.path.join(self.run_dir(out), "system-prompt.md"))
@@ -318,6 +338,25 @@ class InsideASession(RunnerCase):
         self.assertEqual(records.setting(self.store, "seats"), "3"); self.assertEqual(self.row(other)["status"], "open")
         found = self.store.one("SELECT parent_id, origin, created_by FROM tasks WHERE title = 'Found work'")
         self.assertEqual((found["parent_id"], found["origin"], found["created_by"]), (mine, "found", "run:" + out["run"]))
+
+    def test_a_roles_sessions_run_the_board_commands_the_roster_gives_it_and_never_georges(self):
+        """spec: runner 4.3"""
+        other = self.task("Monsters D3b (rpg-59r)", owner="gameplay-engineering"); tasks.flag(self.store, other, "old wording")
+        p = self.task("Give the monsters tasks their right owner", owner="producer")
+        out = self.run_task(p, [{"sh": "board owner %s game-design" % other}, {"sh": "board rewrite %s --body 'Daemons and the 22 mod rows.' --title 'Monsters D3b'" % other},
+                                {"sh": "board new --title 'A new piece' --owner qa --body Body."}, {"sh": "board settings seats 1"},
+                                {"sh": "board unflag " + other}, {"sh": "board done %s --outcome Closed." % other}, {"sh": DONE}])
+        self.assertEqual([l["code"] for l in self.shell_log(out)], [0, 0, 0, 1, 1, 1, 0])
+        row = self.row(other)
+        self.assertEqual((row["owner"], row["title"], row["body"], row["flag"], row["status"]), ("game-design", "Monsters D3b", "Daemons and the 22 mod rows.", None, "open"))
+        self.assertEqual(tasks.before(self.store, other)["by"], "run:" + out["run"]); self.assertEqual(records.setting(self.store, "seats"), "3")
+        with open(os.path.join(os.environ["BOARD_STATE"], "runs", out["run"], "settings.json")) as f: allow = json.load(f)["permissions"]["allow"]
+        self.assertIn("Bash(board owner *)", allow); self.assertNotIn("Bash(board answer *)", allow)
+        qa = self.run_task(self.task("A tester's task"), [{"sh": "board owner %s qa" % other}, {"sh": DONE}])   # a role given nothing extra
+        self.assertEqual(self.shell_log(qa)[0]["code"], 1); self.assertEqual(self.row(other)["owner"], "game-design")
+        self.assertEqual(roster.problems({"x": {"status": "active", "identity": "A role.", "commands": ["owner", "answer"]}}),
+                         ["x: 'board answer' can't be given to a role; a role can be given: new, wait, unwait, move, owner, rewrite"])
+        self.assertEqual(roster.problems(roster.load()), [])
 
     def test_done_and_split_are_refused_while_work_is_not_committed(self):
         """spec: runner 4.2"""
@@ -450,10 +489,11 @@ class TheSchema(RunnerCase):
         cur = self.store.conn.cursor()                                         # make it the store as Phase 1 left it
         cur.execute("ALTER TABLE runs DROP CONSTRAINT run_ended_as")
         cur.execute("ALTER TABLE runs ADD CONSTRAINT run_ended_as CHECK (ended_as IS NULL OR ended_as IN ('done', 'split', 'asking', 'badly', 'crashed'))")
+        cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_repo"); cur.execute("ALTER TABLE tasks DROP COLUMN repo")
         cur.execute("DELETE FROM settings WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 1)
-        self.assertEqual(migrations.migrate(self.store), [2]); self.assertEqual(migrations.version(self.store), 2)
-        t = self.task()
+        self.assertEqual(migrations.migrate(self.store), [2, 3]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        t = self.task("Tidy a skill", repo="board"); self.assertEqual(self.row(t)["repo"], "board")
         with self.store.change("test") as (cur, _):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_as) VALUES ('r', %s, 'work', 'qa', 'george', NOW(), 'stopped')", (t,))
 
@@ -478,4 +518,14 @@ class TheCommands(RunnerCase):
         self.assertIn("kept  %s  (its task is not closed)" % os.path.join(self.workspaces, t), self.run_("tidy", "--dry-run")[1])
         self.assertEqual(self.run_("watch")[1].strip(), "Nothing has crashed.")
         code, _, err = self.run_("start", t, "--here"); self.assertEqual(code, 1); self.assertIn("can't start: it is in review", err)
-        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 2.")
+        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 3.")
+
+    def test_as_opens_a_session_of_georges_own_with_a_roles_skill_and_no_task(self):
+        os.environ["FAKE_ARGV_FILE"] = os.path.join(self.tmp, "argv.json")
+        self.assertEqual(self.run_("as", "game-design", "--work", "copy")[0], 0)
+        with open(os.environ["FAKE_ARGV_FILE"]) as f: seen = json.load(f)
+        self.assertEqual(seen["cwd"], self.game); self.assertNotIn("-p", seen["argv"]); self.assertNotIn("--permission-mode", seen["argv"])
+        with open(seen["argv"][seen["argv"].index("--append-system-prompt-file") + 1]) as f: prompt = f.read()
+        self.assertTrue(prompt.startswith("You are the game designer of George's ARPG studio.")); self.assertIn("# What copy work is", prompt)
+        self.assertEqual(self.run_("as", "producer", "--in", "here")[0], 0)
+        code, _, err = self.run_("as", "audio"); self.assertEqual(code, 1); self.assertIn("audio has no agent here yet", err)

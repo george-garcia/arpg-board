@@ -32,11 +32,18 @@ def branch_task(board, task_id: str) -> dict:
     return t
 
 
+def repo_of(store: Store, task: dict) -> str:
+    """The checkout a task's workspace is made from: the game's, or the board's own."""
+    name = "board_repo" if task.get("repo") == "board" else "game_repo"
+    repo = records.path_setting(store, name)
+    if not os.path.isdir(os.path.join(repo, ".git")):
+        raise Refused("the %s setting names %s, which is not a git checkout" % (name, repo))
+    return repo
+
+
 def prepare(store: Store, board, task: dict) -> tuple[str, str]:
     """Make, or find again, the folder and branch a task's session works in. Returns (folder, branch)."""
-    repo = records.path_setting(store, "game_repo")
-    if not os.path.isdir(os.path.join(repo, ".git")):
-        raise Refused("the game_repo setting names %s, which is not a git checkout" % repo)
+    repo = repo_of(store, task)
     owner = branch_task(board, task["id"])
     branch = store.one("SELECT branch FROM tasks WHERE id = %s", owner["id"])["branch"] or "task/" + owner["id"]
     try:
@@ -152,15 +159,16 @@ def _on_github(folder: str, task: dict) -> str | None:
 
 def tidy(store: Store, dry_run: bool = False) -> tuple[list[str], list[tuple[str, str]]]:
     """Remove the workspace of every closed task whose work is safe on GitHub. Returns (removed, [(kept, why)])."""
-    root = records.path_setting(store, "workspaces"); repo = records.path_setting(store, "game_repo")
-    removed, kept = [], []
-    try: git(repo, "fetch", "--quiet", "--prune", "origin")
-    except GitFailed as e: raise Refused("could not ask GitHub what is pushed, so nothing was removed: %s" % e) from e
+    root = records.path_setting(store, "workspaces")
+    removed, kept, asked = [], [], set()
     for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
         folder = os.path.join(root, name)
         if not os.path.isdir(folder): continue
-        task = store.one("SELECT id, status, pull_request FROM tasks WHERE id = %s", name)
+        task = store.one("SELECT id, status, pull_request, repo FROM tasks WHERE id = %s", name)
         try:
+            repo = repo_of(store, task or {})
+            if repo not in asked:                  # ask GitHub once for each repo what is pushed
+                git(repo, "fetch", "--quiet", "--prune", "origin"); asked.add(repo)
             if not task or not os.path.exists(os.path.join(folder, ".git")): why = "it is not a task's workspace"
             elif locks.live(name): why = "a session is working in it"
             elif store.one("SELECT 1 AS x FROM tasks WHERE status <> 'closed' AND (id = %s OR (parent_id = %s AND origin = 'review'))", name, name):
@@ -171,7 +179,7 @@ def tidy(store: Store, dry_run: bool = False) -> tuple[list[str], list[tuple[str
                 branch = git(folder, "rev-parse", "--abbrev-ref", "HEAD")
                 git(repo, "worktree", "remove", folder)
                 subprocess.run(["git", "branch", "--quiet", "-d", branch], cwd=repo, capture_output=True)   # only goes if merged
-        except GitFailed as e:
+        except (GitFailed, Refused) as e:
             why = "git could not say: %s" % e
         if why is None: removed.append(folder)
         else: kept.append((folder, why))
