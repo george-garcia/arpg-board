@@ -340,17 +340,22 @@ Measured in the spikes: a session starts at about 20,000 tokens before any skill
 **My choices** (each marked above): filed work waits on its parent; file locks, not timed leases; one fix task
 per review round; Python with PyMySQL.
 
-**Open questions**
+**Decided by George (7 Dec 2026)**
 
-| # | Question | My recommendation |
+| # | Question | Decision |
 |---|---|---|
-| Q1 | Where does the store live on GitHub? | Its own private repo. Dolt adds a branch of its own to the repo it pushes to, which would clutter the code repo |
-| Q2 | Which folder does an editor task work in? | A second checkout of the game kept for the editor, so your own folder is never switched to a task's branch |
-| Q3 | With standing orders off, which PoE2 work page does a task you start by hand get? | None. Give the task a work kind (copy, design) of its own, separate from the autopilot switch, if you want one without the other |
-| Q4 | Is the judge a role on the roster? | Leave it out until a task needs it |
-| Q5 | The sandbox needs a system package (`socat`) that isn't installed | Install it in Phase 2; until then sessions run with deny-by-default permissions only |
-| Q6 | Which paths always wait for your merge? | ProjectSettings, Packages, `.github`, and this board's own hooks and settings |
-| Q7 | Do the old studio's 858 decisions get imported? | No. Import the 14 from this month; the old ones stay as an archive |
+| Q1 | Where does the store live on GitHub? | Its own private repo |
+| Q2 | Which folder does an editor task work in? | A second checkout of the game kept for the editor |
+| Q3 | With standing orders off, which PoE2 work page does a hand-started task get? | None. A task can carry a work kind (copy, design) of its own, separate from the autopilot switch |
+| Q5 | The sandbox needs a system package (`socat`) | Installed in Phase 2; until then, deny-by-default permissions only |
+| Q6 | Which paths always wait for George's merge? | ProjectSettings, Packages, `.github`, and this board's own hooks and settings |
+| Q7 | Do the old studio's 858 decisions get imported? | No. The 14 from this month are; more tasks and pages are imported later, a page at a time |
+
+**Still open**
+
+| # | Question | What the old studio did | My recommendation |
+|---|---|---|---|
+| Q4 | Is the judge a role on the roster? | It was never a skill and never owned a task. It was one agent definition (`.claude/agents/judge.md`): read-only, no skill loaded, started fresh by the session doing the work, and given only the rubric from that craft's skill, the captures or files, and the last verdict. It was kept blind on purpose: it never saw the author's chat or notes | Not a role. A command, `board judge`, that a session runs with a rubric and files: it starts a fresh read-only session that sees nothing else, and records the score and gaps on the run. Built when the first art task needs it |
 
 ## 12. Migration
 
