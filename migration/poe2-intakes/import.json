@@ -2904,7 +2904,7 @@
    "waits": [],
    "created": "2026-12-04",
    "moved_back_from_intakes_page": false,
-   "flag": "old wording: its body was written for the old board; rewrite it before it starts",
+   "flag": null,
    "came_from_another_tree": null,
    "needs": [
     "unity"

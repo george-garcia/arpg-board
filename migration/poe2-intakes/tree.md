@@ -124,7 +124,7 @@ Page: **Take in PoE2's systems whole: one intake per system (22 Nov 2026)** (fro
   - done `ar-exs6` Intake, monsters: stage D: rewrite
   - done `ar-ga7n` Intake, monsters: stage D: rewrite, step D2 [priority line P2; was on the Intakes page]
   - done `ar-lj9lf` Intake, monsters: stage D: rewrite, step D2b
-  - done `ar-dqk7l` Intake, monsters: stage D: rewrite, step D2c [old wording; also rpg-iml, rpg-dgl]
+  - done `ar-dqk7l` Intake, monsters: stage D: rewrite, step D2c [also rpg-iml, rpg-dgl]
     - **OPEN** `rpg-o2n` Add the short-stun assertion to the combo test, and correct its stun comments [owner gameplay-engineering (proposed); waits on new-owners]
     - **OPEN** `rpg-u9j` Confirm in the client that component values follow the object type through the variety [owner game-design (proposed); waits on new-owners]
     - **OPEN** `rpg-wtb` Read the order of ExecuteGEAL's duration and interval checks in the client, or list it as a kept difference [owner game-design (proposed); waits on new-owners]

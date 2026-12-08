@@ -101,7 +101,7 @@ for x in order:
 T = {t["key"]: t for t in tasks}
 
 # The monsters intake carried on in Gas City: D2c was finished there, D3a was done there, D3b is the open step.
-T["ar-dqk7l"].update(status="closed", sources=["ar-dqk7l", "rpg-iml", "rpg-dgl"], waits=[],
+T["ar-dqk7l"].update(status="closed", sources=["ar-dqk7l", "rpg-iml", "rpg-dgl"], waits=[], flag=None,
     outcome="Done on the Gas City board (rpg-iml, rpg-dgl): merged to main in pull request #1231 (commit a24781f87).")
 folded = "; ".join("%s (%s)" % (gc[i]["title"], i) for i in GC_FOLDED_INTO_D3A)
 def gc_task(i, parent, origin, owner, **over):
