@@ -1,0 +1,8 @@
+[Unit]
+Description=arpg-board: push the store to GitHub
+After=arpg-board-store.service
+
+[Service]
+Type=oneshot
+Environment=BOARD_ACTOR=sync
+ExecStart=/home/george/dev/arpg-board/bin/board sync

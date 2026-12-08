@@ -1,0 +1,322 @@
+---
+title: Commands
+description: Every board command. Generated from the commands themselves by board docs; never edited by hand.
+---
+
+## board new
+
+Make a task: a root on a page (a new page if none is named), or under a parent.
+
+```
+board new [-h] --title TITLE --owner OWNER [--body-file FILE]
+                 [--body BODY] [--page PAGE] [--parent PARENT]
+                 [--work {copy,design}] [--needs {editor,batch-unity}]
+```
+
+| Argument | What it is |
+|---|---|
+| `--owner` | the role it belongs to |
+| `--body-file` | the task's body, from a file ('-' reads standard input) |
+| `--body` | the task's body, given here |
+| `--page` | the page a root goes on |
+| `--parent` | the task it goes under |
+| `--work` | which PoE2 work page its sessions get |
+| `--needs` | a shared resource the task's session must hold |
+
+## board file
+
+Inside a session: file work you came across, under this session's task. It waits until that task is closed.
+
+```
+board file [-h] --title TITLE --owner OWNER [--body-file FILE]
+                  [--body BODY] [--from TASK] [--needs {editor,batch-unity}]
+```
+
+| Argument | What it is |
+|---|---|
+| `--owner` | the role the found work belongs to |
+| `--body-file` | the task's body, from a file ('-' reads standard input) |
+| `--body` | the task's body, given here |
+| `--from` | the task it was found in, when not inside a session |
+| `--needs` | a shared resource the task's session must hold |
+
+## board split
+
+Inside a session: file the rest of this task's work as a child with the same owner.
+
+```
+board split [-h] --title TITLE [--body-file FILE] [--body BODY]
+                   --why WHY --checked CHECKED [--from TASK]
+                   [--needs {editor,batch-unity}]
+```
+
+| Argument | What it is |
+|---|---|
+| `--body-file` | the task's body, from a file ('-' reads standard input) |
+| `--body` | the task's body, given here |
+| `--why` | why the work is cut here |
+| `--checked` | what was checked before cutting |
+| `--from` | the task being split, when not inside a session |
+| `--needs` | a shared resource the task's session must hold |
+
+## board done
+
+Record a task's outcome. Outside a session this closes it.
+
+```
+board done [-h] --outcome OUTCOME [task]
+```
+
+| Argument | What it is |
+|---|---|
+| `--outcome` | what was done, in a sentence or two |
+
+## board ask
+
+Ask George a question that a task must wait for. The question is checked against his rules.
+
+```
+board ask [-h] [--title TITLE] [--body-file FILE] [--body BODY]
+                 [--rules]
+                 [task]
+```
+
+| Argument | What it is |
+|---|---|
+| `--title` | one plain question ending in '?' |
+| `--body-file` | the task's body, from a file ('-' reads standard input) |
+| `--body` | the task's body, given here |
+| `--rules` | print the question rules and the template |
+
+## board answer
+
+George answers a question. The answer is stored and the task can be started again; nothing is started.
+
+```
+board answer [-h] [--text TEXT] [--file FILE] question
+```
+
+## board questions
+
+List the questions waiting for George.
+
+```
+board questions [-h]
+```
+
+## board show
+
+Show one task, question, page or decision in full.
+
+```
+board show [-h] id
+```
+
+## board tree
+
+Show the board: every page's trees, or one page, or one task's tree.
+
+```
+board tree [-h] [--all] [id]
+```
+
+| Argument | What it is |
+|---|---|
+| `id` | a page or a task |
+| `--all` | unfold the finished parts |
+
+## board ready
+
+List the tasks that could start now, in priority order.
+
+```
+board ready [-h]
+```
+
+## board page
+
+Make a page, or list the pages.
+
+```
+board page [-h] [--title TITLE] [--description DESCRIPTION] {new,list}
+```
+
+## board move
+
+Move a task, with everything under it, to another page, or back under its parent.
+
+```
+board move [-h] [--page PAGE] [--back] task
+```
+
+## board owner
+
+Give a task to another role.
+
+```
+board owner [-h] task role
+```
+
+## board orders
+
+Set standing orders on a page or a task's tree.
+
+```
+board orders [-h] target {off,copy,design,inherit}
+```
+
+| Argument | What it is |
+|---|---|
+| `target` | a page or a task |
+
+## board priority
+
+Set a priority line, 0 (first) to 4, on a page or a task and everything under it.
+
+```
+board priority [-h] target value
+```
+
+| Argument | What it is |
+|---|---|
+| `target` | a page or a task |
+| `value` | 0 to 4, or none |
+
+## board work
+
+Set which PoE2 work page a task's sessions get, apart from standing orders.
+
+```
+board work [-h] task {copy,design,none}
+```
+
+## board defer
+
+Put an open task aside until it is undeferred.
+
+```
+board defer [-h] task
+```
+
+## board undefer
+
+Bring a deferred task back.
+
+```
+board undefer [-h] task
+```
+
+## board flag
+
+Flag a task with a reason: it can't start until the flag is cleared.
+
+```
+board flag [-h] task reason [reason ...]
+```
+
+## board unflag
+
+Clear a task's flag.
+
+```
+board unflag [-h] task
+```
+
+## board wait
+
+Make a task wait until another is closed.
+
+```
+board wait [-h] --on ON task
+```
+
+## board unwait
+
+Stop a task waiting on another.
+
+```
+board unwait [-h] --on ON task
+```
+
+## board decide
+
+Record a decision: George's words, the date and the reason.
+
+```
+board decide [-h] --title TITLE --words WORDS [--reason REASON]
+                    [--on ON]
+```
+
+| Argument | What it is |
+|---|---|
+| `--words` | what George said |
+| `--on` | the date, as 2026-12-07 (today if not given) |
+
+## board rule
+
+Put a rule in force, or retire one. A rule names the decision that set it.
+
+```
+board rule [-h] [--text TEXT] [--decision DECISION] [--for ROLE]
+                  {add,retire} [id]
+```
+
+| Argument | What it is |
+|---|---|
+| `--for` | one role; everyone if not given |
+
+## board rules
+
+List the rules in force.
+
+```
+board rules [-h] [--for ROLE]
+```
+
+## board settings
+
+Show the settings, or change one.
+
+```
+board settings [-h] [name] [value]
+```
+
+## board roster
+
+Show the roster of roles and check it.
+
+```
+board roster [-h]
+```
+
+## board import
+
+Import a page built from the retired boards.
+
+```
+board import [-h] file
+```
+
+## board sync
+
+Push the store to GitHub.
+
+```
+board sync [-h]
+```
+
+## board init
+
+Make the store's tables in an empty database.
+
+```
+board init [-h]
+```
+
+## board docs
+
+Print the command reference (docs/reference/cli.md is made from this).
+
+```
+board docs [-h]
+```

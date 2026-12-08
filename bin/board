@@ -1,0 +1,4 @@
+#!/bin/sh
+# The board's command. Runs the code in this checkout with its own Python environment.
+here="$(dirname "$(dirname "$(readlink -f "$0")")")"
+PYTHONPATH="$here" exec "$here/.venv/bin/python" -m board.cli "$@"

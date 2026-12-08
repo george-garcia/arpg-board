@@ -1,0 +1,11 @@
+[Unit]
+Description=arpg-board store (Dolt SQL server, this machine only)
+
+[Service]
+ExecStart=/home/george/.local/bin/dolt sql-server -H 127.0.0.1 -P 3311 --data-dir /home/george/dev/arpg-store -l warning
+WorkingDirectory=/home/george/dev/arpg-store
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,156 @@
+-- The board's store. The ten kinds of record of the design document, section 4.1, and nothing else.
+-- A rule that can live here as a constraint lives here: the database refuses what breaks it, whoever asks.
+
+CREATE TABLE pages (
+  id          VARCHAR(12)  NOT NULL PRIMARY KEY,
+  title       VARCHAR(300) NOT NULL,
+  description MEDIUMTEXT,
+  orders      VARCHAR(8)   NOT NULL DEFAULT 'off',
+  priority    TINYINT,
+  position    INT          NOT NULL DEFAULT 0,
+  source      VARCHAR(200),
+  created_at  DATETIME     NOT NULL,
+  CONSTRAINT page_title    CHECK (CHAR_LENGTH(TRIM(title)) > 0),
+  CONSTRAINT page_orders   CHECK (orders IN ('off', 'copy', 'design')),
+  CONSTRAINT page_priority CHECK (priority IS NULL OR priority BETWEEN 0 AND 4)
+);
+
+CREATE TABLE tasks (
+  id                VARCHAR(12)  NOT NULL PRIMARY KEY,
+  parent_id         VARCHAR(12),
+  origin            VARCHAR(8)   NOT NULL,
+  page_id           VARCHAR(12),
+  title             VARCHAR(300) NOT NULL,
+  body              MEDIUMTEXT   NOT NULL,
+  owner             VARCHAR(40)  NOT NULL,
+  status            VARCHAR(10)  NOT NULL DEFAULT 'open',
+  flag              VARCHAR(300),
+  needs_editor      BOOLEAN      NOT NULL DEFAULT FALSE,
+  needs_batch_unity BOOLEAN      NOT NULL DEFAULT FALSE,
+  work              VARCHAR(8),
+  orders            VARCHAR(8),
+  priority          TINYINT,
+  split_why         TEXT,
+  split_checked     TEXT,
+  started_by        VARCHAR(10),
+  outcome           MEDIUMTEXT,
+  branch            VARCHAR(200),
+  pull_request      INT,
+  source            VARCHAR(200),
+  created_by        VARCHAR(80)  NOT NULL,
+  created_at        DATETIME     NOT NULL,
+  closed_at         DATETIME,
+  CONSTRAINT task_title          CHECK (CHAR_LENGTH(TRIM(title)) > 0),
+  CONSTRAINT task_owner          CHECK (CHAR_LENGTH(TRIM(owner)) > 0),
+  CONSTRAINT task_origin         CHECK (origin IN ('root', 'split', 'found', 'review')),
+  CONSTRAINT task_status         CHECK (status IN ('open', 'running', 'asking', 'review', 'deferred', 'closed')),
+  CONSTRAINT root_has_no_parent  CHECK ((origin = 'root' AND parent_id IS NULL) OR (origin <> 'root' AND parent_id IS NOT NULL)),
+  CONSTRAINT root_has_a_page     CHECK (parent_id IS NOT NULL OR page_id IS NOT NULL),
+  CONSTRAINT closed_has_outcome  CHECK (status <> 'closed' OR (outcome IS NOT NULL AND CHAR_LENGTH(TRIM(outcome)) > 0)),
+  CONSTRAINT split_says_why      CHECK (origin <> 'split' OR (split_why IS NOT NULL AND split_checked IS NOT NULL)),
+  CONSTRAINT flag_on_unstarted   CHECK (flag IS NULL OR status IN ('open', 'deferred')),
+  CONSTRAINT task_work           CHECK (work IS NULL OR work IN ('copy', 'design')),
+  CONSTRAINT task_orders         CHECK (orders IS NULL OR orders IN ('off', 'copy', 'design')),
+  CONSTRAINT task_priority       CHECK (priority IS NULL OR priority BETWEEN 0 AND 4),
+  CONSTRAINT task_started_by     CHECK (started_by IS NULL OR started_by IN ('george', 'autopilot')),
+  CONSTRAINT task_parent FOREIGN KEY (parent_id) REFERENCES tasks (id),
+  CONSTRAINT task_page   FOREIGN KEY (page_id)   REFERENCES pages (id)
+);
+
+CREATE TABLE waits (
+  task_id  VARCHAR(12) NOT NULL,
+  waits_on VARCHAR(12) NOT NULL,
+  PRIMARY KEY (task_id, waits_on),
+  CONSTRAINT wait_not_on_itself CHECK (task_id <> waits_on),
+  CONSTRAINT wait_task FOREIGN KEY (task_id)  REFERENCES tasks (id),
+  CONSTRAINT wait_on   FOREIGN KEY (waits_on) REFERENCES tasks (id)
+);
+
+CREATE TABLE questions (
+  id          VARCHAR(12)  NOT NULL PRIMARY KEY,
+  task_id     VARCHAR(12)  NOT NULL,
+  title       VARCHAR(300) NOT NULL,
+  body        MEDIUMTEXT   NOT NULL,
+  state       VARCHAR(8)   NOT NULL DEFAULT 'open',
+  answer      MEDIUMTEXT,
+  asked_by    VARCHAR(80)  NOT NULL,
+  asked_at    DATETIME     NOT NULL,
+  answered_at DATETIME,
+  CONSTRAINT question_state  CHECK (state IN ('open', 'answered')),
+  CONSTRAINT answered_has_answer CHECK ((state = 'open' AND answer IS NULL) OR (state = 'answered' AND answer IS NOT NULL AND CHAR_LENGTH(TRIM(answer)) > 0)),
+  CONSTRAINT question_task FOREIGN KEY (task_id) REFERENCES tasks (id)
+);
+
+CREATE TABLE runs (
+  id           VARCHAR(40)  NOT NULL PRIMARY KEY,
+  task_id      VARCHAR(12)  NOT NULL,
+  kind         VARCHAR(8)   NOT NULL,
+  role         VARCHAR(40)  NOT NULL,
+  started_by   VARCHAR(10)  NOT NULL,
+  started_at   DATETIME     NOT NULL,
+  ended_at     DATETIME,
+  declared     VARCHAR(8),
+  ended_as     VARCHAR(8),
+  context_peak INT,
+  cost_usd     DECIMAL(10, 4),
+  workspace    VARCHAR(300),
+  CONSTRAINT run_kind       CHECK (kind IN ('work', 'review', 'talk')),
+  CONSTRAINT run_started_by CHECK (started_by IN ('george', 'autopilot')),
+  CONSTRAINT run_declared   CHECK (declared IS NULL OR declared IN ('done', 'split', 'asking')),
+  CONSTRAINT run_ended_as   CHECK (ended_as IS NULL OR ended_as IN ('done', 'split', 'asking', 'badly', 'crashed')),
+  CONSTRAINT run_task FOREIGN KEY (task_id) REFERENCES tasks (id)
+);
+
+CREATE TABLE findings (
+  id          VARCHAR(12) NOT NULL PRIMARY KEY,
+  run_id      VARCHAR(40) NOT NULL,
+  task_id     VARCHAR(12) NOT NULL,
+  severity    CHAR(2)     NOT NULL,
+  text        MEDIUMTEXT  NOT NULL,
+  state       VARCHAR(8)  NOT NULL DEFAULT 'open',
+  fix_task_id VARCHAR(12),
+  CONSTRAINT finding_severity CHECK (severity IN ('P0', 'P1', 'P2', 'P3')),
+  CONSTRAINT finding_state    CHECK (state IN ('open', 'fixed', 'accepted')),
+  CONSTRAINT finding_run  FOREIGN KEY (run_id)      REFERENCES runs (id),
+  CONSTRAINT finding_task FOREIGN KEY (task_id)     REFERENCES tasks (id),
+  CONSTRAINT finding_fix  FOREIGN KEY (fix_task_id) REFERENCES tasks (id)
+);
+
+CREATE TABLE decisions (
+  id         VARCHAR(12)  NOT NULL PRIMARY KEY,
+  decided_on DATE         NOT NULL,
+  title      VARCHAR(300) NOT NULL,
+  words      MEDIUMTEXT   NOT NULL,
+  reason     MEDIUMTEXT,
+  source     VARCHAR(200),
+  created_at DATETIME     NOT NULL,
+  CONSTRAINT decision_words CHECK (CHAR_LENGTH(TRIM(words)) > 0)
+);
+
+CREATE TABLE rules (
+  id          VARCHAR(12) NOT NULL PRIMARY KEY,
+  text        MEDIUMTEXT  NOT NULL,
+  decision_id VARCHAR(12) NOT NULL,
+  applies_to  VARCHAR(40) NOT NULL DEFAULT 'all',
+  active      BOOLEAN     NOT NULL DEFAULT TRUE,
+  set_at      DATETIME    NOT NULL,
+  retired_at  DATETIME,
+  CONSTRAINT rule_text    CHECK (CHAR_LENGTH(TRIM(text)) > 0),
+  CONSTRAINT rule_retired CHECK ((active AND retired_at IS NULL) OR (NOT active AND retired_at IS NOT NULL)),
+  CONSTRAINT rule_decision FOREIGN KEY (decision_id) REFERENCES decisions (id)
+);
+
+CREATE TABLE settings (
+  name       VARCHAR(60)  NOT NULL PRIMARY KEY,
+  value      VARCHAR(300) NOT NULL,
+  changed_at DATETIME     NOT NULL
+);
+
+CREATE TABLE events (
+  id      BIGINT       NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  at      DATETIME(3)  NOT NULL,
+  actor   VARCHAR(80)  NOT NULL,
+  kind    VARCHAR(40)  NOT NULL,
+  task_id VARCHAR(12),
+  details MEDIUMTEXT
+);
