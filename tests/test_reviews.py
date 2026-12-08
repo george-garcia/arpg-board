@@ -744,6 +744,19 @@ echo "$*" >> %(log)s
         self.assertEqual([(e["from"], e["to"], e["restarted"]) for e in events], [(start[:12], code[:12], ["arpg-board-page.service"]), (code[:12], docs[:12], [])])
         self.assertEqual(self.ran_log(), ["v2 migrate", "v2 migrate"])                              # the migration is not run twice for one update
 
+    def test_a_running_page_whose_restart_failed_and_left_it_failed_is_restarted_on_the_next_pass(self):
+        """spec: reviews 5.4, 5.5"""
+        records.set_setting(self.store, "board_repo", self.game); self.checkout(self.game)
+        start = sh(self.game, "git rev-parse HEAD"); open(self.restart_fails, "w").close()
+        code = self.george_merges("board/landed.py", V2)
+        self.assertEqual(self.said(landing.land(self.store))[-1], "the board's own checkout is not brought up to main: systemctl could not restart arpg-board-page.service (Job failed)")
+        with open(self.page_state, "w") as f: f.write("failed\n")                                   # the failed restart left the page failed
+        os.remove(self.restart_fails)
+        self.assertEqual(self.said(landing.land(self.store)), ["the board runs %s now; the store needed no migration; restarted arpg-board-page.service" % code[:8]])
+        self.assertEqual(self.restarted(), ["--user restart arpg-board-page.service"])               # restart starts a failed unit; try-restart would not
+        e = json.loads(self.store.one("SELECT details FROM events WHERE kind = 'board.updated'")["details"])
+        self.assertEqual((e["from"], e["restarted"], e["left_stopped"]), (start[:12], ["arpg-board-page.service"], []))
+
     def test_a_page_that_is_not_running_is_left_stopped_and_not_said_to_be_restarted(self):
         """spec: reviews 5.4"""
         records.set_setting(self.store, "board_repo", self.game); self.checkout(self.game)

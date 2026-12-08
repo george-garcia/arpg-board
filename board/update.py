@@ -128,7 +128,7 @@ def _update(store: Store, repo: str, st: dict, target: str) -> list[str]:
                 st.pop("pending"); return did + _hold(st, "git merge --ff-only failed (%s)" % (m.stderr or m.stdout).strip()[-160:])
             p["merged"] = True; st.pop("waits", None); st.pop("held", None); _save(st)
             did.append("the board's own checkout moved from %s to %s" % (head[:8], target[:8]))
-        why = _finish(store, repo, p)
+        why = _finish(store, repo, p, lambda: _save(st))
         _save(st)
         if why: return did + _hold(st, why)
         with store.change("board.updated", **{"from": p["from"][:12], "to": p["to"][:12], "migrations": p["ran"],
@@ -139,20 +139,26 @@ def _update(store: Store, repo: str, st: dict, target: str) -> list[str]:
                                                    "; %s was not running and is left stopped" % ", ".join(p["stopped"]) if p["stopped"] else ""))
 
 
-def _finish(store: Store, repo: str, p: dict) -> str | None:
-    """Migrate the store from the checkout's new code and restart what runs the old. Why it could not, or None."""
+def _finish(store: Store, repo: str, p: dict, save) -> str | None:
+    """Migrate the store from the checkout's new code and restart what runs the old. Why it could not, or None.
+    Whether a unit ran is asked once, before its first restart, and saved: a restart that failed may leave it failed,
+    and the next pass restarts it still, with restart, which starts it again, not try-restart, which would not."""
     if p["migrate"]:
         before = migrations.version(store)
         r = subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True, text=True)
         if r.returncode != 0: return "board migrate failed (%s)" % (r.stderr or r.stdout).strip()[-200:]
         p["ran"] = list(range(before + 1, migrations.version(store) + 1)); p["migrate"] = False
     if p["restart"]:
+        running = p.setdefault("running", [])
         for unit in [u for u in SERVICES if u not in p["restarted"] + p["stopped"]]:
-            r = _systemctl("is-active", unit); now = r.stdout.strip()
-            if now in ("inactive", "failed"): p["stopped"].append(unit); continue      # not running: nothing holds the old code
-            if now not in ("active", "activating", "reloading"):
-                return "systemctl could not say whether %s runs (%s)" % (unit, (r.stderr or r.stdout).strip()[-160:])
-            r = _systemctl("try-restart", unit)
+            retry = unit in running                    # it ran before the first try: whatever it is now, it is restarted
+            if not retry:
+                r = _systemctl("is-active", unit); now = r.stdout.strip()
+                if now in ("inactive", "failed"): p["stopped"].append(unit); continue      # not running: nothing holds the old code
+                if now not in ("active", "activating", "reloading"):
+                    return "systemctl could not say whether %s runs (%s)" % (unit, (r.stderr or r.stdout).strip()[-160:])
+                running.append(unit); save()           # the intent is written before the restart is tried
+            r = _systemctl("restart" if retry else "try-restart", unit)
             if r.returncode != 0: return "systemctl could not restart %s (%s)" % (unit, (r.stderr or r.stdout).strip()[-160:])
             p["restarted"].append(unit)
         p["restart"] = False

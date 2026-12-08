@@ -38,7 +38,9 @@
 - It then runs the new checkout's own `bin/board migrate`, a fresh process, so the migration is the new code's.
 - When the update changed `board/`, `bin/`, `roster.toml` or `requirements.txt`, it asks
   `systemctl --user is-active arpg-board-page.service`, and runs `try-restart` only when it is running. One that is
-  stopped is left stopped and recorded as such, never as restarted.
+  stopped is left stopped and recorded as such, never as restarted. That it was running is saved before the first
+  try; a try that failed may leave the page failed, so the next pass runs `restart`, which starts it again, and does
+  not ask `is-active` afresh.
 - It records one event, `board.updated`: from, to, the migrations run and the services restarted. A migration or
   restart that fails is held as a problem and tried again on the next pass; the event waits for it, and the checkout
   does not move to a newer main until that update is finished, so a later docs-only merge cannot drop its restart.

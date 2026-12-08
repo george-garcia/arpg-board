@@ -113,6 +113,7 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 - 5.5 Each update is recorded as an event, `board.updated`: the commit it moved from, the one it moved to, the
   migrations it ran, the services it restarted and those it left stopped. A migration or restart that fails is
   shown as at 5.2 and tried again on the next pass, and the checkout does not move again until it is done. A pass
-  cut off around the fast-forward is finished by the next.
+  cut off around the fast-forward is finished by the next. A service that was running before its first restart was
+  tried is restarted on the retry even if the failed try left it stopped or failed.
 - 5.6 One landing pass at a time reads and writes what the update means to do and why the checkout is held; a pass
   that starts while another is at it leaves the update to that one and changes nothing.
