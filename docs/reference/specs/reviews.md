@@ -7,7 +7,7 @@ description: Recorded checks, the review of every pull request, what a review se
 |---|---|
 | Status | In force |
 | Last verified | 2026-12-08 |
-| Implementation | `board/reviews.py`, `board/landing.py`, `board/tasks.py` (`check`) |
+| Implementation | `board/reviews.py`, `board/landing.py`, `board/batch.py`, `board/tasks.py` (`check`) |
 | Design | `engdocs/design/board.md`, section 5.4 |
 
 The words "must", "must not" and "may" are normative in this page.
@@ -48,21 +48,28 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 - 3.1 When a task's pull request has merged, the task and its fix tasks are closed. Every pass removes the
   workspaces of closed tasks, however they were closed.
 - 3.2 When a task's pull request is closed without merging, the task is open again and flagged.
-- 3.3 The board merges a pull request only for a task autopilot started, and only when it has been reviewed, no
-  finding at P0 to P2 is open, no fix task is unfinished, and CI is green. A task George started is never merged by
-  the board.
-- 3.4 A pull request that changes a path only George merges is never merged by the board.
-- 3.5 A branch behind main is brought up to date before it is merged, and CI runs again on the result. One pull
-  request in a repo is moved at a time, highest priority first. A branch that conflicts with main goes back as a
-  task, whoever started it.
-
+- 3.3 The board lands reviewed pull requests itself, in batches. It merges them onto main's latest commit, one merge
+  commit each, with nothing checked out; pushes that as a branch with a pull request of its own, so CI tests it
+  once; and when every check the repo requires has passed on that commit, moves main to exactly that commit. A pull
+  request goes into a batch when its last review read its branch as it stands, no finding at P0 to P2 is open and
+  no fix task is unfinished. A commit GitHub lists no checks for yet has not passed. The `batch` setting switches
+  this off, and `batch_takes` limits it to what autopilot started.
+- 3.4 A pull request that changes a path only George merges never goes into a batch.
+- 3.5 One batch is in flight in a repo at a time, of at most the number in settings, highest priority first. A pull
+  request that does not merge with what is ahead of it in the batch is left out of it. A branch that conflicts with
+  main goes back as a task, whoever started it.
+- 3.7 A batch that fails CI is run once more. Failing again, it is split in half and each half tried, until one pull
+  request fails alone; that one gets a fix task naming the checks that failed, and is left out until its branch
+  changes.
+- 3.8 A batch is dropped and built again when main moves under it, or a member's branch changes or closes.
 - 3.6 Every pass test-merges the open branches in a repo against each other, with nothing checked out, and names
   each pair that will clash, once.
 
 ## 4. Stages
 
 - 4.1 A task with a pull request shows where it stands: waiting for its review, being reviewed, fixes needed, review
-  failed, review stuck, waiting for CI, CI failed, waiting for George's merge, or landing.
+  failed, review stuck, waiting for CI, CI failed, waiting for the next batch, landing in a batch, or waiting for
+  George's merge.
 
 ## 5. Stated, not yet enforced
 

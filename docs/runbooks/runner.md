@@ -26,12 +26,16 @@ board show t-4k2m           # its findings, each with its grade, and where it st
 board review t-4k2m         # run a review by hand: after a failed one, or when you want another
 board land                  # what the two-minute timer runs: closes merged tasks, reopens unmerged ones
 board settings reviewer neon    # use the backup reviewer
+board settings batch off        # the board lands nothing; you merge every pull request yourself
+board settings batch_takes autopilot   # the board lands only what autopilot started
 ```
 
 | What a task in review shows | What it means | What to do |
 |---|---|---|
 | Fixes needed | The review sent findings back as one fix task under it, or its branch conflicts with main and a task to bring it up to date was filed | Start that task. It is a new session in the same folder, on the same branch. When it ends, the review runs again by itself |
-| Waiting for your merge | Reviewed, nothing holds it, and you started it | Read the pull request (the review is posted on it) and merge. The task closes within two minutes |
+| Waiting for the next batch | Reviewed, and nothing holds it | Nothing. The next pass puts it in a batch |
+| Landing: in a batch CI is testing | The board merged it with the other reviewed pull requests and CI is testing that one commit | Nothing. When CI passes, main moves to that commit and the task closes |
+| Waiting for your merge | It changes ProjectSettings, Packages, `.github` or the board's own hooks, or batches are switched off | Read the pull request and merge it yourself. The task closes within two minutes |
 | Review failed | The reviewer could not be run or did not answer in the form | `board review <task>` |
 | Review stuck after N rounds | Findings are still open after the rounds in settings | Yours to decide: merge anyway, fix it yourself, or `board review <task>` after a change |
 | CI failed, Waiting for CI | What GitHub said at the last pass | Look at the pull request's checks |

@@ -19,10 +19,11 @@ class Board:
 
     def __init__(self, store: Store, live=None):
         from board import locks
+        self.store = store
         self.live = live or locks.live           # is a runner alive for this task right now?
         self.tasks = {t["id"]: t for t in store.all(
             "SELECT id, parent_id, origin, page_id, title, owner, status, flag, needs_editor, needs_batch_unity, areas, work, repo, "
-            "orders, priority, started_by, pull_request, source, created_at FROM tasks ORDER BY created_at, id")}
+            "orders, priority, started_by, branch, pull_request, source, created_at FROM tasks ORDER BY created_at, id")}
         self.pages = {p["id"]: p for p in store.all("SELECT * FROM pages ORDER BY position, created_at")}
         self.waits: dict[str, list[str]] = {}
         for w in store.all("SELECT task_id, waits_on FROM waits"):
@@ -118,10 +119,21 @@ def _review_stage(self, t: dict) -> str:
     if not done: return "Waiting for its review"
     if done[-1] == "badly": return "Review failed"
     if self.holding.get(t["id"]): return "Review stuck after %d rounds" % len([d for d in done if d == "done"])
+    from board import reviews, workspace as ws
+    try:
+        if t["branch"] and reviews.reviewed_commit(self.store, t["id"]) != ws.git(ws.repo_of(self.store, t), "rev-parse", "refs/heads/" + t["branch"]):
+            return "Waiting for its review"          # its branch changed after the last review
+    except (ws.GitFailed, Refused): pass
     pr = landing.seen(t["id"])
     if pr.get("ci") == "failed": return "CI failed"
     if pr.get("ci") == "pending": return "Waiting for CI"
-    return "Waiting for your merge" if t["started_by"] != "autopilot" or pr.get("george") else "Landing"
+    if pr.get("george"): return "Waiting for your merge"            # it changes a path only George merges
+    from board import batch, records, workspace
+    try:
+        if batch.in_flight(t["id"], workspace.repo_of(self.store, t)): return "Landing: in a batch CI is testing"
+        on = records.setting(self.store, "batch") == "on" and (records.setting(self.store, "batch_takes") == "all" or t["started_by"] == "autopilot")
+    except Refused: on = False
+    return "Waiting for the next batch" if on else "Waiting for your merge"
 
 
 Board._review_stage = _review_stage

@@ -14,7 +14,7 @@ see `docs/reference/specs/prose.md` for what may be written where.
 | `engdocs/design/adr/` | One decision record per design decision, numbered, never edited after acceptance |
 | `docs/reference/specs/` | Normative specs. Every numbered rule is named by a test |
 | `docs/` | How to use the board: runbooks, generated reference, specs. `docs/index.md` lists every page |
-| `board/` | The code: `schema.sql`, the store, tasks, questions, records, the tree, import, the commands; the runner (`runner.py`, `locks.py`, `workspace.py`, `context.py`, `session.py`, `hooks.py`); reviews and landing (`reviews.py`, `landing.py`) |
+| `board/` | The code: `schema.sql`, the store, tasks, questions, records, the tree, import, the commands; the runner (`runner.py`, `locks.py`, `workspace.py`, `context.py`, `session.py`, `hooks.py`); reviews and landing (`reviews.py`, `landing.py`, `batch.py`) |
 | `checks/prose_gate.py` | Fails when prose does what only code may do |
 | `roster.toml`, `skills/` | The roles (and any board commands a role's sessions are given), and each built role's craft skill |
 | `service/` | The systemd units for the store and its push to GitHub |

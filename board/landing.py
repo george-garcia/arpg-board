@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json, os, time
 
-from board import locks, records, reviews, tasks, workspace
+from board import batch, locks, records, reviews, tasks, workspace
 from board.store import Refused, Store, now
 
 # Paths whose changes always wait for George's own merge, even on a task autopilot started (design document, Q6).
@@ -15,12 +15,15 @@ GEORGE_MERGES = {"game": ("ProjectSettings/", "Packages/", ".github/"),
 PASSED = ("SUCCESS", "NEUTRAL", "SKIPPED")
 
 
-def ci(rollup: list[dict]) -> str:
-    """What CI says about a pull request: green, pending or failed. No checks at all counts as green."""
+def ci(rollup: list[dict], required: list[str] | None = None) -> str:
+    """What CI says about a pull request: green, pending or failed. With the checks a repo requires named, it is
+    green only when each of them has passed: GitHub lists no checks at all for the first moments after a push, and
+    that must read as pending, never as passed."""
     states = [(c.get("conclusion") or c.get("state") or c.get("status") or "").upper() for c in rollup or []]
     if any(s in ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE") for s in states): return "failed"
     if any(s not in PASSED for s in states): return "pending"
-    return "green"
+    passed = {c.get("name") or c.get("context") for c in rollup or []}
+    return "pending" if any(name not in passed for name in required or []) else "green"
 
 
 def seen(task_id: str) -> dict:
@@ -43,8 +46,8 @@ def waits_for_george(task: dict, files: list[dict]) -> list[str]:
 
 def land(store: Store) -> list[str]:
     """One pass over every pull request the board is waiting on. Returns what it did, a line each."""
-    did = []; busy = set()                         # one pull request at a time is merged or brought up to date in each repo
-    still_open: dict[str, list[dict]] = {}
+    did = []
+    still_open: dict[str, list[dict]] = {}; prs: dict[str, dict] = {}; owns: dict[str, list] = {}; repos: dict[str, str] = {}
     board = tasks.Board(store)
     waiting = store.all("SELECT * FROM tasks WHERE status = 'review' AND origin <> 'review' AND pull_request IS NOT NULL ORDER BY created_at, pull_request")
     waiting.sort(key=lambda t: board.inherited(t["id"], "priority") if board.inherited(t["id"], "priority") is not None else 9)
@@ -58,6 +61,7 @@ def land(store: Store) -> list[str]:
         checks = ci(pr.get("statusCheckRollup")); own = waits_for_george(t, pr.get("files"))
         was = seen(t["id"]).get("clashes", {})
         _note(t["id"], state=pr["state"], ci=checks, george=bool(own), clashes=was)
+        prs[t["id"]] = pr; owns[t["id"]] = own; repos[repo] = t["repo"]
         if pr["state"] == "OPEN": still_open.setdefault(repo, []).append(t)
         if pr["state"] == "MERGED":
             with store.change("task.landed", t["id"], pull_request=t["pull_request"]) as (cur, _):
@@ -78,9 +82,11 @@ def land(store: Store) -> list[str]:
                                   origin="review", parent=t["id"], repo=t["repo"],
                                   needs=tasks.needs_of(t))
                 did.append("%s: its branch conflicts with main; a task to bring it up to date is filed" % t["id"])
-        elif t["started_by"] == "autopilot" and repo not in busy:
-            step = _land_one(store, t, repo, pr, checks, own)
-            if step: did.append("%s: %s" % (t["id"], step)); busy.add(repo)
+    for name in ("game", "board"):                 # a repo with nothing waiting may still have a batch in flight to look at
+        path = records.path_setting(store, name + "_repo")
+        if batch.state(path).get("batch") or batch.state(path).get("next"): repos.setdefault(path, name)
+    for repo, name in repos.items():
+        did += batch.step(store, board, repo, name, waiting, prs, owns)
     did += _warn(still_open)
     try:                                           # every pass: a closed task's workspace goes, however the task was closed
         removed, _ = workspace.tidy(store)
@@ -107,31 +113,3 @@ def _warn(still_open: dict[str, list[dict]]) -> list[str]:
                     did.append("%s and %s will clash when both land (%s). The first to land wins; the other gets a task to bring it up to date" % (t["id"], other, ", ".join(files[:4])))
             facts.pop("at", None); _note(t["id"], **dict(facts, clashes=found[t["id"]]))
     return did
-
-
-def _land_one(store: Store, t: dict, repo: str, pr: dict, checks: str, own: list[str]) -> str | None:
-    """Move one autopilot-started pull request a step towards main, if it is ready for one. Returns what was done."""
-    if own or reviews.holding(store, t["id"]) or reviews.rounds(store, t["id"]) == 0: return None
-    if store.one("SELECT 1 AS x FROM tasks WHERE parent_id = %s AND origin = 'review' AND status NOT IN ('closed', 'review')", t["id"]): return None
-    if store.one("SELECT 1 AS x FROM runs WHERE task_id = %s AND kind = 'review' AND ended_at IS NULL", t["id"]) or locks.live(t["id"]): return None
-    n = str(t["pull_request"])
-    try:
-        if pr.get("mergeStateStatus") == "BEHIND":
-            workspace.git(repo, "pr", "update-branch", n, tool="gh")
-            return "its branch was behind main and is being brought up to date; CI runs again on the result"
-        if checks != "green": return None
-        with locks_held("land") as mine:
-            if not mine: return None
-            workspace.git(repo, "pr", "merge", n, "--merge", tool="gh")
-        return "merged pull request %s: its review is clean and CI is green" % n
-    except workspace.GitFailed as e:
-        return "GitHub refused (%s)" % str(e)[:160]
-
-
-class locks_held:
-    """The landing lock, so two passes never merge at once."""
-    def __init__(self, name): self.name = name
-    def __enter__(self):
-        self.lock = locks.take(self.name, what="landing"); return self.lock
-    def __exit__(self, *a):
-        if self.lock: self.lock.release()

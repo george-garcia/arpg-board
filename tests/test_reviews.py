@@ -2,7 +2,7 @@
 (tests/fake_codex.py, tests/fake_gh.py)."""
 import json, os
 
-from board import landing, locks, records, reviews, runner, tasks, workspace
+from board import batch, landing, locks, records, reviews, runner, tasks, workspace
 from board.store import Refused
 from tests.support import RunnerCase, sh
 
@@ -11,6 +11,9 @@ CHECK = "board check -- test -f work.txt"
 DONE = "board done --outcome 'The assertion is in.'"
 FIX = "echo fix >> work.txt && git add -A && git commit -qm fix && board check -- test -f work.txt"
 CLEAN = {"summary": "It does what was asked.", "findings": [], "earlier": []}
+CORE, UNITY = "Core rules (.NET)", "All suites (Unity EditMode and PlayMode)"
+GREEN = [{"name": CORE, "conclusion": "SUCCESS"}, {"name": UNITY, "conclusion": "SUCCESS"}]
+RED = [{"name": CORE, "conclusion": "SUCCESS"}, {"name": UNITY, "conclusion": "FAILURE", "detailsUrl": "https://github.com/x/y/actions/runs/777/job/1"}]
 
 
 def finding(severity, title, file="Assets/Combo.cs", line=12):
@@ -26,9 +29,26 @@ class ReviewCase(RunnerCase):
     def asked(self):
         with open(os.environ["FAKE_REVIEWS"] + ".asked") as f: return json.load(f)
 
-    def pushed(self, title="Add the stun assertion", by="george", **kw):
-        t = self.task(title, **kw); self.run_task(t, [{"sh": COMMIT}, {"sh": CHECK}, {"sh": DONE}], by=by)
+    def pushed(self, title="Add the stun assertion", by="george", file="work.txt", text="work", **kw):
+        t = self.task(title, **kw)
+        self.run_task(t, [{"sh": "echo %s > %s && git add -A && git commit -qm work" % (text, file)}, {"sh": "board check -- test -f " + file}, {"sh": DONE}], by=by)
         return t
+
+    def reviewed(self, title, **kw):
+        t = self.pushed(title, **kw); self.answers(CLEAN); reviews.review(self.store, t)
+        return t
+
+    def batch_pr(self, **change):
+        """The board's own pull request for the batch in flight."""
+        path = os.path.join(os.environ["FAKE_GH_DIR"], "prs.json")
+        with open(path) as f: prs = json.load(f)
+        pr = [p for p in prs.values() if p["branch"].startswith("batch/")][-1]
+        if change:
+            pr.update(change)
+            with open(path, "w") as f: json.dump(prs, f)
+        return pr
+
+    def main(self): return sh(self.origin, "git rev-parse main")
 
     def pr(self, t, **change):
         path = os.path.join(os.environ["FAKE_GH_DIR"], "prs.json")
@@ -162,7 +182,7 @@ class Reviews(ReviewCase):
         self.assertIn("An edge case", follow["body"]); self.assertIn("A second edge case", follow["body"])
         self.assertEqual(tasks.Board(self.store).not_ready(follow["id"]), ["it waits on " + t])
         self.assertEqual(sorted((f["severity"], f["state"]) for f in self.findings(t)), [("P1", "fixed"), ("P2", "accepted"), ("P2", "accepted")])
-        self.assertEqual(reviews.holding(self.store, t), []); self.assertEqual(self.stage(t), "Waiting for your merge")
+        self.assertEqual(reviews.holding(self.store, t), []); self.assertEqual(self.stage(t), "Waiting for the next batch")
 
     def test_a_finding_the_reviewer_reports_resolved_is_fixed_and_one_still_open_goes_back_again(self):
         """spec: reviews 2.6"""
@@ -247,72 +267,104 @@ class Landing(ReviewCase):
         self.assertEqual((self.row(t)["status"], self.row(t)["flag"]), ("open", "closed without merging: pull request 1 was closed"))
         self.assertTrue(os.path.exists(os.path.join(self.workspaces, t, "work.txt")))
 
-    def test_only_what_autopilot_started_is_merged_by_the_board_and_only_when_clean_and_green(self):
+    def test_reviewed_pull_requests_land_together_as_one_commit_ci_tested(self):
         """spec: reviews 3.3"""
-        mine = self.pushed("George's task"); auto = self.pushed("Autopilot's task", by="autopilot")
-        self.answers(CLEAN, {"summary": "s", "findings": [finding("P2", "An edge case")], "earlier": []}, CLEAN)
-        reviews.review(self.store, mine)
-        self.assertEqual(landing.land(self.store), []); self.assertEqual(self.pr(auto)["did"], [])            # not reviewed yet
-        fix = reviews.review(self.store, auto)["fix_task"]
-        self.assertEqual(landing.land(self.store), [])                                # a finding holds it
-        self.run_task(fix, [{"sh": FIX}, {"sh": "board done --outcome Fixed."}], by="autopilot")
-        fid = self.findings(auto)[0]["id"]
-        self.answers({"summary": "s", "findings": [], "earlier": [{"id": fid, "state": "resolved", "note": "ok"}]})
-        reviews.review(self.store, auto)
-        self.pr(auto, statusCheckRollup=[{"name": "Core rules (.NET)", "status": "IN_PROGRESS", "conclusion": ""}])
-        self.assertEqual(landing.land(self.store), []); self.assertEqual(self.stage(auto), "Waiting for CI")
-        self.pr(auto, statusCheckRollup=[{"name": "Core rules (.NET)", "conclusion": "FAILURE"}])
-        self.assertEqual(landing.land(self.store), []); self.assertEqual(self.stage(auto), "CI failed")
-        self.pr(auto, statusCheckRollup=[{"name": "Core rules (.NET)", "conclusion": "SUCCESS"}, {"name": "All suites", "conclusion": "SKIPPED"}])
-        self.assertEqual(self.stage(mine), "Waiting for your merge")
-        self.assertEqual(landing.land(self.store), ["%s: merged pull request 2: its review is clean and CI is green" % auto])
-        self.assertEqual((self.pr(auto)["did"], self.pr(mine)["did"]), (["merge"], []))                       # George's is never merged by the board
-        self.assertIn("is merged; the task is closed", landing.land(self.store)[0]); self.assertEqual(self.row(auto)["status"], "closed")
-        bare = self.task("Closes with nothing to merge"); self.run_task(bare, [{"sh": "echo scratch > notes.txt"}, {"sh": "rm notes.txt"}, {"sh": DONE}])
-        self.assertTrue(os.path.isdir(os.path.join(self.workspaces, bare)))        # closed by its own session, with no pull request:
-        self.assertEqual(landing.land(self.store), ["removed the workspace " + os.path.join(self.workspaces, bare)])     # the next pass takes its folder too
-        self.assertEqual(self.row(mine)["status"], "review")
+        a = self.reviewed("First", file="a.txt"); b = self.reviewed("Second", by="autopilot", file="b.txt"); c = self.pushed("Third", file="c.txt")
+        self.answers({"summary": "s", "findings": [finding("P2", "An edge case")], "earlier": []})
+        d = self.pushed("Fourth", file="d.txt"); reviews.review(self.store, d)                 # a finding holds this one
+        before = self.main()
+        did = landing.land(self.store)
+        pr = self.batch_pr(); branch = pr["branch"]
+        self.assertEqual(did, ["batch %s started with %s, %s (pull request 5); CI tests it once" % (branch, a, b)])     # not the unreviewed one, nor the held one
+        self.assertEqual(sh(self.origin, "git log --format=%s main.." + branch).splitlines()[:2], ["Second (#2)", "First (#1)"])
+        self.assertEqual(sh(self.origin, "git ls-tree --name-only %s" % branch).split(), [".gitignore", "Docs", "a.txt", "b.txt"] if ".gitignore" in sh(self.origin, "git ls-tree --name-only main") else ["Docs", "a.txt", "b.txt"])
+        self.assertEqual((self.stage(a), self.stage(c)), ("Landing: in a batch CI is testing", "Waiting for its review"))
+        self.assertEqual(landing.land(self.store), []); self.assertEqual(self.main(), before)      # GitHub lists no checks yet: that is not a pass
+        self.batch_pr(statusCheckRollup=[{"name": CORE, "conclusion": "SUCCESS"}]); self.assertEqual(landing.land(self.store), [])     # one of the two it requires
+        self.batch_pr(statusCheckRollup=[{"name": CORE, "conclusion": "SUCCESS"}, {"name": UNITY, "status": "IN_PROGRESS", "conclusion": ""}])
+        self.assertEqual(landing.land(self.store), []); self.assertEqual(self.main(), before)      # CI still running: main does not move
+        self.batch_pr(statusCheckRollup=GREEN)
+        did = landing.land(self.store)
+        self.assertEqual(did, ["batch %s landed: main is at the commit CI tested, with %s, %s" % (branch, a, b)])
+        self.assertEqual(self.main(), sh(self.origin, "git rev-parse " + branch))                 # exactly the tested commit
+        did = landing.land(self.store)                                                          # GitHub now shows both merged: their tasks close
+        self.assertEqual(sorted(x for x in did if "is merged" in x), sorted("%s: pull request %d is merged; the task is closed" % (t, n) for t, n in ((a, 1), (b, 2))))
+        self.assertEqual((self.row(a)["status"], self.row(b)["status"], self.row(c)["status"], self.row(d)["status"]), ("closed", "closed", "review", "review"))
+        self.assertFalse(os.path.exists(os.path.join(self.workspaces, a)))
+        records.set_setting(self.store, "batch", "off")                                         # switched off, the board lands nothing
+        e = self.reviewed("Fifth", file="e.txt"); self.assertEqual([x for x in landing.land(self.store) if "batch" in x], [])
+        self.assertEqual(self.stage(e), "Waiting for your merge")
 
-    def test_changes_to_the_paths_only_george_merges_are_never_merged_by_the_board(self):
+    def test_changes_to_the_paths_only_george_merges_never_go_into_a_batch(self):
         """spec: reviews 3.4"""
-        auto = self.pushed("Bump a package", by="autopilot"); self.answers(CLEAN); reviews.review(self.store, auto)
-        self.pr(auto, files=[{"path": "Assets/Game/Core/Stun.cs"}, {"path": "Packages/manifest.json"}])
-        self.assertEqual(landing.land(self.store), []); self.assertEqual(self.pr(auto)["did"], [])
-        self.assertEqual(self.stage(auto), "Waiting for your merge")
+        t = self.reviewed("Bump a package", by="autopilot")
+        self.pr(t, files=[{"path": "Assets/Game/Core/Stun.cs"}, {"path": "Packages/manifest.json"}])
+        self.assertEqual(landing.land(self.store), []); self.assertEqual(self.stage(t), "Waiting for your merge")
         self.assertEqual(landing.waits_for_george({"repo": "game"}, [{"path": "ProjectSettings/x.asset"}, {"path": ".github/workflows/ci.yml"}, {"path": "Docs/a.md"}]),
                          ["ProjectSettings/x.asset", ".github/workflows/ci.yml"])
         self.assertEqual(landing.waits_for_george({"repo": "board"}, [{"path": "board/hooks.py"}, {"path": "board/tree.py"}]), ["board/hooks.py"])
-        self.pr(auto, files=[{"path": "Assets/Game/Core/Stun.cs"}])
-        self.assertIn("merged pull request 1", landing.land(self.store)[0])
+        self.pr(t, files=[{"path": "Assets/Game/Core/Stun.cs"}])
+        self.assertIn("started with %s" % t, landing.land(self.store)[0])
 
-    def test_a_branch_behind_main_is_brought_up_to_date_first_one_at_a_time_and_a_conflict_goes_back_as_a_task(self):
+    def test_a_batch_takes_the_highest_priority_first_and_leaves_out_what_will_not_merge(self):
         """spec: reviews 3.5"""
-        a = self.pushed("First", by="autopilot"); b = self.pushed("Second", by="autopilot"); c = self.pushed("Third", by="autopilot")
-        self.answers(CLEAN, CLEAN, CLEAN)
-        for t in (a, b, c): reviews.review(self.store, t)
-        tasks.set_priority(self.store, b, 0)
-        self.pr(a, mergeStateStatus="BEHIND"); self.pr(c, mergeable="CONFLICTING")
-        self.assertEqual([self.row(t)["pull_request"] for t in (a, b, c)], [1, 2, 3])     # tasks made in the same second go in the order their work was pushed
-        did = landing.land(self.store)                                               # one merge or update in the repo each pass, highest priority first
-        self.assertEqual(did, ["%s: merged pull request 2: its review is clean and CI is green" % b,
-                               "%s: its branch conflicts with main; a task to bring it up to date is filed" % c])
-        fix = self.store.one("SELECT title, origin, owner FROM tasks WHERE parent_id = %s", c)
-        self.assertEqual((fix["origin"], fix["owner"], fix["title"]), ("review", "qa", "Bring this branch up to date with main: Third"))
-        self.assertEqual(self.stage(c), "Fixes needed")
+        records.set_setting(self.store, "batch_size", "2")
+        a = self.reviewed("One way", file="shared.txt", text="ours"); b = self.reviewed("Another way", file="shared.txt", text="theirs")
+        c = self.reviewed("Elsewhere", file="c.txt"); tasks.set_priority(self.store, c, 0)
+        did = landing.land(self.store); branch = self.batch_pr()["branch"]
+        self.assertEqual(did[0], "batch %s started with %s, %s (pull request 4); CI tests it once" % (branch, c, a))      # two at most, the P0 first
+        self.assertEqual(batch.state(self.game)["batch"]["members"], [c, a])
+        self.assertEqual([x for x in landing.land(self.store) if "batch" in x], [])                # one batch in flight at a time
+        self.batch_pr(statusCheckRollup=GREEN)
+        landing.land(self.store); landing.land(self.store)
+        self.assertEqual((self.row(a)["status"], self.row(c)["status"], self.row(b)["status"]), ("closed", "closed", "review"))
+        self.pr(b, mergeable="CONFLICTING")                                                     # b now clashes with main, as GitHub says too
         did = landing.land(self.store)
-        self.assertIn("%s: pull request 2 is merged" % b, did[0]); self.assertIn("%s: its branch was behind main" % a, did[1])
-        self.assertEqual(self.pr(a)["did"], ["update-branch"]); self.assertNotIn(c, " ".join(did))    # c waits for its task; no second one is filed
-        did = landing.land(self.store)
-        self.assertEqual(did, ["%s: merged pull request 1: its review is clean and CI is green" % a])
-        self.assertEqual(len(self.store.all("SELECT id FROM tasks WHERE parent_id = %s", c)), 1)
-        mine = self.pushed("George's own"); self.pr(mine, mergeable="CONFLICTING")    # one George started gets the same task, and is still never merged
-        self.assertIn("%s: its branch conflicts with main; a task to bring it up to date is filed" % mine, landing.land(self.store))
-        fix = self.store.one("SELECT id FROM tasks WHERE parent_id = %s", mine)["id"]
-        self.pr(mine, mergeable="MERGEABLE")
-        done = self.run_task(fix, [{"sh": FIX}, {"sh": "board done --outcome 'Merged main in; the checks pass.'"}])
-        self.assertEqual(self.fake(done)["cwd"], os.path.join(self.workspaces, mine))   # a new session, in the same folder, on the same branch
-        self.assertEqual((self.row(mine)["status"], self.pr(mine)["did"]), ("review", []))
+        self.assertIn("%s: its branch conflicts with main; a task to bring it up to date is filed" % b, did)
+        self.assertEqual([x for x in did if "started with" in x], []); self.assertEqual(self.stage(b), "Fixes needed")
+        fix = self.store.one("SELECT title, origin, owner FROM tasks WHERE parent_id = %s", b)
+        self.assertEqual((fix["origin"], fix["owner"], fix["title"]), ("review", "qa", "Bring this branch up to date with main: Another way"))
 
+    def test_a_batch_that_fails_is_run_again_then_halved_until_one_pull_request_fails_alone(self):
+        """spec: reviews 3.7"""
+        a = self.reviewed("First", file="a.txt"); b = self.reviewed("Second", file="b.txt")
+        landing.land(self.store); first = self.batch_pr()["branch"]; before = self.main()
+        bad = RED
+        self.batch_pr(statusCheckRollup=bad)
+        self.assertEqual(landing.land(self.store), ["batch %s failed CI (%s); it is run once more" % (first, UNITY)])
+        with open(os.path.join(os.environ["FAKE_GH_DIR"], "prs.json.reruns")) as f: self.assertEqual(f.read().split(), ["777"])
+        did = landing.land(self.store)                                                          # failed again: split in two
+        self.assertEqual(did[:2], ["batch %s is dropped and will be built again: it failed CI twice (%s)" % (first, UNITY),
+                                   "its pull requests are tried again in two halves, to find the one that fails"])
+        self.assertIn("started with %s (pull request 4)" % a, did[2]); self.assertEqual(self.main(), before)
+        self.batch_pr(statusCheckRollup=GREEN)
+        self.assertIn("landed", landing.land(self.store)[0])                                    # the first half was fine
+        did = landing.land(self.store); self.assertIn("started with %s (pull request 5)" % b, " ".join(did))
+        self.batch_pr(statusCheckRollup=bad); landing.land(self.store); did = landing.land(self.store)
+        self.assertIn("%s fails CI by itself; a task to fix it is filed, and it is left out until its branch changes" % b, did)
+        fix = self.store.one("SELECT id, title, body FROM tasks WHERE parent_id = %s", b)
+        self.assertEqual(fix["title"], "CI fails with this change: Second"); self.assertIn(UNITY, fix["body"])
+        self.assertEqual([x for x in landing.land(self.store) if "started" in x], [])              # set aside: no batch is built for it
+        self.assertEqual((self.row(a)["status"], self.row(b)["status"], self.stage(b)), ("closed", "review", "Fixes needed"))
+        self.run_task(fix["id"], [{"sh": "echo fixed >> b.txt && git add -A && git commit -qm fix && board check -- test -f b.txt"}, {"sh": "board done --outcome Fixed."}])
+        self.answers(CLEAN); reviews.review(self.store, b)
+        self.assertIn("started with %s" % b, " ".join(landing.land(self.store)))                 # its branch changed: it is tried again
+
+    def test_a_batch_is_dropped_and_built_again_when_main_or_a_member_moves_under_it(self):
+        """spec: reviews 3.8"""
+        a = self.reviewed("First", file="a.txt"); b = self.reviewed("Second", file="b.txt")
+        landing.land(self.store); first = self.batch_pr()["branch"]
+        sh(self.tmp, "git clone -q origin.git other && cd other && echo by-hand > hand.txt && git add -A && git commit -qm 'George merges something by hand' && git push -q origin main")
+        did = landing.land(self.store)
+        self.assertEqual(did[0], "batch %s is dropped and will be built again: main moved under it" % first)
+        second = self.batch_pr()["branch"]; self.assertNotEqual(first, second); self.assertIn("started with %s, %s" % (a, b), did[1])
+        self.assertEqual(sh(self.origin, "git branch --list '%s'" % first), "")                    # the old batch branch is gone
+        with self.store.change("test") as (cur, _):                                             # a member's work changes: say, a late fix is pushed
+            cur.execute("INSERT INTO tasks (id, parent_id, origin, title, body, owner, created_by, created_at) VALUES ('t-late', %s, 'review', 'A late fix', 'Body.', 'qa', 'test', NOW())", (b,))
+        self.run_task("t-late", [{"sh": "echo late >> b.txt && git add -A && git commit -qm late && board check -- test -f b.txt"}, {"sh": "board done --outcome Fixed."}])
+        did = landing.land(self.store)
+        self.assertEqual(did[0], "batch %s is dropped and will be built again: %s changed or closed" % (second, b))
+        self.assertIn("started with %s (pull request" % a, did[1])                               # b waits for its review again; a goes on alone
 
     def test_two_open_branches_that_will_clash_are_named_before_either_lands(self):
         """spec: reviews 3.6"""
@@ -333,6 +385,7 @@ class Stages(ReviewCase):
         t = self.pushed(); self.assertEqual(self.stage(t), "Waiting for its review")
         mine = locks.take(locks.task(t), task=t, what="review"); self.assertEqual(self.stage(t), "Being reviewed"); mine.release()
         self.answers(CLEAN); reviews.review(self.store, t)
-        self.assertEqual(self.stage(t), "Waiting for your merge")                    # nothing seen of CI yet, and George started it
-        auto = self.pushed("Autopilot's", by="autopilot"); self.answers(CLEAN); reviews.review(self.store, auto)
-        self.assertEqual(self.stage(auto), "Landing")
+        self.assertEqual(self.stage(t), "Waiting for the next batch")               # reviewed and clean, whoever started it
+        landing.land(self.store); self.assertEqual(self.stage(t), "Landing: in a batch CI is testing")
+        records.set_setting(self.store, "batch_takes", "autopilot")                  # with batches only for autopilot's work, George's waits for him
+        mine = self.reviewed("George's own", file="mine.txt"); self.assertEqual(self.stage(mine), "Waiting for your merge")

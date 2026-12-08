@@ -171,23 +171,30 @@ def review(store: Store, task_id: str) -> dict:
         with store.change("review.start", task["id"], run=run_id, reviewer=reviewer, round=n) as (cur, _):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, workspace) VALUES (%s, %s, 'review', %s, %s, %s, %s)",
                         (run_id, task["id"], reviewer, task["started_by"] or "george", now(), folder))
+        commit = workspace.git(folder, "rev-parse", "HEAD")       # what exactly is being read: a later commit is not covered by this review
         try:
             answer = parse(ask(folder, text, reviewer), known)
         except ReviewFailed as e:
             with store.change("review.failed", task["id"], run=run_id, why=str(e)[:300]) as (cur, _):
                 cur.execute("UPDATE runs SET ended_at = %s, ended_as = 'badly' WHERE id = %s", (now(), run_id))
             return {"task": task["id"], "round": n, "failed": str(e)}
-        out = _apply(store, task, run_id, n, answer)
+        out = _apply(store, task, run_id, n, answer, commit)
         _comment(store, task, out, answer)
         return out
     finally:
         lock.release()
 
 
-def _apply(store: Store, task: dict, run_id: str, n: int, answer: dict) -> dict:
+def reviewed_commit(store: Store, task_id: str) -> str | None:
+    """The commit a task's last completed review read."""
+    e = store.one("SELECT details FROM events WHERE kind = 'review.done' AND task_id = %s ORDER BY id DESC LIMIT 1", task_id)
+    return json.loads(e["details"]).get("commit") if e else None
+
+
+def _apply(store: Store, task: dict, run_id: str, n: int, answer: dict, commit: str | None = None) -> dict:
     limit = int(records.setting(store, "review_rounds")); first = n == 1
     out = {"task": task["id"], "round": n, "new": len(answer["findings"]), "fix_task": None, "follow_up": None, "stuck": False}
-    with store.change("review.done", task["id"], run=run_id, round=n) as (cur, d):
+    with store.change("review.done", task["id"], run=run_id, round=n, commit=commit) as (cur, d):
         for e in answer["earlier"]:
             if e["state"] == "resolved": cur.execute("UPDATE findings SET state = 'fixed' WHERE id = %s AND task_id = %s", (e["id"], task["id"]))
         for f in answer["findings"]:
