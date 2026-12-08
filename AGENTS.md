@@ -19,4 +19,5 @@ see `docs/reference/specs/prose.md` for what may be written where.
 
 ## Status
 
-Phase 0 (design and spikes). There is no board code yet.
+Phase 0 (design and spikes). The spikes are done and the design document waits for George's review. There is no
+board code yet.

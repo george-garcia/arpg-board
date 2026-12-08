@@ -33,14 +33,17 @@ each other. This page gives every kind of statement one home.
 
 - 2.1 A statement must appear once. Other places link to it and must not restate it.
 - 2.2 A skill or prompt must not tell an agent what to do with a task: no filing, closing, splitting, routing,
-  asking or reviewing instructions, and no board commands.
+  asking or reviewing instructions, and no board commands. The only text that may name a board command to an
+  agent is a message the board's own code emits (the first message's footer, a hook's notice, a command's
+  refusal). Each such message must live in one module and must have a test.
 - 2.3 A decision record must not be cited as a rule by a prompt, skill or task. A decision that changes behaviour
   changes code or a rule record.
 - 2.4 A rule that must hold must be enforced by code. A spec rule with no test that names it fails the gate.
 - 2.5 AGENTS.md must stay under 80 lines and must hold only what §1.8 allows.
 - 2.6 Anything several sessions may write, or that changes without a code change, must be a record in the store,
   not a file. Files are for what changes together with code in one pull request and is checked against it.
-- 2.7 A unit of work is called a task. Record types are: task, question, decision, rule, page, event.
+- 2.7 A unit of work is called a task. The record kinds are the ten in the design document, section 4.1. A new
+  kind needs a decision record.
 
 ## 3. The gate
 

@@ -1,0 +1,368 @@
+# The board: design
+
+| | |
+|---|---|
+| Status | Draft for George's review (Phase 0) |
+| Date | 2026-12-07 |
+| Decisions behind it | `adr/0001` to `adr/0008` |
+
+Lines marked **(my choice)** are things I decided while writing this that you haven't seen yet. Section 11 lists
+them together with the questions still open.
+
+## 1. Context
+
+The board runs coding agents on the ARPG. It replaces two earlier attempts:
+
+- **The old board** did the job, but grew without a plan. It changed its data model three times in five weeks and
+  ended at about 24,000 lines of Python, 90 numbered prose rules and 900 decisions. Rules lived in CLAUDE.md, in
+  skills and in decision lines, and contradicted each other.
+- **Gas City** could not reliably close a worked task, put a skill in an agent's context, label found work, or
+  split work before a session grew too large.
+
+What the old board got right is kept as requirements: a tree of tasks, found work linked to its parent, pages that
+group trees, done marked on the task, and edits that are instant because they live in a database.
+
+## 2. Goals
+
+Each goal has a test that passes or fails. Phase verification runs these.
+
+| # | The board must | Test |
+|---|---|---|
+| G1 | Run every task in a fresh session | Two tasks run one after the other have different session ids and no shared conversation |
+| G2 | Put the task's craft skill in context from the first message | A session with the Skill tool denied follows a rule that exists only in its skill file |
+| G3 | Close a worked task | After a week of real work, no task is open whose pull request has merged |
+| G4 | End every session in one of three ways: done, split, or asking | A session that ends any other way is flagged and George is alerted within 5 minutes |
+| G5 | Split work before a session grows too large | A deliberately large task stops near the budget, commits, files its remainder as a child and ends |
+| G6 | Link found work to its parent, with an owner | `board file` without a parent or an owner is refused |
+| G7 | Start nothing by itself unless George switched it on | With standing orders off on every page, autopilot starts nothing for a day |
+| G8 | Ask George in full, and wait without holding a seat | A question refuses to file when it breaks the question rules; its session ends; its answer is in the task's next prompt |
+| G9 | Share the machine safely | Of three tasks started together, one needing the editor, one batch Unity and one neither, all run; a second editor task waits |
+| G10 | Keep behaviour out of prose | The prose gate fails on a skill that contains a board command |
+| G11 | Create no bookkeeping | Every record in the store is one of the ten kinds in section 4.1. Nothing else exists to filter out |
+| G12 | Survive a crash | Killing a session, or the runner that owns it, frees its seat and locks at once; within 5 minutes the task shows as crashed, is back to open and flagged, its workspace is intact, and George is alerted |
+| G13 | Show the true stage of every task | For each stage in section 4.5, a task put in that situation shows that stage on the board; no stage is stored |
+
+## 3. Non-goals
+
+- Agents messaging each other, and supervisor agents that watch other agents.
+- A workflow engine. A task is one session's work; a review is one script.
+- Planning a large job into tasks up front. The tree grows as sessions split and find work.
+- More than one machine, or more than one person.
+- Chatting with agents from Discord. Discord only alerts.
+- Any outside logging service.
+
+## 4. The data model
+
+The store is one Dolt database with our own tables. Every board command is one transaction and one Dolt commit, so
+the history shows who changed what. A timer pushes it to GitHub.
+
+### 4.1 Records
+
+| Record | What it is | Main fields |
+|---|---|---|
+| **task** | One piece of work for one session | id, parent, origin, page, title, body, owner, status, flag, needs, orders, priority, started by, outcome, branch, pull request |
+| **wait** | "This task can't start until that one is closed" | task, waits on |
+| **question** | A question to George, tied to a task | id, task, title, body, state, answer, asked at, answered at |
+| **page** | A named group of trees | id, title, orders, priority, position |
+| **run** | One session that worked a task | session id, task, kind (work, review, talk), role, started by, start, end, how it ended, peak context, cost |
+| **finding** | One point from a review | id, review run, task, severity P0 to P3, text, state |
+| **decision** | Why something was decided: George's words, the date, the reason | id, date, words, reason |
+| **rule** | A rule in force for the game, set by a decision | id, text, decision, applies to (all, or one role), active |
+| **setting** | One configurable value | key, value |
+| **event** | The log: one row per command, hook or script action | time, actor, kind, task, details |
+
+### 4.2 The tree
+
+```mermaid
+graph TD
+  P[Page: Monsters] --> R[Task: Monsters D3b]
+  R -->|split| S1[Task: D3b, the 22 mod rows]
+  R -->|found| F1[Task: walk grid for hand-made areas]
+  S1 -->|review| X1[Task: fix review round 1]
+  S1 -->|found| F2[Task: confirm component values]
+  P2[Page: Engine clean-up] --> F1m[Task: walk grid, moved here]
+```
+
+- Every task except a root has a **parent**, and an **origin** that says why it exists:
+  `root` (George or the producer made it), `split` (the rest of its parent's work), `found` (work its parent
+  came across), or `review` (fixes for its parent's review).
+- A **split** must say why the work was cut and what was checked, as on the old board.
+- A **page** groups trees. A new root task gets its own page unless one is named.
+- **Moving** a task to another page sets one field, its page. It then shows as a root on that page and its children
+  go with it. Its parent link stays as history. Moving it back clears the field. Every reader uses one function,
+  `place_of(task)`, so two views can't disagree.
+- Ids are short and random (`t-4k2m`). They never encode the parent, so a move never leaves a stale id.
+
+### 4.3 What a task inherits
+
+Standing orders and priority are read **up the tree, then the page**: the task's own value if set, otherwise its
+nearest ancestor's, otherwise its page's, otherwise none.
+
+- **Standing orders**: off, copy or design. Decides which PoE2 work page goes into context, and whether autopilot
+  may start the task.
+- **Priority line**: P0 (first) to P4. Autopilot picks among ready tasks in this order. Priority never makes a
+  task ready.
+
+### 4.4 Status
+
+```mermaid
+stateDiagram-v2
+  [*] --> open
+  open --> running: start
+  running --> review: done, with a pull request
+  running --> closed: done, nothing to merge
+  running --> asking: ask
+  running --> open: session ended badly (flagged)
+  asking --> open: George answers
+  review --> closed: pull request lands
+  review --> open: closed without merging (flagged)
+  open --> deferred: defer
+  deferred --> open: undefer
+  closed --> [*]
+```
+
+- **Ready** means: open, not flagged, not deferred, no open question, and nothing it waits on is still open. Only
+  a ready task can start, by George or by autopilot.
+- **Closed** needs an outcome. The database refuses a closed task without one (tested in the store spike).
+- A split or found task **waits on its parent** until the parent closes, so nothing starts before the work it
+  came from is on main. **(my choice, from the old board)** A review task doesn't wait: it works on its parent's
+  branch, and closes with it.
+- **Flagged** is a note on an open task, not a status. It says why: "ended badly" (its session ended without
+  done, split or ask) or "crashed". Autopilot skips a flagged task until George clears the flag.
+
+### 4.5 Stages
+
+The six statuses are all the store holds. The **stage** the board shows is worked out each time, by one function,
+`stage_of(task)`, from the status plus what is alive right now. A stage is never stored, so it can't go stale.
+
+| Stage shown | How it's known |
+|---|---|
+| Waiting, with the reason | Open, and it waits on a task, has an open question, or is deferred |
+| Ready | Open and nothing blocks it |
+| Running | Status running, and a live session holds its lock |
+| Asking | A question is open |
+| Being reviewed | Status review, and a live review session holds its lock |
+| Fixes needed | Status review, and a fix task under it is open |
+| Waiting for CI | Status review, and CI is still running |
+| Waiting for your merge | Status review, CI green, no open P0 to P2 finding, started by George |
+| Landing | Status review, and the landing script holds its lock |
+| Done | Closed |
+
+**Every in-between stage has a live owner.** Running needs a session, being reviewed needs a review session,
+landing needs the landing script. Each owner holds a file lock for the task, which the kernel releases when the
+process ends, however it ends. So a task whose status says running while nobody holds its lock has crashed.
+Nothing inside a session has to check in.
+
+**Problems** are stages too, shown in their own group at the top of the board:
+
+| Problem | How it's known | What the watch script does |
+|---|---|---|
+| Crashed | Running, being reviewed or landing, with no live owner | Sets a running task back to open and flags it "crashed"; starts nothing; keeps the workspace; alerts George |
+| Stalled | A live session with no output for the time in settings (10 minutes to start) | Alerts George. It stops nothing |
+| Ended badly | The session exited without done, split or ask | The runner flags it and alerts George (section 5.3) |
+| CI stuck | A job has waited for a runner longer than the time in settings | Alerts George |
+
+A crashed task that is started again works in the same workspace, with its commits intact.
+
+## 5. How a task runs
+
+### 5.1 Start
+
+`board start <task>` (the page's Start button runs the same command; so does autopilot):
+
+1. Refuses a task that isn't ready, or when no seat is free.
+2. Takes a seat, and the editor lock or a batch-Unity slot if the task needs one. These are file locks held by the
+   runner process. The kernel releases them when the process ends, however it ends, so a crash never leaves one
+   taken. This is how the game repo's `Tools/ci/unity_slots.py` already works. **(my choice: replaces the timed
+   leases in the plan, same outcome, no timers)**
+3. Makes the workspace: a git worktree of the game repo on the task's own branch, from fresh main. A review-fix
+   task uses its parent's branch instead. An editor task uses the editor's checkout (open question Q2).
+4. Builds the session's context in code:
+   - **System prompt**: the role's one-paragraph identity from the roster, its skill file or files, and the copy or
+     design work page if standing orders name one.
+   - **First message**: the task (title, body), its answered questions, one line for each ancestor, the rules in
+     force, and a fixed footer naming the three ways to end and the command to file found work.
+5. Starts one headless Claude Code session as that role, with the Skill tool denied, permissions set to deny what
+   isn't allowed, and the budget and stop hooks installed.
+
+### 5.2 During the session
+
+| The agent runs | What it does | Refuses when |
+|---|---|---|
+| `board file` | Files found work as a child of this task | No owner, or no title, or the owner isn't on the roster |
+| `board split` | Files the rest of this task's work as a child | No "why", or no "checked" |
+| `board ask` | Files a question to George and holds the task, or a child of it | The question breaks the question rules |
+| `board done` | Records the outcome | Uncommitted changes, or no passing check recorded since the last commit |
+
+The runner follows the session's output and keeps its size up to date. Past the warning budget, the budget hook
+tells the agent between tool calls to commit, split and stop. `--max-turns` and `--max-budget-usd` are the hard
+stop behind it.
+
+### 5.3 After the session exits
+
+The runner decides how the session ended. A hook only nudges.
+
+| What the runner finds | What it does |
+|---|---|
+| `board done` ran, the branch has commits | Pushes the branch, opens the pull request, sets the task to review, starts the review |
+| `board done` ran, nothing to merge | Closes the task |
+| `board ask` ran | Leaves the task asking, alerts George with the whole question |
+| `board split` ran and there are commits | As for done: the parent goes to review, the child waits on it |
+| None of these | Sets the task back to open, flags it, alerts George |
+
+Then it records the run (how it ended, peak context, cost) and frees the seat.
+
+### 5.4 Review and landing
+
+- Every pull request gets one Codex review (Neon when the setting says so). The review script gives the reviewer
+  the diff, the task and the recorded check results, and requires its report in a fixed form.
+- Each finding is graded P0 to P3 and stored. The existing severity check carries over.
+- If any P0, P1 or P2 is open, the script files **one fix task for that review round**, listing the findings, as a
+  child with origin `review`. **(my choice: one task per round, not one per finding)** A re-review sends back
+  only P0 and P1. After the number of rounds in settings, the task is flagged for George.
+- **Landing.** A task autopilot started lands by itself once CI is green and no P0 to P2 finding is open: the
+  landing script takes one pull request at a time, brings it up to date with main, waits for CI on the result and
+  merges. A pull request that touches a path on the approval list always waits for George. A task George started
+  is never merged by the board.
+- **Closing.** A timer checks open pull requests. When one has merged, by the board or by George, its task is
+  closed with its outcome and its workspace is tidied.
+
+### 5.5 Questions
+
+1. The session runs `board ask` with a title and a body. The command checks the question rules: the title is one
+   plain question; the body has the problem, the choices, copied from PoE2 or our own design, the recommendation
+   and why, what changes if George changes his mind later, and what waits.
+2. The task, or a child holding only the part that waits, becomes asking. The session ends and frees its seat.
+3. Discord alerts George with the whole question.
+4. George answers on the board. `board answer` stores the answer on the question and sets the task back to open.
+   It starts nothing.
+5. The task's next session gets the question and answer in its first message.
+
+For a conversation, `board talk <task>` opens an ordinary interactive session as the task's role, with the task
+and its open question in context.
+
+### 5.6 Autopilot
+
+A script on a timer. For each free seat it takes the highest-priority ready task whose standing orders are copy or
+design and whose resources are free, and runs `board start` on it. It does nothing else. `board autopilot off`
+and the pause setting stop it at once. It also stops when the day's spend cap is reached.
+
+### 5.7 The watch script
+
+A script on a timer, every minute, costing no tokens. It runs `stage_of` over every task that isn't closed and
+acts on the problems in section 4.5. Each problem is alerted once, and once more as "cleared" when it ends. It is
+the only thing that changes a crashed task's status, so a crash is handled the same way whether the session, the
+runner or the whole machine went down.
+
+## 6. Roles and skills
+
+- `roster.toml` is the one list of roles: id, status (built, planned), skill files, stand-in, model and effort.
+- A task's owner is a role id. A task for a planned role runs as its stand-in.
+- A role's skill reaches the session as a system prompt file. The spike showed this needs no choice by the agent,
+  and that Claude Code's own `skills:` setting does not preload for a session's main agent (`adr/0005`).
+- The **producer** is one role among the others: the one whose skill is planning and knowing what each role covers.
+- Skills live in `skills/<role>/SKILL.md` in this repo, under the prose rules: craft only.
+
+## 7. Interfaces
+
+**Commands** (the page's buttons run these same commands):
+
+| For | Commands |
+|---|---|
+| Making and arranging work | `new`, `show`, `tree`, `page`, `move`, `owner`, `orders`, `priority`, `defer`, `wait`, `flag` |
+| Running work | `start`, `stop`, `talk`, `status`, `autopilot`, `tidy` |
+| Inside a session | `file`, `split`, `ask`, `done`, `check` |
+| George's records | `answer`, `decide`, `rule`, `rules`, `settings` |
+| Scripts on timers | `review`, `land`, `watch`, `sync`, `notify` |
+
+**Hooks**: two. The budget hook (after each tool call) and the stop hook (a nudge that names the three endings).
+
+**The page**: a local web page. Pages and their trees, closed tasks greyed, questions with an Answer box, Start
+buttons, moves staged and then applied, a live log per running task, cost per task and per day, settings.
+
+**Built with** Python and one library (PyMySQL, to talk to Dolt). **(my choice)**
+
+## 8. Budgets
+
+Every number is a setting, and each is enforced by code.
+
+| Budget | Value | Enforced by |
+|---|---|---|
+| Sessions at once | 3 | Seats |
+| Open Unity Editor | 1 | Editor lock |
+| Batch Unity | 1 | `unity_slots.py` |
+| Session context, warn | 150,000 tokens | Budget hook |
+| Session context, stop | 200,000 tokens | Budget hook, then the turn and spend caps |
+| Spend per task and per day | set in Phase 2 from real runs | Runner, autopilot |
+| Review rounds | 5 | Review script |
+| Session silent before it counts as stalled | 10 minutes | Watch script |
+| Crash to alert | 5 minutes at most | Watch script |
+| Records that aren't one of the ten kinds | 0 | The schema has no place for them |
+| Rules without enforcing code | 0 | Prose gate |
+
+Measured in the spikes: a session starts at about 20,000 tokens before any skill or task is added.
+
+## 9. One task, start to finish
+
+1. George opens a session, loads the producer and describes Monsters D3b. The producer runs `board new`. The task
+   is a root, owner gameplay-engineering, on a new page "Monsters D3b".
+2. George sets the page's standing orders to copy and presses Start.
+3. The runner takes a seat and a batch-Unity slot, makes the workspace, and starts a session with the
+   gameplay-engineering skill and the copy-work page in its system prompt.
+4. The session finds that a QA test needs a new assertion. It runs `board file --owner qa`. The new task hangs
+   under D3b and waits on it.
+5. At 150,000 tokens the budget hook tells the session to wrap up. It commits, runs `board split` with why and
+   checked for the remaining mod rows, and ends.
+6. The runner sees a split with commits: it pushes, opens the pull request, sets D3b to review and starts the
+   Codex review.
+7. The review finds one P1. The script files "Fix review round 1" under D3b. George presses Start on it; it works
+   on D3b's branch, and the re-review comes back clean.
+8. George merges the pull request. Within minutes the timer closes D3b and the fix task with their outcomes, and
+   tidies the workspace.
+9. The split child and the QA task are now ready. Nothing starts them until George does, or autopilot if the page
+   is switched on.
+
+## 10. Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Stay on Gas City | Could not do G2, G3, G5 or G6 reliably; a large, young runtime we can't fix |
+| Beads as the store | Changes weekly, carries Gas City's record types, quirks we'd work around (`adr/0002`) |
+| SQLite or files in git | No background sync to GitHub; merge clashes return |
+| BMAD | Its pack is the build workflow we rejected, with more stages. One idea kept: every goal has a test |
+| The Agent SDK instead of the CLI | Its docs point to API-key billing rather than George's login. The CLI passed every spike |
+| Sessions in tmux | Interactive screens are what stalled Gas City's sessions |
+| Claude Code's `skills:` setting | Spike: it does not preload for a session's main agent |
+| Timed leases with heartbeats | File locks give the same outcome with no timers |
+
+## 11. My choices to check, and open questions
+
+**My choices** (each marked above): filed work waits on its parent; file locks, not timed leases; one fix task
+per review round; Python with PyMySQL.
+
+**Decided by George (7 Dec 2026)**
+
+| # | Question | Decision |
+|---|---|---|
+| Q1 | Where does the store live on GitHub? | Its own private repo |
+| Q2 | Which folder does an editor task work in? | A second checkout of the game kept for the editor |
+| Q3 | With standing orders off, which PoE2 work page does a hand-started task get? | None. A task can carry a work kind (copy, design) of its own, separate from the autopilot switch |
+| Q5 | The sandbox needs a system package (`socat`) | Installed in Phase 2; until then, deny-by-default permissions only |
+| Q6 | Which paths always wait for George's merge? | ProjectSettings, Packages, `.github`, and this board's own hooks and settings |
+| Q7 | Do the old studio's 858 decisions get imported? | No. The 14 from this month are; more tasks and pages are imported later, a page at a time |
+
+**Still open**
+
+| # | Question | What the old studio did | My recommendation |
+|---|---|---|---|
+| Q4 | Is the judge a role on the roster? | It was never a skill and never owned a task. It was one agent definition (`.claude/agents/judge.md`): read-only, no skill loaded, started fresh by the session doing the work, and given only the rubric from that craft's skill, the captures or files, and the last verdict. It was kept blind on purpose: it never saw the author's chat or notes | Not a role. A command, `board judge`, that a session runs with a rubric and files: it starts a fresh read-only session that sees nothing else, and records the score and gaps on the run. Built when the first art task needs it |
+
+## 12. Migration
+
+- From the Gas City export in `migration/gascity-export/`: 11 open tasks and 14 decisions. Each open task is
+  shown to George before import; nothing is imported unasked.
+- The five skills in `arpg-studio/skills/` move to this repo's `skills/`. The older built skills (producer,
+  lighting, environment art, imagegen) are carried over one at a time, each as a task, stripped of anything that
+  tells an agent what to do with a task.
+- `Docs/Direction.md` in the game repo becomes rule records, each one confirmed by George.
+- arpg-studio and its store stay on disk as archives.

@@ -1,0 +1,4 @@
+#!/usr/bin/env python3
+import json, sys
+t = json.load(open("task.json")); t["status"] = "closed"; t["outcome"] = " ".join(sys.argv[1:])
+json.dump(t, open("task.json", "w")); print("closed", t["id"])
