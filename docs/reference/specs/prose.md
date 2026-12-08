@@ -47,7 +47,7 @@ each other. This page gives every kind of statement one home.
   each piece of named text of the places section 1 names under `board/` (`messages.py FOOTER`). A test names the
   lines it holds in its own docstring, as `spec: prose 2.8` or `line: messages.py FOOTER`, and nowhere else: a
   test is a function named `test_...` in a file under `tests/`. `checks/lines.toml` holds the others, each by at
-  least one numbered rule of the gate (`check prose 3.1`) or as `judged`. A spec's rule is held by a test only.
+  least one check of section 3 (`check prose 3.1`) or as `judged`; a rule outside section 3 is no check. A spec's rule is held by a test only.
 - 2.9 A spec states only rules something enforces. A rule meant but not yet enforced is work still to do, and its
   home is its task record (§1.3), not a section of the spec.
 - 2.10 Every place the board hands text to an agent is named by a row of section 1. Every module of `board/` that
@@ -66,8 +66,8 @@ each other. This page gives every kind of statement one home.
 - 3.4 AGENTS.md is 80 lines or longer (§2.5);
 - 3.5 a numbered rule in any spec is not named by a test (§2.4);
 - 3.6 a page under `docs/` is not listed in `docs/index.md`;
-- 3.7 a line of §2.8 is held by nothing or carries no id, or a test or `checks/lines.toml` names a line, or holds
-  one by a rule, that does not exist, or holds one by nothing; or a test file names a line anywhere but in a
+- 3.7 a line of §2.8 is held by nothing or carries no id, or a test or `checks/lines.toml` names a line that does not
+  exist, holds one by a rule that is no check of section 3, or holds one by nothing; or a test file names a line anywhere but in a
   test's docstring, names one in a malformed mark, or does not parse (§2.8);
 - 3.8 a spec has a section titled "not yet enforced" (§2.9);
 - 3.9 a place that hands text to an agent is named by no row of section 1, a module of `board/` that holds words

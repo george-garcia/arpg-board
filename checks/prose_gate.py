@@ -97,6 +97,16 @@ def text_constants(root: str) -> dict[str, dict[str, str]]:
     return out
 
 
+def gate_checks(root: str) -> set[str]:
+    """The numbers of the checks the gate runs: the numbered rules of the prose spec's section 3."""
+    out, on = set(), False
+    for line in read(root, "docs/reference/specs/prose.md").splitlines():
+        if line.startswith("## "): on = line.startswith("## 3.")
+        m = RULE.match(line)
+        if on and m: out.add(m.group(1))
+    return out
+
+
 def homes(root: str) -> dict[str, set[str]]:
     """The rows of the prose spec's section 1, each with the places it names in backticks."""
     out, on = {}, False
@@ -209,7 +219,7 @@ def mapping(root: str) -> dict[str, list[str]]:
 
 def unheld(root: str) -> list[str]:                               # 3.5, 3.7
     have, tested, mapped = lines(root), named_by_tests(root), mapping(root)
-    specs = set(spec_rules(root))
+    specs, checks = set(spec_rules(root)), gate_checks(root)
     out = []
     for lid in sorted(have):
         spec_rule = lid.split(" ")[0] in specs
@@ -228,7 +238,8 @@ def unheld(root: str) -> list[str]:                               # 3.5, 3.7
         for b in by:
             m = MAPPED.match(b)
             if not m: out.append("3.7 checks/lines.toml maps %s to %r; a line is held by 'judged' or 'check prose N.N'" % (lid, b))
-            elif m.group(1) and "prose " + m.group(1) not in have: out.append("3.7 checks/lines.toml holds %s by prose %s, which is no rule" % (lid, m.group(1)))
+            elif m.group(1) and m.group(1) not in checks:
+                out.append("3.7 checks/lines.toml holds %s by prose %s, which is no check the gate runs (prose section 3)" % (lid, m.group(1)))
     return out
 
 

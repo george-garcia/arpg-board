@@ -78,7 +78,7 @@ class Gate(unittest.TestCase):
         files["AGENTS.md"] = files["AGENTS.md"].replace("No id here.\n", "")
         files["tests/test_x.py"] = test_file(("test_note", LINE + " messages.py NOTE; " + LINE + " roster.toml qa"))
         files["checks/lines.toml"] = '"AGENTS.md 0.1" = "judged"\n"AGENTS.md 1.1" = ["check prose 3.10", "judged"]\n'
-        files["docs/reference/specs/prose.md"] = "- 3.10 a path.\n"
+        files["docs/reference/specs/prose.md"] = "## 3. The gate\n\n- 3.10 a path.\n"
         root = tree(files)
         self.assertEqual(prose_gate.unheld(root), ["3.5 prose rule 3.10 is named by no test"])
         self.assertEqual(prose_gate.held_by(root)["messages.py NOTE"], ["tests/test_x.py test_note"])
@@ -102,7 +102,18 @@ class Gate(unittest.TestCase):
             "3.7 checks/lines.toml maps spec rule thing 1.1; a spec rule is held by a test"])
         self.assertEqual(prose_gate.unheld(root2), [
             "3.7 checks/lines.toml maps messages.py MORE to 'obvious'; a line is held by 'judged' or 'check prose N.N'",
-            "3.7 checks/lines.toml holds messages.py NOTE by prose 9.9, which is no rule"])
+            "3.7 checks/lines.toml holds messages.py NOTE by prose 9.9, which is no check the gate runs (prose section 3)"])
+
+    def test_a_line_held_by_a_rule_that_is_no_check_of_the_gate_fails(self):
+        """spec: prose 3.7, 2.8"""
+        prose = "## 2. Rules\n\n- 2.1 A rule.\n\n## 3. The gate\n\n- 3.1 a check (2.1);\n"
+        files = {"docs/reference/specs/prose.md": prose, "tests/test_p.py": test_file(("test_p", SPEC + " prose 2.1, 3.1")),
+                 "AGENTS.md": "- 0.1 Build it.\n", "checks/lines.toml": '"AGENTS.md 0.1" = "check prose 2.1"\n'}
+        self.assertEqual(prose_gate.unheld(tree(files)),
+                         ["3.7 checks/lines.toml holds AGENTS.md 0.1 by prose 2.1, which is no check the gate runs (prose section 3)"])
+        files["checks/lines.toml"] = '"AGENTS.md 0.1" = "check prose 3.1"\n'
+        self.assertEqual(prose_gate.unheld(tree(files)), [])
+        self.assertEqual(prose_gate.gate_checks(prose_gate.ROOT), {"3.1", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10"})
 
     def test_a_mapping_that_holds_a_line_by_nothing_fails(self):
         """spec: prose 3.7, 2.8"""
