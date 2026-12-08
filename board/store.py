@@ -44,8 +44,9 @@ class Store:
                 self._conn = pymysql.connect(host=self.host, port=self.port, user=self.user, database=self.database,
                                              autocommit=False, cursorclass=pymysql.cursors.DictCursor, charset="utf8mb4")
             except pymysql.err.OperationalError as e:
-                raise Refused("the store is not reachable at %s:%d (%s). Is the arpg-board-store service running?"
-                              % (self.host, self.port, e.args[-1])) from e
+                from board import messages
+                raise Refused("the store is not reachable at %s:%d (%s). %s" % (self.host, self.port, e.args[-1],
+                              messages.ALONE if os.environ.get("BOARD_RUN") else "Is the arpg-board-store service running?")) from e
         return self._conn
 
     def close(self):

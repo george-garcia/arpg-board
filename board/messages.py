@@ -38,6 +38,9 @@ EARLIER_WORK = """\
 An earlier session on this task left {n} commit(s) on branch {branch} in this folder. Read them before you start: \
 git log origin/main..HEAD"""
 
+ALONE = """\
+Inside a session, each of the board's commands goes on a line of its own, never joined to another command with &&, ; or a pipe."""
+
 UNDER = "This task sits under these, nearest first:"
 ANSWERED = "George answered a question on this task."
 RULES = "George's rules in force:"
