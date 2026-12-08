@@ -112,7 +112,7 @@ def c_show(s, a):
     pr = b.inherited(i, "priority")
     print("orders: %s    priority line: %s    work page: %s    needs: %s" % (
         b.inherited(i, "orders"), "none" if pr is None else "P%d" % pr, b.work_page(i) or "none",
-        ", ".join(n for n, on in (("editor", t["needs_editor"]), ("batch-unity", t["needs_batch_unity"])) if on) or "nothing")
+        ", ".join(tasks.needs_of(t)) or "nothing")
           + ("    repo: the board's" if t["repo"] == "board" else ""))
     why = b.not_ready(i)
     if why and t["status"] != "closed": print("can't start: " + "; ".join(why))
@@ -124,6 +124,8 @@ def c_show(s, a):
         if q["answer"]: print("George's answer: " + q["answer"])
     if t["outcome"]: print("\nOutcome: " + t["outcome"])
     if t["branch"]: print("\nbranch: %s%s" % (t["branch"], "    pull request: %d" % t["pull_request"] if t["pull_request"] else ""))
+    for other, files in (landing.seen(t["id"]).get("clashes") or {}).items() if t["status"] == "review" else []:
+        print("will clash with %s when both land: %s" % (other, ", ".join(files[:6])))
     for f in s.all("SELECT * FROM findings WHERE task_id = %s ORDER BY state = 'open' DESC, severity, id", t["id"]):
         print("finding %s  %s  %s%s  %s" % (f["id"], f["severity"], f["state"], " (in %s)" % f["fix_task_id"] if f["fix_task_id"] else "", f["text"].split("\n")[0][:140]))
     for r in s.all("SELECT * FROM runs WHERE task_id = %s ORDER BY started_at", t["id"]):
@@ -338,7 +340,8 @@ def parser() -> argparse.ArgumentParser:
     def body(c):
         c.add_argument("--body-file", metavar="FILE", help="the task's body, from a file ('-' reads standard input)")
         c.add_argument("--body", help="the task's body, given here")
-    def needs(c): c.add_argument("--needs", action="append", choices=["editor", "batch-unity"], help="a shared resource the task's session must hold")
+    def needs(c): c.add_argument("--needs", action="append", choices=[*tasks.SHARED, *tasks.AREAS],
+                                 help="something the task must have alone: the open Editor or a batch Unity run while its session runs; the content catalog, the save format or the package list until its pull request is merged")
     def repo(c): c.add_argument("--repo", choices=["game", "board"], help="the repo its sessions work in: the game's (the usual one), or the board's own for the board's code and the skills")
 
     c = cmd("new", c_new, "Make a task: a root on a page (a new page if none is named), or under a parent.")

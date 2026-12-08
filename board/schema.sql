@@ -27,6 +27,7 @@ CREATE TABLE tasks (
   flag              VARCHAR(300),
   needs_editor      BOOLEAN      NOT NULL DEFAULT FALSE,
   needs_batch_unity BOOLEAN      NOT NULL DEFAULT FALSE,
+  areas             VARCHAR(100),
   work              VARCHAR(8),
   repo              VARCHAR(8)   NOT NULL DEFAULT 'game',
   orders            VARCHAR(8),
@@ -158,4 +159,4 @@ CREATE TABLE events (
 );
 
 -- The number of this schema. board/migrations.py brings an older store up to it.
-INSERT INTO settings (name, value, changed_at) VALUES ('schema', '3', NOW());
+INSERT INTO settings (name, value, changed_at) VALUES ('schema', '4', NOW());

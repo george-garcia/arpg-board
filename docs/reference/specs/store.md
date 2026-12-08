@@ -34,6 +34,9 @@ The words "must", "must not" and "may" are normative in this page.
 - 3.4 A split keeps its parent's owner, waits on its parent, and is refused without its why and its checked.
 - 3.5 A task must have a body.
 - 3.6 Making a task shows the open tasks whose titles are most like it.
+- 3.8 A task may name parts of the game only one task may change at a time: the content catalog, the save format,
+  the package list. It can't start while another task that names the same part has started and is not yet merged.
+  A task that fixes its own review is not held by it.
 - 3.7 A task works in the game's repo unless it names the board's own. Work filed from a task works where that task
   does unless it says otherwise; a split always does. A task in the board's repo can't need Unity, and a task that
   has work on a branch can't be moved to the other repo.

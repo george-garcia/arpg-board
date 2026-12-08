@@ -44,6 +44,7 @@ def waits_for_george(task: dict, files: list[dict]) -> list[str]:
 def land(store: Store) -> list[str]:
     """One pass over every pull request the board is waiting on. Returns what it did, a line each."""
     did = []; busy = set()                         # one pull request at a time is merged or brought up to date in each repo
+    still_open: dict[str, list[dict]] = {}
     board = tasks.Board(store)
     waiting = store.all("SELECT * FROM tasks WHERE status = 'review' AND origin <> 'review' AND pull_request IS NOT NULL ORDER BY created_at, pull_request")
     waiting.sort(key=lambda t: board.inherited(t["id"], "priority") if board.inherited(t["id"], "priority") is not None else 9)
@@ -55,7 +56,9 @@ def land(store: Store) -> list[str]:
         except (workspace.GitFailed, Refused, ValueError) as e:
             did.append("%s: could not ask GitHub about pull request %s (%s)" % (t["id"], t["pull_request"], str(e)[:120])); continue
         checks = ci(pr.get("statusCheckRollup")); own = waits_for_george(t, pr.get("files"))
-        _note(t["id"], state=pr["state"], ci=checks, george=bool(own))
+        was = seen(t["id"]).get("clashes", {})
+        _note(t["id"], state=pr["state"], ci=checks, george=bool(own), clashes=was)
+        if pr["state"] == "OPEN": still_open.setdefault(repo, []).append(t)
         if pr["state"] == "MERGED":
             with store.change("task.landed", t["id"], pull_request=t["pull_request"]) as (cur, _):
                 cur.execute("UPDATE tasks SET status = 'closed', closed_at = %s WHERE id = %s", (now(), t["id"]))
@@ -73,15 +76,36 @@ def land(store: Store) -> list[str]:
                     tasks._insert(store, cur, dict(d, by="land"), title=("Bring this branch up to date with main: " + t["title"])[:290], owner=t["owner"],
                                   body="Pull request %s for %s conflicts with main. Merge main into the branch, settle the conflicts keeping what both sides meant, and run the checks.\n\nDone when the branch merges cleanly and the checks pass." % (t["pull_request"], t["id"]),
                                   origin="review", parent=t["id"], repo=t["repo"],
-                                  needs=[n for n, on in (("editor", t["needs_editor"]), ("batch-unity", t["needs_batch_unity"])) if on])
+                                  needs=tasks.needs_of(t))
                 did.append("%s: its branch conflicts with main; a task to bring it up to date is filed" % t["id"])
         elif t["started_by"] == "autopilot" and repo not in busy:
             step = _land_one(store, t, repo, pr, checks, own)
             if step: did.append("%s: %s" % (t["id"], step)); busy.add(repo)
+    did += _warn(still_open)
     try:                                           # every pass: a closed task's workspace goes, however the task was closed
         removed, _ = workspace.tidy(store)
         did += ["removed the workspace %s" % f for f in removed if not f.startswith("what ")]
     except Refused: pass
+    return did
+
+
+def _warn(still_open: dict[str, list[dict]]) -> list[str]:
+    """Test-merge every pair of open branches in a repo, with nothing checked out, and note the pairs that will
+    clash, before either lands. Says so once, when a clash is first seen."""
+    did = []
+    for repo, ts in still_open.items():
+        found: dict[str, dict] = {t["id"]: {} for t in ts}
+        for i, a in enumerate(ts):
+            for b in ts[i + 1:]:
+                try: files = workspace.clashes(repo, a["branch"], b["branch"])
+                except workspace.GitFailed: continue
+                if files: found[a["id"]][b["id"]] = files; found[b["id"]][a["id"]] = files
+        for t in ts:
+            facts = seen(t["id"]); before = facts.get("clashes", {})
+            for other, files in found[t["id"]].items():
+                if other not in before and t["id"] < other:
+                    did.append("%s and %s will clash when both land (%s). The first to land wins; the other gets a task to bring it up to date" % (t["id"], other, ", ".join(files[:4])))
+            facts.pop("at", None); _note(t["id"], **dict(facts, clashes=found[t["id"]]))
     return did
 
 

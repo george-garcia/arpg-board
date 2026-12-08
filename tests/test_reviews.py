@@ -68,6 +68,25 @@ class Checks(ReviewCase):
         self.assertEqual(self.run_task(bare, [{"sh": DONE}])["ended"], "done")
 
 
+    def test_work_whose_branch_no_longer_merges_with_main_cant_be_called_done(self):
+        """spec: reviews 1.3"""
+        sh(self.tmp, "git clone -q origin.git other"); other = os.path.join(self.tmp, "other")
+        moved = "cd %s && git pull -q && echo %%s > %%s && git add -A && git commit -qm theirs && git push -q origin main" % other
+        t = self.task()
+        out = self.run_task(t, [{"sh": COMMIT}, {"sh": moved % ("elsewhere", "elsewhere.txt")}, {"sh": CHECK},
+                                {"sh": moved % ("theirs", "work.txt")}, {"sh": DONE},          # main now changes the same file another way
+                                {"sh": "git merge -q origin/main || (git checkout --ours work.txt && git add -A && git commit -qm 'Merge main')"},
+                                {"sh": DONE}, {"sh": CHECK}, {"sh": DONE}])
+        log = self.shell_log(out)
+        self.assertEqual([l["code"] for l in log], [0, 0, 0, 0, 1, 0, 1, 0, 0])
+        self.assertIn("main has moved, and your branch no longer merges with it (work.txt)", log[4]["out"])
+        self.assertIn("no passing check is recorded", log[6]["out"])                  # the merge is a new commit: it is checked again
+        self.assertEqual(self.row(t)["status"], "review")
+        easy = self.task("Main moved elsewhere only")                                 # main moving without a clash stops nothing
+        self.assertEqual(self.run_task(easy, [{"sh": "echo mine > mine.txt && git add -A && git commit -qm mine"}, {"sh": moved % ("more", "more.txt")},
+                                               {"sh": "board check -- test -f mine.txt"}, {"sh": DONE}])["ended"], "done")
+
+
 class Reviews(ReviewCase):
     def test_pushed_work_is_reviewed_and_so_is_the_task_again_when_its_fix_round_ends(self):
         """spec: reviews 2.1"""
@@ -293,6 +312,19 @@ class Landing(ReviewCase):
         done = self.run_task(fix, [{"sh": FIX}, {"sh": "board done --outcome 'Merged main in; the checks pass.'"}])
         self.assertEqual(self.fake(done)["cwd"], os.path.join(self.workspaces, mine))   # a new session, in the same folder, on the same branch
         self.assertEqual((self.row(mine)["status"], self.pr(mine)["did"]), ("review", []))
+
+
+    def test_two_open_branches_that_will_clash_are_named_before_either_lands(self):
+        """spec: reviews 3.6"""
+        def push(title, text):
+            t = self.task(title); self.run_task(t, [{"sh": "echo %s > shared.txt && git add -A && git commit -qm x" % text}, {"sh": "board check -- test -f shared.txt"}, {"sh": DONE}])
+            return t
+        a = push("One way", "ours"); b = push("Another way", "theirs"); c = self.pushed("Elsewhere")
+        did = landing.land(self.store); first, second = sorted([a, b])
+        self.assertEqual([d for d in did if "clash" in d],
+                         ["%s and %s will clash when both land (shared.txt). The first to land wins; the other gets a task to bring it up to date" % (first, second)])
+        self.assertEqual(landing.seen(a)["clashes"], {b: ["shared.txt"]}); self.assertEqual(landing.seen(c)["clashes"], {})
+        self.assertEqual([d for d in landing.land(self.store) if "clash" in d], [])    # said once
 
 
 class Stages(ReviewCase):

@@ -194,6 +194,28 @@ class Tasks(StoreCase):
         self.assertIn("not deferred", self.refused(tasks.undefer, t))
 
 
+class Areas(StoreCase):
+    def test_a_part_only_one_task_may_change_is_held_from_start_until_merge(self):
+        """spec: store 3.8"""
+        a = tasks.new(self.store, "Add the charm slot to saves", "Body.", "qa", needs=["saves", "batch-unity"])
+        b = tasks.new(self.store, "Save the stash tabs", "Body.", "qa", needs=["saves"])
+        c = tasks.new(self.store, "Bump a package", "Body.", "qa", needs=["packages"])
+        self.assertEqual((tasks.get(self.store, a)["areas"], tasks.needs_of(tasks.get(self.store, a))), ("saves", ["batch-unity", "saves"]))
+        ready = lambda t: tasks.Board(self.store, live=lambda _: True).not_ready(t)
+        self.assertEqual((ready(a), ready(b)), ([], []))                              # nobody has started: either may go first
+        for status in ("running", "review"):
+            with self.store.change("test") as (cur, _): cur.execute("UPDATE tasks SET status = %s WHERE id = %s", (status, a))
+            self.assertEqual(ready(b), ["it changes the save format, which %s holds until its pull request is merged" % a])
+            self.assertEqual(ready(c), [])                                           # another part is free
+        with self.store.change("test") as (cur, _):
+            cur.execute("INSERT INTO tasks (id, parent_id, origin, title, body, owner, areas, created_by, created_at) "
+                        "VALUES ('t-fix1', %s, 'review', 'Fix review round 1', 'Findings.', 'qa', 'saves', 'test', NOW())", (a,))
+        self.assertEqual(ready("t-fix1"), [])                                        # its own fix works on the same branch
+        with self.store.change("test") as (cur, _): cur.execute("UPDATE tasks SET status = 'closed', outcome = 'In.' WHERE id = %s", (a,))
+        self.assertEqual(ready(b), [])
+        with self.assertRaises(Refused): tasks.new(self.store, "A wish", "Body.", "qa", needs=["the moon"])
+
+
 class ReposAndRewording(StoreCase):
     def test_a_task_works_in_the_games_repo_unless_it_names_the_boards(self):
         """spec: store 3.7"""

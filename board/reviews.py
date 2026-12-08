@@ -201,7 +201,7 @@ def _apply(store: Store, task: dict, run_id: str, n: int, answer: dict) -> dict:
         def child(origin, title, body, wait):
             t = tasks._insert(store, cur, dict(d, by="review:" + run_id[:8]), title=title[:290], body=body, owner=task["owner"], origin=origin,
                               parent=task["id"], repo=task["repo"], wait_on_parent=wait,
-                              needs=[n_ for n_, on in (("editor", task["needs_editor"]), ("batch-unity", task["needs_batch_unity"])) if on])
+                              needs=tasks.needs_of(task) if origin == "review" else [n_ for n_ in tasks.needs_of(task) if n_ in tasks.SHARED])
             return t
         if later:                                  # a P2 still open after a fix round does not send the work back again
             out["follow_up"] = child("found", "Minor points left by the review of: " + task["title"],

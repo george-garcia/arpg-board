@@ -555,10 +555,10 @@ class TheSchema(RunnerCase):
         cur = self.store.conn.cursor()                                         # make it the store as Phase 1 left it
         cur.execute("ALTER TABLE runs DROP CONSTRAINT run_ended_as")
         cur.execute("ALTER TABLE runs ADD CONSTRAINT run_ended_as CHECK (ended_as IS NULL OR ended_as IN ('done', 'split', 'asking', 'badly', 'crashed'))")
-        cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_repo"); cur.execute("ALTER TABLE tasks DROP COLUMN repo")
+        cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_repo"); cur.execute("ALTER TABLE tasks DROP COLUMN repo"); cur.execute("ALTER TABLE tasks DROP COLUMN areas")
         cur.execute("DELETE FROM settings WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 1)
-        self.assertEqual(migrations.migrate(self.store), [2, 3]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), [2, 3, 4]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         t = self.task("Tidy a skill", repo="board"); self.assertEqual(self.row(t)["repo"], "board")
         with self.store.change("test") as (cur, _):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_as) VALUES ('r', %s, 'work', 'qa', 'george', NOW(), 'stopped')", (t,))
@@ -584,7 +584,7 @@ class TheCommands(RunnerCase):
         self.assertIn("kept  %s  (its task is not closed)" % os.path.join(self.workspaces, t), self.run_("tidy", "--dry-run")[1])
         self.assertEqual(self.run_("watch")[1].strip(), "Nothing has crashed.")
         code, _, err = self.run_("start", t, "--here"); self.assertEqual(code, 1); self.assertIn("can't start: it is in review", err)
-        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 3.")
+        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 4.")
 
     def test_as_opens_a_session_of_georges_own_with_a_roles_skill_and_no_task(self):
         os.environ["FAKE_ARGV_FILE"] = os.path.join(self.tmp, "argv.json")

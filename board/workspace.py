@@ -146,6 +146,14 @@ def commits(folder: str) -> int:
     return int(git(folder, "rev-list", "--count", MAIN + "..HEAD"))
 
 
+def clashes(repo: str, ours: str, theirs: str) -> list[str]:
+    """The files two commits both changed in ways git can't merge. Empty when they merge. Nothing is checked out."""
+    p = subprocess.run(["git", "merge-tree", "--write-tree", "--name-only", "--no-messages", ours, theirs], cwd=repo, capture_output=True, text=True)
+    if p.returncode == 0: return []
+    if p.returncode != 1: raise GitFailed("git merge-tree: %s" % p.stderr.strip()[-300:])
+    return [l for l in p.stdout.splitlines()[1:] if l.strip()]
+
+
 def publish(folder: str, branch: str, title: str, body: str) -> int:
     """Push the branch and open its pull request, or find the one already open. Returns the pull request's number."""
     git(folder, "push", "--quiet", "-u", "origin", branch)

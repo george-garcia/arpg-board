@@ -7,6 +7,11 @@ from board import roster
 from board.store import Refused, Store, now
 
 OPEN_STATUSES = ("open", "running", "asking", "review", "deferred")
+# What a session must hold alone while it runs (a machine's worth: one Editor, one batch run) ...
+SHARED = ("editor", "batch-unity")
+# ... and the parts of the game only one task may change at a time, from its start until its pull request is merged:
+# two tasks that both take the next save version, or both edit the package list, clash however well each is written.
+AREAS = {"catalog": "the content catalog", "saves": "the save format", "packages": "the package list"}
 
 
 class Board:
@@ -16,7 +21,7 @@ class Board:
         from board import locks
         self.live = live or locks.live           # is a runner alive for this task right now?
         self.tasks = {t["id"]: t for t in store.all(
-            "SELECT id, parent_id, origin, page_id, title, owner, status, flag, needs_editor, needs_batch_unity, work, repo, "
+            "SELECT id, parent_id, origin, page_id, title, owner, status, flag, needs_editor, needs_batch_unity, areas, work, repo, "
             "orders, priority, started_by, pull_request, source, created_at FROM tasks ORDER BY created_at, id")}
         self.pages = {p["id"]: p for p in store.all("SELECT * FROM pages ORDER BY position, created_at")}
         self.waits: dict[str, list[str]] = {}
@@ -71,7 +76,24 @@ class Board:
         if task_id in self.asking: why.append("a question on it is open")
         for w in self.waits.get(task_id, []):
             if self.tasks[w]["status"] != "closed": why.append("it waits on %s" % w)
+        for area in (t["areas"] or "").split(","):
+            holder = self.holds(area, task_id) if area else None
+            if holder: why.append("it changes %s, which %s holds until its pull request is merged" % (AREAS[area], holder))
         return why
+
+    def branch_owner(self, task_id: str) -> str:
+        """The task whose branch this one works on: its own, or for a review's fixes the task that was reviewed."""
+        t = self.tasks[task_id]
+        while t["origin"] == "review" and t["parent_id"]: t = self.tasks[t["parent_id"]]
+        return t["id"]
+
+    def holds(self, area: str, asking: str) -> str | None:
+        """The task that holds an area: one that has started and is not yet merged. A task on the same branch does not count."""
+        mine = self.branch_owner(asking)
+        for t in self.tasks.values():
+            if t["status"] in ("running", "review") and area in (t["areas"] or "").split(",") and self.branch_owner(t["id"]) != mine:
+                return t["id"]
+        return None
 
     def stage_of(self, task_id: str) -> str:
         """The stage the board shows, worked out and never stored (design document, section 4.5)."""
@@ -157,14 +179,14 @@ REPOS = ("game", "board")
 def _insert(store, cur, d, *, title, body, owner, origin, parent=None, page=None, work=None, needs=(), why=None,
             checked=None, wait_on_parent=False, repo="game") -> str:
     for n in needs:
-        if n not in ("editor", "batch-unity"): raise Refused("a task can need 'editor' or 'batch-unity', not %r" % n)
+        if n not in SHARED and n not in AREAS: raise Refused("a task can need %s, not %r" % (", ".join((*SHARED, *AREAS)), n))
     if repo not in REPOS: raise Refused("a task works in the game's repo or the board's (game or board), not %r" % repo)
     if repo == "board" and needs: raise Refused("the Unity Editor and batch Unity belong to the game's repo; a task in the board's repo can't need them")
     tid = store.new_id(cur, "t", "tasks")
-    cur.execute("INSERT INTO tasks (id, parent_id, origin, page_id, title, body, owner, work, repo, needs_editor, needs_batch_unity, "
-                "split_why, split_checked, created_by, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                (tid, parent, origin, page, title, body, owner, work, repo, "editor" in needs, "batch-unity" in needs, why, checked,
-                 d["by"], now()))
+    cur.execute("INSERT INTO tasks (id, parent_id, origin, page_id, title, body, owner, work, repo, needs_editor, needs_batch_unity, areas, "
+                "split_why, split_checked, created_by, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                (tid, parent, origin, page, title, body, owner, work, repo, "editor" in needs, "batch-unity" in needs,
+                 ",".join(a for a in AREAS if a in needs) or None, why, checked, d["by"], now()))
     if wait_on_parent:
         cur.execute("INSERT INTO waits (task_id, waits_on) VALUES (%s, %s)", (tid, parent))
     d["task"] = tid
@@ -238,6 +260,26 @@ def check(store: Store, command: list[str], task_id: str | None = None) -> int:
     return p.returncode
 
 
+def needs_of(t: dict) -> list[str]:
+    """Everything a task needs alone, as the words --needs takes."""
+    return [n for n, on in (("editor", t["needs_editor"]), ("batch-unity", t["needs_batch_unity"])) if on] + [a for a in (t["areas"] or "").split(",") if a]
+
+
+def _merges(store: Store, task_id: str) -> None:
+    """Inside a session, refuse to call work done whose branch no longer merges with main. The session that wrote the
+    work settles the clash now, with everything still in mind, instead of a new session later."""
+    from board import workspace
+    folder = _session_folder(store, task_id)
+    if not folder or not workspace.commits(folder): return
+    try: workspace.git(folder, "fetch", "--quiet", "origin", "main")
+    except workspace.GitFailed: return                     # GitHub is away: the landing pass will see a clash later
+    clash = workspace.clashes(folder, workspace.MAIN, "HEAD")
+    if clash:
+        raise Refused("main has moved, and your branch no longer merges with it (%s%s). Merge it in with: git merge origin/main, settle the "
+                      "conflicts keeping what both sides meant, run your check again, then run this again"
+                      % (", ".join(clash[:5]), ", ..." if len(clash) > 5 else ""))
+
+
 def _checked(store: Store, task_id: str) -> None:
     """Inside a session, refuse to call work done whose last commit no passing check was recorded for."""
     import json
@@ -268,7 +310,7 @@ def split(store: Store, title: str, body: str, why: str, checked: str, from_task
     if parent["status"] == "closed": raise Refused("%s is closed: there is no rest of its work to split off" % parent["id"])
     title = _text("the title", title); body = _text("the body", body)
     why = _text("why the work is cut here (--why)", why); checked = _text("what was checked before cutting (--checked)", checked)
-    _committed(store, parent["id"]); _checked(store, parent["id"])
+    _committed(store, parent["id"]); _merges(store, parent["id"]); _checked(store, parent["id"])
     with store.change("task.split", by=actor(), parent=parent["id"]) as (cur, d):
         tid = _insert(store, cur, d, title=title, body=body, owner=parent["owner"], origin="split", parent=parent["id"],
                       needs=needs, why=why, checked=checked, wait_on_parent=True, repo=parent["repo"])
@@ -283,7 +325,7 @@ def done(store: Store, task_id: str | None, outcome: str) -> str:
     if store.one("SELECT 1 AS x FROM questions WHERE task_id = %s AND state = 'open'", t["id"]):
         raise Refused("%s has an open question: it can't be done until George answers" % t["id"])
     in_run = os.environ.get("BOARD_RUN") and os.environ.get("BOARD_TASK") == t["id"]
-    if in_run: _committed(store, t["id"]); _checked(store, t["id"])
+    if in_run: _committed(store, t["id"]); _merges(store, t["id"]); _checked(store, t["id"])
     with store.change("task.done", t["id"], closed=not in_run) as (cur, d):
         if in_run:
             cur.execute("UPDATE tasks SET outcome = %s WHERE id = %s", (outcome, t["id"]))

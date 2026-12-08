@@ -21,6 +21,9 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 - 1.2 Work with commits must not be recorded as done or split until a passing check is recorded for its last
   commit. Work with no commits needs none.
 
+- 1.3 Work with commits must not be recorded as done or split while its branch no longer merges with main. The
+  session that wrote it merges main in and settles the clash.
+
 ## 2. The review
 
 - 2.1 When a task's work is pushed, its pull request is reviewed by the reviewer in settings. When a fix task ends,
@@ -52,6 +55,9 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 - 3.5 A branch behind main is brought up to date before it is merged, and CI runs again on the result. One pull
   request in a repo is moved at a time, highest priority first. A branch that conflicts with main goes back as a
   task, whoever started it.
+
+- 3.6 Every pass test-merges the open branches in a repo against each other, with nothing checked out, and names
+  each pair that will clash, once.
 
 ## 4. Stages
 
