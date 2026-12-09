@@ -18,7 +18,7 @@ PORT = 3313
 
 # What the page's buttons may run. Each is a board command; nothing else can be run from the page.
 ACTIONS = {"rule", "start", "stop", "answer", "flag", "unflag", "defer", "undefer", "owner", "priority", "orders", "work", "move",
-           "wait", "unwait", "review", "land", "tidy", "settings", "repo", "watch"}
+           "wait", "unwait", "review", "land", "tidy", "settings", "repo", "watch", "queue", "unqueue"}
 REFUSED_ARGS = ("--here", "--by", "--note")       # a start from the page always runs in the background, as George's
 
 PROBLEM_FLAGS = ("ended badly", "crashed", "stopped", "not pushed", "closed without merging")
@@ -134,7 +134,9 @@ def status(store: Store) -> dict:
             url = pr_url(store, {"repo": name, "pull_request": b["batch"]["pr"]})
             batches.append({"repo": name, "url": url, **{k: b["batch"][k] for k in ("members", "branch", "pr", "tries", "since")}})
     events = store.all("SELECT at, actor, kind, task_id, details FROM events ORDER BY id DESC LIMIT 60")
+    board = tasks.Board(store)
     return {"seats": st["seats"], "editor": st["editor"], "batch_unity": st["batch_unity"], "batches": batches, "events": events,
+            "queue": runner.queue_view(store, board), "in_flight": len(board.in_flight()), "wip_limit": runner.wip_limit(store),
             "settings": {n: records.setting(store, n) for n in ("seats", "autopilot", "batch", "reviewer")}}
 
 

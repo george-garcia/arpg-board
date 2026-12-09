@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted by George, 7 Dec 2026 |
 | Date | 2026-12-07 |
-| Decisions behind it | `adr/0001` to `adr/0020` |
+| Decisions behind it | `adr/0001` to `adr/0023` |
 
 Section 11 lists what George decided. `adr/0009` records what building the runner settled.
 
@@ -61,7 +61,7 @@ the history shows who changed what. A timer pushes it to GitHub.
 
 | Record | What it is | Main fields |
 |---|---|---|
-| **task** | One piece of work for one session | id, parent, origin, page, title, body, owner, status, flag, needs, repo (the game's, or the board's own), orders, priority, started by, outcome, branch, pull request |
+| **task** | One piece of work for one session | id, parent, origin, page, title, body, owner, status, flag, needs, repo (the game's, or the board's own), orders, priority, started by, queued at and by, outcome, branch, pull request |
 | **wait** | "This task can't start until that one is closed" | task, waits on |
 | **question** | A question to George, tied to a task | id, task, title, body, state, answer, asked at, answered at |
 | **page** | A named group of trees | id, title, orders, priority, position |
@@ -173,7 +173,8 @@ A crashed task that is started again works in the same workspace, with its commi
 
 `board start <task>` (the page's Start button runs the same command; so does autopilot):
 
-1. Refuses a task that isn't ready, or when no seat is free.
+1. Refuses a task that isn't ready. Otherwise the task joins the queue (section 5.6) and a pass runs at once: it
+   starts now if it is the next that can, and otherwise waits its turn, and the command says its place.
 2. Takes a seat, and the editor lock or a batch-Unity slot if the task needs one. These are file locks held by the
    runner process. The kernel releases them when the process ends, however it ends, so a crash never leaves one
    taken. This is how the game repo's `Tools/ci/unity_slots.py` already works. The board's batch-Unity lock stops two
@@ -263,11 +264,21 @@ Then it records the run (how it ended, peak context, cost) and frees the seat.
 For a conversation, `board talk <task>` opens an ordinary interactive session as the task's role, with the task
 and its open question in context.
 
-### 5.6 Autopilot
+### 5.6 The queue and autopilot
 
-A script on a timer. For each free seat it takes the highest-priority ready task whose standing orders are copy or
-design and whose resources are free, and runs `board start` on it. It does nothing else. `board autopilot off`
-and the pause setting stop it at once. It also stops when the day's spend cap is reached.
+Two limits, kept apart (`adr/0023`). Seats limit the sessions running at once; a review holds none. The
+work-in-progress limit, a setting that is the number of seats unless George sets one, caps the tasks in flight:
+running or in review, through fixes, batch and landing. A task waits for both in **one queue**, kept in the store.
+Its order: the open fix tasks of tasks in flight, oldest first; then the queued tasks by priority line, then by when
+they were queued. A queued task whose needs are busy is passed over, and the next one starts.
+
+**One pass** starts tasks from it, while a seat is free and the limit allows; a fix is part of its task's flight.
+Autopilot's timer runs it, as do the review that files a fix, the landing pass, `board start` and `board queue`.
+Each pass first brings the queue in line with standing orders: every ready task whose orders are copy or design joins
+it, as autopilot's, as soon as it is ready; switched off, they leave it. `board queue <page|task>` is the one-off
+fling of a page or tree; `board unqueue` takes it back. A task George owns is never queued. What autopilot queued
+starts only while the autopilot setting is on; `board autopilot off` and the pause setting stop it at once. It also
+stops when the day's spend cap is reached.
 
 ### 5.7 The watch script
 
@@ -298,7 +309,7 @@ runner or the whole machine went down.
 | For | Commands |
 |---|---|
 | Making and arranging work | `new`, `show`, `tree`, `page`, `move`, `owner`, `rewrite`, `repo`, `orders`, `priority`, `defer`, `wait`, `flag` |
-| Running work | `start`, `stop`, `talk`, `as`, `status`, `log`, `push`, `autopilot`, `tidy` |
+| Running work | `start`, `queue`, `unqueue`, `stop`, `talk`, `as`, `status`, `log`, `push`, `autopilot`, `tidy` |
 | Inside a session | `file`, `split`, `ask`, `done`, `check` (runs a test command and records the result) |
 | George's records | `answer`, `decide`, `rule`, `rules`, `settings` |
 | Scripts on timers | `review`, `land`, `watch`, `sync`, `notify` |
@@ -320,6 +331,7 @@ Every number is a setting, and each is enforced by code.
 | Budget | Value | Enforced by |
 |---|---|---|
 | Sessions at once | 3 | Seats |
+| Tasks in flight | as many as the seats | The queue's work-in-progress limit |
 | Open Unity Editor | 1 | Editor lock |
 | Batch Unity | 1 | `unity_slots.py` |
 | Session context, warn | 150,000 tokens | Budget hook |

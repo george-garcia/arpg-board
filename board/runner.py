@@ -97,7 +97,8 @@ def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder
             if (cur.fetchone() or {}).get("value") != "on": raise Refused("autopilot may not start %s: autopilot was switched off" % task["id"])
             if not now_board.autopilot_may(task["id"]):     # its orders switched off meanwhile: it does not start
                 raise Refused("autopilot may not start %s: its standing orders were switched off while its workspace was made" % task["id"])
-        cur.execute("UPDATE tasks SET status = 'running', started_by = %s, branch = %s WHERE id = %s AND status = 'open' AND owner = %s",
+        cur.execute("UPDATE tasks SET status = 'running', started_by = %s, branch = %s, queued_at = NULL, queued_by = NULL "
+                    "WHERE id = %s AND status = 'open' AND owner = %s",
                     (by, branch, task["id"], task["owner"]))      # the owner its role was worked out from: reassigned meanwhile, it does not start
         if cur.rowcount != 1: raise Refused("%s changed while its workspace was being made: it is no longer open, or no longer %s's" % (task["id"], task["owner"]))
     return run
@@ -315,54 +316,108 @@ def status(store: Store) -> dict:
     return out
 
 
-def loops(store: Store, only: list[str] | None = None) -> list[str]:
-    """Start each review fix task that can start now (a seat and what it needs are free). Its task is in review, so
-    the start that began the task began its review loop too; the fix is started as by whoever started the task. A
-    follow-up for minor points is new work, and waits for a start like any other."""
+def wip_limit(store: Store) -> int:
+    """How many tasks may be in flight at once: the setting, or as many as there are seats."""
+    v = records.setting(store, "wip_limit")
+    return int(records.setting(store, "seats")) if v == "seats" else int(v)
+
+
+def _seat_free(seats: int) -> bool:
+    return any(locks.holder(locks.seat(n)) is None for n in range(1, seats + 1))
+
+
+def _held(board, tid: str) -> str | None:
+    """Why a task in the queue is passed over now, or None when nothing it needs is busy."""
+    t = board.tasks[tid]; why = board.not_ready(tid)
+    if why: return "; ".join(why)
+    mine = board.branch_owner(tid)
+    if locks.live(tid) or (mine != tid and locks.live(mine)): return "a session or a review is in its folder"
+    for need, lock, name in ((t["needs_editor"], locks.EDITOR, "the Unity Editor"), (t["needs_batch_unity"], locks.BATCH_UNITY, "batch Unity")):
+        h = locks.holder(lock) if need else None
+        if h is not None: return "%s is held by %s" % (name, h.get("task") or h.get("batch") or "another")
+    return None
+
+
+def _by(board, tid: str) -> str:
+    """Whom a task in the queue starts as: a fix as whoever started the task it fixes, others as whoever queued them."""
+    t = board.tasks[tid]
+    return (board.tasks[t["parent_id"]]["started_by"] or "george") if t["origin"] == "review" else t["queued_by"]
+
+
+def queue_view(store: Store, board=None) -> list[dict]:
+    """The queue in order, each with whom it starts as and why it is passed over now, if it is."""
+    board = board or tasks.Board(store); auto = records.setting(store, "autopilot") == "on"; out = []
+    for tid in board.queue():
+        t = board.tasks[tid]; fix = t["origin"] == "review"; held = _held(board, tid)
+        if not held and not fix and t["queued_by"] == "autopilot" and not auto: held = "autopilot is off in settings"
+        out.append({"task": tid, "title": t["title"], "kind": "fix" if fix else t["queued_by"], "by": _by(board, tid),
+                    "fixes": t["parent_id"] if fix else None, "priority": board.inherited(tid, "priority"), "held": held})
+    return out
+
+
+def dispatch(store: Store) -> list[dict]:
+    """One pass of the queue, the one place a task is started from it (design document, 5.6). First the queue is
+    brought in line with standing orders; then, while a seat is free, the queue's tasks are started in its order, a
+    task whose needs are busy passed over. A new task starts only while fewer than the work-in-progress limit are in
+    flight; a fix of a task in flight is part of that task's flight. A task autopilot queued starts only while the
+    autopilot setting is on. With BOARD_STARTS=off it starts nothing; while another pass runs, this one does nothing.
+    Returns each start tried: {task, lines} for one started, {task, refused} for one refused."""
     mode = os.environ.get("BOARD_STARTS", "unit")
     if mode == "off": return []
-    rows = store.all("SELECT f.id, p.id AS parent, p.started_by FROM tasks f JOIN tasks p ON p.id = f.parent_id "
-                     "WHERE f.origin = 'review' AND f.status = 'open' AND p.status = 'review' ORDER BY f.created_at, f.id")
-    seats = int(records.setting(store, "seats")); did = []
-    for r in rows:
-        if only is not None and r["id"] not in only: continue
-        if all(locks.holder(locks.seat(n)) is not None for n in range(1, seats + 1)): break
-        if locks.live(r["id"]) or locks.live(r["parent"]): continue          # a session or a review is in its folder
-        try: preflight(store, r["id"])
-        except Refused: continue                    # flagged, deferred, waiting: it starts when that clears
-        by = r["started_by"] or "george"
-        try:
-            if mode == "inline": start(store, r["id"], by); said = "started"
-            else: said = launch(r["id"], by)[-1]
-        except Refused: continue
-        if said.startswith("refused"): continue
-        did.append("%s started on its own: it fixes what was sent back on %s" % (r["id"], r["parent"]))
-    return did
+    mine = locks.take(locks.DISPATCH, what="starting from the queue")
+    if mine is None: return []                     # another pass is starting tasks now
+    try:
+        tasks.keep_queue(store)
+        board = tasks.Board(store); seats = int(records.setting(store, "seats")); limit = wip_limit(store); did = []
+        for tid in board.queue():
+            if not _seat_free(seats): break
+            t = board.tasks[tid]; fix = t["origin"] == "review"
+            if not fix and len(tasks.Board(store).in_flight()) >= limit: break      # the fixes come first: nothing after them may start
+            if not fix and t["queued_by"] == "autopilot" and records.setting(store, "autopilot") != "on": continue
+            fresh = tasks.Board(store)             # read afresh: a task started earlier in this pass may now hold an area
+            if tid not in fresh.queue() or _held(fresh, tid): continue
+            by = _by(fresh, tid)
+            try:
+                preflight(store, tid, by)
+                if mode == "inline": start(store, tid, by); lines = ["started %s" % tid]
+                else: lines = launch(tid, by)
+            except Refused as e:
+                did.append({"task": tid, "refused": str(e)}); continue
+            if lines[-1].startswith("refused: "):
+                did.append({"task": tid, "refused": lines[-1][9:]}); continue
+            said = ("%s started on its own: it fixes what was sent back on %s" % (tid, t["parent_id"]) if fix else
+                    "%s started by autopilot: %s" % (tid, t["title"]) if by == "autopilot" else "%s started from the queue: %s" % (tid, t["title"]))
+            did.append({"task": tid, "lines": lines, "said": said})
+        return did
+    finally:
+        mine.release()
 
 
-def autopilot(store: Store) -> list[str]:
-    """One pass of autopilot (design document, 5.6): while a seat is free, start the highest-priority ready task whose
-    standing orders are copy or design and whose resources are free. It never starts a task George owns, and leaves a
-    review's fix tasks to their loop. It decides nothing else. Off in settings, or with BOARD_STARTS=off, it starts nothing."""
-    mode = os.environ.get("BOARD_STARTS", "unit")
-    if mode == "off" or records.setting(store, "autopilot") != "on": return []
-    board = tasks.Board(store); seats = int(records.setting(store, "seats")); did = []
-    for tid in board.ready_in_order():
-        t = board.tasks[tid]
-        if t["owner"] == "george" or t["origin"] == "review" or not board.autopilot_may(tid): continue
-        if all(locks.holder(locks.seat(n)) is not None for n in range(1, seats + 1)): break
-        if records.setting(store, "autopilot") != "on": break     # switched off during this pass: the starts so far stand
-        if locks.live(tid): continue
-        if t["needs_editor"] and locks.holder(locks.EDITOR) is not None: continue
-        if t["needs_batch_unity"] and locks.holder(locks.BATCH_UNITY) is not None: continue
-        try:
-            preflight(store, tid, "autopilot")     # read afresh: a task started earlier in this pass may now hold an area
-            if mode == "inline": start(store, tid, "autopilot"); said = "started"
-            else: said = launch(tid, "autopilot")[-1]
-        except Refused: continue
-        if said.startswith("refused"): continue
-        did.append("%s started by autopilot: %s" % (tid, t["title"]))
-    return did
+def started(did: list[dict]) -> list[str]:
+    """What a pass started, one line each."""
+    return [d["said"] for d in did if d.get("said")]
+
+
+def request(store: Store, task_id: str, by: str = "george") -> dict:
+    """board start, in the background: the task joins the queue and a pass runs at once, so it starts now if it is the
+    next that can, and otherwise waits its turn. Returns {lines} when it started, else {place, of, why}."""
+    preflight(store, task_id, by)                  # what can be refused at once is refused here, in this terminal
+    tid = tasks.get(store, task_id)["id"]
+    tasks.enqueue(store, tid, by)
+    did = dispatch(store); mine = next((d for d in did if d["task"] == tid), {})
+    out = {"started": [d["said"] for d in did if d.get("said") and d["task"] != tid]}
+    if mine.get("lines"): return dict(out, lines=mine["lines"])
+    view = queue_view(store); order = [q["task"] for q in view]
+    if tid not in order: return dict(out, lines=["%s is no longer in the queue: board show %s says where it is" % (tid, tid)])
+    me = view[order.index(tid)]; seats = int(records.setting(store, "seats"))
+    why = (mine.get("refused") or me["held"]
+           or (not _seat_free(seats) and "no seat is free: all %d are taken" % seats)
+           or (me["kind"] != "fix" and len(tasks.Board(store).in_flight()) >= wip_limit(store)
+               and "the work-in-progress limit is reached: %d of %d tasks are in flight" % (len(tasks.Board(store).in_flight()), wip_limit(store)))
+           or (os.environ.get("BOARD_STARTS") == "off" and "starts are off here (BOARD_STARTS=off)")
+           or (locks.holder(locks.DISPATCH) is not None and "another pass is starting tasks now; it or the next one starts this")
+           or "the tasks before it start first")
+    return dict(out, place=order.index(tid) + 1, of=len(order), why=why)
 
 
 def launch(task_id: str, by: str = "george") -> list[str]:

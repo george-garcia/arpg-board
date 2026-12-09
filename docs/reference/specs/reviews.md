@@ -6,7 +6,7 @@ description: Recorded checks, the review of every pull request, what a review se
 | | |
 |---|---|
 | Status | In force |
-| Last verified | 2026-12-08 |
+| Last verified | 2026-12-09 |
 | Implementation | `board/reviews.py`, `board/landing.py`, `board/batch.py`, `board/update.py`, `board/tasks.py` (`check`) |
 | Design | `engdocs/design/board.md`, section 5.4 |
 
@@ -42,9 +42,9 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 - 2.9 A fix task works in the folder of the task it fixes, and only one session or review works in a folder at a
   time: a fix can't start while the task is being reviewed or another fix is running, and a review can't start
   while a fix is.
-- 2.10 A fix task of a task in review starts by itself when a seat and what it needs are free: at once after the
-  review that filed it, or on a later pass. It is started as by whoever started the task. A follow-up for minor
-  points waits for a start, like other work.
+- 2.10 A fix task of a task in review is at the head of the queue (runner 8.2), and starts by itself when a seat and
+  what it needs are free: at once after the review that filed it, or on a later pass. It is started as by whoever
+  started the task. A follow-up for minor points waits for a start, like other work.
 - 2.11 The reviewer is given each task the reviewed task split into (origin split): its title, its body and why it
   was split off, and is told that a part of the asked work one of them holds is not a finding. A task that split
   into none is given none.

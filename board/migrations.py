@@ -6,7 +6,8 @@ import pymysql
 
 from board.store import Store, now
 
-# (the number it brings the store to, what it is for, the statements; a DROP of something already gone is skipped)
+# (the number it brings the store to, what it is for, the statements; a DROP of something already gone, or an ADD of
+# something already there, is skipped: a migration cut off partway, whose number was not written, runs again cleanly)
 MIGRATIONS = [
     (2, "a run can end as stopped", [
         "ALTER TABLE runs DROP CONSTRAINT run_ended_as",
@@ -48,6 +49,12 @@ MIGRATIONS = [
         "ALTER TABLE findings ADD CONSTRAINT finding_answer CHECK (answer IS NULL OR answer IN ('fixed', 'not', 'held'))",
         "ALTER TABLE findings ADD CONSTRAINT answer_says_why CHECK (answer IS NULL OR answer = 'fixed' OR (answer_note IS NOT NULL AND CHAR_LENGTH(TRIM(answer_note)) > 0))",
     ]),
+    (7, "a task waits in the queue for a seat", [
+        "ALTER TABLE tasks ADD COLUMN queued_at DATETIME(6)",
+        "ALTER TABLE tasks ADD COLUMN queued_by VARCHAR(10)",
+        "ALTER TABLE tasks ADD CONSTRAINT task_queued_by CHECK ((queued_at IS NULL AND queued_by IS NULL) OR "
+        "(queued_at IS NOT NULL AND queued_by IN ('george', 'autopilot')))",
+    ]),
 ]
 CURRENT = MIGRATIONS[-1][0]
 
@@ -65,8 +72,9 @@ def migrate(store: Store) -> list[int]:
         cur = store.conn.cursor()
         for sql in statements:
             try: cur.execute(sql)
-            except pymysql.err.MySQLError:
-                if not sql.lstrip().upper().startswith("ALTER TABLE") or " DROP " not in sql.upper(): raise
+            except pymysql.err.MySQLError as e:
+                if not sql.lstrip().upper().startswith("ALTER TABLE"): raise
+                if " DROP " not in sql.upper() and not (" ADD " in sql.upper() and ("already exists" in str(e) or "in use" in str(e))): raise
         cur.close(); store.conn.commit()
         with store.change("schema.migrate", number=number, what=what) as (cur, d):
             cur.execute("REPLACE INTO settings (name, value, changed_at) VALUES ('schema', %s, %s)", (str(number), now()))

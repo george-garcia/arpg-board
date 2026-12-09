@@ -1,7 +1,7 @@
 """Tasks, pages and waits: every way a task is made, arranged and ended. Spec: docs/reference/specs/store.md."""
 from __future__ import annotations
 
-import os, re
+import datetime, os, re
 
 from board import roster
 from board.store import Refused, Store, now
@@ -23,7 +23,7 @@ class Board:
         self.live = live or locks.live           # is a runner alive for this task right now?
         self.tasks = {t["id"]: t for t in store.all(
             "SELECT id, parent_id, origin, page_id, title, owner, status, flag, needs_editor, needs_batch_unity, areas, work, repo, "
-            "orders, priority, started_by, branch, pull_request, source, created_at, "
+            "orders, priority, started_by, branch, pull_request, queued_at, queued_by, source, created_at, "
             "status = 'closed' AND origin = 'review' AND outcome LIKE %s AS not_done FROM tasks ORDER BY created_at, id", landing.NOT_DONE + "%")}
         self.pages = {p["id"]: p for p in store.all("SELECT * FROM pages ORDER BY position, created_at")}
         self.waits: dict[str, list[str]] = {}
@@ -74,10 +74,37 @@ class Board:
         """Whether autopilot may start a task: its standing orders, read up the tree then the page, are copy or design."""
         return self.inherited(task_id, "orders") in ("copy", "design")
 
+    def line(self, task_id: str) -> int:
+        """A task's priority line for ordering: P0 first, no line last."""
+        p = self.inherited(task_id, "priority"); return 9 if p is None else p
+
     def ready_in_order(self) -> list[str]:
         """The ready tasks, highest priority first (P0 first, no priority line last), then oldest first."""
-        def line(t): p = self.inherited(t, "priority"); return 9 if p is None else p
-        return sorted((t for t in self.tasks if not self.not_ready(t)), key=lambda t: (line(t), self.tasks[t]["created_at"], t))
+        return sorted((t for t in self.tasks if not self.not_ready(t)), key=lambda t: (self.line(t), self.tasks[t]["created_at"], t))
+
+    def in_flight(self) -> list[str]:
+        """The tasks in flight: started and not yet closed, running or in review, which takes in its fixes, its batch
+        and its landing. A fix is part of its task's flight, not one of its own."""
+        return [i for i, t in self.tasks.items() if t["origin"] != "review" and t["status"] in ("running", "review")]
+
+    def queue(self) -> list[str]:
+        """The queue, in the order it is started from: first the open fix tasks of tasks in flight, oldest first; then
+        the open tasks queued, by priority line, then by when they were queued."""
+        fixes = sorted((i for i, t in self.tasks.items() if t["origin"] == "review" and t["status"] == "open"
+                        and self.tasks[t["parent_id"]]["status"] == "review"), key=lambda i: (self.tasks[i]["created_at"], i))
+        queued = sorted((i for i, t in self.tasks.items() if t["queued_at"] is not None and t["status"] == "open" and i not in fixes),
+                        key=lambda i: (self.line(i), self.tasks[i]["queued_at"], self.tasks[i]["created_at"], i))
+        return fixes + queued
+
+    def tree_of(self, task_id: str) -> list[str]:
+        """A task and everything shown under it."""
+        out, todo = [], [task_id]
+        while todo:
+            i = todo.pop(0); out.append(i); todo += self.children.get(i, [])
+        return out
+
+    def on_page(self, page_id: str) -> list[str]:
+        return [i for r in self.roots(page_id) for i in self.tree_of(r)]
 
     def not_ready(self, task_id: str) -> list[str]:
         """Why a task can't start, one reason each. Empty when it is ready."""
@@ -507,6 +534,71 @@ def set_orders(store: Store, target: str, orders: str | None) -> None:
     if orders is not None and orders not in ("off", "copy", "design"): raise Refused("standing orders are off, copy or design")
     with store.change("orders.set", target if table == "tasks" else None, target=target, orders=orders) as (cur, d):
         cur.execute("UPDATE %s SET orders = %%s WHERE id = %%s" % table, (orders, target))
+    keep_queue(store)                              # on: its ready tasks join the queue; off: they leave it
+
+
+def _stamps(n: int) -> list:
+    """n times, to the microsecond and one apart: when tasks queued together were queued, in their order."""
+    at = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    return [at + datetime.timedelta(microseconds=k) for k in range(n)]
+
+
+def _queueable(board: Board, task_id: str) -> bool:
+    t = board.tasks[task_id]
+    return t["owner"] != "george" and t["origin"] != "review" and not board.not_ready(task_id)
+
+
+def enqueue(store: Store, task_id: str, by: str = "george") -> None:
+    """Put one task in the queue, as George's own or autopilot's; one already there keeps its place. A fix of a task in
+    flight is in the queue already, at its head."""
+    board = Board(store); t = board.tasks[get(store, task_id)["id"]]
+    if t["owner"] == "george": raise Refused("%s is George's own to do: it is never queued" % t["id"])
+    if t["id"] in board.queue() and (t["queued_by"] == by or t["origin"] == "review"): return
+    with store.change("queue.add", t["id"], by=by) as (cur, _):
+        cur.execute("UPDATE tasks SET queued_at = COALESCE(queued_at, %s), queued_by = %s WHERE id = %s", (_stamps(1)[0], by, t["id"]))
+
+
+def queue(store: Store, target: str) -> list[str]:
+    """board queue: put every ready task of a page, or of a task's tree, in the queue in priority order, as George's. A
+    task George owns is never queued, and a fix of a task in flight is at the queue's head already. Returns those queued."""
+    table, row = _target(store, target); board = Board(store)
+    if table == "tasks" and row["owner"] == "george": raise Refused("%s is George's own to do: it is never queued" % row["id"])
+    ids = board.tree_of(row["id"]) if table == "tasks" else board.on_page(row["id"])
+    todo = sorted((i for i in ids if _queueable(board, i) and board.tasks[i]["queued_by"] != "george"),
+                  key=lambda i: (board.line(i), board.tasks[i]["created_at"], i))
+    if not todo: return []
+    with store.change("queue.add", None, target=row["id"], tasks=todo, by="george") as (cur, _):
+        for i, at in zip(todo, _stamps(len(todo))):
+            cur.execute("UPDATE tasks SET queued_at = COALESCE(queued_at, %s), queued_by = 'george' WHERE id = %s", (at, i))
+    return todo
+
+
+def unqueue(store: Store, target: str) -> list[str]:
+    """board unqueue: take every queued task of a page, or of a task's tree, out of the queue. Returns those taken out."""
+    table, row = _target(store, target); board = Board(store)
+    ids = board.tree_of(row["id"]) if table == "tasks" else board.on_page(row["id"])
+    out = [i for i in ids if board.tasks[i]["queued_at"] is not None]
+    if out:
+        with store.change("queue.remove", None, target=row["id"], tasks=out) as (cur, _):
+            cur.execute("UPDATE tasks SET queued_at = NULL, queued_by = NULL WHERE id IN (%s)" % ", ".join(["%s"] * len(out)), out)
+    return out
+
+
+def keep_queue(store: Store) -> dict:
+    """Bring the queue in line with standing orders: every ready task whose orders are on joins it, as autopilot's,
+    the moment it is ready; one autopilot queued whose orders are now off leaves it, as does any queued task that is
+    no longer open or is now George's own. Returns what joined and what left."""
+    board = Board(store)
+    joins = [i for i in board.ready_in_order() if board.tasks[i]["queued_at"] is None and _queueable(board, i) and board.autopilot_may(i)]
+    leaves = [i for i, t in board.tasks.items() if t["queued_at"] is not None and (
+        t["status"] != "open" or t["owner"] == "george" or (t["queued_by"] == "autopilot" and not board.autopilot_may(i)))]
+    if joins or leaves:
+        with store.change("queue.keep", None, joined=joins, left=leaves) as (cur, _):
+            for i, at in zip(joins, _stamps(len(joins))):
+                cur.execute("UPDATE tasks SET queued_at = %s, queued_by = 'autopilot' WHERE id = %s AND queued_at IS NULL", (at, i))
+            if leaves:
+                cur.execute("UPDATE tasks SET queued_at = NULL, queued_by = NULL WHERE id IN (%s)" % ", ".join(["%s"] * len(leaves)), leaves)
+    return {"joined": joins, "left": leaves}
 
 
 def set_work(store: Store, task_id: str, work: str | None) -> None:
