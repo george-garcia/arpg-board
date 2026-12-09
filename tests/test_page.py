@@ -217,6 +217,22 @@ class InTheBrowser(PageCase):
         tab.click('[data-refold="%s"]' % root); tab.locator('[data-row="%s"]' % done[-1]).wait_for(state="detached")
         self.assertEqual(tab.locator(card).bounding_box(), before)
 
+    def test_a_fold_opened_while_a_refresh_is_in_flight_is_not_lost(self):
+        """spec: page 3.7"""
+        root = self.task("A wide root"); page_id = tasks.get(self.store, root)["page_id"]
+        tasks.new(self.store, "Still open", "Body.", "qa", parent=root)
+        done = [tasks.new(self.store, "Done %d" % i, "Body.", "qa", parent=root) for i in range(24)]
+        for t in done: tasks.done(self.store, t, "In.")
+        tab = self.open(page_id, width=1000); view = tab.locator("#canvas").bounding_box(); card = '[data-row="%s"]' % root
+        before = tab.locator(card).bounding_box()
+        tab.evaluate("""() => { const f = window.fetch; window.held = [];           // hold the next tree response
+            window.fetch = (u, o) => { const r = f(u, o); if (!String(u).startsWith("/api/tree") || window.fetch.done) return r;
+                window.fetch.done = true; return new Promise(ok => window.held.push(() => ok(r))); }; refresh(false); }""")
+        tab.wait_for_function("() => window.held.length === 1")
+        tab.click('[data-unfold="%s"]' % root); tab.evaluate("window.held[0]()")
+        tab.locator('[data-row="%s"]' % done[-1]).wait_for()
+        self.assertEqual(tab.locator(card).bounding_box(), before); self.assertTrue(self.inside(tab, card, view))
+
     def test_hiding_finished_work_from_a_finished_card_keeps_the_rest_in_view(self):
         """spec: page 3.7"""
         root = self.task("A wide root"); page_id = tasks.get(self.store, root)["page_id"]

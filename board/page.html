@@ -556,9 +556,12 @@ function showLog(run, holder) {
 setInterval(() => { document.querySelectorAll(".log[data-log]").forEach(el => { const s = logState[el.dataset.log]; if (!s || s.alive) pumpLog(el.dataset.log, el); }); }, 1500);
 
 
-let refreshing = false;
+/* One refresh runs at a time. One asked for while another is in flight is queued, not dropped: when it is forced (a
+   fold, show finished, a new view) the one in flight draws nothing, since what it fetched is for the state before, and
+   the queued one runs after it with the anchor still held, so the card a fold was opened from stays in place. */
+let refreshing = false, again = null;
 async function refresh(force) {
-  if (refreshing) return; refreshing = true;
+  if (refreshing) { again = again || !!force; return; } refreshing = true;
   try {
     try { await renderChrome(); } catch (e) { $("#main").innerHTML = "<p class='why'>The board is not reachable: " + esc(e.message) + "</p>"; state.lastMain = ""; return; }
     const m = $("#main"), ae = document.activeElement;
@@ -569,6 +572,7 @@ async function refresh(force) {
         h = v === "page" ? await viewPage(state.arg) : v === "running" ? await viewRunning() : v === "costs" ? await viewCosts() :
             v === "settings" ? await viewSettings() : v === "rules" ? await viewRules() : v === "activity" ? await viewActivity() : await viewNeeds();
       } catch (e) { h = "<p class='why'>" + esc(e.message) + "</p>"; }
+      if (again) return;
       if (h !== state.lastMain || force) {
         state.lastMain = h;
         const caret = ae && ae.id === "filter" ? ae.selectionStart : null, row = ae && ae.dataset ? ae.dataset.row : null;
@@ -584,7 +588,10 @@ async function refresh(force) {
       }
     }
     await renderDrawer(force);
-  } finally { refreshing = false; state.anchor = null; }
+  } finally {
+    refreshing = false;
+    if (again !== null) { const f = again; again = null; refresh(f); } else state.anchor = null;
+  }
 }
 
 document.addEventListener("click", async e => {
