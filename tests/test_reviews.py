@@ -278,6 +278,30 @@ class Answers(ReviewCase):
         alone = self.pushed("Add the stagger assertion"); self.answers(CLEAN); reviews.review(self.store, alone)
         self.assertNotIn("## What was split off", self.asked()[0]["prompt"])
 
+    def test_the_reviewer_judges_what_the_tasks_sessions_wrote_on_the_board(self):
+        """spec: reviews 2.15; line: reviews.py RECORDS, RECORD_RULE, NOT_NAMED"""
+        from board import questions
+        from tests.test_questions import GOOD, TITLE
+        t = self.task("Add the stun assertion")
+        self.run_task(t, [{"sh": "echo work > work.txt && git add -A && git commit -qm work"},
+                          {"sh": "board file --title 'Stun lasts a frame too long' --owner qa --body 'Seen in the combo test.'"},
+                          {"sh": "board rule propose --area combat --code CB09 --text 'A stun lasts 0.4 s.' --why 'The combo needs it.'"},
+                          {"sh": "board check -- test -f work.txt"}, {"sh": DONE}])
+        found = self.store.one("SELECT id FROM tasks WHERE title = 'Stun lasts a frame too long'")["id"]
+        tasks.new(self.store, "Made by George", "Not a session's.", "qa")                  # George's own: not given
+        self.answers(CLEAN); reviews.review(self.store, t); said = self.asked()[0]["prompt"]
+        self.assertIn(reviews.RECORDS.split("{prose}")[0], said)
+        self.assertIn(reviews.RECORD_TASK.format(id=found, how="filed", title="Stun lasts a frame too long", body="Seen in the combo test."), said)
+        rule = self.store.one("SELECT id FROM rules WHERE code = 'CB09'")["id"]
+        self.assertIn(reviews.RECORD_RULE.format(id=rule, area="combat", enforced=reviews.NOT_NAMED, text="A stun lasts 0.4 s.", why="The combo needs it."), said)
+        self.assertNotIn("Made by George", said)
+        asking = self.task("Ask first")                                                    # a question its session asked
+        self.run_task(asking, [{"sh": "board ask --title %s --body %s" % (shlex.quote(TITLE), shlex.quote(GOOD))}])
+        q = questions.of_task(self.store, asking)[0]
+        self.assertIn(reviews.RECORD_QUESTION.format(id=q["id"], title=TITLE, body=GOOD.strip()), reviews.prompt(self.store, tasks.get(self.store, asking), True))
+        alone = self.pushed("Add the stagger assertion"); self.answers(CLEAN); reviews.review(self.store, alone)
+        self.assertNotIn("## What its sessions wrote on the board", self.asked()[0]["prompt"])
+
     def test_a_fixing_session_answers_each_finding_by_its_id_before_it_is_done(self):
         """spec: reviews 2.12; line: messages.py ANSWER_FINDINGS, NO_SPLIT_CHILDREN"""
         t = self.pushed()

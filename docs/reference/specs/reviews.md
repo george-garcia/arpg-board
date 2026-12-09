@@ -57,6 +57,10 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   and in its own review prompt.
 - 2.14 An answer of fixed or does not apply changes no finding's state: the reviewer reads it beside its finding and
   judges it (2.6). A finding sent back again carries no answer until its next fix answers it.
+- 2.15 The reviewer is given what the sessions of the task and of its fixes wrote to the board's store, which no pull
+  request holds: the tasks they filed, made or reworded, as they read now, the questions they asked, and the rules
+  they proposed. It judges them as it judges the change's files, and a finding on one names the record. Records
+  George writes are not given; a task whose sessions wrote none is given no such section.
 
 ## 3. Landing
 
