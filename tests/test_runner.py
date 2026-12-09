@@ -813,7 +813,8 @@ class TheSchema(RunnerCase):
         cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_repo"); cur.execute("ALTER TABLE tasks DROP COLUMN repo"); cur.execute("ALTER TABLE tasks DROP COLUMN areas")
         cur.execute("ALTER TABLE findings DROP CONSTRAINT finding_answer"); cur.execute("ALTER TABLE findings DROP CONSTRAINT answer_says_why")
         cur.execute("ALTER TABLE findings DROP COLUMN answer"); cur.execute("ALTER TABLE findings DROP COLUMN answer_note")
-        cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_queued_by"); cur.execute("ALTER TABLE tasks DROP COLUMN queued_at"); cur.execute("ALTER TABLE tasks DROP COLUMN queued_by")
+        cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_queued_by")
+        for col in ("queued_at", "queued_by", "kept_out"): cur.execute("ALTER TABLE tasks DROP COLUMN " + col)
         cur.execute("DROP TABLE rules")                                       # the rules table as Phase 1 made it
         cur.execute("CREATE TABLE rules (id VARCHAR(12) NOT NULL PRIMARY KEY, text MEDIUMTEXT NOT NULL, decision_id VARCHAR(12) NOT NULL, applies_to VARCHAR(40) NOT NULL DEFAULT 'all', "
                     "active BOOLEAN NOT NULL DEFAULT TRUE, set_at DATETIME NOT NULL, retired_at DATETIME, CONSTRAINT rule_text CHECK (CHAR_LENGTH(TRIM(text)) > 0), "
@@ -828,6 +829,31 @@ class TheSchema(RunnerCase):
         self.assertEqual((old["area"], old["status"], old["decision_id"]), ("direction", "in force", "d-1"))
         with self.store.change("test") as (cur, _):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_as) VALUES ('r', %s, 'work', 'qa', 'george', NOW(), 'stopped')", (t,))
+
+    def test_migration_7_adds_the_queue_to_a_schema_6_store_and_puts_a_review_fix_in_it(self):
+        """spec: runner 7.1"""
+        parent = self.task("Reviewed work"); other = self.task("Still open")
+        with self.store.change("test") as (cur, _):
+            cur.execute("UPDATE tasks SET status = 'review', started_by = 'autopilot', pull_request = 9 WHERE id = %s", (parent,))
+            for fid, under, owner in (("t-fix1", parent, "qa"), ("t-fix2", other, "qa"), ("t-fix3", parent, "george")):
+                cur.execute("INSERT INTO tasks (id, parent_id, origin, title, body, owner, created_by, created_at) "
+                            "VALUES (%s, %s, 'review', 'Fix it', 'The finding.', %s, 'review', '2026-12-01 10:00:00')", (fid, under, owner))
+        cur = self.store.conn.cursor()                                         # make it the store as schema 6 left it
+        cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_queued_by")
+        for col in ("queued_at", "queued_by", "kept_out"): cur.execute("ALTER TABLE tasks DROP COLUMN " + col)
+        cur.execute("UPDATE settings SET value = '6' WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
+        self.assertEqual(migrations.version(self.store), 6)
+        self.assertEqual(migrations.migrate(self.store), [7]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        col = self.store.one("SELECT column_default AS d, is_nullable AS n FROM information_schema.columns "
+                             "WHERE table_schema = DATABASE() AND table_name = 'tasks' AND column_name = 'kept_out'")
+        self.assertEqual(col["n"], "NO"); self.assertIn(str(col["d"]).lower(), ("0", "false"))
+        rows = {r["id"]: r for r in self.store.all("SELECT id, queued_at, queued_by, kept_out FROM tasks")}
+        self.assertEqual((str(rows["t-fix1"]["queued_at"])[:19], rows["t-fix1"]["queued_by"]), ("2026-12-01 10:00:00", "autopilot"))
+        for t in ("t-fix2", "t-fix3", parent, other):
+            self.assertEqual((rows[t]["queued_at"], rows[t]["queued_by"]), (None, None), t)
+        self.assertFalse(any(r["kept_out"] for r in rows.values()))
+        with self.assertRaises(Exception), self.store.change("test") as (cur, _):
+            cur.execute("UPDATE tasks SET queued_by = 'someone' WHERE id = %s", (other,))
 
 
 class TheCommands(RunnerCase):
