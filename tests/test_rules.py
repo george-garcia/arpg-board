@@ -12,6 +12,17 @@ LT18 = dict(text="A wall torch lights its foot at about 2.0 times the player's l
 
 
 class RuleCase(RunnerCase):
+    def setUp(self):
+        super().setUp()                                     # the game's main holds LT18's test, naming the rule (rules 6.2)
+        self.game_test("WallTorchTests.cs", "// rule: LT18\npublic void WallTorchesStayInTheirBand() { }\n")
+
+    def game_test(self, name, text):
+        """A test file on the game's main, where a rule put in force at once must find its test."""
+        sh(self.game, "git pull -q --ff-only origin main")                                  # a batch may have landed meanwhile
+        os.makedirs(os.path.join(self.game, "Assets", "Tests", "Lighting"), exist_ok=True)
+        with open(os.path.join(self.game, "Assets", "Tests", "Lighting", name), "w") as f: f.write(text)
+        sh(self.game, "git add -A && git commit -qm tests && git push -q origin main")
+
     def rule(self, **over): return rules.add(self.store, **dict(LT18, **over))
     def row(self, rid): return self.store.one("SELECT * FROM rules WHERE id = %s", rid)
     def answers(self, *a):
@@ -94,7 +105,9 @@ class WhoChangesARule(RuleCase):
 
     def test_a_retired_rule_is_out_of_force_and_cant_be_retired_twice_and_its_history_is_kept(self):
         """spec: rules 2.4"""
-        rid = self.rule(); rules.retire(self.store, rid)
+        rid = self.rule()
+        self.game_test("WallTorchTests.cs", "public void WallTorchesStayInTheirBand() { }\n")     # its test names it no more
+        rules.retire(self.store, rid)
         self.assertEqual(rules.in_force(self.store), [])
         with self.assertRaises(Refused): rules.retire(self.store, rid)
         h = rules.history(self.store, rid)
@@ -168,6 +181,7 @@ class InTheGame(RuleCase):
         self.assertIn("landed", landing.land(self.store)[0])
         self.assertIn("Docs/Rules/lighting.md", sh(self.origin, "git ls-tree -r --name-only main"))
         self.assertEqual([x for x in landing.land(self.store) if "started" in x], [])                         # nothing changed: no batch
+        self.game_test("WallTorchTests.cs", "public void WallTorchesStayInTheirBand() { }\n")
         rules.retire(self.store, rid); self.rule(area="direction", code=None, section=None, text="Copy PoE2 first.", enforced=None)
         landing.land(self.store); pr, files = self.batch_files()
         self.assertEqual(files, ["Docs/Rules/README.md", "Docs/Rules/direction.md"])                          # lighting's page is gone
@@ -196,13 +210,37 @@ class SessionsAndReviews(RuleCase):
 class TheCheck(RuleCase):
     def test_a_rule_and_the_tests_it_names_are_held_together(self):
         """spec: rules 6.1"""
-        os.makedirs(os.path.join(self.game, "Assets", "Tests", "Lighting"))
-        cs = os.path.join(self.game, "Assets", "Tests", "Lighting", "LightTests.cs")
-        with open(cs, "w") as f: f.write("// rule: LT18\npublic void WallTorchesStayInTheirBand() { }\n// rule: LT99\n")
+        self.game_test("LightTests.cs", "// rule: LT19\npublic void CandlesStayUnderThePlayer() { }\n// rule: LT20\npublic void LightsHaveNoShadowMap() { }\n")
         self.rule(); self.rule(code="LT19", enforced="test:CandlesStayUnderThePlayer"); self.rule(code="LT20", enforced="test:LightsHaveNoShadowMap")
-        with open(cs, "a") as f: f.write("public void LightsHaveNoShadowMap() { }\n")
+        cs = os.path.join(self.game, "Assets", "Tests", "Lighting", "LightTests.cs")          # then the tests drift, as a later change may leave them
+        with open(cs, "w") as f: f.write("public void LightsHaveNoShadowMap() { }\n// rule: LT99\n")
         with open(os.path.join(self.game, "Assets", "Tests", "Lighting", "OtherTests.cs"), "w") as f: f.write("// rule: LT20\npublic void SomethingElse() { }\n")
         problems = rulecheck.check(self.store, self.game)
         self.assertEqual(problems, ["LT19 says it is enforced by the test CandlesStayUnderThePlayer, which no test file in the repo defines",
                                     "LT20's test LightsHaveNoShadowMap exists but its file doesn't name the rule (rule: LT20)",
                                     "Assets/Tests/Lighting/LightTests.cs names rule LT99, which is not in force"])
+
+    def test_a_rule_a_test_enforces_is_refused_until_the_test_holds_it_and_kept_while_a_test_names_it(self):
+        """spec: rules 6.2"""
+        for over, said in ((dict(code=None), "has a code (--code)"),
+                           (dict(code="LT19", enforced="test:CandlesStayUnderThePlayer"), "no test file in the game's main defines the test CandlesStayUnderThePlayer"),
+                           (dict(code="LT19"), "defines WallTorchesStayInTheirBand but doesn't name the rule: put rule: LT19 in it first")):
+            with self.assertRaises(Refused) as e: self.rule(**over)
+            self.assertIn(said, str(e.exception), over)
+        self.game_test("CandleTests.cs", "public void CandlesStayUnderThePlayer() { }\n")        # on George's own checkout only: not enough
+        os.makedirs(os.path.join(self.game, "Assets", "Tests", "Lighting"), exist_ok=True)
+        with open(os.path.join(self.game, "Assets", "Tests", "Lighting", "CandleTests.cs"), "w") as f: f.write("// rule: LT19\npublic void CandlesStayUnderThePlayer() { }\n")
+        with self.assertRaises(Refused): self.rule(code="LT19", enforced="test:CandlesStayUnderThePlayer")
+        sh(self.game, "git add -A && git commit -qm marker && git push -q origin main")       # once it is on main, it holds
+        lt19 = self.rule(code="LT19", enforced="test:CandlesStayUnderThePlayer")
+        t = self.task("Light the candles", owner="lighting")                                 # a session's proposal: its own workspace
+        out = self.run_task(t, [{"sh": "board rule propose --area lighting --code LT31 --text 'Lamps cast no shadow.' --why w --enforced test:LampsCastNoShadow"},
+                                {"sh": "printf '// rule: LT31\\npublic void LampsCastNoShadow() { }\\n' > Assets/Tests/Lighting/LampTests.cs"},
+                                {"sh": "board rule propose --area lighting --code LT31 --text 'Lamps cast no shadow.' --why w --enforced test:LampsCastNoShadow"}])
+        said = self.shell_log(out)
+        self.assertEqual([said[0]["code"], said[2]["code"]], [1, 0]); self.assertIn("no test file in this session's workspace defines", said[0]["out"])
+        with self.assertRaises(Refused) as e: rules.retire(self.store, lt19)                  # its test still names it
+        self.assertIn("a test on the game's main still names rule LT19", str(e.exception))
+        with self.assertRaises(Refused): self.rule(code="LT40", enforced="judged", replaces=lt19)     # nor replaced under another code
+        self.game_test("CandleTests.cs", "public void CandlesStayUnderThePlayer() { }\n")
+        rules.retire(self.store, lt19); self.assertEqual(self.row(lt19)["status"], "retired")
