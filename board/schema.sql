@@ -40,6 +40,7 @@ CREATE TABLE tasks (
   pull_request      INT,
   queued_at         DATETIME(6),
   queued_by         VARCHAR(10),
+  kept_out          BOOLEAN      NOT NULL DEFAULT FALSE,
   source            VARCHAR(200),
   created_by        VARCHAR(80)  NOT NULL,
   created_at        DATETIME     NOT NULL,

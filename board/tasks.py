@@ -23,13 +23,14 @@ class Board:
         self.live = live or locks.live           # is a runner alive for this task right now?
         self.tasks = {t["id"]: t for t in store.all(
             "SELECT id, parent_id, origin, page_id, title, owner, status, flag, needs_editor, needs_batch_unity, areas, work, repo, "
-            "orders, priority, started_by, branch, pull_request, queued_at, queued_by, source, created_at, "
+            "orders, priority, started_by, branch, pull_request, queued_at, queued_by, kept_out, source, created_at, "
             "status = 'closed' AND origin = 'review' AND outcome LIKE %s AS not_done FROM tasks ORDER BY created_at, id", landing.NOT_DONE + "%")}
         self.pages = {p["id"]: p for p in store.all("SELECT * FROM pages ORDER BY position, created_at")}
         self.waits: dict[str, list[str]] = {}
         for w in store.all("SELECT task_id, waits_on FROM waits"):
             self.waits.setdefault(w["task_id"], []).append(w["waits_on"])
         self.asking = {q["task_id"] for q in store.all("SELECT task_id FROM questions WHERE state = 'open'")}
+        self.working = {r["task_id"] for r in store.all("SELECT task_id FROM runs WHERE kind = 'work' AND ended_at IS NULL")}
         self.reviews: dict[str, list] = {}         # each task's reviews so far, as how each ended
         for r in store.all("SELECT task_id, ended_as FROM runs WHERE kind = 'review' AND ended_at IS NOT NULL ORDER BY started_at"):
             self.reviews.setdefault(r["task_id"], []).append(r["ended_as"])
@@ -85,9 +86,12 @@ class Board:
     def in_flight(self) -> list[str]:
         """The tasks in flight: started and not yet closed, running or in review, which takes in its fixes, its batch
         and its landing, or done and waiting for its push (flagged not pushed), which keeps its place for board push.
-        A fix is part of its task's flight, not one of its own."""
+        A task whose work run has not ended is in flight however its status has moved meanwhile: asking, or open again
+        once its question is answered, its runner still holds a seat until its session exits. A fix is part of its
+        task's flight, not one of its own."""
         return [i for i, t in self.tasks.items() if t["origin"] != "review" and (
-            t["status"] in ("running", "review") or (t["status"] == "open" and (t["flag"] or "").startswith("not pushed")))]
+            t["status"] in ("running", "review") or i in self.working
+            or (t["status"] == "open" and (t["flag"] or "").startswith("not pushed")))]
 
     def is_fix(self, task_id: str) -> bool:
         """A fix of a task in review: it goes at the queue's head while it is queued."""
@@ -576,7 +580,7 @@ def enqueue(store: Store, task_id: str, by: str = "george") -> None:
     if t["owner"] == "george": raise Refused("%s is George's own to do: it is never queued" % t["id"])
     if t["id"] in board.queue() and (t["queued_by"] == by or t["origin"] == "review"): return    # a fix keeps whom it starts as
     with store.change("queue.add", t["id"], by=by) as (cur, _):
-        cur.execute("UPDATE tasks SET queued_at = COALESCE(queued_at, %s), queued_by = %s WHERE id = %s", (_stamps(1)[0], by, t["id"]))
+        cur.execute("UPDATE tasks SET queued_at = COALESCE(queued_at, %s), queued_by = %s, kept_out = FALSE WHERE id = %s", (_stamps(1)[0], by, t["id"]))
 
 
 def queue(store: Store, target: str) -> list[str]:
@@ -591,18 +595,20 @@ def queue(store: Store, target: str) -> list[str]:
     if not todo: return []
     with store.change("queue.add", None, target=row["id"], tasks=todo, by="george") as (cur, _):
         for i, at in zip(todo, _stamps(len(todo))):
-            cur.execute("UPDATE tasks SET queued_at = COALESCE(queued_at, %s), queued_by = 'george' WHERE id = %s", (at, i))
+            cur.execute("UPDATE tasks SET queued_at = COALESCE(queued_at, %s), queued_by = 'george', kept_out = FALSE WHERE id = %s", (at, i))
     return todo
 
 
 def unqueue(store: Store, target: str) -> list[str]:
-    """board unqueue: take every queued task of a page, or of a task's tree, out of the queue. Returns those taken out."""
+    """board unqueue: take every queued task of a page, or of a task's tree, out of the queue. A review's fix taken out
+    is kept out: it does not join again by itself until board queue puts it back. Returns those taken out."""
     table, row = _target(store, target); board = Board(store)
     ids = board.tree_of(row["id"]) if table == "tasks" else board.on_page(row["id"])
     out = [i for i in ids if board.tasks[i]["queued_at"] is not None]
     if out:
         with store.change("queue.remove", None, target=row["id"], tasks=out) as (cur, _):
-            cur.execute("UPDATE tasks SET queued_at = NULL, queued_by = NULL WHERE id IN (%s)" % ", ".join(["%s"] * len(out)), out)
+            cur.execute("UPDATE tasks SET queued_at = NULL, queued_by = NULL, kept_out = (origin = 'review') WHERE id IN (%s)"
+                        % ", ".join(["%s"] * len(out)), out)
     return out
 
 
@@ -610,17 +616,22 @@ def keep_queue(store: Store) -> dict:
     """Bring the queue in line with standing orders: every ready task whose orders are on joins it, as autopilot's,
     the moment it is ready (an area another task holds does not keep it out); one autopilot queued whose orders are
     now off leaves it, as does any queued task that is no longer open or is now George's own, and a fix whose task is
-    no longer in review. A fix that was taken out does not join again by itself. Returns what joined and what left."""
+    no longer in review. A fix of a task in review joins again whenever it is ready and not in it, whatever the page's
+    orders: after a start that took it out and a question since answered, say. Only one board unqueue took out stays
+    out by itself. Returns what joined and what left."""
     board = Board(store)
-    joins = sorted((i for i, t in board.tasks.items() if t["queued_at"] is None and t["origin"] != "review" and _queueable(board, i)
-                    and board.autopilot_may(i)), key=lambda i: (board.line(i), board.tasks[i]["created_at"], i))
+    joins = sorted((i for i, t in board.tasks.items() if t["queued_at"] is None and _queueable(board, i)
+                    and (board.autopilot_may(i) if t["origin"] != "review" else not t["kept_out"])),
+                   key=lambda i: (board.line(i), board.tasks[i]["created_at"], i))
     leaves = [i for i, t in board.tasks.items() if t["queued_at"] is not None and (
         t["status"] != "open" or t["owner"] == "george" or (t["origin"] == "review" and not board.is_fix(i))
         or (t["queued_by"] == "autopilot" and t["origin"] != "review" and not board.autopilot_may(i)))]
     if joins or leaves:
         with store.change("queue.keep", None, joined=joins, left=leaves) as (cur, _):
             for i, at in zip(joins, _stamps(len(joins))):
-                cur.execute("UPDATE tasks SET queued_at = %s, queued_by = 'autopilot' WHERE id = %s AND queued_at IS NULL", (at, i))
+                fix = board.tasks[i]["origin"] == "review"     # a fix as whoever started the task it fixes, as a review files it
+                by = (board.tasks[board.tasks[i]["parent_id"]]["started_by"] or "george") if fix else "autopilot"
+                cur.execute("UPDATE tasks SET queued_at = %s, queued_by = %s WHERE id = %s AND queued_at IS NULL", (at, by, i))
             if leaves:
                 cur.execute("UPDATE tasks SET queued_at = NULL, queued_by = NULL WHERE id IN (%s)" % ", ".join(["%s"] * len(leaves)), leaves)
     return {"joined": joins, "left": leaves}

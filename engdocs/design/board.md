@@ -268,18 +268,20 @@ and its open question in context.
 
 Two limits, kept apart (`adr/0023`). Seats limit the sessions running at once; a review holds none. The
 work-in-progress limit, a setting that is the number of seats unless George sets one, caps the tasks in flight:
-running or in review, through fixes, batch and landing, or waiting for its push. The limit holds every start, in the
+running or in review, through fixes, batch and landing, or waiting for its push; a task whose session has not yet
+ended counts however its status has moved. The limit holds every start, in the
 queue or in a terminal. A task waits for both in **one queue**, kept in the store. Its order: the fix tasks of tasks
 in flight, queued as each review files them, oldest first; then the other queued tasks by priority line, then by when
 they were queued. A queued task whose needs are busy, an area among them, is passed over, and the next one starts.
 The runner a pass starts claims its task only while the task still holds its place in the queue.
 
-**One pass** starts tasks from it, while a seat is free and the limit allows; a fix is part of its task's flight.
+**One pass** starts tasks from it, while a seat is free and the limit allows, reading the queue afresh before each
+start; a fix is part of its task's flight.
 Autopilot's timer runs it, as do the review that files a fix, the landing pass, `board start` and `board queue`.
 Each pass first brings the queue in line with standing orders: every ready task whose orders are copy or design joins
 it, as autopilot's, as soon as it is ready; switched off, every task of it still waiting leaves, whoever queued it.
 `board queue <page|task>` is the one-off fling of a page or tree; `board unqueue` takes it back, a review's fix
-included. A task George owns is never queued. What autopilot queued
+included, and a fix it took out stays out until queued again; any other ready fix of a task in review rejoins. A task George owns is never queued. What autopilot queued
 starts only while the autopilot setting is on; `board autopilot off` and the pause setting stop it at once. It also
 stops when the day's spend cap is reached.
 

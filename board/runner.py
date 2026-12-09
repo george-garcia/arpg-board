@@ -46,7 +46,7 @@ def _within_wip(limit: int, board, task: dict) -> None:
     """Refuse a new task while the work-in-progress limit is reached, however it is started. A fix is part of its
     task's flight, and is never held by the limit."""
     if task["origin"] == "review": return
-    flying = len(board.in_flight())
+    flying = len([i for i in board.in_flight() if i != task["id"]])     # its own run, recorded by the claim, is not counted against it
     if flying >= limit:
         raise Refused("%s can't start: the work-in-progress limit is reached: %d of %d tasks are in flight. Without --here "
                       "board start queues it" % (task["id"], flying, limit))
@@ -381,6 +381,21 @@ def queue_view(store: Store, board=None) -> list[dict]:
     return out
 
 
+def _next(store: Store, board, limit: int, tried: set) -> str | None:
+    """The first task of the queue as it stands now that may start, one not tried already in this pass; None when
+    none may. The fixes come first, and while the work-in-progress limit is reached nothing after them may start."""
+    full = len(board.in_flight()) >= limit; auto = None
+    for tid in board.queue():
+        t = board.tasks[tid]; fix = t["origin"] == "review"
+        if not fix and full: return None
+        if tid in tried or _held(board, tid): continue
+        if not fix and t["queued_by"] == "autopilot":
+            if auto is None: auto = records.setting(store, "autopilot") == "on"
+            if not auto: continue
+        return tid
+    return None
+
+
 def dispatch(store: Store) -> list[dict]:
     """One pass of the queue, the one place a task is started from it (design document, 5.6). First the queue is
     brought in line with standing orders; then, while a seat is free, the queue's tasks are started in its order, a
@@ -394,15 +409,13 @@ def dispatch(store: Store) -> list[dict]:
     if mine is None: return []                     # another pass is starting tasks now
     try:
         tasks.keep_queue(store)
-        board = tasks.Board(store); seats = int(records.setting(store, "seats")); limit = wip_limit(store); did = []
-        for tid in board.queue():
-            if not _seat_free(seats): break
-            t = board.tasks[tid]; fix = t["origin"] == "review"
-            if not fix and len(tasks.Board(store).in_flight()) >= limit: break      # the fixes come first: nothing after them may start
-            if not fix and t["queued_by"] == "autopilot" and records.setting(store, "autopilot") != "on": continue
-            fresh = tasks.Board(store)             # read afresh: a task started earlier in this pass may now hold an area
-            if tid not in fresh.queue() or _held(fresh, tid): continue
-            by = _by(fresh, tid); place = str(fresh.tasks[tid]["queued_at"])     # its place: the runner claims it only while it holds it
+        seats = int(records.setting(store, "seats")); limit = wip_limit(store); did = []; tried = set()
+        while _seat_free(seats):
+            board = tasks.Board(store)             # read afresh each time: a fix filed meanwhile is at the head now, a task started may hold an area
+            tid = _next(store, board, limit, tried)
+            if tid is None: break
+            tried.add(tid); t = board.tasks[tid]; fix = t["origin"] == "review"
+            by = _by(board, tid); place = str(t["queued_at"])     # its place: the runner claims it only while it holds it
             try:
                 preflight(store, tid, by)
                 if mode == "inline": start(store, tid, by, queued=place); lines = ["started %s" % tid]

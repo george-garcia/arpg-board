@@ -3,9 +3,10 @@ Spec: docs/reference/specs/runner.md, section 8. Each start goes to a stand-in b
 task's lock and a seat until the test lets it go, as a real one holds them until its session ends."""
 import contextlib, io, os
 
-from board import cli, locks, records, runner, tasks
+from board import cli, locks, questions, records, runner, tasks
 from board.store import Refused
 from tests.support import RunnerCase
+from tests.test_questions import GOOD, TITLE
 
 
 class QueueCase(RunnerCase):
@@ -21,6 +22,8 @@ class QueueCase(RunnerCase):
                 cur.execute("UPDATE tasks SET status = 'running', started_by = %s, queued_at = NULL, queued_by = NULL "
                             "WHERE id = %s AND status = 'open' AND queued_at = %s", (by, tid, queued))
                 claimed = cur.rowcount == 1
+                if claimed: cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at) VALUES (%s, %s, 'work', 'qa', %s, NOW())",
+                                        ("run-%s-%d" % (tid, len(self.launched)), tid, by))
             if not claimed:
                 for l in self.held.pop(tid): l.release()
                 return ["making the workspace", "refused: %s was taken out of the queue while its workspace was made: it does not start" % tid]
@@ -30,10 +33,12 @@ class QueueCase(RunnerCase):
         self.addCleanup(lambda: [l.release() for ls in self.held.values() for l in ls if l])
 
     def ends(self, tid, status="review"):
-        """Its runner ends: the seat is free, and the task is where its session left it."""
+        """Its runner ends: the seat is free, its run is over, and the task is where its session left it (status None:
+        where it is already)."""
         for l in self.held.pop(tid): l.release()
         with self.store.change("test.end", tid) as (cur, _):
-            cur.execute("UPDATE tasks SET status = %s, outcome = 'Done.', closed_at = IF(%s = 'closed', NOW(), NULL) WHERE id = %s", (status, status, tid))
+            cur.execute("UPDATE runs SET ended_at = NOW() WHERE task_id = %s AND ended_at IS NULL", (tid,))
+            if status is not None: cur.execute("UPDATE tasks SET status = %s, outcome = 'Done.', closed_at = IF(%s = 'closed', NOW(), NULL) WHERE id = %s", (status, status, tid))
 
     def run_(self, *argv):
         out, err = io.StringIO(), io.StringIO()
@@ -281,3 +286,56 @@ class WhatTheQueueHolds(QueueCase):
         self.assertEqual(self.queue(), [])
         seat.release(); self.assertEqual(runner.dispatch(self.store), [])
         self.assertIsNone(tasks.get(self.store, fix)["queued_at"]); self.assertEqual(self.launched, [first])
+
+
+class WhatTheQueueHoldsStill(QueueCase):
+    def test_a_task_that_asked_stays_in_flight_until_its_run_ends(self):
+        """spec: runner 8.1"""
+        records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "1")
+        a = self.task("Asks"); b = self.task("Waits")
+        self.run_("start", a); self.assertEqual(self.launched, [a])
+        q = questions.ask(self.store, a, TITLE, GOOD)                              # its session asks; its runner holds a seat still
+        self.assertEqual(tasks.Board(self.store).in_flight(), [a])
+        code, out, _ = self.run_("start", b)
+        self.assertIn("%s is queued, 1 of 1: the work-in-progress limit is reached: 1 of 1 tasks are in flight" % b, out)
+        questions.answer(self.store, q, "Stop at the wall.")                       # answered before its session exits: open again, still in flight
+        self.assertEqual(runner.dispatch(self.store), []); self.assertEqual(self.launched, [a])
+        self.ends(a, None)                                                         # its run ends: it is out of flight
+        self.assertEqual(tasks.Board(self.store).in_flight(), [])
+        self.assertEqual(runner.started(runner.dispatch(self.store)), ["%s started from the queue: Waits" % b])
+
+    def test_a_fix_filed_while_a_pass_makes_a_workspace_takes_the_next_seat(self):
+        """spec: runner 8.2"""
+        records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "3")
+        first = self.task("Reviewed"); self.run_("start", first); self.ends(first)
+        held = [locks.take_seat(2, task="t-else"), locks.take_seat(2, task="t-else2")]
+        a = self.task("A"); b = self.task("B"); self.run_("start", a); self.run_("start", b)
+        self.assertEqual(self.queue(), [a, b])
+        for l in held: l.release()
+        fix = []
+        def preparing(tid):                        # the review files its fix now; its own pass finds this one running and does nothing
+            if tid == a: fix.append(self.fix_of(first)); self.assertEqual(runner.dispatch(self.store), [])
+        self.preparing = preparing
+        did = runner.started(runner.dispatch(self.store))
+        self.assertEqual(did, ["%s started from the queue: A" % a, "%s started on its own: it fixes what was sent back on %s" % (fix[0], first)])
+        self.assertEqual(self.queue(), [b])
+
+    def test_a_fix_that_asked_and_was_answered_joins_the_queue_again(self):
+        """spec: runner 8.4; spec: reviews 2.10"""
+        records.set_setting(self.store, "seats", "1"); records.set_setting(self.store, "wip_limit", "3")
+        records.set_setting(self.store, "autopilot", "on")
+        page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
+        first = self.task("Reviewed", page=page); runner.dispatch(self.store); self.assertEqual(self.launched, [first]); self.ends(first)
+        fix = self.fix_of(first)
+        self.assertEqual(runner.started(runner.dispatch(self.store)), ["%s started on its own: it fixes what was sent back on %s" % (fix, first)])
+        q = questions.ask(self.store, fix, TITLE, GOOD); self.ends(fix, None)     # its session asks and exits
+        self.assertEqual(self.queue(), [])
+        questions.answer(self.store, q, "Stop at the wall.")
+        self.assertEqual(runner.started(runner.dispatch(self.store)), ["%s started on its own: it fixes what was sent back on %s" % (fix, first)])
+        self.assertEqual(self.launched, [first, fix, fix])
+        q = questions.ask(self.store, fix, TITLE, GOOD); self.ends(fix, None)
+        questions.answer(self.store, q, "Cancel the pull."); tasks.keep_queue(self.store); self.assertEqual(self.queue(), [fix])
+        self.run_("unqueue", fix); self.assertEqual(self.queue(), [])          # board unqueue takes it out: it stays out
+        self.assertEqual(runner.dispatch(self.store), []); self.assertEqual(self.queue(), [])
+        self.assertIn("%s started on its own" % fix, self.run_("queue", fix)[1])     # board queue puts it back, and its pass starts it
+        self.assertEqual(self.launched, [first, fix, fix, fix])

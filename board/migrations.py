@@ -52,6 +52,7 @@ MIGRATIONS = [
     (7, "a task waits in the queue for a seat", [
         "ALTER TABLE tasks ADD COLUMN queued_at DATETIME(6)",
         "ALTER TABLE tasks ADD COLUMN queued_by VARCHAR(10)",
+        "ALTER TABLE tasks ADD COLUMN kept_out BOOLEAN NOT NULL DEFAULT FALSE",
         "ALTER TABLE tasks ADD CONSTRAINT task_queued_by CHECK ((queued_at IS NULL AND queued_by IS NULL) OR "
         "(queued_at IS NOT NULL AND queued_by IN ('george', 'autopilot')))",
         # the open fixes of tasks in review are in the queue already, at its head, as whoever started the task they fix

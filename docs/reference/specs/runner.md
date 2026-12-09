@@ -133,13 +133,14 @@ task is decided by the runner, after the session has exited.
 - 8.1 Seats limit how many sessions run at once, and a review holds none. The `wip_limit` setting, the number of
   seats unless George sets a number, limits how many tasks are in flight: started and not yet closed, running or in
   review, which takes in its fixes, its batch and its landing, or done and flagged not pushed, waiting for `board
-  push`. While that many are in flight no new task starts, though a seat is free: not from the queue, and not by
+  push`; a task whose work run has not ended is in flight whatever its status, asking or answered, until the run
+  ends. While that many are in flight no new task starts, though a seat is free: not from the queue, and not by
   `board start --here`, which is refused; the claim that makes a task running counts them again, one claim at a time.
   A fix of a task in flight is part of that task's flight and is not held by it.
 - 8.2 The queue is kept in the store. Its order is: the queued fix tasks of tasks in review, oldest first, each
   queued as the review files it; then the other queued tasks, by priority line read as store 4.2 says, then by when
   each was queued. A task owned by george is in neither, and leaves the queue when it is given to him. A pass starts them in that
-  order while a seat is free. One that can't start now (it is not ready, or its Unity Editor, batch Unity, folder or
+  order while a seat is free, reading the queue afresh before each start, so a fix filed meanwhile goes first. One that can't start now (it is not ready, or its Unity Editor, batch Unity, folder or
   area is busy) is passed over, and the next one starts.
 - 8.3 `board start` without `--here` puts the task in the queue and runs a pass at once. The task starts now when it
   is the next that can; otherwise it stays queued and the command says its place and why it waits. An area another
@@ -148,7 +149,9 @@ task is decided by the runner, after the session has exited.
   queue while its workspace is made, it does not start.
 - 8.4 `board queue <page|task>` queues every ready task of the page, or of the task's tree, in priority order, as
   George's; a fix of a task in review that was taken out goes back to the queue's head. `board unqueue <page|task>`
-  takes every queued task of the page or tree out, fixes too; a fix taken out does not join again by itself. A task
+  takes every queued task of the page or tree out, fixes too; a fix it took out does not join again by itself. Any
+  other fix of a task in review joins again whenever it is ready and not queued, as after its start and a question
+  since answered. A task
   owned by george is never queued: `board queue` on one is refused.
 - 8.5 A page or tree whose standing orders are copy or design keeps its ready tasks in the queue: each pass, and each
   change of orders, queues as autopilot's every ready one not queued yet, while others still wait. Switching its
