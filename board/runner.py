@@ -127,6 +127,7 @@ def _claim(store: Store, task: dict, run: dict, role_name: str, folder: str, bra
         now_board = tasks.Board(_Reading(cur))     # the board as this claim's own transaction sees it
         why = now_board.not_ready(task["id"])      # flagged, asked about or made to wait while its workspace was made: it does not start
         if why: raise Refused("%s can't start: %s" % (task["id"], "; ".join(why)))
+        if (why := usage.held(_Reading(cur))): raise Refused("%s can't start: %s, since its workspace began to be made" % (task["id"], why))
         if by == "autopilot" and task["origin"] != "review":      # switched off while the workspace was made: it starts nothing
             why = autopilot_stopped(_Reading(cur))         # switched off, or the day's cap reached, meanwhile
             if why: raise Refused("autopilot may not start %s: %s while its workspace was made" % (task["id"], why))
@@ -192,7 +193,7 @@ def follow(store: Store, run: dict) -> dict:
         if threading.current_thread() is threading.main_thread():
             for s in (signal.SIGTERM, signal.SIGINT, signal.SIGUSR1): old[s] = signal.signal(s, end_session)
         if _usage_asked.is_set(): end_session(signal.SIGUSR1)     # told while its workspace was made
-        checked = time.time()
+        checked = 0                                # looked at with its first output, then every USAGE_CHECK seconds
         try:
             for line in proc.stdout:
                 log.write(line); log.flush()
@@ -204,7 +205,9 @@ def follow(store: Store, run: dict) -> dict:
                     size = (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0)
                     if size:
                         seen["peak"] = max(seen["peak"], size); _usage(run, size)
-                    if ev.get("error") == "rate_limit": seen["refused"] = seen["refused"] or {}
+                    limit = (ev.get("apiErrorParams") or {}).get("rate_limit_info") or {}
+                    if ev.get("error") == "rate_limit" and (ev.get("apiError") == "usage_limit_reached" or limit.get("status") == "rejected"):
+                        seen["refused"] = seen["refused"] or limit       # the plan's refusal, not a short throttle Claude Code retries
                 elif ev.get("type") == "result":
                     seen["result"] = ev
                 elif ev.get("type") == "rate_limit_event":          # the plan's usage, as of this session's last call
@@ -230,7 +233,7 @@ def _refused(store: Store, run: dict, seen: dict) -> bool:
     conversation. A refusal is kept as the latest reading, so the usage stop holds."""
     r = seen["result"] or {}
     info = seen["refused"]
-    if info is None and (r.get("api_error") == "usage_limit_reached" or r.get("api_error_status") == 429): info = {}
+    if info is None and r.get("api_error") == "usage_limit_reached": info = {}      # a bare 429 is a throttle, not the plan's limit
     if info is None and (not r or r.get("is_error")): info = session.refusal(run["folder"], run.get("session") or run["id"])
     if info is None: return False
     usage.record(store, usage.reading(info, refused=True), run["task"], run["id"])
@@ -280,9 +283,9 @@ def finish(store: Store, run: dict, seen: dict) -> dict:
     else:
         out["ended"] = "badly"; sets = {"status": "open", "flag": "ended badly: %s" % _why_badly(seen)}
     if sets.get("flag"): out["flag"] = sets["flag"]
-    if cost is not None and run.get("resumed"):    # a resumed session's cost takes in what it cost before
-        before = store.one("SELECT COALESCE(SUM(cost_usd), 0) AS c FROM runs WHERE (session = %s OR id = %s) AND id <> %s", run["session"], run["session"], run["id"])["c"]
-        cost = max(0.0, float(cost) - float(before))
+    if cost is not None and run.get("resumed"):    # a resumed session's total takes in what its earlier runs cost: counted once
+        before = float(store.one("SELECT COALESCE(SUM(cost_usd), 0) AS c FROM runs WHERE (session = %s OR id = %s) AND id <> %s", run["session"], run["session"], run["id"])["c"])
+        if float(cost) >= before: cost = float(cost) - before
     was = ("running", "open") if out["ended"] in ("done", "split") else ("running",)    # an answer mid-session leaves it open
     _end(store, run["id"], task["id"], out["ended"], seen["peak"], cost, sets, was, commit=out.get("commit"))
     if out["ended"] == "usage":                    # back in the queue ahead of what was queued after it started, as whoever started it
@@ -334,8 +337,10 @@ def start(store: Store, task_id: str, by: str = "george", say=lambda text: None,
                 except Exception: pass             # the next editor task's start does it instead
     finally:
         for l in held: l.release()
-        if usr1 is not None: signal.signal(signal.SIGUSR1, usr1)
-    if out.get("review"): reviews.begin(store, out["review"])     # pushed work, or a fix round ended: the review takes the task's lock itself
+    try:
+        if out.get("review"): reviews.begin(store, out["review"])     # pushed work, or a fix round ended: the review takes the task's lock itself
+    finally:
+        if usr1 is not None: signal.signal(signal.SIGUSR1, usr1 if usr1 not in (signal.SIG_DFL, None) else signal.SIG_IGN)   # a late usage signal ends nothing
     return out
 
 

@@ -1,7 +1,7 @@
 """The board's commands. Every button on the board's page runs one of these; so does every script."""
 from __future__ import annotations
 
-import argparse, json, os, subprocess, sys, uuid
+import argparse, json, os, signal, subprocess, sys, threading, uuid
 
 from board import context, importer, landing, locks, migrations, reviews, questions, records, roster, runlog, runner, session, tasks, tree, usage, workspace
 from board.store import Refused, Store
@@ -272,7 +272,7 @@ def c_docs(s, a): print(reference(), end="")
 
 
 def _ended(out) -> str:
-    words = {"done": "done", "split": "split", "asking": "asking George", "badly": "badly", "stopped": "stopped"}[out["ended"]]
+    words = {"done": "done", "split": "split", "asking": "asking George", "badly": "badly", "stopped": "stopped", "usage": "paused for usage; it resumes its own session after the reset"}[out["ended"]]
     bits = ["%s ended: %s" % (out["task"], words)]
     if out.get("pull_request"): bits.append("pull request %d" % out["pull_request"])
     if out.get("flag"): bits.append("flagged: " + out["flag"])
@@ -312,7 +312,7 @@ def c_status(s, a):
     for name, h in (("Unity Editor", st["editor"]), ("Batch Unity", st["batch_unity"])):
         print("%s: %s" % (name, "held by " + h.get("task", "?") if h else "free"))
     u = usage.view(s)
-    seen = ", ".join("%s %d%% (resets %s)" % (w["name"], round(w["used"] * 100), w["resets"]) for w in u["windows"] if w["used"] is not None)
+    seen = ", ".join("%s %d%%%s" % (w["name"], round(w["used"] * 100), " (resets %s)" % w["resets"] if w["resets"] else "") for w in u["windows"] if w["used"] is not None)
     print("Usage: %s; the usage stop is %s." % (seen + " as of " + u["seen"] if seen else "no reading yet", "%d%%" % u["stop"] if u["stop"] else "none"))
     if u["stopped"]: print("  Stopped until %s: %s. Nothing starts; each paused task resumes its own session then." % (u["until"], u["stopped"]))
     elif u["trial"]: print("  The window has reset: one session goes first, the rest once it reports usage under the stop.")
@@ -556,6 +556,7 @@ def reference() -> str:
 
 
 def main(argv=None) -> int:
+    if threading.current_thread() is threading.main_thread(): signal.signal(signal.SIGUSR1, signal.SIG_IGN)   # the usage stop's signal (usage.stop_running), late, ends nothing
     p = parser(); a = p.parse_args(argv)
     if not getattr(a, "fn", None): p.print_help(); return 2
     store = Store()

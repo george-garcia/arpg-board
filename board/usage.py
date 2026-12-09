@@ -23,9 +23,8 @@ def _num(v):
 
 
 def _share(v):
-    """A window's share used, 0 to 1. Claude Code gives a fraction; a percentage is read as one."""
-    v = _num(v)
-    return v / 100 if v is not None and v > 1.5 else v
+    """A window's share used, 0 to 1, as Claude Code's stream gives it."""
+    return _num(v)
 
 
 def reading(info: dict, at: float | None = None, refused: bool = False) -> dict:
@@ -41,14 +40,39 @@ def reading(info: dict, at: float | None = None, refused: bool = False) -> dict:
     return {"at": at or time.time(), "windows": windows, "refused": bool(refused), "resets": _num(info.get("resetsAt"))}
 
 
+def _same(a: dict, b: dict) -> bool:
+    """Whether two readings say the same: each window to the whole percent and its reset, and the refusal."""
+    def key(r): return (r["refused"], sorted((n, None if w["used"] is None else round(w["used"] * 100), w["resets"]) for n, w in r["windows"].items()))
+    return key(a) == key(b)
+
+
 def record(store: Store, r: dict, task: str | None = None, run: str | None = None) -> None:
-    """Keep a reading as the board's latest."""
+    """Keep a reading as the board's latest, unless the last one kept says the same. A refusal that names no window
+    or reset takes them from the readings before it, so the stop still knows when the window resets."""
+    last = _merged(store)
+    if r["refused"] and not r["windows"] and last:
+        r = dict(r, windows=last["windows"], resets=r.get("resets") or last.get("resets"))
+    newest = store.one("SELECT details FROM events WHERE kind = 'usage.seen' ORDER BY id DESC LIMIT 1")
+    if newest and newest["details"] and _same(json.loads(newest["details"]), r): return
     with store.change("usage.seen", task, run=run, **r): pass
 
 
+def _merged(store) -> dict | None:
+    """The latest of each window, each as of the reading that last named it, with the newest reading's refusal: a
+    reading that names only some windows leaves the others as they were last read."""
+    rows = store.all("SELECT details FROM events WHERE kind = 'usage.seen' ORDER BY id DESC LIMIT 200")
+    out = None
+    for row in rows:
+        if not row["details"]: continue
+        r = json.loads(row["details"])
+        if out is None: out = {"at": r["at"], "windows": {}, "refused": r["refused"], "resets": r.get("resets")}
+        for name, w in r["windows"].items():
+            if name not in out["windows"]: out["windows"][name] = dict(w, at=r["at"])
+    return out
+
+
 def latest(store) -> dict | None:
-    row = store.one("SELECT details FROM events WHERE kind = 'usage.seen' ORDER BY id DESC LIMIT 1")
-    return json.loads(row["details"]) if row and row["details"] else None
+    return _merged(store)
 
 
 def stop_share(store) -> float | None:
@@ -63,7 +87,7 @@ def _hit(r: dict, stop: float | None) -> tuple[str, float] | None:
         resets = r.get("resets") or max([w["resets"] for w in r["windows"].values() if w["resets"] and w["resets"] > r["at"]] or [0])
         hits.append(("the plan refused: a usage limit is reached", resets + MARGIN if resets else r["at"] + UNKNOWN_WAIT))
     for name, w in r["windows"].items():
-        if stop is not None and w["used"] is not None and w["used"] >= stop and w["resets"] and w["resets"] > r["at"]:
+        if stop is not None and w["used"] is not None and w["used"] >= stop and w["resets"] and w["resets"] > w.get("at", r["at"]):
             hits.append(("the %s window is at %d%%, at or over the usage stop of %d%%" % (name, round(w["used"] * 100), round(stop * 100)), w["resets"] + MARGIN))
     return max(hits, key=lambda h: h[1]) if hits else None
 
@@ -94,9 +118,9 @@ def stop_running(store: Store) -> list[str]:
     """Tell every running task's runner that the usage stop holds: each ends its session as stopped for usage.
     Returns the tasks told."""
     told = []
-    for r in store.all("SELECT task_id FROM runs WHERE kind = 'work' AND ended_at IS NULL"):
+    for r in store.all("SELECT id, task_id FROM runs WHERE kind = 'work' AND ended_at IS NULL"):
         who = locks.holder(locks.task(r["task_id"])) or {}
-        if who.get("what") == "running" and who.get("pid"):
+        if who.get("what") == "running" and who.get("pid") and who.get("run") == r["id"]:     # its runner, still on that run
             try: os.kill(who["pid"], signal.SIGUSR1); told.append(r["task_id"])
             except OSError: pass
     return told

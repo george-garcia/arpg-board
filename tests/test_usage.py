@@ -222,3 +222,61 @@ class AfterTheReset(QueueCase):
         runner.dispatch(self.store); self.assertEqual(self.launched, [a])        # it runs: nothing else goes yet
         usage.record(self.store, usage.reading(info(0.02)))                      # its first reading, under the stop
         runner.dispatch(self.store); self.assertEqual(self.launched, [a, b, c])
+
+
+class TheFindingsOfItsReview(UsageCase):
+    def test_start_here_says_the_task_is_paused_for_usage(self):
+        """spec: runner 9.4"""
+        t = self.task(); self.steps([{"context": 1000}, {"refused": info(1.0, status="rejected")}, {"exit": 1}])
+        code, out, _ = self.run_("start", t, "--here")
+        self.assertEqual(code, 0); self.assertIn("%s ended: paused for usage" % t, out)
+
+    def test_a_resumed_session_that_fails_otherwise_ends_badly_not_on_its_old_refusal(self):
+        """spec: runner 9.2"""
+        t = self.task(); out = self.run_task(t, [{"context": 1000}, {"quiet_refusal": info(1.0, status="rejected")}, {"exit": 1}])
+        self.assertEqual(out["ended"], "usage"); self.under()
+        again = self.run_task(t, [{"context": 1000}, {"exit": 1}])
+        self.assertIn("--resume", self.fake(again)["argv"])
+        self.assertEqual((again["ended"], self.row(t)["flag"].split(":")[0]), ("badly", "ended badly"))
+
+    def test_a_bare_429_is_no_refusal_and_a_refusal_naming_no_window_keeps_the_reset_last_read(self):
+        """spec: runner 9.2"""
+        resets = int(time.time()) + 2 * 86400
+        usage.record(self.store, usage.reading(info(0.5, resets)))
+        t = self.task(); out = self.run_task(t, [{"context": 1000}, {"result": {"is_error": True, "api_error_status": 429}}])
+        self.assertEqual(out["ended"], "badly"); self.assertIsNone(usage.state(self.store)["stopped"])
+        t = self.task("Refused"); out = self.run_task(t, [{"context": 1000}, {"result": {"is_error": True, "api_error": "usage_limit_reached"}}])
+        self.assertEqual(out["ended"], "usage"); self.assertEqual(usage.state(self.store)["until"], resets + usage.MARGIN)
+
+    def test_a_reading_that_names_another_window_does_not_lift_the_stop(self):
+        """spec: runner 9.1, 9.2"""
+        usage.record(self.store, usage.reading(info(0.99)))
+        usage.record(self.store, usage.reading({"status": "allowed", "rateLimitType": "five_hour", "utilization": 0.2, "resetsAt": int(time.time()) + 3600}))
+        s = usage.state(self.store)
+        self.assertIn("the seven_day window is at 99%", s["stopped"]); self.assertEqual(sorted(s["reading"]["windows"]), ["five_hour", "seven_day"])
+
+    def test_the_same_reading_is_kept_once(self):
+        """spec: runner 9.1"""
+        r = info(0.42, int(time.time()) + 3600)
+        for _ in range(3): usage.record(self.store, usage.reading(r))
+        self.assertEqual(self.store.one("SELECT COUNT(*) AS n FROM events WHERE kind = 'usage.seen'")["n"], 1)
+
+    def test_a_start_whose_workspace_was_being_made_when_the_stop_began_does_not_start(self):
+        """spec: runner 9.3"""
+        from unittest import mock
+        from board import workspace
+        real = workspace.prepare
+        def slow(*a, **kw):
+            made = real(*a, **kw); usage.record(self.store, usage.reading(info(0.995))); return made
+        t = self.task()
+        with mock.patch.object(workspace, "prepare", slow):
+            with self.assertRaises(Refused) as e: self.run_task(t, [{"sh": DONE}])
+        self.assertIn("the usage stop holds until", str(e.exception))
+        row = self.row(t); self.assertEqual((row["status"], row["flag"]), ("open", None))
+
+    def test_a_late_stop_signal_ends_no_board_process(self):
+        """spec: runner 9.3"""
+        import signal
+        t = self.task(); self.run_task(t, [{"sh": DONE}])
+        os.kill(os.getpid(), signal.SIGUSR1); time.sleep(0.2)                 # it arrives after the session is over
+        self.assertEqual(self.row(t)["status"], "closed")

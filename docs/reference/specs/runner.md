@@ -178,16 +178,19 @@ task is decided by the runner, after the session has exited.
 
 ## 9. The usage stop
 
-- 9.1 Each usage reading a session's stream carries (Claude Code's `rate_limit_event`) is kept in the store as the
-  board's latest: each usage window's share used and when it resets, and whether the plan refused. `board status`
-  and the page show the latest, with the `usage_stop` setting.
+- 9.1 Each usage reading a session's stream carries (Claude Code's `rate_limit_event`) is kept in the store, unless
+  it says the same as the last one kept: each usage window's share used and when it resets, and whether the plan
+  refused. The board's latest is each window as last read, with the newest reading's refusal. `board status` and
+  the page show it, with the `usage_stop` setting.
 - 9.2 The usage stop holds while the latest reading has a window at or over `usage_stop` percent, or says the plan
   refused, until two minutes after that window resets; a refusal that names no reset holds for an hour after it was
-  read. A refusal is read from the stream, from the session's result (`api_error` usage_limit_reached, or status
-  429), and, when the session ended with neither, from the end of its conversation. With `usage_stop` none only a
-  refusal stops it.
-- 9.3 While the usage stop holds no session starts: no pass starts one, and `board start --here` is refused, saying
-  why; `board start` queues the task and says why it waits. Each pass, and each running session's runner when its
+  read. A refusal is read from the stream (a rejected reading, or a usage-limit error), from the session's result
+  (`api_error` usage_limit_reached), and, when the session ended with neither, from what its own last turn wrote at
+  the end of its conversation; a refusal that names no window keeps the windows last read. A 429 alone is a throttle
+  Claude Code retries, not a refusal. With `usage_stop` none only a refusal stops it.
+- 9.3 While the usage stop holds no session starts: no pass starts one, `board start --here` is refused, saying
+  why, and a start whose workspace was being made when the stop began is refused at its claim; `board start` queues
+  the task and says why it waits. A board process ignores the stop's signal once its session is over. Each pass, and each running session's runner when its
   stream carries a reading or every 30 seconds while it has output, stops every running session, so lowering
   `usage_stop` in Settings stops what runs.
 - 9.4 A session stopped by the usage stop, or refused by the plan, ends as usage. Its task is open and not flagged,
