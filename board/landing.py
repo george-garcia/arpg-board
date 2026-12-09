@@ -58,7 +58,7 @@ def land(store: Store) -> list[str]:
         try:
             repo = workspace.repo_of(store, t)
             pr = json.loads(workspace.git(repo, "pr", "view", str(t["pull_request"]), "--json",
-                                          "state,mergeable,mergeStateStatus,statusCheckRollup,files", tool="gh"))
+                                          "state,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,files", tool="gh"))
         except (workspace.GitFailed, Refused, ValueError) as e:
             did.append("%s: could not ask GitHub about pull request %s (%s)" % (t["id"], t["pull_request"], str(e)[:120])); continue
         checks = ci(pr.get("statusCheckRollup")); own = waits_for_george(t, pr.get("files"))
@@ -73,7 +73,10 @@ def land(store: Store) -> list[str]:
                 continue
             try:
                 if store.one("SELECT status FROM tasks WHERE id = %s", t["id"])["status"] != "review": continue
-                follow = _close(store, t)
+                tip = _tip(repo, t["branch"])     # under the lock: a fix's push is done by now, or has not begun
+                follow = _close(store, t, merged=pr.get("headRefOid") or None, tip=tip)
+            except workspace.GitFailed as e:
+                did.append("%s: pull request %s is merged; the task closes once its branch can be read on GitHub (%s)" % (t["id"], t["pull_request"], str(e)[:120])); continue
             finally: held.release()
             did.append("%s: pull request %s is merged; the task is closed" % (t["id"], t["pull_request"]))
             if follow: did.append("%s: findings were still open when pull request %s merged; they are filed as %s" % (t["id"], t["pull_request"], follow))
@@ -109,14 +112,28 @@ def land(store: Store) -> list[str]:
     return did
 
 
-def _close(store: Store, t: dict) -> str | None:
-    """Close a task whose pull request merged, and its fix tasks, under its lock. Returns the follow-up's id, if any."""
+def _tip(repo: str, branch: str) -> str | None:
+    """The commit the branch points at on GitHub now, or None when GitHub has no such branch."""
+    out = workspace.git(repo, "ls-remote", "origin", "refs/heads/" + branch)
+    return out.split()[0] if out else None
+
+
+def _close(store: Store, t: dict, merged: str | None = None, tip: str | None = None) -> str | None:
+    """Close a task whose pull request merged, and its fix tasks, under its lock. Returns the follow-up's id, if any.
+    merged is the head the pull request merged at, tip the branch's head on GitHub now: when they differ, something
+    was pushed after the merge, and a fix waiting for its review is not in what merged either."""
+    late = bool(merged and tip and tip != merged)
     with store.change("task.landed", t["id"], pull_request=t["pull_request"]) as (cur, d):
         follow = _left_open(store, cur, t)
         cur.execute("UPDATE tasks SET status = 'closed', closed_at = %s WHERE id = %s", (now(), t["id"]))
         cur.execute("UPDATE tasks SET status = 'closed', closed_at = %s, flag = NULL, outcome = %s "      # a fix whose work never landed is not done work
                     "WHERE parent_id = %s AND origin = 'review' AND status NOT IN ('closed', 'review')",
                     (now(), NOT_DONE + "pull request %s was merged before this fix was finished%s." % (t["pull_request"], "; its findings are in " + follow if follow else ""), t["id"]))
+        if late:                                   # pushed after the merge: its commits are on the branch, not in main
+            cur.execute("UPDATE tasks SET status = 'closed', closed_at = %s, flag = NULL, outcome = %s "
+                        "WHERE parent_id = %s AND origin = 'review' AND status = 'review'",
+                        (now(), NOT_DONE + "pull request %s was merged at %s, before this fix was pushed; its commits are on %s and not in main%s."
+                         % (t["pull_request"], merged[:10], t["branch"], "; its findings are in " + follow if follow else ""), t["id"]))
         cur.execute("UPDATE tasks SET status = 'closed', closed_at = %s, flag = NULL, outcome = COALESCE(outcome, %s) "
                     "WHERE parent_id = %s AND origin = 'review' AND status <> 'closed'",
                     (now(), "Its pull request, %s, was merged." % t["pull_request"], t["id"]))
