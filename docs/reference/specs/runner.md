@@ -36,6 +36,13 @@ task is decided by the runner, after the session has exited.
   owner changes while its workspace is being made does not start.
 - 1.9 A pass of autopilot runs every two minutes on a timer: `service/arpg-board-autopilot.timer` starts the unit
   that runs `board autopilot`.
+- 1.10 `board autopilot off` sets the autopilot setting off and starts nothing; from then on autopilot is off as 1.7
+  says, a start of its own still making its workspace refused. `board autopilot on` sets it on and runs a pass at
+  once. `board autopilot` alone runs a pass and leaves the setting as it is.
+- 1.11 While the day_spend_cap setting is a number of dollars, autopilot starts nothing of its own once the runs that
+  ended since this machine's midnight have cost that much or more, recorded as each run's cost; until then it starts
+  as 1.7 says. The cap reached while a start of its own makes its workspace refuses that start at its claim. A
+  review's fix and George's own starts are not held by it. The setting none, the default, sets no cap.
 
 ## 2. Workspaces
 

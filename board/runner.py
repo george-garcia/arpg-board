@@ -7,7 +7,7 @@ Spec: docs/reference/specs/runner.md.
 """
 from __future__ import annotations
 
-import ctypes, json, os, signal, subprocess, sys, threading, time, uuid
+import ctypes, datetime, json, os, signal, subprocess, sys, threading, time, uuid
 
 from board import context, locks, records, reviews, roster, session, tasks, workspace
 from board.store import Refused, Store, now
@@ -27,8 +27,8 @@ def preflight(store: Store, task_id: str, by: str = "george", queueing: bool = F
                       "page on with: board orders <task or page> copy" % task["id"])
     if by == "autopilot" and task["owner"] == "george":                   # George's own work, whatever its orders or priority
         raise Refused("autopilot never starts %s: it is George's own to do" % task["id"])
-    if by == "autopilot" and task["origin"] != "review" and records.setting(store, "autopilot") != "on":
-        raise Refused("autopilot may not start %s: autopilot is off in settings" % task["id"])
+    if by == "autopilot" and task["origin"] != "review" and (why := autopilot_stopped(store)):
+        raise Refused("autopilot may not start %s: %s" % (task["id"], why))
     why = board.not_ready(task["id"], areas=not queueing)
     if why: raise Refused("%s can't start: %s" % (task["id"], "; ".join(why)))
     if not queueing: _within_wip(wip_limit(store), board, task)
@@ -115,8 +115,8 @@ def _claim(store: Store, task: dict, run: dict, role_name: str, folder: str, bra
         why = now_board.not_ready(task["id"])      # flagged, asked about or made to wait while its workspace was made: it does not start
         if why: raise Refused("%s can't start: %s" % (task["id"], "; ".join(why)))
         if by == "autopilot" and task["origin"] != "review":      # switched off while the workspace was made: it starts nothing
-            cur.execute("SELECT value FROM settings WHERE name = 'autopilot'")
-            if (cur.fetchone() or {}).get("value") != "on": raise Refused("autopilot may not start %s: autopilot was switched off" % task["id"])
+            why = autopilot_stopped(_Reading(cur))         # switched off, or the day's cap reached, meanwhile
+            if why: raise Refused("autopilot may not start %s: %s while its workspace was made" % (task["id"], why))
             if not now_board.autopilot_may(task["id"]):     # its orders switched off meanwhile: it does not start
                 raise Refused("autopilot may not start %s: its standing orders were switched off while its workspace was made" % task["id"])
         _within_wip(limit, now_board, task)        # counted as this claim sees the board: a start elsewhere meanwhile counts
@@ -134,6 +134,8 @@ class _Reading:
     def __init__(self, cur): self.cur = cur
     def all(self, sql, *args) -> list[dict]:
         self.cur.execute(sql, args); return list(self.cur.fetchall())
+    def one(self, sql, *args) -> dict | None:
+        self.cur.execute(sql, args); return self.cur.fetchone()
 
 
 def _usage(run: dict, context_now: int) -> None:
@@ -379,12 +381,34 @@ def _by(board, tid: str) -> str:
     return (board.tasks[t["parent_id"]]["started_by"] or "george") if t["origin"] == "review" else t["queued_by"]
 
 
+def day_start(now: datetime.datetime | None = None) -> datetime.datetime:
+    """When today began, by this machine's clock, as the store keeps times: in UTC. Midnight is made in local time
+    first and given its own offset, which on a day the clocks change is not the offset of now."""
+    midnight = (now or datetime.datetime.now()).replace(hour=0, minute=0, second=0, microsecond=0)
+    return midnight.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+
+
+def spent_today(store) -> float:
+    """What the runs that ended today cost, in dollars: every kind of run, whoever started it."""
+    row = store.one("SELECT COALESCE(SUM(cost_usd), 0) AS spent FROM runs WHERE ended_at >= %s", day_start())
+    return float(row["spent"])
+
+
+def autopilot_stopped(store) -> str | None:
+    """Why autopilot may start nothing of its own now: switched off, or the day's spend cap reached. None when it may."""
+    if records.setting(store, "autopilot") != "on": return "autopilot is off in settings"
+    cap = records.setting(store, "day_spend_cap")
+    if cap != "none" and (spent := spent_today(store)) >= float(cap):
+        return "the day's spend cap is reached: $%.2f spent today of $%s" % (spent, cap)
+    return None
+
+
 def queue_view(store: Store, board=None) -> list[dict]:
     """The queue in order, each with whom it starts as and why it is passed over now, if it is."""
-    board = board or tasks.Board(store); auto = records.setting(store, "autopilot") == "on"; out = []
+    board = board or tasks.Board(store); stopped = autopilot_stopped(store); out = []
     for tid in board.queue():
         t = board.tasks[tid]; fix = t["origin"] == "review"; held = _held(board, tid)
-        if not held and not fix and t["queued_by"] == "autopilot" and not auto: held = "autopilot is off in settings"
+        if not held and not fix and t["queued_by"] == "autopilot" and stopped: held = stopped
         out.append({"task": tid, "title": t["title"], "kind": "fix" if fix else t["queued_by"], "by": _by(board, tid),
                     "fixes": t["parent_id"] if fix else None, "priority": board.inherited(tid, "priority"), "held": held})
     return out
@@ -400,7 +424,7 @@ def _next(store: Store, board, limit: int, tried: set) -> str | None:
         if not fix and full and tid not in flying: continue      # a task that asked resumes in the place it holds
         if tid in tried or _held(board, tid): continue
         if not fix and t["queued_by"] == "autopilot":
-            if auto is None: auto = records.setting(store, "autopilot") == "on"
+            if auto is None: auto = autopilot_stopped(store) is None
             if not auto: continue
         return tid
     return None
@@ -412,7 +436,7 @@ def dispatch(store: Store) -> list[dict]:
     task whose needs are busy passed over. A run whose runner is gone is ended first, as board watch ends it, so it
     holds no place in flight. A new task starts only while fewer than the work-in-progress limit are in
     flight; a fix of a task in flight is part of that task's flight. A task autopilot queued starts only while the
-    autopilot setting is on. With BOARD_STARTS=off it starts nothing; while another pass runs, this one does nothing.
+    autopilot setting is on and the day's runs have cost less than the day's spend cap. With BOARD_STARTS=off it starts nothing; while another pass runs, this one does nothing.
     Returns each start tried: {task, lines} for one started, {task, refused} for one refused."""
     mode = os.environ.get("BOARD_STARTS", "unit")
     if mode == "off": return []

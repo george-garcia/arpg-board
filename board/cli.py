@@ -384,8 +384,14 @@ def c_tidy(s, a):
 def c_push(s, a): print("Pushed. %s is in review, pull request %d." % (a.task, runner.push(s, a.task)))
 
 def c_autopilot(s, a):
+    if a.switch:
+        records.set_setting(s, "autopilot", a.switch)
+        if a.switch == "off": print("Autopilot is off: it starts nothing more of its own, and a start of its own still making its workspace is refused."); return
+        print("Autopilot is on.")
+    why = runner.autopilot_stopped(s)
     if records.setting(s, "autopilot") != "on":
-        print("Autopilot is off: what standing orders queue waits. Switch it on with: board settings autopilot on")
+        print("Autopilot is off: what standing orders queue waits. Switch it on with: board autopilot on")
+    elif why: print("Autopilot starts nothing of its own: %s. Raise it with: board settings day_spend_cap <dollars>" % why)
     did = runner.started(runner.dispatch(s))
     print("\n".join(did) if did else "Nothing to start.")
 
@@ -516,7 +522,8 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("tidy", c_tidy, "Remove the workspaces of closed tasks whose work is safe on GitHub. Anything else is kept, with the reason.")
     c.add_argument("--dry-run", action="store_true", help="say what would be removed and remove nothing")
     c = cmd("push", c_push, "Push a finished task's branch and open its pull request, when the runner could not."); c.add_argument("task")
-    cmd("autopilot", c_autopilot, "One pass of the queue: queue the ready tasks whose standing orders are on, then, while a seat is free and fewer tasks than the work-in-progress limit are in flight, start the queue's tasks in order, passing over one whose needs are busy. A review's fixes go first. Never a task George owns.")
+    c = cmd("autopilot", c_autopilot, "One pass of the queue: queue the ready tasks whose standing orders are on, then, while a seat is free and fewer tasks than the work-in-progress limit are in flight, start the queue's tasks in order, passing over one whose needs are busy. A review's fixes go first. Never a task George owns. What autopilot queued starts only while it is on and the day's runs have cost less than the day_spend_cap setting.")
+    c.add_argument("switch", nargs="?", choices=["on", "off"], help="on switches autopilot on, then runs a pass; off switches it off at once and runs none")
     c = cmd("queue", c_queue, "Queue every ready task of a page, or of a task's tree, in priority order. Each starts when a seat is free and its turn comes. George's own are never queued.")
     c.add_argument("target", help="a page or a task")
     c = cmd("unqueue", c_unqueue, "Take every queued task of a page, or of a task's tree, out of the queue, a review's fix included. One already running carries on.")
