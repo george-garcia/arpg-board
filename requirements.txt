@@ -1,1 +1,2 @@
 PyMySQL==1.2.4
+playwright==1.65.3

@@ -68,8 +68,34 @@ class Showing(PageCase):
         listed = {p["id"]: p for p in self.call("GET", "/api/pages")[1]["pages"]}
         self.assertEqual((listed[page_id]["tasks"], listed[page_id]["open"], listed[other]["tasks"]), (2, 2, 1))
         tasks.done(self.store, child, "Rows in."); tasks.done(self.store, root, "In.")
-        self.assertTrue(self.call("GET", "/api/tree?page=" + page_id)[1]["roots"][0]["all_done"])
+        self.assertTrue(self.call("GET", "/api/tree?finished=1&page=" + page_id)[1]["roots"][0]["all_done"])
         self.assertEqual(self.call("GET", "/api/tree?page=p-none")[0], 400)
+
+    def test_finished_work_is_hidden_until_asked_for(self):
+        """spec: page 3.7"""
+        new = lambda title, parent: tasks.new(self.store, title, "Body.", "qa", parent=parent)
+        root = self.task("Monsters D3b"); page_id = tasks.get(self.store, root)["page_id"]
+        leaf = new("A finished leaf", root); mid = new("Finished with a finished child", root); low = new("Its child", mid)
+        open_ = new("Still open", root); closed = new("Finished over open work", root); under = new("Open under it", closed)
+        lone = tasks.new(self.store, "A finished root", "Body.", "qa", page=page_id)
+        top = tasks.new(self.store, "A finished tree", "Body.", "qa", page=page_id); bottom = new("Its leaf", top)
+        for t in (leaf, low, mid, closed, lone, bottom, top): tasks.done(self.store, t, "In.")
+        get = lambda q="": self.call("GET", "/api/tree?page=" + page_id + q)[1]
+        ids = lambda n: {c["id"] for c in n["children"]}; kid = lambda n, i: {c["id"]: c for c in n["children"]}[i]
+        d = get(); r = d["roots"][0]
+        self.assertEqual([x["id"] for x in d["roots"]], [root])                       # a tree whose every task is closed is left out
+        self.assertEqual(d["finished"], {"trees": 2, "tasks": 3})
+        self.assertEqual((ids(r), r["finished"]), ({open_, closed}, 3))               # a finished leaf and a finished subtree fold, as +3
+        self.assertEqual(ids(kid(r, closed)), {under})                              # a finished task over open work shows
+        d = get("&finished=1"); r = {x["id"]: x for x in d["roots"]}[root]
+        self.assertEqual({x["id"] for x in d["roots"]}, {root, lone, top}); self.assertEqual(d["finished"], {"trees": 0, "tasks": 0})
+        self.assertEqual((ids(r), r["finished"]), ({leaf, mid, open_, closed}, 0)); self.assertEqual(ids(kid(r, mid)), {low})
+        r = get("&unfold=" + root)["roots"][0]                                           # one fold opened: every task it counted
+        self.assertEqual(ids(r), {leaf, mid, open_, closed}); self.assertEqual((ids(kid(r, mid)), kid(r, mid)["finished"]), ({low}, 0))
+        self.assertEqual(ids(kid(r, open_)), set())
+        d = get("&unfold=" + page_id)
+        self.assertEqual({x["id"] for x in d["roots"]}, {root, lone, top}); tree = {x["id"]: x for x in d["roots"]}[top]; self.assertEqual((ids(tree), tree["finished"]), ({bottom}, 0))
+        self.assertEqual({x["id"]: x for x in d["roots"]}[root]["finished"], 3)          # opening the page's fold opens no task's
 
     def test_needs_you_lists_questions_problems_and_what_only_george_merges(self):
         """spec: page 3.2"""
@@ -132,3 +158,131 @@ class Showing(PageCase):
         self.assertEqual({s["name"] for s in d["settings"]}, set(records.SETTINGS))
         self.assertIn({"name": "lighting", "model": "claude-opus-5-5", "model_own": False, "effort": "high", "effort_own": True}, d["roles"])
         self.assertEqual(self.do("settings", "seats", "2")[1]["code"], 0); self.assertEqual(records.setting(self.store, "seats"), "2")
+
+
+def contrast(fg, bg):
+    """WCAG's contrast ratio of two rgb() colours."""
+    def lum(c):
+        def ch(v): v /= 255; return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+        r, g, b = c; return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+    a, b = sorted((lum(fg), lum(bg)), reverse=True); return (a + 0.05) / (b + 0.05)
+
+
+class InTheBrowser(PageCase):
+    """The page as George uses it, in headless Chromium through Playwright."""
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        from playwright.sync_api import sync_playwright
+        cls.pw = sync_playwright().start(); cls.browser = cls.pw.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close(); cls.pw.stop(); super().tearDownClass()
+
+    def open(self, page_id, width=1280):
+        tab = self.browser.new_page(viewport={"width": width, "height": 900}); self.addCleanup(tab.close)
+        tab.goto("http://127.0.0.1:%d/#v=page:%s" % (self.port, page_id)); tab.wait_for_selector("#main [data-row]")
+        return tab
+
+    def inside(self, tab, sel, box):
+        b = tab.locator(sel).bounding_box()
+        return b["x"] >= box["x"] - 1 and b["y"] >= box["y"] - 1 and b["x"] + b["width"] <= box["x"] + box["width"] + 1 and b["y"] + b["height"] <= box["y"] + box["height"] + 1
+
+    def test_folds_and_show_finished_change_the_drawn_graph(self):
+        """spec: page 3.7"""
+        root = self.task("Monsters D3b"); page_id = tasks.get(self.store, root)["page_id"]
+        mid = tasks.new(self.store, "Finished", "Body.", "qa", parent=root); low = tasks.new(self.store, "Its child", "Body.", "qa", parent=mid)
+        tasks.new(self.store, "Still open", "Body.", "qa", parent=root); lone = tasks.new(self.store, "A finished root", "Body.", "qa", page=page_id)
+        for t in (low, mid, lone): tasks.done(self.store, t, "In.")
+        tab = self.open(page_id); row = lambda t: tab.locator('[data-row="%s"]' % t)
+        self.assertEqual((row(mid).count(), row(low).count(), row(lone).count()), (0, 0, 0))
+        self.assertEqual(tab.locator('[data-unfold="%s"]' % root).inner_text(), "+2 finished")
+        tab.click('[data-unfold="%s"]' % root); row(low).wait_for()                        # one click shows every task the fold counted
+        self.assertEqual(row(mid).count(), 1); self.assertEqual(tab.locator('[data-unfold="%s"]' % mid).count(), 0)
+        tab.click('[data-refold="%s"]' % root); row(low).wait_for(state="detached")
+        tab.check("#showdone"); row(lone).wait_for(); self.assertEqual((row(mid).count(), row(low).count()), (1, 1))
+        tab.uncheck("#showdone"); row(lone).wait_for(state="detached")
+
+    def test_opening_a_fold_keeps_its_card_where_it_was(self):
+        """spec: page 3.7"""
+        root = self.task("A wide root"); page_id = tasks.get(self.store, root)["page_id"]
+        tasks.new(self.store, "Still open", "Body.", "qa", parent=root)
+        done = [tasks.new(self.store, "Done %d" % i, "Body.", "qa", parent=root) for i in range(24)]
+        for t in done: tasks.done(self.store, t, "In.")
+        tab = self.open(page_id, width=1000); view = tab.locator("#canvas").bounding_box(); card = '[data-row="%s"]' % root
+        before = tab.locator(card).bounding_box(); self.assertTrue(self.inside(tab, card, view))
+        tab.click('[data-unfold="%s"]' % root); tab.locator('[data-row="%s"]' % done[-1]).wait_for()
+        self.assertEqual(tab.locator(card).bounding_box(), before); self.assertTrue(self.inside(tab, card, view))
+        tab.click('[data-refold="%s"]' % root); tab.locator('[data-row="%s"]' % done[-1]).wait_for(state="detached")
+        self.assertEqual(tab.locator(card).bounding_box(), before)
+
+    def test_a_fold_opened_while_a_refresh_is_in_flight_is_not_lost(self):
+        """spec: page 3.7"""
+        root = self.task("A wide root"); page_id = tasks.get(self.store, root)["page_id"]
+        tasks.new(self.store, "Still open", "Body.", "qa", parent=root)
+        done = [tasks.new(self.store, "Done %d" % i, "Body.", "qa", parent=root) for i in range(24)]
+        for t in done: tasks.done(self.store, t, "In.")
+        tab = self.open(page_id, width=1000); view = tab.locator("#canvas").bounding_box(); card = '[data-row="%s"]' % root
+        before = tab.locator(card).bounding_box()
+        tab.evaluate("""() => { const f = window.fetch; window.held = [];           // hold the next tree response
+            window.fetch = (u, o) => { const r = f(u, o); if (!String(u).startsWith("/api/tree") || window.fetch.done) return r;
+                window.fetch.done = true; return new Promise(ok => window.held.push(() => ok(r))); }; refresh(false); }""")
+        tab.wait_for_function("() => window.held.length === 1")
+        tab.click('[data-unfold="%s"]' % root); tab.evaluate("window.held[0]()")
+        tab.locator('[data-row="%s"]' % done[-1]).wait_for()
+        self.assertEqual(tab.locator(card).bounding_box(), before); self.assertTrue(self.inside(tab, card, view))
+
+    def test_hiding_finished_work_from_a_finished_card_keeps_the_rest_in_view(self):
+        """spec: page 3.7"""
+        root = self.task("A wide root"); page_id = tasks.get(self.store, root)["page_id"]
+        still = tasks.new(self.store, "Still open", "Body.", "qa", parent=root)
+        done = [tasks.new(self.store, "Done %d" % i, "Body.", "qa", parent=root) for i in range(24)]
+        for t in done: tasks.done(self.store, t, "In.")
+        tab = self.open(page_id, width=1000); view = tab.locator("#canvas").bounding_box()
+        tab.check("#showdone"); tab.locator('[data-row="%s"]' % done[-1]).wait_for()
+        far = max(done, key=lambda t: tab.evaluate("id => state.layout.pos[id].x", t))   # pan to centre the rightmost
+        tab.evaluate("""id => { const cv = $("#canvas"), c = state.cams[state.arg], p = state.layout.pos[id];
+            c.x = cv.clientWidth / 2 - (p.x + CARD_W / 2) * c.s; c.y = cv.clientHeight / 2 - (p.y + CARD_H / 2) * c.s; camera(); }""", far)
+        self.assertTrue(self.inside(tab, '[data-row="%s"]' % far, view))
+        tab.uncheck("#showdone"); tab.locator('[data-row="%s"]' % far).wait_for(state="detached")
+        self.assertTrue(any(self.inside(tab, '[data-row="%s"]' % t, view) for t in (root, still)))
+
+    def test_fit_shows_the_whole_forest_however_wide(self):
+        """spec: page 3.1"""
+        root = self.task("A wide root"); page_id = tasks.get(self.store, root)["page_id"]
+        kids = [tasks.new(self.store, "Child %d" % i, "Body.", "qa", parent=root) for i in range(24)]
+        tab = self.open(page_id, width=1000); view = tab.locator("#canvas").bounding_box()
+        self.assertFalse(all(self.inside(tab, '[data-row="%s"]' % k, view) for k in kids))   # it opens readable, not as a blur
+        tab.click('[data-zoom="fit"]')
+        for t in [root] + kids: self.assertTrue(self.inside(tab, '[data-row="%s"]' % t, view), t)
+
+    def test_the_keys_move_between_cards_and_open_one(self):
+        """spec: page 3.3"""
+        root = self.task("Monsters D3b"); page_id = tasks.get(self.store, root)["page_id"]
+        child = tasks.new(self.store, "The 22 mod rows", "Body.", "qa", parent=root)
+        tab = self.open(page_id); tab.focus('[data-row="%s"]' % root); tab.keyboard.press("ArrowDown")
+        self.assertEqual(tab.evaluate("document.activeElement.dataset.row"), child)
+        tab.keyboard.press("Enter"); tab.wait_for_selector("#drawer.open h1")
+        self.assertEqual(tab.inner_text("#drawer h1"), "The 22 mod rows")
+
+    def test_a_filtered_out_card_stays_readable_and_its_needs_are_whole(self):
+        """spec: page 3.1"""
+        root = self.task("Monsters D3b"); page_id = tasks.get(self.store, root)["page_id"]
+        other = tasks.new(self.store, "Light the crypt", "Body.", "qa", parent=root, needs=("editor", "batch-unity", "packages"))
+        tasks.done(self.store, tasks.new(self.store, "Done before", "Body.", "qa", parent=other), "In.")     # a fold shares the row
+        tab = self.open(page_id); card = '[data-row="%s"]' % other
+        tab.fill("#filter", "monsters"); tab.wait_for_selector(card + ".fade")
+        rgb = lambda s: tuple(int(float(v)) for v in s[s.index("(") + 1:s.index(")")].split(",")[:3])
+        fg, bg, op = tab.eval_on_selector(card + " .title", "e => [getComputedStyle(e).color, getComputedStyle(e.closest('[data-row]')).backgroundColor, getComputedStyle(e.closest('[data-row]')).opacity]")
+        self.assertEqual(op, "1"); self.assertGreaterEqual(contrast(rgb(fg), rgb(bg)), 4.5)
+        needs = tab.locator(card + " .needs"); self.assertEqual(needs.inner_text(), "needs editor, batch-unity, packages")
+        self.assertLessEqual(tab.eval_on_selector(card + " .needs", "e => e.scrollWidth - e.clientWidth"), 0)
+        self.assertTrue(self.inside(tab, card + " .needs", tab.locator(card).bounding_box()))
+
+    def test_the_page_comes_back_after_a_failed_refresh(self):
+        """spec: page 3.1"""
+        root = self.task("Monsters D3b"); page_id = tasks.get(self.store, root)["page_id"]
+        tab = self.open(page_id)
+        tab.route("**/api/pages", lambda r: r.abort()); tab.evaluate("refresh(false)"); tab.wait_for_selector("text=The board is not reachable")
+        tab.unroute("**/api/pages"); tab.evaluate("refresh(false)"); tab.wait_for_selector('[data-row="%s"]' % root)

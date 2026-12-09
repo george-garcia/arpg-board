@@ -5,66 +5,111 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>arpg-board</title>
 <style>
-:root{--bg:#0f1115;--panel:#161a21;--panel2:#1c212a;--line:#2a313c;--text:#e6e9ef;--dim:#8b93a1;--faint:#5c6573;--done:#4a515c;
---mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 var(--sans)}
-a{color:#8ab4ff;text-decoration:none}a:hover{text-decoration:underline}
-button,select,input,textarea{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:6px}
-button{padding:5px 11px;cursor:pointer}button:hover{border-color:#3c4656;background:#232a35}
-button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,.row:focus-visible,a:focus-visible{outline:2px solid #6aa0ff;outline-offset:1px}
-button.primary{background:#2b5fd9;border-color:#2b5fd9}button.primary:hover{background:#3a6ee6}button.danger{border-color:#7a2f2b;color:#ffb3ad}
-select,input{padding:4px 7px}textarea{width:100%;padding:8px;min-height:90px;resize:vertical}
-.app{display:grid;grid-template-columns:260px 1fr;grid-template-rows:48px 1fr;height:100vh}
-header{grid-column:1/3;display:flex;align-items:center;gap:16px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--panel)}
-header .brand{font-weight:700;letter-spacing:.3px}header .brand span{color:var(--dim);font-weight:400}header .grow{flex:1}
-.meter{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:13px}.dot{width:9px;height:9px;border-radius:50%;background:var(--line);display:inline-block}.dot.on{background:#4c8dff}
-.lock{padding:2px 8px;border-radius:10px;border:1px solid var(--line);font-size:12px;color:var(--dim)}.lock.held{color:var(--text);border-color:#4c8dff}
-nav{border-right:1px solid var(--line);background:var(--panel);overflow:auto;padding:10px 8px}
-nav h3{margin:14px 8px 6px;font-size:11px;letter-spacing:.8px;text-transform:uppercase;color:var(--faint)}
-nav a.item{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;color:var(--text)}nav a.item:hover{background:var(--panel2);text-decoration:none}
-nav a.item.sel{background:#22324f}nav a.item .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.badge{font-size:11px;padding:0 6px;border-radius:9px;background:var(--panel2);color:var(--dim);border:1px solid var(--line)}.badge.hot{background:#3a2240;color:#e9b6f0;border-color:#5b3466}
-main{overflow:auto;padding:18px 22px 60px}
-h1{font-size:19px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 8px}.sub{color:var(--dim);margin-bottom:14px}
-.toolbar{display:flex;gap:14px;align-items:center;margin:10px 0 12px}.toolbar input[type=search]{width:320px}
-.tree{border:1px solid var(--line);border-radius:8px;background:var(--panel)}
-.row{display:flex;align-items:center;gap:8px;padding:5px 10px;border-bottom:1px solid #1f242c;cursor:pointer;min-height:32px}
-.row:hover{background:#1a1f27}.row.sel{background:#1d2a40}.row:last-child{border-bottom:0}
-.row .chev{width:16px;color:var(--faint);text-align:center;flex:none;user-select:none}
-.row .id{font:12px var(--mono);color:var(--faint);flex:none;width:58px}
-.row .title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row.rk-done .title{color:var(--done)}.row.rk-done .id{color:#3e444d}
-.pill{font-size:11.5px;padding:1px 8px;border-radius:10px;white-space:nowrap;flex:none;border:1px solid transparent;max-width:330px;overflow:hidden;text-overflow:ellipsis}
-.k-ready{background:#14301f;color:#7fe0ae;border-color:#1f4a31}.k-active{background:#152544;color:#9cc0ff;border-color:#243d6d}
-.k-asking{background:#3a2c12;color:#f2c674;border-color:#5a4319}.k-problem{background:#3b1716;color:#ffaaa4;border-color:#6a2522}
-.k-you{background:#33203a;color:#e5b3f0;border-color:#57345f}.k-attention{background:#3a2413;color:#f3b57c;border-color:#5c381c}
-.k-review{background:#13303a;color:#97dbe6;border-color:#1f4b58}.k-waiting{background:#20252d;color:#a3abb8;border-color:#2c333d}
-.k-done{background:transparent;color:var(--done);border-color:#2a2f36}
-.chip{font-size:11.5px;color:var(--dim);flex:none}.chip.p{font:600 11px var(--mono);color:#ffcf6b}.chip.p.inh{color:#8f7a4a;font-weight:400}
-.folded{font-size:11.5px;color:var(--faint)}
-.drawer{position:fixed;top:48px;right:0;bottom:0;width:min(660px,96vw);background:var(--panel);border-left:1px solid var(--line);box-shadow:-12px 0 30px #0008;overflow:auto;padding:16px 20px 80px;transform:translateX(105%);transition:transform .16s ease}
-.drawer.open{transform:none}.drawer .close{position:absolute;right:14px;top:12px}
-.kv{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:13px;margin:12px 0}.kv>div:nth-child(odd){color:var(--dim)}
-.actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
-.md{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;overflow-wrap:anywhere}.md p{margin:.45em 0}.md code{font:12.5px var(--mono);background:#0d1014;padding:0 4px;border-radius:4px}
-.md ul{margin:.3em 0;padding-left:20px}.md h4{margin:.7em 0 .3em;font-size:14px}
-.why{color:#f0b3ad;font-size:13px;margin:6px 0;padding-left:20px}
-table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #222831;vertical-align:top}th{color:var(--dim);font-weight:500}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:0 0 12px}.card h3{margin:0 0 6px;font-size:15px}
-.card.q{border-left:3px solid #e0a43a}.card.p{border-left:3px solid #e5534b}.card.m{border-left:3px solid #c678dd}
-.empty{color:var(--dim);padding:30px 0;text-align:center}
-.log{background:#0b0d10;border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:12px/1.5 var(--mono);white-space:pre-wrap;max-height:440px;overflow:auto;color:#c9d1dc}
-.log .tool{color:#79b8ff}.log .sys{color:#8b949e}
-.toasts{position:fixed;left:276px;bottom:14px;display:flex;flex-direction:column;gap:8px;z-index:9;max-width:640px}
-.toast{background:#11161d;border:1px solid var(--line);border-radius:8px;padding:10px 12px;box-shadow:0 6px 24px #000a;font-size:13px}
-.toast .cmd{font:12px var(--mono);color:var(--dim);margin-bottom:4px}.toast pre{margin:0;white-space:pre-wrap;font:12px/1.45 var(--mono);max-height:300px;overflow:auto}.toast.bad{border-color:#6a2522}.toast.bad pre{color:#ffb3ad}
-details summary{cursor:pointer;margin:6px 0}.bar{height:8px;background:#2b5fd9;border-radius:4px}.muted{color:var(--dim)}.mono{font-family:var(--mono);font-size:12.5px}
+/* Ink: a warm, low-glare dark scheme. Stage hues follow Okabe and Ito's colour-blind-safe set, and every stage also
+   carries its own glyph, so no stage is told apart by colour alone. Text is at WCAG AA or better on every surface. */
+:root{--bg:#16181b;--surface:#1c1f23;--raised:#24282d;--sunk:#121416;--tint:#2c3137;--line:#33383e;--line2:#454b53;
+--text:#e8e4dc;--dim:#aba69c;--faint:#9d988e;--link:#8fc6e6;--focus:#e8e4dc;
+--ready:#4cc99e;--active:#6cc0ef;--review:#b4a7f5;--asking:#ead95c;--attention:#f0a54a;--problem:#ff8a70;--you:#eb9ccb;--waiting:#b2ada4;--done:#a29d94;
+--mono:ui-monospace,"JetBrains Mono",SFMono-Regular,Menlo,Consolas,monospace;--sans:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+--r:8px;--shadow:0 1px 0 #0004,0 8px 24px #0005}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline;text-underline-offset:2px}
+button,select,input,textarea{font:inherit;color:var(--text);background:var(--raised);border:1px solid var(--line2);border-radius:6px}
+button{padding:4px 12px;cursor:pointer;transition:background .12s,border-color .12s}button:hover{background:var(--tint);border-color:#5a616a}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+button.primary{background:var(--text);border-color:var(--text);color:var(--bg);font-weight:600}button.primary:hover{background:#fff}
+button.danger{border-color:#8a4a3e;color:var(--problem)}button.danger:hover{background:#3a2420}
+select,input{padding:4px 8px}textarea{width:100%;padding:9px 11px;min-height:90px;resize:vertical;line-height:1.5}
+input[type=checkbox]{accent-color:var(--text);width:15px;height:15px;vertical-align:-2px}
+.app{display:grid;grid-template-columns:248px 1fr;grid-template-rows:50px 1fr;height:100vh}
+header{grid-column:1/3;display:flex;align-items:center;gap:18px;padding:0 18px;background:var(--surface);border-bottom:1px solid var(--line)}
+header .brand{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:.2px}
+header .brand .mark{width:22px;height:22px;border-radius:6px;background:conic-gradient(var(--ready) 0 25%,var(--active) 0 50%,var(--review) 0 75%,var(--attention) 0);opacity:.9}
+header .brand span{color:var(--dim);font-weight:400}header .grow{flex:1}
+.meter{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:13px}
+.dot{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--line2);display:inline-block}.dot.on{background:var(--active);border-color:var(--active)}
+.lock{padding:1px 9px;border-radius:999px;border:1px solid var(--line);font-size:12px;color:var(--dim)}.lock.held{color:var(--text);border-color:var(--active)}
+nav{background:var(--surface);border-right:1px solid var(--line);overflow:auto;padding:12px 10px}
+nav h3{margin:18px 10px 6px;font-size:11px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:var(--faint)}
+nav a.item{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;color:var(--text);border-left:2px solid transparent}
+nav a.item:hover{background:var(--raised);text-decoration:none}
+nav a.item.sel{background:var(--tint);border-left-color:var(--text)}nav a.item .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge{font:12px var(--mono);padding:0 7px;border-radius:999px;background:var(--bg);color:var(--dim);border:1px solid var(--line)}
+.badge.hot{color:var(--you);border-color:#6b4660}
+main{overflow:auto;padding:22px 28px 60px;background:var(--bg)}
+h1{font-size:20px;font-weight:650;margin:0 0 4px;letter-spacing:.1px}h2{font-size:13px;font-weight:600;margin:26px 0 10px;color:var(--dim);text-transform:uppercase;letter-spacing:.8px}
+.sub{color:var(--dim);margin-bottom:14px}
+.toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:12px 0}.toolbar input[type=search]{width:330px;background:var(--surface)}
+.toolbar .note{color:var(--dim);font-size:13px}.toolbar label{color:var(--dim);cursor:pointer}
+.linkish{background:none;border:0;padding:0;color:var(--link);cursor:pointer}.linkish:hover{background:none;text-decoration:underline}
+/* the stages */
+.k-ready{--c:var(--ready)}.k-active{--c:var(--active)}.k-review{--c:var(--review)}.k-asking{--c:var(--asking)}.k-attention{--c:var(--attention)}
+.k-problem{--c:var(--problem)}.k-you{--c:var(--you)}.k-waiting{--c:var(--waiting)}.k-done{--c:var(--done)}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:1px 9px 1px 7px;border-radius:999px;white-space:nowrap;max-width:330px;overflow:hidden;text-overflow:ellipsis;
+  color:var(--c);background:color-mix(in srgb,var(--c) 13%,var(--raised));border:1px solid color-mix(in srgb,var(--c) 38%,var(--raised))}
+.pill i{font-style:normal;font-size:11px;flex:none}.pill span{overflow:hidden;text-overflow:ellipsis}
+.pill.k-problem{background:color-mix(in srgb,var(--c) 22%,var(--raised))}.pill.k-done{background:transparent}
+.prio{font:600 11.5px var(--mono);padding:0 6px;border-radius:4px;flex:none;color:var(--bg);background:var(--attention)}
+.prio.inh{background:transparent;color:var(--dim);border:1px dashed var(--line2);font-weight:400}
+.chip{font-size:12px;color:var(--dim);flex:none}
+/* the graph */
+.canvas{position:relative;height:max(440px,calc(100vh - 250px));background:var(--sunk);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:grab;touch-action:none;
+  background-image:radial-gradient(circle,#ffffff0d 1px,transparent 1.2px);background-size:22px 22px}
+.canvas.drag{cursor:grabbing}.canvas.drag .node{pointer-events:none}
+.stage{position:absolute;left:0;top:0;transform-origin:0 0}
+.stage svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.ln{fill:none;stroke-linecap:round}
+.ln.l-finished{stroke:#6f6b64;stroke-width:1.4;stroke-dasharray:1 5}
+.ln.l-ready{stroke:var(--ready);stroke-width:2.6}
+.ln.l-running{stroke:var(--active);stroke-width:2.2;stroke-dasharray:7 5;animation:flow 1.1s linear infinite}
+.ln.l-waiting{stroke:#8b877f;stroke-width:1.6}
+.ln.wait{stroke:var(--text);stroke-width:1.6;stroke-dasharray:3 4;opacity:.85}
+@keyframes flow{to{stroke-dashoffset:-12}}@media (prefers-reduced-motion:reduce){.ln.l-running{animation:none}}
+.node,.single{position:absolute;width:236px;min-height:116px;display:flex;flex-direction:column;gap:5px;padding:9px 11px 8px;background:var(--raised);border:1px solid var(--line);
+  border-top:3px solid var(--c);border-radius:var(--r);box-shadow:var(--shadow);cursor:pointer;transition:opacity .15s,border-color .15s}
+.single{position:relative}
+.node:hover,.single:hover{border-color:var(--line2);border-top-color:var(--c)}
+.node.sel,.single.sel{outline:2px solid var(--focus);outline-offset:2px}
+.node .n1,.single .n1{display:flex;align-items:center;gap:6px;min-width:0}.n1 .pill{min-width:0;flex:0 1 auto}
+.n1 .id{font:12px var(--mono);color:var(--dim);margin-left:auto;flex:none}
+.node .title,.single .title{flex:none;max-height:2.7em;font-size:13.5px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.node .n3,.single .n3{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:12px;color:var(--dim);min-width:0}
+.n3 .owner{white-space:nowrap}.n3 .needs{min-width:0;overflow-wrap:anywhere}.n3 .fold{margin-left:auto;white-space:nowrap;font-size:12px;padding:0 8px;border-radius:999px;background:var(--surface);color:var(--text)}
+.k-done .title,.k-done .n3{color:var(--done)}
+.node.fade,.single.fade{background:var(--surface);border-color:var(--line);border-top-color:var(--line);border-style:dashed;box-shadow:none}.node.hit,.single.hit{box-shadow:0 0 0 2px var(--asking),var(--shadow)}
+.node.waits-on,.single.waits-on,.node.waited-by,.single.waited-by{outline:2px dashed var(--text);outline-offset:3px}
+.wmark{position:absolute;top:-11px;right:10px;font-size:11px;padding:0 7px;border-radius:999px;background:var(--text);color:var(--bg);font-weight:600}
+.viewtools{position:absolute;right:12px;top:12px;display:flex;gap:6px}.viewtools button{background:var(--surface);min-width:34px}
+.legend{position:absolute;left:12px;bottom:10px;display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--dim);background:#121416d9;padding:5px 10px;border-radius:6px;pointer-events:none}
+.legend svg{vertical-align:middle;margin-right:5px}
+.singles{display:grid;grid-template-columns:repeat(auto-fill,236px);gap:16px}
+/* everything else */
+.drawer{position:fixed;top:50px;right:0;bottom:0;width:min(680px,96vw);background:var(--surface);border-left:1px solid var(--line);box-shadow:-16px 0 40px #0007;overflow:auto;padding:18px 24px 80px;transform:translateX(105%);transition:transform .18s ease}
+.drawer.open{transform:none}.drawer .close{position:absolute;right:16px;top:14px}.drawer h1{margin:4px 40px 8px 0}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:8px 14px;font-size:13px;margin:14px 0;padding:12px 14px;background:var(--raised);border:1px solid var(--line);border-radius:var(--r)}.kv>div:nth-child(odd){color:var(--dim)}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+.md{background:var(--raised);border:1px solid var(--line);border-radius:var(--r);padding:10px 16px;overflow-wrap:anywhere;line-height:1.6}.md p{margin:.5em 0}
+.md code{font:12.5px var(--mono);background:var(--sunk);padding:1px 5px;border-radius:4px}.md ul{margin:.3em 0;padding-left:20px}.md h4{margin:.8em 0 .3em;font-size:14px}
+.why{color:var(--problem);font-size:13px;margin:6px 0;padding-left:20px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child>td{border-bottom:0}
+th{color:var(--dim);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;background:var(--raised)}tr:hover>td{background:#ffffff05}
+.card{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--c,var(--line2));border-radius:var(--r);padding:14px 18px;margin:0 0 14px;box-shadow:var(--shadow)}
+.card h3{margin:0 0 6px;font-size:15px;font-weight:600}.card.q{--c:var(--asking)}.card.p{--c:var(--problem)}.card.m{--c:var(--you)}
+.empty{color:var(--dim);padding:34px 0;text-align:center}
+.log{background:var(--sunk);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;font:12px/1.55 var(--mono);white-space:pre-wrap;max-height:440px;overflow:auto;color:#d6d2ca}
+.log .tool{color:var(--active)}.log .sys{color:var(--dim)}
+.toasts{position:fixed;left:264px;bottom:16px;display:flex;flex-direction:column;gap:8px;z-index:9;max-width:640px}
+.toast{background:var(--raised);border:1px solid var(--line2);border-radius:var(--r);padding:10px 12px;box-shadow:var(--shadow);font-size:13px}
+.toast .cmd{font:12px var(--mono);color:var(--dim);margin-bottom:4px}.toast pre{margin:0;white-space:pre-wrap;font:12px/1.45 var(--mono);max-height:300px;overflow:auto}
+.toast.bad{border-color:#8a4a3e}.toast.bad pre{color:var(--problem)}
+details summary{cursor:pointer;margin:6px 0;color:var(--dim)}.bar{height:8px;background:var(--active);border-radius:4px}.muted{color:var(--dim)}.mono{font-family:var(--mono);font-size:12.5px}
 </style>
 </head>
 <body>
 <div class="app">
   <header>
-    <div class="brand">arpg-board <span>&middot; the studio's work</span></div>
+    <div class="brand"><span class="mark" aria-hidden="true"></span>arpg-board <span>&middot; the studio's work</span></div>
     <div class="meter" id="seats"></div>
     <div id="locks" class="meter"></div>
     <div class="grow"></div>
@@ -79,7 +124,8 @@ details summary{cursor:pointer;margin:6px 0}.bar{height:8px;background:#2b5fd9;b
 "use strict";
 const $ = (s, el) => (el || document).querySelector(s);
 const esc = s => String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const state = {view: "needs", arg: null, task: null, showDone: false, filter: "", open: new Set(), shut: new Set(), roster: [], pages: [], lastDrawer: "", drawerLog: null};
+const state = {view: "needs", arg: null, task: null, showDone: false, filter: "", unfold: new Set(), cams: {}, nodes: {}, marks: {}, layout: null,
+               drag: null, dragged: false, anchor: null, lastMain: "", roster: [], pages: [], lastDrawer: "", drawerLog: null};
 
 async function get(path) {
   const r = await fetch(path, {cache: "no-store"}); const d = await r.json();
@@ -131,8 +177,12 @@ function md(text) {
   }
   flush(); if (list) out += "</ul>"; return '<div class="md">' + out + "</div>";
 }
-const pill = (stage, kind) => '<span class="pill k-' + kind + '" title="' + esc(stage) + '">' + esc(stage) + "</span>";
-const prio = (p, own) => (p === null || p === undefined) ? "" : '<span class="chip p' + ((own === null || own === undefined) ? " inh" : "") + '" title="' + ((own === null || own === undefined) ? "priority line from above" : "its own priority line") + '">P' + p + "</span>";
+// Every stage has a glyph as well as a hue, so no stage is told apart by colour alone.
+const GLYPH = {ready: "\u25CF", active: "\u25B6", review: "\u25C6", asking: "?", attention: "\u270E", problem: "!", you: "\u21E7", waiting: "\u25CB", done: "\u2713"};
+const pill = (stage, kind) => '<span class="pill k-' + kind + '" title="' + esc(stage) + '"><i aria-hidden="true">' + (GLYPH[kind] || "") + "</i><span>" + esc(stage) + "</span></span>";
+// A priority line of its own is filled; one read from above is outlined and marked with an arrow up.
+const prio = (p, own) => (p === null || p === undefined) ? "" : (own === null || own === undefined)
+  ? '<span class="prio inh" title="priority line P' + p + ' from above">P' + p + " \u2191</span>" : '<span class="prio" title="its own priority line">P' + p + "</span>";
 const when = s => s ? String(s).replace("T", " ").slice(0, 16) : "";
 const money = n => (n === null || n === undefined) ? "" : "$" + Number(n).toFixed(2);
 const taskLink = (id, text) => '<a href="#" data-task="' + esc(id) + '">' + esc(text || id) + "</a>";
@@ -164,32 +214,228 @@ async function viewNeeds() {
   if (m.length) h += "<h2>Only you merge these</h2>" + m.map(x => '<div class="card m"><h3>' + taskLink(x.task_id, x.task_title) + "</h3>" + pill(x.stage, "you") + (x.pr_url ? ' <a href="' + esc(x.pr_url) + '" target="_blank" rel="noopener">Open the pull request</a>' : "") + "</div>").join("");
   return h;
 }
-function match(n, f) { return !f || (n.id + " " + n.title + " " + n.owner + " " + n.stage).toLowerCase().includes(f) || n.children.some(c => match(c, f)); }
-function count(n) { return 1 + n.children.reduce((a, c) => a + count(c), 0); }
-function isOpen(n) { return state.open.has(n.id) || (!state.shut.has(n.id) && !n.all_done); }
-function rows(n, depth, out) {
-  const f = state.filter.toLowerCase(); if (!match(n, f)) return;
-  const has = n.children.length > 0, fold = !state.showDone && n.all_done && !f;
-  const open = has && !fold && (f ? true : isOpen(n));
-  out.push('<div class="row rk-' + n.kind + (state.task === n.id ? " sel" : "") + '" tabindex="0" role="treeitem" data-row="' + esc(n.id) + '" style="padding-left:' + (10 + depth * 18) + 'px">' +
-    '<span class="chev" data-chev="' + esc(n.id) + '" aria-label="' + (open ? "fold" : "unfold") + '">' + (has && !fold ? (open ? "&#9662;" : "&#9656;") : "") + "</span>" +
-    '<span class="id">' + esc(n.id) + '</span><span class="title" title="' + esc(n.title) + '">' + esc(n.title) + "</span>" +
-    (fold && has ? '<span class="folded">+' + (count(n) - 1) + " done</span>" : "") + prio(n.priority, n.own_priority) +
-    (n.needs.length ? '<span class="chip" title="needs">' + esc(n.needs.join(", ")) + "</span>" : "") +
-    (n.status !== "closed" ? '<span class="chip">' + esc(n.owner) + "</span>" : "") + pill(n.stage, n.kind) + "</div>");
-  if (open) for (const c of n.children) rows(c, c.origin === "split" && n.origin === "split" ? depth : depth + 1, out);    // a chain's steps sit together
+
+/* ---- a page's trees, drawn as tree graphs ---- */
+const CARD_W = 236, CARD_H = 116, CHAIN_GAP = 44, SIB_GAP = 26, TREE_GAP = 72, ROW_H = CARD_H + 72, MARGIN = 48;
+const READABLE = 0.75, ZOOM_MIN = 0.2, ZOOM_MAX = 2;
+function wholeScale() {       // the scale that shows the whole forest in the canvas, however wide it is
+  const cv = $("#canvas"), L = state.layout; if (!cv || !L) return 1;
+  return Math.min(1, cv.clientWidth / L.w, cv.clientHeight / L.h);
 }
+// The look of a connector says the child's stage: finished, ready, running or in review, or waiting.
+const LINK = {done: "finished", ready: "ready", active: "running", review: "running", you: "running", attention: "running"};
+const linkOf = n => LINK[n.kind] || "waiting";
+
+/* A layout unit is one card, or a split's steps as one chain: a step's split child continues the chain on its row,
+   as the steps sit together. Its children are every member's other children, each hung from the member it is under. */
+function unitOf(n) {
+  const members = [n], kids = [];
+  for (let cur = n; ;) {
+    const next = cur.origin === "split" ? cur.children.find(c => c.origin === "split") : null;
+    for (const c of cur.children) if (c !== next) kids.push([c, cur]);
+    if (!next) break; members.push(next); cur = next;
+  }
+  return {members, w: members.length * CARD_W + (members.length - 1) * CHAIN_GAP,
+          children: kids.map(([c, from]) => Object.assign(unitOf(c), {from: from}))};
+}
+
+/* The tidy tree of Reingold and Tilford, in linear time as Buchheim, Junger and Leipert give it, and as
+   d3-hierarchy's tree() implements it; here a node's width is its own, so the gap between neighbours is measured
+   from their edges. The page's trees hang from one hidden root, so they sit side by side without overlapping. */
+function tidy(units) {
+  const wrap = (u, i, parent) => {
+    const v = {u, parent, children: null, A: null, a: null, z: 0, m: 0, c: 0, s: 0, t: null, i: i};
+    v.a = v; if (u.children.length) v.children = u.children.map((c, j) => wrap(c, j, v)); return v;
+  };
+  const root = wrap({members: [], w: 0, children: units}, 0, null), top = {children: [root], m: 0, A: null};
+  root.parent = top;
+  const sep = (a, b) => (a.u.w + b.u.w) / 2 + (a.parent !== b.parent ? SIB_GAP * 2 : a.parent === root ? TREE_GAP : SIB_GAP);
+  const nextLeft = v => v.children ? v.children[0] : v.t, nextRight = v => v.children ? v.children[v.children.length - 1] : v.t;
+  const moveSubtree = (wm, wp, shift) => { const ch = shift / (wp.i - wm.i); wp.c -= ch; wp.s += shift; wm.c += ch; wp.z += shift; wp.m += shift; };
+  const executeShifts = v => { let shift = 0, change = 0; for (let i = v.children.length - 1; i >= 0; --i) { const w = v.children[i]; w.z += shift; w.m += shift; shift += w.s + (change += w.c); } };
+  const nextAncestor = (vim, v, anc) => vim.a.parent === v.parent ? vim.a : anc;
+  function apportion(v, w, anc) {
+    if (!w) return anc;
+    let vip = v, vop = v, vim = w, vom = vip.parent.children[0], sip = vip.m, sop = vop.m, sim = vim.m, som = vom.m;
+    while ((vim = nextRight(vim), vip = nextLeft(vip), vim && vip)) {
+      vom = nextLeft(vom); vop = nextRight(vop); vop.a = v;
+      const shift = vim.z + sim - vip.z - sip + sep(vim, vip);
+      if (shift > 0) { moveSubtree(nextAncestor(vim, v, anc), v, shift); sip += shift; sop += shift; }
+      sim += vim.m; sip += vip.m; som += vom.m; sop += vop.m;
+    }
+    if (vim && !nextRight(vop)) { vop.t = vim; vop.m += sim - sop; }
+    if (vip && !nextLeft(vom)) { vom.t = vip; vom.m += sip - som; anc = v; }
+    return anc;
+  }
+  function firstWalk(v) {
+    if (v.children) v.children.forEach(firstWalk);
+    const sibs = v.parent.children, w = v.i ? sibs[v.i - 1] : null;
+    if (v.children) {
+      executeShifts(v); const mid = (v.children[0].z + v.children[v.children.length - 1].z) / 2;
+      if (w) { v.z = w.z + sep(v, w); v.m = v.z - mid; } else v.z = mid;
+    } else if (w) v.z = w.z + sep(v, w);
+    v.parent.A = apportion(v, w, v.parent.A || sibs[0]);
+  }
+  const out = [];
+  function secondWalk(v, depth) { v.u.x = v.z + v.parent.m; v.m += v.parent.m; v.u.depth = depth; if (depth >= 0) out.push(v.u); (v.children || []).forEach(c => secondWalk(c, depth + 1)); }
+  firstWalk(root); top.m = -root.z; secondWalk(root, -1);
+  return out;
+}
+
+function layout(roots) {
+  const units = tidy(roots.map(unitOf)), pos = {}, links = [];
+  const left = Math.min(...units.map(u => u.x - u.w / 2)); let w = 0, h = 0;
+  for (const u of units) {
+    const x0 = u.x - u.w / 2 - left + MARGIN, y = u.depth * ROW_H + MARGIN;
+    u.members.forEach((n, i) => { pos[n.id] = {x: x0 + i * (CARD_W + CHAIN_GAP), y: y, n: n}; });
+    w = Math.max(w, x0 + u.w + MARGIN); h = Math.max(h, y + CARD_H + MARGIN);
+  }
+  for (const u of units) {
+    u.members.slice(1).forEach((n, i) => links.push({a: u.members[i].id, b: n.id, chain: true}));
+    for (const c of u.children) links.push({a: c.from.id, b: c.members[0].id});
+  }
+  return {pos, links, w, h};
+}
+function linkPath(p, q, chain) {
+  if (chain) { const y = p.y + CARD_H / 2; return "M" + (p.x + CARD_W) + " " + y + " L" + (q.x - 6) + " " + y; }
+  const x1 = p.x + CARD_W / 2, y1 = p.y + CARD_H, x2 = q.x + CARD_W / 2, y2 = q.y, m = (y1 + y2) / 2;
+  return "M" + x1 + " " + y1 + " C" + x1 + " " + m + " " + x2 + " " + m + " " + x2 + " " + y2;
+}
+function waitPath(p, q) {     // from the waiting task to the one it waits on, bowed so it never runs along a connector
+  const x1 = p.x + CARD_W / 2, y1 = p.y + CARD_H / 2, x2 = q.x + CARD_W / 2, y2 = q.y + CARD_H / 2;
+  const dx = x2 - x1, dy = y2 - y1, k = 0.25, mx = (x1 + x2) / 2 - dy * k, my = (y1 + y2) / 2 + dx * k;
+  return "M" + x1 + " " + y1 + " Q" + mx + " " + my + " " + x2 + " " + y2;
+}
+
+function card(n, cls, style) {
+  const mark = state.marks[n.id];
+  const fold = n.finished ? '<button class="fold" data-unfold="' + esc(n.id) + '" title="Show the finished work folded here">+' + n.finished + " finished</button>"
+    : (!state.showDone && state.unfold.has(n.id) ? '<button class="fold" data-refold="' + esc(n.id) + '" title="Fold its finished work again">fold finished</button>' : "");
+  return '<div class="' + cls + " k-" + n.kind + (state.task === n.id ? " sel" : "") + (mark ? " " + mark : "") + '" tabindex="0" role="treeitem" aria-label="' + esc(n.id + " " + n.title + ", " + n.stage + (n.needs.length ? ", needs " + n.needs.join(", ") : "")) + '" data-row="' + esc(n.id) + '"' + (style ? ' style="' + style + '"' : "") + ">" +
+    (mark ? '<span class="wmark">' + (mark === "waits-on" ? "it waits on this" : "waits on it") + "</span>" : "") +
+    '<div class="n1">' + pill(n.stage, n.kind) + prio(n.priority, n.own_priority) + '<span class="id">' + esc(n.id) + "</span></div>" +
+    '<div class="title" title="' + esc(n.title) + '">' + esc(n.title) + "</div>" +
+    '<div class="n3"><span class="owner">' + esc(n.owner) + "</span>" + (n.needs.length ? '<span class="needs">needs ' + esc(n.needs.join(", ")) + "</span>" : "") + fold + "</div></div>";
+}
+const LEGEND = [["finished", "finished"], ["ready", "ready"], ["running", "running or in review"], ["waiting", "waiting"]];
+function graph(roots) {
+  const L = layout(roots); state.layout = L;
+  const sel = state.task && L.pos[state.task] ? L.pos[state.task] : null;
+  let svg = '<svg width="' + L.w + '" height="' + L.h + '" aria-hidden="true"><defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker></defs>';
+  for (const l of L.links) {
+    const p = L.pos[l.a], q = L.pos[l.b];
+    svg += '<path class="ln l-' + linkOf(q.n) + '" d="' + linkPath(p, q, l.chain) + '"' + (l.chain ? ' marker-end="url(#arrow)"' : "") + "><title>" + esc(q.n.id + ": " + q.n.stage) + "</title></path>";
+  }
+  if (sel) {
+    for (const w of sel.n.waits) if (L.pos[w]) svg += '<path class="ln wait" marker-end="url(#arrow)" d="' + waitPath(sel, L.pos[w]) + '"/>';
+    for (const id of Object.keys(L.pos)) if (L.pos[id].n.waits.includes(state.task)) svg += '<path class="ln wait" marker-end="url(#arrow)" d="' + waitPath(L.pos[id], sel) + '"/>';
+  }
+  svg += "</svg>";
+  const cards = Object.values(L.pos).map(p => card(p.n, "node", "left:" + p.x + "px;top:" + p.y + "px")).join("");
+  const key = LEGEND.map(([k, label]) => '<span><svg width="26" height="8"><path class="ln l-' + k + '" d="M1 4 L25 4"/></svg>' + label + "</span>").join("") +
+    '<span><svg width="26" height="8"><path class="ln l-waiting" d="M1 4 L19 4" marker-end="url(#arrow)"/></svg>then: a split\'s next step</span>' +
+    '<span><svg width="26" height="8"><path class="ln wait" d="M1 4 L25 4"/></svg>waits on</span>';
+  return '<div class="canvas" id="canvas" role="tree" aria-label="The page\'s trees"><div class="stage" id="stage" style="width:' + L.w + "px;height:" + L.h + 'px">' + svg + cards + "</div>" +
+    '<div class="viewtools"><button data-zoom="in" title="Zoom in" aria-label="Zoom in">+</button><button data-zoom="out" title="Zoom out" aria-label="Zoom out">&minus;</button><button data-zoom="fit" title="Fit the trees to the view">Fit</button></div>' +
+    '<div class="legend">' + key + "</div></div>";
+}
+
+/* Pan and zoom: the stage is drawn as translate(x, y) scale(s) from its top left, so stage point p shows at x + s * p. */
+function camera() {
+  const st = $("#stage"); const c = state.cams[state.arg];
+  if (st && c) st.style.transform = "translate(" + c.x + "px," + c.y + "px) scale(" + c.s + ")";
+}
+function zoomAt(s, cx, cy) {
+  const c = state.cams[state.arg]; if (!c) return;
+  s = Math.min(ZOOM_MAX, Math.max(Math.min(ZOOM_MIN, wholeScale()), s));
+  c.x = cx - (cx - c.x) * s / c.s; c.y = cy - (cy - c.y) * s / c.s; c.s = s; camera();
+}
+/* Fit shows the whole forest, at whatever scale that takes. The first view is the whole forest when it fits at a
+   readable size; otherwise readable, centred on the first task George can act on, so a big page never opens as a blur. */
+const ACT = ["you", "problem", "asking", "attention", "ready", "active", "review", "waiting"];
+function fit(whole) {
+  const cv = $("#canvas"), L = state.layout; if (!cv || !L) return;
+  const vw = cv.clientWidth, vh = cv.clientHeight, all = wholeScale();
+  const s = whole ? all : Math.max(READABLE, all);
+  const c = {s: s, x: (vw - L.w * s) / 2, y: Math.max(0, (vh - L.h * s) / 2)};
+  if (s > all) {
+    const ps = Object.values(L.pos).sort((a, b) => ((ACT.indexOf(a.n.kind) + 9) % 9) - ((ACT.indexOf(b.n.kind) + 9) % 9) || a.y - b.y || a.x - b.x);
+    const f = ps[0];
+    if (f) { c.x = vw / 2 - (f.x + CARD_W / 2) * s; c.y = Math.min(0, vh / 2.4 - (f.y + CARD_H / 2) * s); }
+  }
+  state.cams[state.arg] = c; camera();
+}
+/* A fold opened or closed redraws the trees with new positions; the card it was opened from (or, for the page's own
+   fold or show finished, the card nearest the middle of the view) stays where it was on the screen. Every card is
+   kept as a candidate, nearest first, so when the redraw drops that card (show finished turned off) the nearest one
+   still drawn holds instead; when none is, or none is left in view, the view is fitted afresh. */
+function anchorOn(id) {
+  const cv = $("#canvas"), L = state.layout, c = state.cams[state.arg]; state.anchor = null;
+  if (!cv || !L || !c) return;
+  const mx = (cv.clientWidth / 2 - c.x) / c.s, my = (cv.clientHeight / 2 - c.y) / c.s;
+  const near = k => k === id ? -1 : Math.hypot(L.pos[k].x + CARD_W / 2 - mx, L.pos[k].y + CARD_H / 2 - my);
+  const ids = Object.keys(L.pos).sort((a, b) => near(a) - near(b));
+  state.anchor = {page: state.arg, at: ids.map(k => ({id: k, x: c.x + L.pos[k].x * c.s, y: c.y + L.pos[k].y * c.s}))};
+}
+function holdAnchor() {
+  const a = state.anchor, L = state.layout, c = state.cams[state.arg], cv = $("#canvas"); state.anchor = null;
+  if (!a || a.page !== state.arg || !L || !c || !cv) return;
+  const k = a.at.find(k => L.pos[k.id]);
+  if (k) { c.x = k.x - L.pos[k.id].x * c.s; c.y = k.y - L.pos[k.id].y * c.s; }
+  const vw = cv.clientWidth, vh = cv.clientHeight;
+  const seen = Object.values(L.pos).some(p => c.x + (p.x + CARD_W) * c.s > 0 && c.x + p.x * c.s < vw && c.y + (p.y + CARD_H) * c.s > 0 && c.y + p.y * c.s < vh);
+  if (!seen) fit(false);
+}
+function reveal(el) {        // keep a card the keys moved to in view
+  const cv = $("#canvas"); if (!cv || !cv.contains(el)) return;
+  const a = cv.getBoundingClientRect(), b = el.getBoundingClientRect(), c = state.cams[state.arg]; if (!c) return;
+  if (b.left < a.left + 20 || b.right > a.right - 20) c.x += (a.left + a.width / 2) - (b.left + b.width / 2);
+  if (b.top < a.top + 20 || b.bottom > a.bottom - 20) c.y += (a.top + a.height / 2) - (b.top + b.height / 2);
+  camera();
+}
+function nearest(from, key) {   // the arrow keys move to the closest card that way
+  const r = from.getBoundingClientRect(), fx = r.left + r.width / 2, fy = r.top + r.height / 2;
+  const d = {ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0]}[key];
+  let best = null, score = Infinity;
+  for (const el of document.querySelectorAll("#main [data-row]")) {
+    if (el === from) continue;
+    const q = el.getBoundingClientRect(), dx = q.left + q.width / 2 - fx, dy = q.top + q.height / 2 - fy;
+    const along = dx * d[0] + dy * d[1], across = Math.abs(dx * d[1] + dy * d[0]);
+    if (along <= 1) continue;
+    const s = along + across * 2; if (s < score) { score = s; best = el; }
+  }
+  return best;
+}
+
+function match(n, f) { return (n.id + " " + n.title + " " + n.owner + " " + n.stage).toLowerCase().includes(f); }
+function applyFilter() {        // matches stand out, the rest fade
+  const f = state.filter.trim().toLowerCase(); let hits = 0;
+  document.querySelectorAll("#main [data-row]").forEach(el => {
+    const n = state.nodes[el.dataset.row]; const hit = !!(f && n && match(n, f)); hits += hit;
+    el.classList.toggle("hit", hit); el.classList.toggle("fade", !!f && !hit);
+  });
+  const c = $("#hits"); if (c) c.textContent = f ? hits + " match" + (hits === 1 ? "" : "es") : "";
+}
+
 async function viewPage(id) {
-  const d = await get("/api/tree?page=" + encodeURIComponent(id)); const out = []; state.nodes = {};
+  const q = "/api/tree?page=" + encodeURIComponent(id) + (state.showDone ? "&finished=1" : "") + (state.unfold.size ? "&unfold=" + encodeURIComponent([...state.unfold].join(",")) : "");
+  const d = await get(q); state.nodes = {};
   const index = n => { state.nodes[n.id] = n; n.children.forEach(index); }; d.roots.forEach(index);
-  for (const r of d.roots) rows(r, 0, out);
-  const p = d.page;
+  state.marks = {};             // the tasks the selected one waits on, and those waiting on it
+  const sel = state.nodes[state.task];
+  if (sel) { sel.waits.forEach(w => { state.marks[w] = "waits-on"; }); Object.values(state.nodes).forEach(n => { if (n.waits.includes(sel.id)) state.marks[n.id] = "waited-by"; }); }
+  const trees = d.roots.filter(r => r.children.length || r.finished), singles = d.roots.filter(r => !r.children.length && !r.finished);
+  const p = d.page, fin = d.finished;
   return "<h1>" + esc(p.title) + '</h1><div class="sub">' + esc(p.id) + " &middot; standing orders " + esc(p.orders) + (p.priority !== null ? " &middot; priority line P" + p.priority : "") + "</div>" +
     '<div class="toolbar"><button data-cmd="queue ' + esc(p.id) + '">Queue its ready tasks</button><button data-cmd="unqueue ' + esc(p.id) + '">Take them out of the queue</button></div>' +
-    (p.description ? '<details><summary class="muted">What this page is for</summary>' + md(p.description) + "</details>" : "") +
-    '<div class="toolbar"><input type="search" id="filter" placeholder="Filter by title, id, role or stage   ( / )" value="' + esc(state.filter) + '" aria-label="Filter tasks">' +
-    '<label class="muted"><input type="checkbox" id="showdone"' + (state.showDone ? " checked" : "") + "> show finished work</label></div>" +
-    '<div class="tree" role="tree">' + (out.join("") || '<div class="empty">No task matches.</div>') + "</div>";
+    (p.description ? '<details><summary>What this page is for</summary>' + md(p.description) + "</details>" : "") +
+    '<div class="toolbar"><input type="search" id="filter" placeholder="Filter by title, id, role or stage   ( / )" value="' + esc(state.filter) + '" aria-label="Filter tasks"><span class="note" id="hits"></span>' +
+    '<label><input type="checkbox" id="showdone"' + (state.showDone ? " checked" : "") + "> show finished work</label>" +
+    (fin.trees ? '<span class="note">' + fin.trees + " finished tree" + (fin.trees === 1 ? "" : "s") + " (" + fin.tasks + " tasks) hidden: " + '<button class="linkish" data-unfold="' + esc(p.id) + '">show them</button></span>' : "") +
+    (!state.showDone && state.unfold.has(p.id) ? '<button class="linkish" data-refold="' + esc(p.id) + '">hide the finished trees</button>' : "") + "</div>" +
+    (trees.length ? graph(trees) : "") +
+    (singles.length ? "<h2>Single tasks</h2><div class='singles' role='tree' aria-label='Single tasks'>" + singles.map(n => card(n, "single", "")).join("") + "</div>" : "") +
+    (!trees.length && !singles.length ? '<div class="empty">' + (fin.trees ? "Every task on this page is finished." : "No task is on this page.") + "</div>" : "");
 }
 async function viewRunning() {
   const s = await get("/api/status");
@@ -309,39 +555,55 @@ function showLog(run, holder) {
 }
 setInterval(() => { document.querySelectorAll(".log[data-log]").forEach(el => { const s = logState[el.dataset.log]; if (!s || s.alive) pumpLog(el.dataset.log, el); }); }, 1500);
 
-let refreshing = false;
+
+/* One refresh runs at a time. One asked for while another is in flight is queued, not dropped: when it is forced (a
+   fold, show finished, a new view) the one in flight draws nothing, since what it fetched is for the state before, and
+   the queued one runs after it with the anchor still held, so the card a fold was opened from stays in place. */
+let refreshing = false, again = null;
 async function refresh(force) {
-  if (refreshing) return; refreshing = true;
+  if (refreshing) { again = again || !!force; return; } refreshing = true;
   try {
-    try { await renderChrome(); } catch (e) { $("#main").innerHTML = "<p class='why'>The board is not reachable: " + esc(e.message) + "</p>"; return; }
+    try { await renderChrome(); } catch (e) { $("#main").innerHTML = "<p class='why'>The board is not reachable: " + esc(e.message) + "</p>"; state.lastMain = ""; return; }
     const m = $("#main"), ae = document.activeElement;
     const typing = m.contains(ae) && /TEXTAREA|INPUT|SELECT/.test(ae.tagName) && ae.id !== "filter";
-    if (force || !typing) {
+    if ((force || !typing) && !state.drag) {
       const v = state.view; let h;
       try {
         h = v === "page" ? await viewPage(state.arg) : v === "running" ? await viewRunning() : v === "costs" ? await viewCosts() :
             v === "settings" ? await viewSettings() : v === "rules" ? await viewRules() : v === "activity" ? await viewActivity() : await viewNeeds();
       } catch (e) { h = "<p class='why'>" + esc(e.message) + "</p>"; }
-      const caret = ae && ae.id === "filter" ? ae.selectionStart : null;
-      const scroll = m.scrollTop, answers = {};
-      m.querySelectorAll("textarea[id^=ans-]").forEach(x => { answers[x.id] = x.value; });
-      m.innerHTML = h; m.scrollTop = scroll;
-      Object.keys(answers).forEach(id => { const x = document.getElementById(id); if (x) x.value = answers[id]; });
-      if (caret !== null) { const f = $("#filter"); if (f) { f.focus(); f.setSelectionRange(caret, caret); } }
-      m.querySelectorAll(".log[data-log]").forEach(el => pumpLog(el.dataset.log, el));
+      if (again) return;
+      if (h !== state.lastMain || force) {
+        state.lastMain = h;
+        const caret = ae && ae.id === "filter" ? ae.selectionStart : null, row = ae && ae.dataset ? ae.dataset.row : null;
+        const scroll = m.scrollTop, answers = {};
+        m.querySelectorAll("textarea[id^=ans-]").forEach(x => { answers[x.id] = x.value; });
+        m.innerHTML = h; m.scrollTop = scroll;
+        Object.keys(answers).forEach(id => { const x = document.getElementById(id); if (x) x.value = answers[id]; });
+        if (caret !== null) { const f = $("#filter"); if (f) { f.focus(); f.setSelectionRange(caret, caret); } }
+        if (row) { const el = m.querySelector('[data-row="' + CSS.escape(row) + '"]'); if (el) el.focus({preventScroll: true}); }
+        if ($("#canvas")) { if (state.cams[state.arg]) { holdAnchor(); camera(); } else fit(false); }
+        if (v === "page") applyFilter();
+        m.querySelectorAll(".log[data-log]").forEach(el => pumpLog(el.dataset.log, el));
+      }
     }
     await renderDrawer(force);
-  } finally { refreshing = false; }
+  } finally {
+    refreshing = false;
+    if (again !== null) { const f = again; again = null; refresh(f); } else state.anchor = null;
+  }
 }
 
 document.addEventListener("click", async e => {
-  const el = e.target.closest("[data-go],[data-task],[data-row],[data-chev],[data-cmd],[data-answer],[data-close],[data-flag],[data-save],[data-showlog],[data-before]");
+  if (state.dragged) { state.dragged = false; if (e.target.closest("#canvas")) return; }
+  const el = e.target.closest("[data-go],[data-task],[data-row],[data-unfold],[data-refold],[data-zoom],[data-cmd],[data-answer],[data-close],[data-flag],[data-save],[data-showlog],[data-before]");
   if (!el) return;
   const d = el.dataset;
-  if (d.chev !== undefined && d.chev !== "") {
-    e.stopPropagation(); const n = (state.nodes || {})[d.chev]; if (!n) return;
-    if (isOpen(n)) { state.open.delete(n.id); state.shut.add(n.id); } else { state.shut.delete(n.id); state.open.add(n.id); }
-    return refresh(true);
+  if (d.unfold || d.refold) { e.stopPropagation(); anchorOn(d.unfold || d.refold); if (d.unfold) state.unfold.add(d.unfold); else state.unfold.delete(d.refold); return refresh(true); }
+  if (d.zoom) {
+    const cv = $("#canvas"), c = state.cams[state.arg]; if (!cv || !c) return;
+    if (d.zoom === "fit") return fit(true);
+    return zoomAt(c.s * (d.zoom === "in" ? 1.25 : 0.8), cv.clientWidth / 2, cv.clientHeight / 2);
   }
   e.preventDefault();
   if (d.go) { const va = d.go.split(":"); state.filter = ""; return go(va[0], va[1], state.task); }
@@ -354,21 +616,54 @@ document.addEventListener("click", async e => {
   if (d.showlog) return showLog(d.showlog, $("#drawerlog"));
   if (d.before) { try { const b = await get("/api/before?id=" + d.before); fillToast(toast("what " + d.before + " said before it was reworded", ""), b.title + "\n\n" + b.body, false); } catch (x) {} return; }
 });
+// Dragging the canvas pans it; the wheel zooms about the cursor.
+document.addEventListener("pointerdown", e => {
+  const cv = e.target.closest("#canvas"); if (!cv || e.button !== 0 || e.target.closest("button")) return;
+  const c = state.cams[state.arg]; if (!c) return;
+  state.drag = {x: e.clientX, y: e.clientY, cx: c.x, cy: c.y, id: e.pointerId, moved: false};
+});
+document.addEventListener("pointermove", e => {
+  const g = state.drag; if (!g || g.id !== e.pointerId) return;
+  const dx = e.clientX - g.x, dy = e.clientY - g.y;
+  if (!g.moved && Math.hypot(dx, dy) < 4) return;
+  if (!g.moved) { g.moved = true; $("#canvas").classList.add("drag"); }
+  const c = state.cams[state.arg]; c.x = g.cx + dx; c.y = g.cy + dy; camera();
+});
+const endDrag = e => {
+  const g = state.drag; if (!g || g.id !== e.pointerId) return;
+  state.drag = null; state.dragged = g.moved; const cv = $("#canvas"); if (cv) cv.classList.remove("drag");
+};
+document.addEventListener("pointerup", endDrag); document.addEventListener("pointercancel", endDrag);
+document.addEventListener("wheel", e => {
+  const cv = e.target.closest && e.target.closest("#canvas"); if (!cv) return;
+  const c = state.cams[state.arg]; if (!c) return;
+  e.preventDefault();
+  const delta = e.deltaY || e.deltaX; if (!delta) return;
+  const b = cv.getBoundingClientRect();
+  zoomAt(c.s * Math.exp(-Math.sign(delta) * Math.min(Math.abs(delta), 120) / 600), e.clientX - b.left, e.clientY - b.top);
+}, {passive: false});
 document.addEventListener("change", e => {
   const d = e.target.dataset;
-  if (e.target.id === "showdone") { state.showDone = e.target.checked; return refresh(true); }
+  if (e.target.id === "showdone") { anchorOn(null); state.showDone = e.target.checked; return refresh(true); }
   if (d.owner) return act(["owner", d.owner, e.target.value]);
   if (d.prio) return act(["priority", d.prio, e.target.value]);
   if (d.move) return act(["move", d.move, "--page", e.target.value]);
   if (d.effort) return act(["settings", "effort." + d.effort, e.target.value]);
 });
-document.addEventListener("input", e => { if (e.target.id === "filter") { state.filter = e.target.value; refresh(true); } });
+document.addEventListener("input", e => { if (e.target.id === "filter") { state.filter = e.target.value; applyFilter(); } });
 document.addEventListener("keydown", e => {
   const ae = document.activeElement;
   if (e.key === "Escape" && state.task) { state.drawerLog = null; go(state.view, state.arg, null); }
   if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(ae.tagName)) { const f = $("#filter"); if (f) { e.preventDefault(); f.focus(); } }
   if (e.key === "Enter" && ae && ae.dataset && ae.dataset.row) go(state.view, state.arg, ae.dataset.row);
+  if (/^Arrow/.test(e.key) && !/INPUT|TEXTAREA|SELECT/.test(ae.tagName)) {
+    const from = ae && ae.dataset && ae.dataset.row ? ae : null;
+    if (!from && ae !== document.body && ae.id !== "main") return;
+    const to = from ? nearest(from, e.key) : document.querySelector("#main [data-row].sel") || document.querySelector("#main [data-row]");
+    if (to) { e.preventDefault(); to.focus({preventScroll: true}); reveal(to); if (!$("#canvas") || !$("#canvas").contains(to)) to.scrollIntoView({block: "nearest"}); }
+  }
 });
+window.addEventListener("resize", () => { if ($("#canvas") && !state.cams[state.arg]) fit(false); });
 readHash();
 get("/api/roster").then(r => { state.roster = r.roles; refresh(true); }).catch(() => refresh(true));
 setInterval(() => { if (document.visibilityState === "visible") refresh(false); }, 5000);

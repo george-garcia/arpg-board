@@ -38,3 +38,6 @@ The page reads the store, and every button runs a board command. It decides noth
 - 3.5 The settings, and each role's model and effort, each changed through `board settings`.
 - 3.6 Each area's rules in force, how each is enforced, the proposals waiting with a button to accept each, and a
   rule's history.
+- 3.7 Finished work is hidden until asked for: a closed task whose whole subtree is closed folds into its parent as
+  a count, and a tree whose every task is closed is left out. Asking for finished work shows all of it; opening
+  one fold shows the tasks folded there.
