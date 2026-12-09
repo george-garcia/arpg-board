@@ -92,10 +92,23 @@ def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder
         if by == "autopilot" and task["origin"] != "review":      # switched off while the workspace was made: it starts nothing
             cur.execute("SELECT value FROM settings WHERE name = 'autopilot'")
             if (cur.fetchone() or {}).get("value") != "on": raise Refused("autopilot may not start %s: autopilot was switched off" % task["id"])
+            if _orders_now(cur, task["id"]) not in ("copy", "design"):     # its orders switched off meanwhile: it does not start
+                raise Refused("autopilot may not start %s: its standing orders were switched off while its workspace was made" % task["id"])
         cur.execute("UPDATE tasks SET status = 'running', started_by = %s, branch = %s WHERE id = %s AND status = 'open' AND owner = %s",
                     (by, branch, task["id"], task["owner"]))      # the owner its role was worked out from: reassigned meanwhile, it does not start
         if cur.rowcount != 1: raise Refused("%s changed while its workspace was being made: it is no longer open, or no longer %s's" % (task["id"], task["owner"]))
     return run
+
+
+def _orders_now(cur, task_id: str):
+    """A task's standing orders read inside the claim's own transaction, as Board.inherited reads them: up the tree, then the page."""
+    while True:
+        cur.execute("SELECT parent_id, page_id, orders FROM tasks WHERE id = %s", (task_id,)); t = cur.fetchone()
+        if t["orders"] is not None: return t["orders"]
+        if t["parent_id"] is None or t["page_id"] is not None: break       # Board.shown_under: a task with a page of its own
+        task_id = t["parent_id"]
+    cur.execute("SELECT orders FROM pages WHERE id = %s", (t["page_id"],))
+    return (cur.fetchone() or {}).get("orders")
 
 
 def _usage(run: dict, context_now: int) -> None:

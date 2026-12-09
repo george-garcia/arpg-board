@@ -161,6 +161,18 @@ class Starting(RunnerCase):
         self.assertIn("autopilot is off in settings", str(r.exception))
         self.assertEqual(self.run_task(b, [{"sh": DONE}])["ended"], "done")       # George's own start is not autopilot's
 
+    def test_autopilot_does_not_start_a_task_whose_page_orders_go_off_while_its_workspace_is_made(self):
+        """spec: runner 1.6"""
+        page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
+        t = self.task("Inherits copy", page=page); child = self.task("Under it", parent=t); self.autopilot_inline()
+        self.during_prepare(lambda: tasks.set_orders(self.store, page, "off"))
+        with self.assertRaises(Refused) as r: self.run_task(child, by="autopilot")
+        self.assertIn("standing orders were switched off", str(r.exception))
+        self.assertEqual((self.row(child)["status"], self.started(), self.store.all("SELECT id FROM runs WHERE task_id = %s", child)), ("open", [], []))
+        tasks.set_orders(self.store, t, "copy")                    # orders nearer up the tree than the page still let it start
+        self.during_prepare(lambda: tasks.set_orders(self.store, page, "off"))
+        self.assertEqual(self.run_task(child, [{"sh": DONE}], by="autopilot")["ended"], "done")
+
     def test_autopilot_does_not_start_a_task_given_to_george_while_its_workspace_is_made(self):
         """spec: runner 1.8"""
         page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
