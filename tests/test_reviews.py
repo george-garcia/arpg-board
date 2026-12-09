@@ -22,6 +22,9 @@ def finding(severity, title, file="Assets/Combo.cs", line=12):
 
 
 class ReviewCase(RunnerCase):
+    def setUp(self):
+        super().setUp()
+        records.set_setting(self.store, "wip_limit", "20")         # these tests put many tasks in review at once; the limit is tested in test_queue
     def answers(self, *answers):
         with open(os.environ["FAKE_REVIEWS"], "w") as f: json.dump(list(answers), f)
         try: os.unlink(os.environ["FAKE_REVIEWS"] + ".asked")
@@ -445,20 +448,20 @@ class Loops(ReviewCase):
             t = self.pushed(by="autopilot")
             self.answers({"summary": "s", "findings": [finding("P2", "An edge case")], "earlier": []})
             seats = [locks.take(locks.seat(n), task="t-zzzz") for n in (1, 2, 3)]          # every seat taken: it waits
-            try: fix = reviews.review(self.store, t)["fix_task"]; self.assertEqual(runner.loops(self.store), [])
+            try: fix = reviews.review(self.store, t)["fix_task"]; self.assertEqual(runner.started(runner.dispatch(self.store)), [])
             finally:
                 for s in seats: s.release()
             self.steps([{"sh": FIX}, {"sh": self.fixed(fix)}])
-            self.assertEqual(runner.loops(self.store), ["%s started on its own: it fixes what was sent back on %s" % (fix, t)])
+            self.assertEqual(runner.started(runner.dispatch(self.store)), ["%s started on its own: it fixes what was sent back on %s" % (fix, t)])
             run = self.store.one("SELECT started_by FROM runs WHERE task_id = %s", fix)
             self.assertEqual((self.row(fix)["status"], run["started_by"]), ("review", "autopilot"))     # as by whoever started the task
             self.answers({"summary": "s", "findings": [], "earlier": [{"id": self.findings(t)[0]["id"], "state": "open"}]})
             follow = reviews.review(self.store, t)["follow_up"]                               # round 2: the P2 left becomes a follow-up
-            self.assertIsNotNone(follow); self.assertEqual(runner.loops(self.store), [])
+            self.assertIsNotNone(follow); self.assertEqual(runner.started(runner.dispatch(self.store)), [])
             records.set_setting(self.store, "seats", "3"); os.environ["BOARD_STARTS"] = "off"
             self.answers({"summary": "s", "findings": [finding("P1", "A crash")], "earlier": []})
             again = reviews.review(self.store, t)["fix_task"]
-            self.assertEqual(runner.loops(self.store), []); self.assertEqual(self.row(again)["status"], "open")    # switched off: nothing starts
+            self.assertEqual(runner.started(runner.dispatch(self.store)), []); self.assertEqual(self.row(again)["status"], "open")    # switched off: nothing starts
         finally:
             os.environ["BOARD_STARTS"] = "off"
 
@@ -1240,10 +1243,10 @@ class BoardUpdates(ReviewCase):
         migrations.migrate(self.store)                                                              # migrated by newer code; the checkout knows 5
         with open(self.page_state, "w") as f: f.write("failed\n")                                    # and the page needs restarting
         did = landing.land(self.store)
-        problem = ("board migrate from %s failed, so %s is left on the code it runs (refused: the store is at schema 6, newer than this "
-                   "code's 5: run the code that migrated it)" % (self.head()[:8], PAGE))
+        problem = ("board migrate from %s failed, so %s is left on the code it runs (refused: the store is at schema %d, newer than this "
+                   "code's 5: run the code that migrated it)" % (self.head()[:8], PAGE, migrations.CURRENT))
         self.assertEqual(self.said(did), [problem])
-        self.assertEqual((self.restarted(), migrations.version(self.store), self.problems()), ([], 6, [problem]))
+        self.assertEqual((self.restarted(), migrations.version(self.store), self.problems()), ([], migrations.CURRENT, [problem]))
 
     def reset(self, start):
         """The checkout, the store and the page as they were before main moved."""

@@ -9,6 +9,7 @@ from board.store import Refused, Store, now
 # name: (default, what it is, how to check a new value)
 SETTINGS = {
     "seats":            ("3", "sessions at once", lambda v: v.isdigit() and 1 <= int(v) <= 8),
+    "wip_limit":        ("seats", "tasks in flight at once: started and not yet closed, through review, fixes, batch and landing. A number, or seats for as many as there are seats", lambda v: v == "seats" or (v.isdigit() and 1 <= int(v) <= 20)),
     "context_warn":     ("150000", "tokens of context at which a session is told to wrap up", lambda v: v.isdigit() and int(v) >= 20000),
     "context_stop":     ("200000", "tokens of context by which a session must have stopped", lambda v: v.isdigit() and int(v) >= 20000),
     "review_rounds":    ("5", "review rounds before a task is flagged for George", lambda v: v.isdigit() and 1 <= int(v) <= 20),

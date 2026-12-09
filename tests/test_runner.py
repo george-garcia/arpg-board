@@ -97,11 +97,11 @@ class Starting(RunnerCase):
         """spec: runner 1.7"""
         a = self.task("One"); b = self.task("Two"); tasks.set_priority(self.store, b, 0)
         self.autopilot_inline()
-        self.assertEqual(runner.autopilot(self.store), [])                       # standing orders off, the default on every page
+        self.assertEqual(runner.started(runner.dispatch(self.store)), [])                       # standing orders off, the default on every page
         self.assertEqual((self.row(a)["status"], self.row(b)["status"], self.started()), ("open", "open", []))
         tasks.set_orders(self.store, tasks.get(self.store, a)["page_id"], "copy")
         records.set_setting(self.store, "autopilot", "off")                       # the switch in settings, off: nothing either
-        self.assertEqual(runner.autopilot(self.store), []); self.assertEqual(self.started(), [])
+        self.assertEqual(runner.started(runner.dispatch(self.store)), []); self.assertEqual(self.started(), [])
         self.assertIn("Autopilot is off", TheCommands.run_(self, "autopilot")[1])
 
     def test_autopilot_starts_a_switched_on_pages_ready_tasks_in_priority_order(self):
@@ -114,14 +114,14 @@ class Starting(RunnerCase):
         editor = self.task("Needs the editor", page=page, needs=("editor",)); tasks.set_priority(self.store, editor, 0)
         held = locks.take(locks.EDITOR, task="t-else"); self.addCleanup(held.release)          # its resource is not free
         tasks.set_orders(self.store, page, "copy"); self.autopilot_inline()
-        did = runner.autopilot(self.store)
+        did = runner.started(runner.dispatch(self.store))
         self.assertEqual([d.split()[0] for d in did], [top, mid, low, late])         # in the order it started them
         self.assertEqual(sorted(self.started()), sorted([top, mid, low, late])); self.assertEqual(did[0], "%s started by autopilot: P0" % top)
         self.assertEqual([self.row(x)["status"] for x in (flagged, other, editor)], ["open"] * 3)
         records.set_setting(self.store, "seats", "1")
         a = self.task("Next", page=page); b = self.task("After", page=page)
         seat = locks.take_seat(1, task="t-else"); self.addCleanup(seat.release)
-        self.assertEqual(runner.autopilot(self.store), [])                       # no seat free: it waits
+        self.assertEqual(runner.started(runner.dispatch(self.store)), [])                       # no seat free: it waits
         self.assertEqual((self.row(a)["status"], self.row(b)["status"]), ("open", "open"))
 
     def test_autopilot_never_starts_a_task_george_owns(self):
@@ -131,11 +131,11 @@ class Starting(RunnerCase):
         tasks.set_orders(self.store, mine, "copy"); tasks.set_orders(self.store, page, "copy")
         theirs = self.task("An agent's", page=page); tasks.set_priority(self.store, theirs, 4)
         self.autopilot_inline()
-        runner.autopilot(self.store)
+        runner.started(runner.dispatch(self.store))
         self.assertEqual(self.started(), [theirs]); self.assertEqual(self.row(mine)["status"], "open")
         with self.assertRaises(Refused) as r: runner.preflight(self.store, mine, "autopilot")
         self.assertIn("autopilot never starts %s: it is George's own to do" % mine, str(r.exception))
-        self.assertEqual(runner.autopilot(self.store), []); self.assertEqual(self.row(mine)["status"], "open")
+        self.assertEqual(runner.started(runner.dispatch(self.store)), []); self.assertEqual(self.row(mine)["status"], "open")
 
     def test_autopilot_runs_every_two_minutes_on_a_timer(self):
         """spec: runner 1.9"""
@@ -156,7 +156,7 @@ class Starting(RunnerCase):
         a = self.task("First", page=page); tasks.set_priority(self.store, a, 0); b = self.task("Second", page=page)
         self.autopilot_inline()
         self.during_prepare(lambda: records.set_setting(self.store, "autopilot", "off"))
-        self.assertEqual(runner.autopilot(self.store), [])        # the first start is refused at its claim, the second is never tried
+        self.assertEqual(runner.started(runner.dispatch(self.store)), [])        # the first start is refused at its claim, the second is never tried
         self.assertEqual((self.row(a)["status"], self.row(b)["status"], self.started()), ("open", "open", []))
         with self.assertRaises(Refused) as r: runner.preflight(self.store, b, "autopilot")
         self.assertIn("autopilot is off in settings", str(r.exception))
@@ -749,6 +749,7 @@ class TheSchema(RunnerCase):
         cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_repo"); cur.execute("ALTER TABLE tasks DROP COLUMN repo"); cur.execute("ALTER TABLE tasks DROP COLUMN areas")
         cur.execute("ALTER TABLE findings DROP CONSTRAINT finding_answer"); cur.execute("ALTER TABLE findings DROP CONSTRAINT answer_says_why")
         cur.execute("ALTER TABLE findings DROP COLUMN answer"); cur.execute("ALTER TABLE findings DROP COLUMN answer_note")
+        cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_queued_by"); cur.execute("ALTER TABLE tasks DROP COLUMN queued_at"); cur.execute("ALTER TABLE tasks DROP COLUMN queued_by")
         cur.execute("DROP TABLE rules")                                       # the rules table as Phase 1 made it
         cur.execute("CREATE TABLE rules (id VARCHAR(12) NOT NULL PRIMARY KEY, text MEDIUMTEXT NOT NULL, decision_id VARCHAR(12) NOT NULL, applies_to VARCHAR(40) NOT NULL DEFAULT 'all', "
                     "active BOOLEAN NOT NULL DEFAULT TRUE, set_at DATETIME NOT NULL, retired_at DATETIME, CONSTRAINT rule_text CHECK (CHAR_LENGTH(TRIM(text)) > 0), "
@@ -757,7 +758,7 @@ class TheSchema(RunnerCase):
         cur.execute("INSERT INTO rules (id, text, decision_id, set_at) VALUES ('r-old1', 'An old rule.', 'd-1', NOW())")
         cur.execute("DELETE FROM settings WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 1)
-        self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5, 6]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5, 6, 7]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         t = self.task("Tidy a skill", repo="board"); self.assertEqual(self.row(t)["repo"], "board")
         old = self.store.one("SELECT area, status, decision_id FROM rules WHERE id = 'r-old1'")
         self.assertEqual((old["area"], old["status"], old["decision_id"]), ("direction", "in force", "d-1"))
@@ -777,7 +778,7 @@ class TheCommands(RunnerCase):
         code, out, _ = self.run_("start", t, "--here")
         self.assertEqual(code, 0); self.assertIn("started %s as qa in seat 1" % t, out)
         self.assertIn("%s ended: done; pull request 1; peak 30,000 tokens; $0.42 at list prices" % t, out)
-        self.assertIn("0 of 3 seats taken.", self.run_("status")[1])
+        self.assertIn("0 of 3 seats taken; 1 of 3 tasks in flight.", self.run_("status")[1])
         log = self.run_("log", t)[1]
         self.assertIn("> Bash: " + COMMIT, log); self.assertIn("== ended: success", log)
         shown = self.run_("show", t)[1]
@@ -785,7 +786,7 @@ class TheCommands(RunnerCase):
         self.assertIn("kept  %s  (its task is not closed)" % os.path.join(self.workspaces, t), self.run_("tidy", "--dry-run")[1])
         self.assertEqual(self.run_("watch")[1].strip(), "Nothing has crashed.")
         code, _, err = self.run_("start", t, "--here"); self.assertEqual(code, 1); self.assertIn("can't start: it is in review", err)
-        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 6.")
+        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 7.")
 
     def test_start_refuses_autopilot_before_anything_goes_to_the_background(self):
         """spec: runner 1.6"""
@@ -805,7 +806,7 @@ class TheCommands(RunnerCase):
         low = self.task("P2", page=page); top = self.task("P0", page=page); mid = self.task("P1", page=page)
         for t, p in ((low, 2), (top, 0), (mid, 1)): tasks.set_priority(self.store, t, p)
         launched, held = [], []
-        def launch(tid, by):                                       # a background runner: it holds its task and a seat until it ends
+        def launch(tid, by, queued=None):                          # a background runner: it holds its task and a seat until it ends
             launched.append((tid, by)); held.extend([locks.take(locks.task(tid), task=tid), locks.take_seat(2, task=tid)])
             with self.store.change("test.run", tid) as (cur, _): cur.execute("UPDATE tasks SET status = 'running' WHERE id = %s", (tid,))
             return ["making the workspace", "started %s" % tid]

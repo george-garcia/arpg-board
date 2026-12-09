@@ -126,7 +126,7 @@ def land(store: Store) -> list[str]:
         did += batch.step(store, board, repo, name, waiting, prs, owns)
     did += _warn(still_open)
     from board import runner
-    did += runner.loops(store)                     # a fix task that couldn't start when its review filed it starts here
+    did += runner.started(runner.dispatch(store))  # what this pass freed (a seat, a place in flight) goes to the queue's next
     if "game" in repos.values():                   # every pass: the board's copy of the game follows main, for its readers
         try: workspace.game_main(store)
         except Refused as e: did.append(str(e))

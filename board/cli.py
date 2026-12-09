@@ -119,6 +119,8 @@ def c_show(s, a):
     if t["status"] != "closed": print("autopilot: " + ("may start it" if b.autopilot_may(i) else
                                                     "may start it with its review's loop (standing orders off)" if t["origin"] == "review" else
                                                     "won't start it (standing orders off)"))
+    order = b.queue()
+    if t["id"] in order: print("queue: %d of %d" % (order.index(t["id"]) + 1, len(order)))
     if t["source"]: print("came from: " + t["source"])
     if t["origin"] == "split": print("split because: %s\nchecked: %s" % (t["split_why"], t["split_checked"]))
     print("\n" + (t["body"] or "(no body)"))
@@ -279,16 +281,17 @@ def _ended(out) -> str:
     return "; ".join(bits)
 
 def c_start(s, a):
-    if not a.here:
-        runner.preflight(s, a.task, a.by)              # what can be refused at once is refused here, in this terminal
-        lines = runner.launch(a.task, a.by)
-        if lines[-1].startswith("refused: "): raise Refused(lines[-1][9:])
-        print("\n".join(lines)); return
+    if not a.here:                                 # it joins the queue, and starts now if it is the next that can
+        out = runner.request(s, a.task, a.by)
+        for line in out["started"]: print(line)
+        if out.get("lines"): print("\n".join(out["lines"])); return
+        print("%s is queued, %d of %d: %s. It starts when its turn comes; board status shows the queue."
+              % (a.task, out["place"], out["of"], out["why"])); return
     def say(text):
         print(text, flush=True)
         if a.note:
             with open(a.note, "a") as f: f.write(text + "\n")
-    try: out = runner.start(s, a.task, a.by, say)
+    try: out = runner.start(s, a.task, a.by, say, a.queued)
     except Refused as e:
         if a.note: say("refused: %s" % e)
         raise
@@ -298,8 +301,8 @@ def c_stop(s, a):
     runner.stop(s, a.task); print("Stopped. %s is open again and flagged as stopped; its workspace is kept." % a.task)
 
 def c_status(s, a):
-    st = runner.status(s); taken = [x for x in st["seats"] if x["task"]]
-    print("%d of %d seats taken." % (len(taken), int(records.setting(s, "seats"))))
+    st = runner.status(s); taken = [x for x in st["seats"] if x["task"]]; b = tasks.Board(s)
+    print("%d of %d seats taken; %d of %d tasks in flight." % (len(taken), int(records.setting(s, "seats")), len(b.in_flight()), runner.wip_limit(s)))
     for x in st["seats"]:
         if not x["task"]: print("  seat %d  free" % x["seat"]); continue
         bits = [x.get("role") or "", x.get("what") or "starting"]
@@ -308,6 +311,12 @@ def c_status(s, a):
         print("  seat %d  %s  %s" % (x["seat"], x["task"], "; ".join(b for b in bits if b)))
     for name, h in (("Unity Editor", st["editor"]), ("Batch Unity", st["batch_unity"])):
         print("%s: %s" % (name, "held by " + h.get("task", "?") if h else "free"))
+    q = runner.queue_view(s, b)
+    print("Queue: %s" % ("empty" if not q else "%d, in the order they start" % len(q)))
+    for n, x in enumerate(q, 1):
+        who = "fixes %s" % x["fixes"] if x["kind"] == "fix" else "queued by %s" % x["kind"]
+        line = "none" if x["priority"] is None else "P%d" % x["priority"]
+        print("  %d  %s  %s  (%s; %s)%s" % (n, x["task"], x["title"][:70], line, who, "  passed over: " + x["held"] if x["held"] else ""))
 
 def _last_run(s, task, run=None):
     rows = s.all("SELECT * FROM runs WHERE task_id = %s ORDER BY started_at", task)
@@ -352,7 +361,7 @@ def c_review(s, a):
     print("Review round %d of %s: %d new finding(s)." % (out["round"], out["task"], out["new"]))
     if out["fix_task"]:
         print("Sent back as %s, which lists what to fix." % out["fix_task"])
-        for line in runner.loops(s, only=[out["fix_task"]]): print(line)      # its loop goes on by itself while a seat is free
+        for line in runner.started(runner.dispatch(s)): print(line)      # its loop goes on by itself: a fix is first in the queue
     elif out["stuck"]: print("Still not clean after %d rounds. No fix task was filed; it is yours to decide." % out["round"])
     else: print("Nothing holds its pull request.")
     if out["follow_up"]: print("Minor points left open are filed as %s." % out["follow_up"])
@@ -375,9 +384,20 @@ def c_tidy(s, a):
 def c_push(s, a): print("Pushed. %s is in review, pull request %d." % (a.task, runner.push(s, a.task)))
 
 def c_autopilot(s, a):
-    if records.setting(s, "autopilot") != "on": print("Autopilot is off. Switch it on with: board settings autopilot on"); return
-    did = runner.autopilot(s)
+    if records.setting(s, "autopilot") != "on":
+        print("Autopilot is off: what standing orders queue waits. Switch it on with: board settings autopilot on")
+    did = runner.started(runner.dispatch(s))
     print("\n".join(did) if did else "Nothing to start.")
+
+def c_queue(s, a):
+    done = tasks.queue(s, a.target); order = [q["task"] for q in runner.queue_view(s)]
+    if not done: print("Nothing more to queue: %s has no ready task that is not queued already, or George's own." % a.target); return
+    for t in done: print("%s  queued, %d of %d" % (t, order.index(t) + 1 if t in order else 0, len(order)))
+    for line in runner.started(runner.dispatch(s)): print(line)
+
+def c_unqueue(s, a):
+    done = tasks.unqueue(s, a.target)
+    print("\n".join("%s  out of the queue" % t for t in done) if done else "Nothing of %s is queued." % a.target)
 
 def c_watch(s, a):
     found = runner.watch(s)
@@ -479,11 +499,12 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("settings", c_settings, "Show the settings, or change one. A role's own model or effort is model.<role> or effort.<role>.")
     c.add_argument("name", nargs="?"); c.add_argument("value", nargs="?")
     cmd("roster", c_roster, "Show the roster of roles and check it.", store=False)
-    c = cmd("start", c_start, "Start a task: one fresh session as its owner's role, in its own workspace. Only a ready task starts.")
+    c = cmd("start", c_start, "Start a task: one fresh session as its owner's role, in its own workspace. Only a ready task starts. When no seat is free, the work-in-progress limit is reached or what it needs is busy, it is queued and its place is said.")
     c.add_argument("task"); c.add_argument("--here", action="store_true", help="run in this terminal until the session ends, instead of in the background")
     c.add_argument("--by", choices=["george", "autopilot"], default="george", help=argparse.SUPPRESS); c.add_argument("--note", help=argparse.SUPPRESS)
+    c.add_argument("--queued", help=argparse.SUPPRESS)
     c = cmd("stop", c_stop, "Stop a task's session. The task is open again, flagged as stopped, and its workspace is kept."); c.add_argument("task")
-    cmd("status", c_status, "Show what is running: each seat, the Unity Editor and batch Unity, and each session's size.")
+    cmd("status", c_status, "Show what is running: each seat, the Unity Editor and batch Unity, each session's size, and the queue in order.")
     c = cmd("log", c_log, "Print what a task's latest session did."); c.add_argument("task")
     c.add_argument("--follow", "-f", action="store_true", help="keep printing while the session runs"); c.add_argument("--run", help="an earlier session, by the start of its id")
     c = cmd("talk", c_talk, "Open an ordinary session to talk about a task, as its owner's role. It changes nothing on the task."); c.add_argument("task")
@@ -495,7 +516,11 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("tidy", c_tidy, "Remove the workspaces of closed tasks whose work is safe on GitHub. Anything else is kept, with the reason.")
     c.add_argument("--dry-run", action="store_true", help="say what would be removed and remove nothing")
     c = cmd("push", c_push, "Push a finished task's branch and open its pull request, when the runner could not."); c.add_argument("task")
-    cmd("autopilot", c_autopilot, "One pass of autopilot: while a seat is free, start the highest-priority ready task whose standing orders are on and whose resources are free. Never a task George owns.")
+    cmd("autopilot", c_autopilot, "One pass of the queue: queue the ready tasks whose standing orders are on, then, while a seat is free and fewer tasks than the work-in-progress limit are in flight, start the queue's tasks in order, passing over one whose needs are busy. A review's fixes go first. Never a task George owns.")
+    c = cmd("queue", c_queue, "Queue every ready task of a page, or of a task's tree, in priority order. Each starts when a seat is free and its turn comes. George's own are never queued.")
+    c.add_argument("target", help="a page or a task")
+    c = cmd("unqueue", c_unqueue, "Take every queued task of a page, or of a task's tree, out of the queue, a review's fix included. One already running carries on.")
+    c.add_argument("target", help="a page or a task")
     cmd("watch", c_watch, "Find tasks whose session and runner are gone, and set them open and flagged as crashed.")
     c = cmd("serve", c_serve, "Serve the board's page on this machine: every page, task and question, and buttons that run these commands.", store=False)
     c.add_argument("--port", type=int, default=3313, help="the port, on 127.0.0.1 (3313 if not given)")

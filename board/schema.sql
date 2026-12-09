@@ -38,6 +38,9 @@ CREATE TABLE tasks (
   outcome           MEDIUMTEXT,
   branch            VARCHAR(200),
   pull_request      INT,
+  queued_at         DATETIME(6),
+  queued_by         VARCHAR(10),
+  kept_out          BOOLEAN      NOT NULL DEFAULT FALSE,
   source            VARCHAR(200),
   created_by        VARCHAR(80)  NOT NULL,
   created_at        DATETIME     NOT NULL,
@@ -56,6 +59,7 @@ CREATE TABLE tasks (
   CONSTRAINT task_orders         CHECK (orders IS NULL OR orders IN ('off', 'copy', 'design')),
   CONSTRAINT task_priority       CHECK (priority IS NULL OR priority BETWEEN 0 AND 4),
   CONSTRAINT task_started_by     CHECK (started_by IS NULL OR started_by IN ('george', 'autopilot')),
+  CONSTRAINT task_queued_by      CHECK ((queued_at IS NULL AND queued_by IS NULL) OR (queued_at IS NOT NULL AND queued_by IN ('george', 'autopilot'))),
   CONSTRAINT task_parent FOREIGN KEY (parent_id) REFERENCES tasks (id),
   CONSTRAINT task_page   FOREIGN KEY (page_id)   REFERENCES pages (id)
 );
@@ -175,4 +179,4 @@ CREATE TABLE events (
 );
 
 -- The number of this schema. board/migrations.py brings an older store up to it.
-INSERT INTO settings (name, value, changed_at) VALUES ('schema', '6', NOW());
+INSERT INTO settings (name, value, changed_at) VALUES ('schema', '7', NOW());

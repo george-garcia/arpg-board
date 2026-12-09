@@ -6,7 +6,7 @@ description: How a task's session is started, what it is given and allowed, and 
 | | |
 |---|---|
 | Status | In force |
-| Last verified | 2026-12-08 |
+| Last verified | 2026-12-09 |
 | Implementation | `board/runner.py`, `board/locks.py`, `board/workspace.py`, `board/context.py`, `board/session.py`, `board/hooks.py`, `board/migrations.py` |
 | Design | `engdocs/design/board.md`, sections 4.5 and 5 |
 
@@ -19,7 +19,8 @@ task is decided by the runner, after the session has exited.
 
 - 1.1 Only a ready task can be started, and only when its owner's role, or that role's stand-in, can run sessions.
   A task that stops being ready while its workspace is being made does not start.
-- 1.2 A start takes a seat. When every seat is taken the start is refused and nothing is written.
+- 1.2 A start takes a seat. When every seat is taken the runner's start is refused and nothing is written;
+  `board start` puts the task in the queue instead (8.3).
 - 1.3 A task that needs the Unity Editor or batch Unity is refused while another session holds it.
 - 1.4 A task must not have two sessions at once.
 - 1.5 Seats and locks are kernel file locks held by the runner. They are free the moment it ends, however it ends.
@@ -27,10 +28,10 @@ task is decided by the runner, after the session has exited.
   4.2 says, are copy or design. Otherwise its start is refused and nothing is written. A task that fixes a review
   is not held by this: it goes on with its task's review loop. Orders switched off while its workspace is being made
   refuse the start at its claim.
-- 1.7 Autopilot starts a task only while the autopilot setting is on. Each pass, while a seat is free, it starts the
-  ready tasks it may start whose Unity Editor or batch Unity is free, highest priority first (P0 first, a task with
-  no priority line last, then the oldest first). It starts nothing else and changes nothing else. Switched off
-  during a pass, it starts nothing more, and a start it began whose workspace is still being made is refused.
+- 1.7 Autopilot starts a task only while the autopilot setting is on. The tasks it starts are those standing orders
+  put in the queue (8.5), in the queue's order (8.2), highest priority first (P0 first, a task with no priority line
+  last). It starts nothing else and changes nothing else. Switched off during a pass, it starts nothing more of its
+  own, and a start it began whose workspace is still being made is refused.
 - 1.8 Autopilot never starts a task owned by george, whatever its standing orders or its priority. A task whose
   owner changes while its workspace is being made does not start.
 - 1.9 A pass of autopilot runs every two minutes on a timer: `service/arpg-board-autopilot.timer` starts the unit
@@ -119,10 +120,51 @@ task is decided by the runner, after the session has exited.
 ## 6. Stopping and crashes
 
 - 6.1 `board stop` ends the session. The task is open again, flagged "stopped", and its workspace is kept.
-- 6.2 A running task with no live runner shows as Crashed, and no session outlives its runner. `board watch` sets
-  a crashed task open and flagged, records its run as crashed, and keeps its workspace.
+- 6.2 A running task with no live runner shows as Crashed, and no session outlives its runner. `board watch`, and
+  every pass of the queue, sets a crashed task open and flagged, records its run as crashed, and keeps its
+  workspace; so is a task whose question was answered while its session ran, once its runner is gone. Each ends a
+  run only while it holds the run's task lock, reading the run and its task again then: a run its runner ended
+  meanwhile, as asking or any other way, is left as the runner ended it.
 
 ## 7. The schema
 
 - 7.1 `board migrate` brings an older store up to the current schema. A new store is made current. A store at a
   newer schema than the code knows is refused and left as it is.
+
+## 8. The queue
+
+- 8.1 Seats limit how many sessions run at once, and a review holds none. The `wip_limit` setting, the number of
+  seats unless George sets a number, limits how many tasks are in flight: started and not yet closed, running or in
+  review, which takes in its fixes, its batch and its landing, or done and flagged not pushed, waiting for `board
+  push`; a task whose work run has not ended is in flight whatever its status, asking or answered, until the run
+  ends; and a task whose session asked and exited stays in flight, asking or answered, deferred or not, until it
+  is closed; flagged since (crashed, stopped or by George), it holds none. While that many are in flight no new task starts,
+  though a seat is free: not from the queue, and not by `board start --here`, which is refused; a task in flight
+  already, one that asked, starts again in its own place; the claim that makes a task running counts them again, one claim at a time.
+  A run whose runner is gone holds no place: every pass ends it first, as `board watch` does (6.2).
+  A fix of a task in flight is part of that task's flight and is not held by it.
+- 8.2 The queue is kept in the store. Its order is: the queued fix tasks of tasks in review, oldest first, each
+  queued as the review files it; then the other queued tasks, by priority line read as store 4.2 says, then by when
+  each was queued. A task owned by george is in neither, and leaves the queue when it is given to him. A pass starts them in that
+  order while a seat is free, reading the queue afresh before each start, so a fix filed meanwhile goes first. One that can't start now (it is not ready, or its Unity Editor, batch Unity, folder or
+  area is busy) is passed over, and the next one starts.
+- 8.3 `board start` without `--here` puts the task in the queue and runs a pass at once. The task starts now when it
+  is the next that can; otherwise it stays queued and the command says its place and why it waits. An area another
+  task holds makes it wait in the queue, not be refused. A task leaves the queue when it starts. The runner a pass
+  starts is told the task's place in the queue and claims the task only while it holds that place: taken out of the
+  queue while its workspace is made, it does not start.
+- 8.4 `board queue <page|task>` queues every ready task of the page, or of the task's tree, in priority order, as
+  George's; a fix of a task in review that was taken out goes back to the queue's head. `board unqueue <page|task>`
+  takes every queued task of the page or tree out, fixes too; a fix it took out does not join again by itself. Any
+  other fix of a task in review joins again whenever it is ready and not queued, as after its start and a question
+  since answered. A task
+  owned by george is never queued: `board queue` on one is refused.
+- 8.5 A page or tree whose standing orders are copy or design keeps its ready tasks in the queue: each pass, and each
+  change of orders, queues as autopilot's every ready one not queued yet, while others still wait. Switching its
+  orders off takes every task of it still waiting out at once, whoever queued it, a review's fix too, which then
+  stays out as one `board unqueue` took out does (8.4); one already running carries on.
+- 8.6 One pass starts tasks from the queue, wherever it runs: `board autopilot` on its timer, the review that files
+  a fix, the landing pass, `board start` and `board queue`. A task George queued starts whatever the autopilot
+  setting says; one autopilot queued starts only while it is on.
+- 8.7 `board status` and the page show the queue in order: each task with its priority line, who queued it or the
+  task it fixes, and, when it is passed over, why.

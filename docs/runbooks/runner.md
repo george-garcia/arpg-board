@@ -178,7 +178,9 @@ git -C <editor checkout> show --stat refs/board/parked/t-4k2m
 | What you see | Why | What to do |
 |---|---|---|
 | A task shows as Crashed | Its runner is gone and `board watch` has not run since | Run `board watch` |
-| "no seat is free" | Every seat has a session | `board status`; wait, stop one, or raise `seats` in settings |
+| "is queued, 2 of 3: no seat is free" | Every seat has a session | Nothing: it starts when its turn comes. `board status` shows the queue; `board unqueue` takes it out |
+| "is queued ...: the work-in-progress limit is reached" | As many tasks as `wip_limit` are running or in review | Land or close one, or raise `wip_limit` in settings |
+| "no seat is free" from `board start --here` | Every seat has a session; `--here` does not queue | `board start` without `--here` queues it |
 | "the Unity Editor is held by ..." | Another editor task is running | Wait for it or stop it |
 | "nobody can work ... yet" | The task's owner is a role with no agent that can run | `board roster`; give the task to another role with `board owner`, or build the role |
 | "the store refused this: ... run_ended_as" | The store's tables are older than the code | `board migrate` |
@@ -186,6 +188,6 @@ git -C <editor checkout> show --stat refs/board/parked/t-4k2m
 
 ## Settings the runner reads
 
-`board settings` shows them all. Those that matter here: `seats`, `context_warn`, `context_stop`, `max_turns`,
+`board settings` shows them all. Those that matter here: `seats`, `wip_limit`, `context_warn`, `context_stop`, `max_turns`,
 `task_spend_cap`, `helper_sessions`, `model`, `effort`, `game_repo`, `workspaces`, `editor_checkout`, `copy_page`,
 `design_page`.

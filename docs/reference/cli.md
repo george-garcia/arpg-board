@@ -360,7 +360,7 @@ board roster [-h]
 
 ## board start
 
-Start a task: one fresh session as its owner's role, in its own workspace. Only a ready task starts.
+Start a task: one fresh session as its owner's role, in its own workspace. Only a ready task starts. When no seat is free, the work-in-progress limit is reached or what it needs is busy, it is queued and its place is said.
 
 ```
 board start [-h] [--here] task
@@ -371,6 +371,7 @@ board start [-h] [--here] task
 | `--here` | run in this terminal until the session ends, instead of in the background |
 | `--by` | ==SUPPRESS== |
 | `--note` | ==SUPPRESS== |
+| `--queued` | ==SUPPRESS== |
 
 ## board stop
 
@@ -382,7 +383,7 @@ board stop [-h] task
 
 ## board status
 
-Show what is running: each seat, the Unity Editor and batch Unity, and each session's size.
+Show what is running: each seat, the Unity Editor and batch Unity, each session's size, and the queue in order.
 
 ```
 board status [-h]
@@ -459,11 +460,35 @@ board push [-h] task
 
 ## board autopilot
 
-One pass of autopilot: while a seat is free, start the highest-priority ready task whose standing orders are on and whose resources are free. Never a task George owns.
+One pass of the queue: queue the ready tasks whose standing orders are on, then, while a seat is free and fewer tasks than the work-in-progress limit are in flight, start the queue's tasks in order, passing over one whose needs are busy. A review's fixes go first. Never a task George owns.
 
 ```
 board autopilot [-h]
 ```
+
+## board queue
+
+Queue every ready task of a page, or of a task's tree, in priority order. Each starts when a seat is free and its turn comes. George's own are never queued.
+
+```
+board queue [-h] target
+```
+
+| Argument | What it is |
+|---|---|
+| `target` | a page or a task |
+
+## board unqueue
+
+Take every queued task of a page, or of a task's tree, out of the queue, a review's fix included. One already running carries on.
+
+```
+board unqueue [-h] target
+```
+
+| Argument | What it is |
+|---|---|
+| `target` | a page or a task |
 
 ## board watch
 
