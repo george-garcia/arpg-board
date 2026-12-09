@@ -46,6 +46,26 @@ def _note(task_id: str, **facts) -> None:
     os.replace(path + ".tmp", path)
 
 
+def _ci_failed(store: Store, t: dict, repo: str, pr: dict) -> list[str]:
+    """A pull request whose own checks fail goes back to its owner as a fix task, once for each commit, carrying the
+    end of each failing job's log; past the ci_fixes setting it waits for George (reviews 3.15)."""
+    from board import batch
+    head = pr.get("headRefOid") or ""
+    if not head: return []                        # which commit failed can't be told: nothing is sent back twice for one
+    if locks.live(t["id"]) or store.one("SELECT 1 AS x FROM tasks WHERE parent_id = %s AND origin = 'review' AND status NOT IN ('closed', 'review')", t["id"]):
+        return []                                  # a review or a fix is under way: what it pushes is checked again
+    if store.one("SELECT 1 AS x FROM events WHERE task_id = %s AND kind = 'ci.failed' AND details LIKE %s", t["id"], '%' + head + '%'):
+        return []                                  # this commit was sent back already, or given up on
+    rollup = pr.get("statusCheckRollup") or []
+    failed = sorted({c.get("name") or c.get("context") or "a check" for c in rollup if (c.get("conclusion") or c.get("state") or "").upper() in batch.FAILED})
+    fix = batch.send_back(store, t, "ci.failed", "CI fails on this pull request: ",
+                          "The checks of pull request %s for %s fail at its commit %s: %s.\n\n%s\n\nFind what the change breaks and fix it on the same branch.\n\n"
+                          "Done when those checks pass on the pull request." % (t["pull_request"], t["id"], head[:8], ", ".join(failed), batch.failing_output(repo, rollup)),
+                          head=head, checks=failed)
+    if not fix: return ["%s: CI fails on pull request %s again; it has been sent back %s times, so it waits for George" % (t["id"], t["pull_request"], records.setting(store, "ci_fixes"))]
+    return ["%s: CI fails on pull request %s (%s); a task to fix it is filed" % (t["id"], t["pull_request"], ", ".join(failed))]
+
+
 def waits_for_george(task: dict, files: list[dict]) -> list[str]:
     """The changed paths in a pull request that only George merges."""
     return [f["path"] for f in files or [] if f.get("path", "").startswith(GEORGE_MERGES[task["repo"]])]
@@ -70,6 +90,7 @@ def land(store: Store) -> list[str]:
         _note(t["id"], state=pr["state"], ci=checks, george=bool(own), clashes=was)
         prs[t["id"]] = pr; owns[t["id"]] = own; repos[repo] = t["repo"]
         if pr["state"] == "OPEN": still_open.setdefault(repo, []).append(t)
+        if pr["state"] == "OPEN" and checks == "failed": did += _ci_failed(store, t, repo, pr)
         if pr["state"] == "MERGED":
             held = locks.take(locks.task(t["id"]), task=t["id"], what="landing")    # a review records its findings under this lock
             if not held:

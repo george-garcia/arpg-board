@@ -382,6 +382,63 @@ class Answers(ReviewCase):
         self.answers(CLEAN); reviews.review(self.store, t)
         self.assertIn("Detail of An edge case\n  " + reviews.NO_ANSWER, self.asked()[0]["prompt"])
 
+    def test_a_fixing_session_is_given_each_earlier_round_what_the_review_after_it_said_and_what_its_fix_said(self):
+        """spec: reviews 2.16; line: messages.py EARLIER_ROUNDS, EARLIER_ROUND, NEXT_RESOLVED, NEXT_OPEN, FIX_SAID_NOTHING"""
+        t = self.pushed()
+        self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign"), finding("P1", "An edge case")], "earlier": []})
+        first = reviews.review(self.store, t)["fix_task"]
+        a = [f["id"] for f in self.findings(t) if "sign" in f["text"]][0]; b = [f["id"] for f in self.findings(t) if "edge" in f["text"]][0]
+        out = self.run_task(first, [{"sh": FIX}, {"sh": self.fixed(first, "Sign flipped; edge guarded.")}])
+        self.assertNotIn("sent work back before this round", self.fake(out)["stdin"])      # a first round's fix: none
+        self.answers({"summary": "s", "findings": [finding("P1", "The guard skips zero")],
+                      "earlier": [{"id": a, "state": "resolved", "note": "The sign is right now."}, {"id": b, "state": "open", "note": "A stun of 0 still gets through."}]})
+        second = reviews.review(self.store, t)["fix_task"]
+        out = self.run_task(second, [{"sh": FIX}, {"sh": self.fixed(second)}])
+        said = self.fake(out)["stdin"]
+        lines = {a: [messages.EARLIER_FINDING.format(id=a, severity="P1", title="Wrong sign (Assets/Combo.cs:12)"),
+                     messages.NEXT_RESOLVED.format(note="The sign is right now.")],
+                 b: [messages.EARLIER_FINDING.format(id=b, severity="P1", title="An edge case (Assets/Combo.cs:12)"),
+                     messages.NEXT_OPEN.format(note="A stun of 0 still gets through.")]}
+        round1 = messages.EARLIER_ROUND.format(round=1, fix=first, outcome="Sign flipped; edge guarded.",
+                                               findings="\n".join(lines[a] + lines[b] if a < b else lines[b] + lines[a]))
+        self.assertIn(messages.EARLIER_ROUNDS.format(reviewed=t, rounds=round1), said)
+        with self.store.change("test.blank", second) as (cur, _): cur.execute("UPDATE tasks SET outcome = NULL WHERE id = %s", (second,))
+        self.answers({"summary": "s", "findings": [], "earlier": [{"id": b, "state": "open", "note": "Still."}, {"id": [f["id"] for f in self.findings(t) if "zero" in f["text"]][0], "state": "open", "note": "Still."}]})
+        third = reviews.review(self.store, t)["fix_task"]
+        given = context.first_message(self.store, tasks.Board(self.store), tasks.get(self.store, third), "qa")
+        self.assertIn(round1, given); self.assertIn("Round 2, fixed in %s:" % second, given)
+        self.assertIn("Its fix said: " + messages.FIX_SAID_NOTHING, given)
+        self.assertNotIn("fixed in %s:" % third, given)
+
+    def test_a_fixing_session_is_told_which_task_now_holds_an_earlier_finding_a_split_off_task_took(self):
+        """spec: reviews 2.16; line: messages.py NOW_HELD"""
+        t, child = self.split_pushed()
+        self.answers({"summary": "s", "findings": [finding("P1", "The knockback is not asserted"), finding("P1", "Wrong sign")], "earlier": []})
+        fix = reviews.review(self.store, t)["fix_task"]
+        held = [f["id"] for f in self.findings(t) if "knockback" in f["text"]][0]
+        self.run_task(fix, [{"sh": FIX}, {"sh": self.fixed(fix, **{held: "held by " + child})}])
+        wrong = [f["id"] for f in self.findings(t) if "sign" in f["text"]][0]
+        self.answers({"summary": "s", "findings": [], "earlier": [{"id": wrong, "state": "open", "note": "Still wrong."}]})
+        second = reviews.review(self.store, t)["fix_task"]
+        given = context.first_message(self.store, tasks.Board(self.store), tasks.get(self.store, second), "qa")
+        self.assertIn(messages.EARLIER_FINDING.format(id=held, severity="P1", title="The knockback is not asserted (Assets/Combo.cs:12)")
+                      + "\n" + messages.NOW_HELD.format(task=child), given)
+        self.assertIn(messages.NEXT_OPEN.format(note="Still wrong."), given)
+
+    def test_a_review_that_read_past_the_merge_records_what_it_said_as_the_board_took_it(self):
+        """spec: reviews 2.16, 3.13"""
+        t = self.pushed()
+        self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign")], "earlier": []})
+        fix = reviews.review(self.store, t)["fix_task"]; fid = self.findings(t)[0]["id"]
+        self.run_task(fix, [{"sh": FIX}, {"sh": self.fixed(fix)}])
+        self.answers({"summary": "s", "findings": [], "earlier": [{"id": fid, "state": "resolved", "note": "ok"}]})
+        with mock.patch.object(reviews, "_merged", return_value={"state": "MERGED", "headRefOid": "0" * 40}), \
+             mock.patch.object(workspace, "merged_in", return_value=False):
+            reviews.review(self.store, t)
+        e = json.loads(self.store.one("SELECT details FROM events WHERE kind = 'review.done' AND task_id = %s ORDER BY id DESC LIMIT 1", t)["details"])
+        self.assertEqual(e["earlier"], [{"id": fid, "state": "open", "note": "ok"}])
+        self.assertEqual(self.findings(t)[0]["state"], "open")
+
 
 class Loops(ReviewCase):
     def test_a_fix_task_starts_on_its_own_while_a_seat_is_free_and_a_follow_up_does_not(self):
@@ -697,11 +754,53 @@ class Landing(ReviewCase):
         self.assertIn("%s fails CI by itself; a task to fix it is filed, and it is left out until its branch changes" % b, did)
         fix = self.store.one("SELECT id, title, body FROM tasks WHERE parent_id = %s", b)
         self.assertEqual(fix["title"], "CI fails with this change: Second"); self.assertIn(UNITY, fix["body"])
+        self.assertIn("%s, the last 1 lines of its log:\n\n```\nthe log of job 1\n```" % UNITY, fix["body"])      # what the session can't read itself
         self.assertEqual([x for x in landing.land(self.store) if "started" in x], [])              # set aside: no batch is built for it
         self.assertEqual((self.row(a)["status"], self.row(b)["status"], self.stage(b)), ("closed", "review", "Fixes needed"))
         self.run_task(fix["id"], [{"sh": "echo fixed >> b.txt && git add -A && git commit -qm fix && board check -- test -f b.txt"}, {"sh": "board done --outcome Fixed."}])
         self.answers(CLEAN); reviews.review(self.store, b)
         self.assertIn("started with %s" % b, " ".join(landing.land(self.store)))                 # its branch changed: it is tried again
+
+    def test_a_pull_request_whose_own_checks_fail_goes_back_to_its_owner_once_for_each_commit(self):
+        """spec: reviews 3.15"""
+        t = self.reviewed("First", file="a.txt"); self.pr(t, statusCheckRollup=RED)
+        did = landing.land(self.store)
+        self.assertIn("%s: CI fails on pull request %s (%s); a task to fix it is filed" % (t, self.row(t)["pull_request"], UNITY), did)
+        self.assertFalse(any("started" in x for x in did))                                      # a pull request whose checks fail is not batched
+        fix = self.store.one("SELECT id, title, body FROM tasks WHERE parent_id = %s AND origin = 'review'", t)
+        self.assertEqual(fix["title"], "CI fails on this pull request: First"); self.assertIn("the log of job 1", fix["body"])
+        self.assertEqual(self.stage(t), "Fixes needed")
+        landing.land(self.store)
+        self.assertEqual(self.store.one("SELECT COUNT(*) AS n FROM tasks WHERE parent_id = %s", t)["n"], 1)      # once: its fix is under way
+        self.run_task(fix["id"], [{"sh": "echo fixed >> a.txt && git add -A && git commit -qm fix && board check -- test -f a.txt"}, {"sh": "board done --outcome Fixed."}])
+        self.answers(CLEAN); reviews.review(self.store, t); self.pr(t, statusCheckRollup=GREEN)
+        self.assertIn("started with %s" % t, " ".join(landing.land(self.store)))                # its checks pass: it is batched
+
+    def test_a_pull_request_is_sent_back_for_failing_ci_only_so_often_then_it_waits_for_george(self):
+        """spec: reviews 3.16"""
+        t = self.reviewed("First", file="a.txt")
+        for n in range(2):                                                                       # ci_fixes is 2
+            self.pr(t, statusCheckRollup=RED); self.assertIn("a task to fix it is filed", " ".join(landing.land(self.store)))
+            fix = self.store.one("SELECT id FROM tasks WHERE parent_id = %s AND status = 'open'", t)["id"]
+            self.run_task(fix, [{"sh": "echo %d >> a.txt && git add -A && git commit -qm fix && board check -- test -f a.txt" % n}, {"sh": "board done --outcome Fixed."}])
+            self.answers(CLEAN); reviews.review(self.store, t)
+        self.pr(t, statusCheckRollup=RED)
+        self.assertIn("%s: CI fails on pull request %s again; it has been sent back 2 times, so it waits for George" % (t, self.row(t)["pull_request"]), landing.land(self.store))
+        self.assertEqual(landing.land(self.store), [])                                          # given up on once, not again
+        self.assertEqual(self.stage(t), "CI failed")
+        self.assertIn(("problem", t), [(i["what"], i.get("task_id")) for i in page.needs_you(self.store)["items"]])
+        b = self.reviewed("Second", file="b.txt")                                                # alone in a batch: its fix changes nothing
+        landing.land(self.store); self.batch_pr(statusCheckRollup=RED); landing.land(self.store); landing.land(self.store)
+        fix = self.store.one("SELECT id FROM tasks WHERE parent_id = %s AND status = 'open'", b)["id"]
+        self.run_task(fix, [{"sh": "board check -- test -f b.txt"}, {"sh": "board done --outcome 'It passes here; nothing to change.'"}])
+        self.answers(CLEAN); reviews.review(self.store, b)
+        self.assertEqual(self.stage(b), "CI failed in a batch")
+        self.assertIn(("problem", b), [(i["what"], i.get("task_id")) for i in page.needs_you(self.store)["items"]])
+        from board import rules
+        rules.add(self.store, "Copy PoE2 first.", why="George.")                                # the rules pages alone fail CI
+        self.assertIn("the rules pages alone", " ".join(landing.land(self.store)))
+        self.batch_pr(statusCheckRollup=RED); landing.land(self.store); landing.land(self.store)
+        self.assertIn("The rules pages fail CI on their own", " ".join(i.get("why", "") for i in page.needs_you(self.store)["items"]))
 
     def test_a_batch_carries_what_the_games_generators_write_with_the_rules_pages_in_one_commit(self):
         """spec: reviews 3.9"""

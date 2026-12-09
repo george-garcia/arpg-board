@@ -238,6 +238,9 @@ Then it records the run (how it ended, peak context, cost) and frees the seat.
   task split off, which is no finding of it. A fixing session answers each finding by its id: fixed, does not
   apply, or held by a task split off from the one reviewed, which the board's code settles by moving the finding
   there. The reviewer reads each answer beside its finding and judges the rest (`adr/0020`).
+- A fixing session is given each earlier round of the same review: what it sent back, what the review after it said
+  of each finding, and what that round's fix said it did. Each round's session is new; this is what it carries over
+  (`adr/0024`).
 - **Landing.** Reviewed pull requests land in batches (`adr/0015`): the board merges them onto main's latest commit,
   CI tests that one commit, and main moves to exactly it. A batch takes every reviewed pull request, George's own
   included, unless settings say otherwise. A pull request that touches a path on the approval list always waits for

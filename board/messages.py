@@ -26,6 +26,21 @@ settles each:
 
 {list}"""
 
+EARLIER_ROUNDS = """\
+The review of {reviewed} sent work back before this round. Each earlier round, what it sent back, what the review \
+after it said of each finding, and what its fix said it did:
+
+{rounds}"""
+EARLIER_ROUND = """\
+Round {round}, fixed in {fix}:
+{findings}
+Its fix said: {outcome}"""
+EARLIER_FINDING = "- {id} ({severity}): {title}"
+NEXT_RESOLVED = "  The review after it: resolved. {note}"
+NEXT_OPEN = "  The review after it: still open. {note}"
+NOW_HELD = "  Now held by {task}, not by this review."
+FIX_SAID_NOTHING = "(nothing recorded)"
+
 OVER_BUDGET = """\
 BOARD: this session is over its size budget ({context} of {limit} tokens). Do no further work on the task. Commit \
 what is done, record the rest with board split, and end your turn."""

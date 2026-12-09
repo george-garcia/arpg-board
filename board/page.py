@@ -118,6 +118,12 @@ def needs_you(store: Store, board=None) -> dict:
             items.append({"what": "problem" if k == "problem" else "merge", "task_id": tid, "task_title": t["title"], "stage": stage, "flag": t["flag"],
                           "pr_url": pr_url(store, t)})
     items += [{"what": "board", "why": why} for why in update.status().get("problems") or []]
+    try: game = records.path_setting(store, "game_repo")
+    except Refused: game = None
+    st = batch.state(game) if game else {}
+    if st.get("aside_pages"):                      # reviews 3.16: else nothing says the rules have stopped reaching the game
+        items.append({"what": "board", "why": "The rules pages fail CI on their own (the board's pull request %s), so no batch carries them "
+                      "again until a rule changes." % st.get("aside_pages_pr", "?")})
     return {"items": items}
 
 

@@ -187,6 +187,7 @@ def _review_stage(self, t: dict) -> str:
         if batch.in_flight(t["id"], workspace.repo_of(self.store, t)): return "Landing: in a batch CI is testing"
         on = records.setting(self.store, "batch") == "on" and (records.setting(self.store, "batch_takes") == "all" or t["started_by"] == "autopilot")
     except Refused: on = False
+    if batch.set_aside(self.store, t): return "CI failed in a batch"   # set aside, its branch unchanged: its fix changed nothing, or none was sent
     if pr.get("ci") == "failed": return "CI failed"                  # its own pull request's checks: it stays out of a batch
     if on: return "Waiting for the next batch"
     return "Waiting for CI" if pr.get("ci") == "pending" else "Waiting for your merge"
