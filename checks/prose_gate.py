@@ -81,6 +81,7 @@ def has_words(value: str) -> bool:
     """Any words at all, as a builder must not write: two of them, or one ending a sentence ('Stop.'). A key, an
     event's name or a format with no words in it is none."""
     if SQL.match(value) or re.fullmatch(r"[A-Z]\w*\(.*\)", value): return False          # a query, or a permission rule
+    if re.fullmatch(r"[\w./-]+(?: [\w./-]+)* \*", value): return False                    # a shell command's pattern: 'board *'
     bare = re.sub(r"%[-#0 +]*\d*(?:\.\d+)?[sdrfx%]|\{[^{}]*\}", " ", value)
     words = [w for w in bare.split() if re.search(r"[A-Za-z]{2,}", w)]
     return len(words) >= 2 or bool(words and re.search(r"[A-Za-z][.!?]$", bare.strip()))
@@ -104,6 +105,18 @@ def literal(node: ast.AST) -> str | None:
     return None
 
 
+def written(node: ast.AST) -> set[int]:
+    """The nodes whose text literal(node) reads: its strings, and not what goes in where it reads {}. So the words of
+    f"{task or 'Read the spec.'}" or "Read " + say("the spec.") are still read, as a text of their own."""
+    if isinstance(node, ast.Constant): return {id(node)}
+    if isinstance(node, ast.JoinedStr):
+        return {id(node)} | {id(v) for v in node.values} | {m for v in node.values if isinstance(v, ast.FormattedValue)
+                                                            and v.format_spec for m in written(v.format_spec)}
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return {id(node)} | {m for side in (node.left, node.right) if literal(side) is not None for m in written(side)}
+    return set()
+
+
 def literals(root: ast.AST, skip: set[int] = frozenset()) -> list[Literal]:
     """Every piece of text written under a node, each the largest it is part of, and none of the nodes in skip."""
     out, inside = [], set(skip)
@@ -111,7 +124,7 @@ def literals(root: ast.AST, skip: set[int] = frozenset()) -> list[Literal]:
         if id(n) in inside: continue
         text = literal(n)
         if text is None: continue
-        inside |= {id(m) for m in ast.walk(n)}
+        inside |= written(n)
         out.append(Literal(n, text))
     return out
 
@@ -188,6 +201,10 @@ def unhomed(root: str) -> list[str]:                              # 3.9
             raised = {id(n) for r in ast.walk(tree) if isinstance(r, ast.Raise) for n in ast.walk(r)}     # a refusal is the command's answer
             out += ["3.9 %s:%d writes words inline in %s(); name them in a place section 1 names: %r" % (rel, t.lineno, fn, t.value[:60])
                     for fn, t in inline(tree, only=BUILDERS[rel]) if id(t.node) not in raised]
+            if rel not in named:                                  # nor out of a function: a table of prompts is words too
+                infn = {id(m) for f in ast.walk(tree) if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)) for m in ast.walk(f)}
+                out += ["3.9 %s:%d writes words outside a function; name them in a place section 1 names: %r" % (rel, t.lineno, t.value[:60])
+                        for t in literals(tree, docstrings(tree) | infn) if has_words(t.value)]
         if rel in named or rel in COMMAND_OUTPUT or (rel in BUILDERS and BUILDERS[rel] is None): continue
         if rel in constants or has_text(tree):
             out.append("3.9 %s hands text to an agent and no row of prose section 1 names it, nor the gate as a builder or a command's output" % rel)

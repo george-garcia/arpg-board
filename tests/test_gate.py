@@ -241,6 +241,19 @@ class Gate(unittest.TestCase):
         files = {"docs/reference/specs/prose.md": homes, "board/session.py": 'def build(task):\n    return f"Read {task} now"\n'}
         self.assertEqual(prose_gate.unhomed(tree(files)), [
             "3.9 board/session.py:2 writes words inline in build(); name them in a place section 1 names: 'Read {} now'"])
+        files = {"docs/reference/specs/prose.md": homes,                      # the words that go in where an f-string reads {}
+                 "board/session.py": 'def build(task):\n    return f"{task or \'Read the spec first.\'}" + say("Then do it now.")\n'}
+        self.assertEqual(prose_gate.unhomed(tree(files)), [
+            "3.9 board/session.py:2 writes words inline in build(); name them in a place section 1 names: 'Then do it now.'",
+            "3.9 board/session.py:2 writes words inline in build(); name them in a place section 1 names: 'Read the spec first.'"])
+        self.assertEqual(prose_gate.unhomed(tree({"docs/reference/specs/prose.md": homes,
+                                                  "board/new_prompt.py": 'def build(task):\n    return f"{task or \'Read the spec first.\'}"\n'})),
+                         ["3.9 board/new_prompt.py hands text to an agent and no row of prose section 1 names it, nor the gate as a builder or a command's output"])
+        files = {"docs/reference/specs/prose.md": homes,                      # a builder's table of prompts, out of any function
+                 "board/session.py": 'PROMPTS = {"fallback": "Read the spec first."}\nRUN = ("board *", "bash Tools/ci/x.sh *")\n'
+                                     'def build(task):\n    return PROMPTS["fallback"]\n'}
+        self.assertEqual(prose_gate.unhomed(tree(files)), [
+            "3.9 board/session.py:1 writes words outside a function; name them in a place section 1 names: 'Read the spec first.'"])
         for words, are in (("Stop now.", True), ("Stop.", True), ("BOARD: over", True), ("PreToolUse", False), ("%s: %s", False),
                            ("Bash(board --help)", False), ("SELECT id FROM tasks", False), ("- {result}: {command}", False)):
             self.assertEqual(prose_gate.has_words(words), are, words)
