@@ -59,6 +59,29 @@ class Starting(RunnerCase):
         out = self.run_task(b, [{"sh": DONE}])
         self.assertEqual(out["ended"], "done"); self.assertEqual(self.fake(out)["env"]["ARPG_UNITY_SLOTS"], "1")
 
+    def test_autopilot_starts_only_what_standing_orders_switch_on(self):
+        """spec: runner 1.6"""
+        t = self.task(); child = tasks.file(self.store, "Found", "Body.", "qa", from_task=t)
+        page = tasks.get(self.store, t)["page_id"]
+        may = lambda x: tasks.Board(self.store).autopilot_may(x)
+        with self.assertRaises(Refused) as r: self.run_task(t, by="autopilot")       # off, the default on every page
+        self.assertIn("autopilot may not start %s: its standing orders are off" % t, str(r.exception))
+        self.assertEqual((self.row(t)["status"], self.store.all("SELECT id FROM runs WHERE task_id = %s", t)), ("open", []))
+        tasks.set_orders(self.store, page, "copy")
+        self.assertEqual((may(t), may(child)), (True, True))
+        tasks.set_orders(self.store, t, "off")                                         # a tree switched off under a page that is on
+        self.assertEqual((may(t), may(child)), (False, False))
+        tasks.set_orders(self.store, child, "design"); tasks.set_orders(self.store, page, "off")
+        self.assertEqual((may(t), may(child)), (False, True))
+        tasks.set_orders(self.store, t, "copy")
+        out = self.run_task(t, [{"sh": DONE}], by="autopilot")
+        self.assertEqual((out["ended"], self.run_row(out)["started_by"]), ("done", "autopilot"))
+        tasks.set_orders(self.store, t, "off"); tasks.set_orders(self.store, child, None)
+        with self.store.change("test.fix", None) as (cur, d):                          # a review's fix goes on with its loop
+            cur.execute("INSERT INTO tasks (id, parent_id, origin, title, body, owner, created_by, created_at) "
+                        "VALUES ('t-fixx', %s, 'review', 'A fix', 'Body.', 'qa', 'test', NOW())", (t,))
+        self.assertFalse(may("t-fixx")); runner.preflight(self.store, "t-fixx", "autopilot")
+
     def test_a_task_has_one_session_at_a_time(self):
         """spec: runner 1.4"""
         t = self.task(); mine = locks.take(locks.task(t), task=t); self.addCleanup(mine.release)

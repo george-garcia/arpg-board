@@ -69,6 +69,10 @@ class Board:
         o = self.inherited(task_id, "orders")
         return o if o in ("copy", "design") else None
 
+    def autopilot_may(self, task_id: str) -> bool:
+        """Whether autopilot may start a task: its standing orders, read up the tree then the page, are copy or design."""
+        return self.inherited(task_id, "orders") in ("copy", "design")
+
     def not_ready(self, task_id: str) -> list[str]:
         """Why a task can't start, one reason each. Empty when it is ready."""
         t = self.tasks[task_id]; why = []

@@ -18,9 +18,12 @@ ROOT = session.ROOT
 ENV_FILE = os.path.join(os.path.expanduser("~"), ".config", "arpg-board", "env")
 
 
-def preflight(store: Store, task_id: str):
+def preflight(store: Store, task_id: str, by: str = "george"):
     """Refuse a task that can't start. Returns (the board, the task, the role its session runs as, that role)."""
     task = tasks.get(store, task_id); board = tasks.Board(store)
+    if by == "autopilot" and task["origin"] != "review" and not board.autopilot_may(task["id"]):   # a review's fix goes on with its loop
+        raise Refused("autopilot may not start %s: its standing orders are off. George can start it, or switch its tree or "
+                      "page on with: board orders <task or page> copy" % task["id"])
     why = board.not_ready(task["id"])
     if why: raise Refused("%s can't start: %s" % (task["id"], "; ".join(why)))
     if records.setting(store, "sandbox") == "on" and session.sandbox_missing():
@@ -205,7 +208,7 @@ def _end(store: Store, run_id: str, task_id: str, ended: str, peak, cost, sets: 
 
 def start(store: Store, task_id: str, by: str = "george", say=lambda text: None) -> dict:
     """Run a task's session from start to finish in this process. Returns how it ended."""
-    board, task, role_name, role = preflight(store, task_id)
+    board, task, role_name, role = preflight(store, task_id, by)
     held = take_locks(store, task, workspace.branch_task(board, task["id"])["id"])
     try:
         say("making the workspace")

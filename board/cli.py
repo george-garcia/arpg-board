@@ -116,6 +116,7 @@ def c_show(s, a):
           + ("    repo: the board's" if t["repo"] == "board" else ""))
     why = b.not_ready(i)
     if why and t["status"] != "closed": print("can't start: " + "; ".join(why))
+    if t["status"] != "closed": print("autopilot: " + ("may start it" if b.autopilot_may(i) else "won't start it (standing orders off)"))
     if t["source"]: print("came from: " + t["source"])
     if t["origin"] == "split": print("split because: %s\nchecked: %s" % (t["split_why"], t["split_checked"]))
     print("\n" + (t["body"] or "(no body)"))
@@ -278,7 +279,7 @@ def _ended(out) -> str:
 
 def c_start(s, a):
     if not a.here:
-        runner.preflight(s, a.task)                # what can be refused at once is refused here, in this terminal
+        runner.preflight(s, a.task, a.by)              # what can be refused at once is refused here, in this terminal
         lines = runner.launch(a.task, a.by)
         if lines[-1].startswith("refused: "): raise Refused(lines[-1][9:])
         print("\n".join(lines)); return

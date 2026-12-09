@@ -31,6 +31,7 @@ class ReviewCase(RunnerCase):
 
     def pushed(self, title="Add the stun assertion", by="george", file="work.txt", text="work", **kw):
         t = self.task(title, **kw)
+        if by == "autopilot": tasks.set_orders(self.store, t, "copy")     # autopilot starts only what standing orders switch on
         self.run_task(t, [{"sh": "echo %s > %s && git add -A && git commit -qm work" % (text, file)}, {"sh": "board check -- test -f " + file}, {"sh": DONE}], by=by)
         return t
 
