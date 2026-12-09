@@ -122,7 +122,9 @@ task is decided by the runner, after the session has exited.
 - 6.1 `board stop` ends the session. The task is open again, flagged "stopped", and its workspace is kept.
 - 6.2 A running task with no live runner shows as Crashed, and no session outlives its runner. `board watch`, and
   every pass of the queue, sets a crashed task open and flagged, records its run as crashed, and keeps its
-  workspace; so is a task whose question was answered while its session ran, once its runner is gone.
+  workspace; so is a task whose question was answered while its session ran, once its runner is gone. Each ends a
+  run only while it holds the run's task lock, reading the run and its task again then: a run its runner ended
+  meanwhile, as asking or any other way, is left as the runner ended it.
 
 ## 7. The schema
 
@@ -135,8 +137,10 @@ task is decided by the runner, after the session has exited.
   seats unless George sets a number, limits how many tasks are in flight: started and not yet closed, running or in
   review, which takes in its fixes, its batch and its landing, or done and flagged not pushed, waiting for `board
   push`; a task whose work run has not ended is in flight whatever its status, asking or answered, until the run
-  ends. While that many are in flight no new task starts, though a seat is free: not from the queue, and not by
-  `board start --here`, which is refused; the claim that makes a task running counts them again, one claim at a time.
+  ends; and a task whose session asked and exited stays in flight, asking or answered, until it is
+  closed; flagged since (crashed, stopped or by George), it holds none. While that many are in flight no new task starts,
+  though a seat is free: not from the queue, and not by `board start --here`, which is refused; a task in flight
+  already, one that asked, starts again in its own place; the claim that makes a task running counts them again, one claim at a time.
   A run whose runner is gone holds no place: every pass ends it first, as `board watch` does (6.2).
   A fix of a task in flight is part of that task's flight and is not held by it.
 - 8.2 The queue is kept in the store. Its order is: the queued fix tasks of tasks in review, oldest first, each

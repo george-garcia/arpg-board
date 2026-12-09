@@ -313,15 +313,23 @@ def stop(store: Store, task_id: str, wait: float = 45) -> None:
 
 
 def watch(store: Store) -> list[str]:
-    """Find runs whose runner is gone and say so in the store. Returns the tasks found crashed."""
+    """Find runs whose runner is gone and say so in the store. Returns the tasks found crashed. Each run found is
+    ended only while this holds its task's lock, and as the store has it then: a runner that ended its run normally
+    and freed its lock meanwhile has said how it ended, and nothing is changed."""
     crashed = []
-    for r in store.all("SELECT r.id, r.task_id, r.declared, t.status FROM runs r JOIN tasks t ON t.id = r.task_id WHERE r.ended_at IS NULL AND r.kind = 'work'"):
-        if locks.live(r["task_id"]): continue
-        ended = "asking" if r["declared"] == "asking" and r["status"] == "asking" else "crashed"
-        # running, or open again because its question was answered while its session ran: either way the session is gone
-        sets = {"status": "open", "flag": "crashed: its session ended with nothing left running it"} if r["status"] in ("running", "open") else {}
-        _end(store, r["id"], r["task_id"], ended, None, None, sets, was=("running", "open"))
-        if sets: crashed.append(r["task_id"])
+    for found in store.all("SELECT DISTINCT task_id FROM runs WHERE ended_at IS NULL AND kind = 'work'"):
+        mine = locks.take(locks.task(found["task_id"]), task=found["task_id"], what="watching")
+        if mine is None: continue                  # its runner is alive: the run is its to end
+        try:
+            for r in store.all("SELECT r.id, r.task_id, r.declared, t.status FROM runs r JOIN tasks t ON t.id = r.task_id "
+                               "WHERE r.ended_at IS NULL AND r.kind = 'work' AND r.task_id = %s", found["task_id"]):
+                ended = "asking" if r["declared"] == "asking" and r["status"] == "asking" else "crashed"
+                # running, or open again because its question was answered while its session ran: either way the session is gone
+                sets = {"status": "open", "flag": "crashed: its session ended with nothing left running it"} if r["status"] in ("running", "open") else {}
+                _end(store, r["id"], r["task_id"], ended, None, None, sets, was=("running", "open"))
+                if sets: crashed.append(r["task_id"])
+        finally:
+            mine.release()
     return crashed
 
 
@@ -384,11 +392,12 @@ def queue_view(store: Store, board=None) -> list[dict]:
 
 def _next(store: Store, board, limit: int, tried: set) -> str | None:
     """The first task of the queue as it stands now that may start, one not tried already in this pass; None when
-    none may. The fixes come first, and while the work-in-progress limit is reached nothing after them may start."""
-    full = len(board.in_flight()) >= limit; auto = None
+    none may. The fixes come first, and while the work-in-progress limit is reached nothing after them may start
+    but a task in flight already, one that asked and was answered, which resumes in its own place."""
+    flying = board.in_flight(); full = len(flying) >= limit; auto = None
     for tid in board.queue():
         t = board.tasks[tid]; fix = t["origin"] == "review"
-        if not fix and full: return None
+        if not fix and full and tid not in flying: continue      # a task that asked resumes in the place it holds
         if tid in tried or _held(board, tid): continue
         if not fix and t["queued_by"] == "autopilot":
             if auto is None: auto = records.setting(store, "autopilot") == "on"
@@ -454,8 +463,8 @@ def request(store: Store, task_id: str, by: str = "george") -> dict:
     me = view[order.index(tid)]; seats = int(records.setting(store, "seats"))
     why = (mine.get("refused") or me["held"]
            or (not _seat_free(seats) and "no seat is free: all %d are taken" % seats)
-           or (me["kind"] != "fix" and len(tasks.Board(store).in_flight()) >= wip_limit(store)
-               and "the work-in-progress limit is reached: %d of %d tasks are in flight" % (len(tasks.Board(store).in_flight()), wip_limit(store)))
+           or (me["kind"] != "fix" and tid not in (flying := tasks.Board(store).in_flight()) and len(flying) >= wip_limit(store)
+               and "the work-in-progress limit is reached: %d of %d tasks are in flight" % (len(flying), wip_limit(store)))
            or (os.environ.get("BOARD_STARTS") == "off" and "starts are off here (BOARD_STARTS=off)")
            or (locks.holder(locks.DISPATCH) is not None and "another pass is starting tasks now; it or the next one starts this")
            or "the tasks before it start first")

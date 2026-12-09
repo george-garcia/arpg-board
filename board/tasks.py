@@ -31,6 +31,10 @@ class Board:
             self.waits.setdefault(w["task_id"], []).append(w["waits_on"])
         self.asking = {q["task_id"] for q in store.all("SELECT task_id FROM questions WHERE state = 'open'")}
         self.working = {r["task_id"] for r in store.all("SELECT task_id FROM runs WHERE kind = 'work' AND ended_at IS NULL")}
+        last: dict[str, str] = {}                  # how each task's latest ended work run ended
+        for r in store.all("SELECT task_id, ended_as FROM runs WHERE kind = 'work' AND ended_at IS NOT NULL ORDER BY started_at, id"):
+            last[r["task_id"]] = r["ended_as"]
+        self.paused = {i for i, e in last.items() if e == "asking"}     # its session asked and exited: it resumes after the answer
         self.reviews: dict[str, list] = {}         # each task's reviews so far, as how each ended
         for r in store.all("SELECT task_id, ended_as FROM runs WHERE kind = 'review' AND ended_at IS NOT NULL ORDER BY started_at"):
             self.reviews.setdefault(r["task_id"], []).append(r["ended_as"])
@@ -87,10 +91,13 @@ class Board:
         """The tasks in flight: started and not yet closed, running or in review, which takes in its fixes, its batch
         and its landing, or done and waiting for its push (flagged not pushed), which keeps its place for board push.
         A task whose work run has not ended is in flight however its status has moved meanwhile: asking, or open again
-        once its question is answered, its runner still holds a seat until its session exits. A fix is part of its
-        task's flight, not one of its own."""
+        once its question is answered, its runner still holds a seat until its session exits. A task whose session
+        asked and exited stays in flight, asking or answered and waiting to resume, until it is started again or
+        closed; a run that crashed or was stopped leaves its task flagged, and a flagged task holds no place (only
+        not pushed does). A fix is part of its task's flight, not one of its own."""
         return [i for i, t in self.tasks.items() if t["origin"] != "review" and (
             t["status"] in ("running", "review") or i in self.working
+            or (i in self.paused and t["status"] in ("asking", "open") and not t["flag"])
             or (t["status"] == "open" and (t["flag"] or "").startswith("not pushed")))]
 
     def is_fix(self, task_id: str) -> bool:

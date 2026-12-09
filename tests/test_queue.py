@@ -32,12 +32,12 @@ class QueueCase(RunnerCase):
         real = runner.launch; runner.launch = launch; self.addCleanup(setattr, runner, "launch", real)
         self.addCleanup(lambda: [l.release() for ls in self.held.values() for l in ls if l])
 
-    def ends(self, tid, status="review"):
-        """Its runner ends: the seat is free, its run is over, and the task is where its session left it (status None:
-        where it is already)."""
+    def ends(self, tid, status="review", ended=None):
+        """Its runner ends: the seat is free, its run is over (ended as ended), and the task is where its session left
+        it (status None: where it is already)."""
         for l in self.held.pop(tid): l.release()
         with self.store.change("test.end", tid) as (cur, _):
-            cur.execute("UPDATE runs SET ended_at = NOW() WHERE task_id = %s AND ended_at IS NULL", (tid,))
+            cur.execute("UPDATE runs SET ended_at = NOW(), ended_as = %s WHERE task_id = %s AND ended_at IS NULL", (ended, tid))
             if status is not None: cur.execute("UPDATE tasks SET status = %s, outcome = 'Done.', closed_at = IF(%s = 'closed', NOW(), NULL) WHERE id = %s", (status, status, tid))
 
     def run_(self, *argv):
@@ -289,7 +289,7 @@ class WhatTheQueueHolds(QueueCase):
 
 
 class WhatTheQueueHoldsStill(QueueCase):
-    def test_a_task_that_asked_stays_in_flight_until_its_run_ends(self):
+    def test_a_task_that_asked_keeps_its_place_in_flight_until_it_is_closed(self):
         """spec: runner 8.1"""
         records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "1")
         a = self.task("Asks"); b = self.task("Waits")
@@ -300,8 +300,25 @@ class WhatTheQueueHoldsStill(QueueCase):
         self.assertIn("%s is queued, 1 of 1: the work-in-progress limit is reached: 1 of 1 tasks are in flight" % b, out)
         questions.answer(self.store, q, "Stop at the wall.")                       # answered before its session exits: open again, still in flight
         self.assertEqual(runner.dispatch(self.store), []); self.assertEqual(self.launched, [a])
-        self.ends(a, None)                                                         # its run ends: it is out of flight
-        self.assertEqual(tasks.Board(self.store).in_flight(), [])
+        self.ends(a, None, ended="asking")                                         # its session exits as having asked: it keeps its place
+        self.assertEqual(tasks.Board(self.store).in_flight(), [a])
+        self.assertEqual(runner.dispatch(self.store), []); self.assertEqual(self.launched, [a])
+        self.assertIn("started %s" % a, self.run_("start", a)[1])                  # it resumes in its own place, the limit reached
+        self.assertEqual(self.launched, [a, a]); self.assertEqual(self.queue(), [b])
+        self.ends(a, "closed")                                                     # closed: its place is free
+        self.assertEqual(runner.started(runner.dispatch(self.store)), ["%s started from the queue: Waits" % b])
+
+    def test_a_task_waiting_for_its_answer_holds_its_place_after_its_session_exits(self):
+        """spec: runner 8.1"""
+        records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "1")
+        a = self.task("Asks"); b = self.task("Waits")
+        self.run_("start", a); q = questions.ask(self.store, a, TITLE, GOOD)
+        self.ends(a, None, ended="asking")                                         # it asked and exited; no answer yet
+        self.assertEqual(tasks.get(self.store, a)["status"], "asking")
+        self.assertIn("%s is queued, 1 of 1: the work-in-progress limit is reached: 1 of 1 tasks are in flight" % b, self.run_("start", b)[1])
+        self.assertEqual(self.launched, [a])
+        questions.answer(self.store, q, "Stop at the wall."); self.assertEqual(tasks.Board(self.store).in_flight(), [a])
+        tasks.flag(self.store, a, "held: George looks at it first")              # flagged, it holds no place, as a crashed one does not
         self.assertEqual(runner.started(runner.dispatch(self.store)), ["%s started from the queue: Waits" % b])
 
     def test_a_fix_filed_while_a_pass_makes_a_workspace_takes_the_next_seat(self):
@@ -355,6 +372,26 @@ class WhatTheQueueHoldsAfterARunnerDies(QueueCase):
         self.assertEqual((t["status"], t["flag"]), ("open", "crashed: its session ended with nothing left running it"))
         self.assertEqual(self.store.one("SELECT ended_as FROM runs WHERE task_id = %s", a)["ended_as"], "crashed")
         self.assertEqual(tasks.Board(self.store).in_flight(), [b])
+
+    def test_a_run_its_runner_ends_while_a_pass_looks_at_it_is_left_as_its_runner_ended_it(self):
+        """spec: runner 6.2"""
+        records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "1")
+        a = self.task("Asks"); self.run_("start", a); questions.ask(self.store, a, TITLE, GOOD)
+        run = self.store.one("SELECT id FROM runs WHERE task_id = %s", a)["id"]
+        with self.store.change("test.declare", a) as (cur, _): cur.execute("UPDATE runs SET declared = 'asking' WHERE id = %s", (run,))
+        real = self.store.all
+        def read(sql, *args):                      # the pass reads the unfinished run; its runner then ends it as having asked and frees its lock
+            rows = real(sql, *args)
+            if "ended_at IS NULL" in sql and a in self.held:
+                runner._end(self.store, run, a, "asking", None, None, {})
+                for l in self.held.pop(a): l.release()
+            return rows
+        self.store.all = read; self.addCleanup(setattr, self.store, "all", real)
+        self.assertEqual(runner.watch(self.store), [])
+        t = tasks.get(self.store, a); self.assertEqual((t["status"], t["flag"]), ("asking", None))
+        self.assertEqual(self.store.one("SELECT ended_as FROM runs WHERE id = %s", run)["ended_as"], "asking")
+        self.assertEqual(self.store.one("SELECT COUNT(*) AS n FROM events WHERE kind = 'run.end' AND task_id = %s", a)["n"], 1)
+        self.assertEqual(tasks.Board(self.store).in_flight(), [a])           # it waits for its answer in its place
 
     def test_a_review_fix_waiting_when_its_pages_orders_are_switched_off_leaves_and_stays_out(self):
         """spec: runner 8.5"""

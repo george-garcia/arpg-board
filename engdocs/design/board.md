@@ -269,7 +269,8 @@ and its open question in context.
 Two limits, kept apart (`adr/0023`). Seats limit the sessions running at once; a review holds none. The
 work-in-progress limit, a setting that is the number of seats unless George sets one, caps the tasks in flight:
 running or in review, through fixes, batch and landing, or waiting for its push; a task whose session has not yet
-ended counts however its status has moved. The limit holds every start, in the
+ended counts however its status has moved, and one whose session asked and exited keeps its place, asking or
+answered, until it is started again in that place or closed, unless it is flagged since. The limit holds every start, in the
 queue or in a terminal. A task waits for both in **one queue**, kept in the store. Its order: the fix tasks of tasks
 in flight, queued as each review files them, oldest first; then the other queued tasks by priority line, then by when
 they were queued. A queued task whose needs are busy, an area among them, is passed over, and the next one starts.
@@ -281,7 +282,8 @@ Autopilot's timer runs it, as do the review that files a fix, the landing pass, 
 Each pass first brings the queue in line with standing orders: every ready task whose orders are copy or design joins
 it, as autopilot's, as soon as it is ready; switched off, every task of it still waiting leaves, whoever queued it, and a fix that leaves so stays out as one
 `board unqueue` took out. A pass first ends any run whose runner is gone, as `board watch` does, so a dead runner
-holds no place in flight.
+holds no place in flight. It ends a run only while it holds the run's task lock, and as the store has it then, so a
+runner that ended its run normally meanwhile is left as it ended it.
 `board queue <page|task>` is the one-off fling of a page or tree; `board unqueue` takes it back, a review's fix
 included, and a fix it took out stays out until queued again; any other ready fix of a task in review rejoins. A task George owns is never queued. What autopilot queued
 starts only while the autopilot setting is on; `board autopilot off` and the pause setting stop it at once. It also
