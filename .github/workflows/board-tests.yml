@@ -1,0 +1,57 @@
+name: board
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: ["batch/**"]
+
+permissions:
+  contents: read
+
+env:
+  DOLT_VERSION: "2.2.0"
+
+jobs:
+  board-tests:
+    name: board tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Install dolt ${{ env.DOLT_VERSION }}
+        run: |
+          curl -fsSL -o /tmp/dolt.tar.gz \
+            "https://github.com/dolthub/dolt/releases/download/v${DOLT_VERSION}/dolt-linux-amd64.tar.gz"
+          tar -xzf /tmp/dolt.tar.gz -C /tmp
+          sudo install /tmp/dolt-linux-amd64/bin/dolt /usr/local/bin/dolt
+          dolt version
+
+      - name: Install the sandbox's tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bubblewrap socat
+          bwrap --version && socat -V | head -2
+
+      - name: Install dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -r requirements.txt
+
+      - name: Configure git for the tests
+        run: |
+          git config --global user.name "board ci"
+          git config --global user.email "ci@board"
+          git config --global init.defaultBranch main
+
+      - name: Prose gate
+        run: python3 checks/prose_gate.py
+
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: .venv/bin/python -m unittest discover -s tests -t .
