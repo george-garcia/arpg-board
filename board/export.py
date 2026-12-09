@@ -16,9 +16,9 @@ TICK = "\x60"
 
 LEDGER_HEADER = ("<!-- Written by the board from its ledger entries, one record a row (decision record 0026). Don't edit this "
                  "file: the next batch writes it again, and a pull request that changes it is sent back. -->")
-LEDGER_NAMING = ("> **A new entry** is a record on the board: board ledger add {ledger} --kind <kind> --text <what>. The board names "
-                 "it {letters}-<its task's id>-<n>, n counting that task's entries in this ledger from 1, so no two tasks take one name "
-                 "and no entry takes the next number. An entry about an earlier line, to close or move it, adds --about <its id> "
+LEDGER_NAMING = ("> **A new entry** is a record on the board: `board ledger add {ledger} --kind <kind> --text <what>`. The board "
+                 "names it `{letters}-<its task's id>-<n>`, n counting that task's entries in this ledger from 1, so no two tasks take one "
+                 "name and no entry takes the next number. An entry about an earlier line, to close or move it, adds `--about <its id>` "
                  "and its row carries that id. A task's entries are written here under its own heading when it lands.")
 LEDGER_TASK = "## {title} ({tick}{task}{tick})"
 LEDGER_TABLE = "| Line | Kind | What |\n|---|---|---|"

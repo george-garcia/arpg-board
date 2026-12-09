@@ -23,11 +23,15 @@ The words "must", "must not" and "may" are normative in this page.
 
 - 2.1 The first time a ledger is needed it is imported from its page on the game's main: each table row, list item
   and run of other text one record, in order, each keeping its id. The page written from them is the page as it was,
-  under the board's head. A ledger with records is never imported again.
+  under the board's head. A ledger with records is never imported again. A row whose first cell, or a list item
+  whose bold, names several ids (`| R-679, R-043 |`) is one record, and has each of them.
 - 2.2 A new entry is named by the board: the ledger's letters, its task's id and a count of that task's entries in
-  the ledger, as `R-qcnn-1`. No two tasks take one name, and no entry takes the next number.
+  the ledger, as `R-qcnn-1`. No two tasks take one name, and no entry takes the next number. An entry's task is the
+  one whose branch the session works on: for a review's fixes, the task reviewed, whose pull request lands it.
 - 2.3 An entry about an earlier line names it, and must name a line the ledger has; its row carries that line's id.
   An entry belongs to a task that is not closed, and has a kind and a text.
+- 2.4 Two sessions adding to one ledger at once both succeed: each holds the ledger while it takes its place, and
+  the second takes the place after the first's.
 
 ## 3. In the game
 

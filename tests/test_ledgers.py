@@ -1,9 +1,12 @@
 """The PoE2 ledgers as records: what an entry is, how a new one is named, and how the batch writes the ledgers' pages
 into the game. Spec: docs/reference/specs/ledgers.md."""
-import os
+import os, threading, time
+from unittest import mock
+
+from markdown_it import MarkdownIt
 
 from board import export, landing, ledgers, records, reviews, tasks
-from board.store import Refused
+from board.store import Refused, Store
 from tests.support import sh
 from tests.test_reviews import CLEAN, GREEN, ReviewCase
 
@@ -101,6 +104,45 @@ class WhatAnEntryIs(LedgerCase):
         self.assertIn("| R-120 | closed | Fixed by the fog's part. |\n", page)
         self.assertLess(page.index("Read the fog"), page.index("Read the water"))              # a task's entries together, by its first
 
+    def test_a_row_that_names_several_lines_is_one_record_found_by_each(self):
+        """spec: ledgers 2.1, 2.3"""
+        page = ("| Line | Closed by |\n|---|---|\n| R-679, R-043 | the fog's part |\n| R-013i, R-663 and every part 7 line | the water |\n"
+                "| R-640, R-638 (the water's half), R-543 | split |\n\n- **R-700, R-701** **Two at once.**\n")
+        rows = ledgers.blocks(page)
+        self.assertEqual([n for n, _ in rows], [None, None, "R-679", "R-013i", "R-640", "R-700"])              # one record a row
+        self.assertEqual(ledgers.ids(rows[2][1]), ["R-679", "R-043"])
+        ledgers.import_page(self.store, "rendering", page)
+        self.assertEqual(ledgers.names(self.store, "rendering"),
+                         {"R-679", "R-043", "R-013i", "R-663", "R-640", "R-638", "R-543", "R-700", "R-701"})
+        t = self.task("Read the fog", owner="technical-art")
+        for line in ("R-679", "R-043", "R-663", "R-701"):
+            self.assertEqual(ledgers.add(self.store, "rendering", "closed", "Closed again.", t, about=line), line)
+        written = export.ledger_page("rendering", "R", ledgers.entries(self.store, "rendering"))
+        self.assertEqual(export.without_ledger_head(written), page)                              # its page as it was
+
+    def test_adds_from_two_sessions_at_once_take_their_places_one_after_the_other(self):
+        """spec: ledgers 2.4"""
+        ledgers.import_page(self.store, "rendering", PAGE)
+        ids = [self.task("Read the %s" % w, owner="technical-art") for w in ("fog", "water", "sky")]
+        late = ledgers.now
+        def slow():                                     # each add reads the last place, then waits before it writes its own
+            time.sleep(0.4); return late()
+        went, failed = [], []
+        def add(t):
+            s = Store(self.store.host, self.store.port, self.store.database)
+            try: went.append(ledgers.add(s, "rendering", "bug", "Seen at once.", t))
+            except Exception as e: failed.append(e)
+            finally: s.close()
+        with mock.patch.object(ledgers, "now", slow):
+            runs = [threading.Thread(target=add, args=(t,)) for t in ids]
+            for r in runs: r.start()
+            for r in runs: r.join()
+        self.assertEqual(failed, [])
+        self.assertEqual(sorted(went), sorted("R-%s-1" % t[2:] for t in ids))
+        places = [r["place"] for r in self.store.all("SELECT place FROM ledger_entries WHERE task_id IS NOT NULL ORDER BY place")]
+        last = len(ledgers.blocks(PAGE))
+        self.assertEqual(places, [last + 1, last + 2, last + 3])
+
 
 class InTheGame(LedgerCase):
     def test_two_tasks_that_each_add_an_entry_land_in_one_batch_with_no_clash(self):
@@ -131,7 +173,10 @@ class InTheGame(LedgerCase):
         self.assertEqual(self.batch_pr()["title"], "The ledgers, from the board's ledger entries")
         page = self.batch_page()
         self.assertEqual(page, export.LEDGER_HEADER + "\n\n" + export.LEDGER_NAMING.format(ledger="rendering", letters="R") + "\n\n" + PAGE)
-        self.assertIn("board ledger add rendering", page); self.assertIn("names it R-<its task's id>-<n>", page)
+        shown = MarkdownIt("commonmark").render(page)                                           # as the page is read on GitHub
+        for said in ("<code>board ledger add rendering --kind &lt;kind&gt; --text &lt;what&gt;</code>",
+                     "names it <code>R-&lt;its task's id&gt;-&lt;n&gt;</code>", "<code>--about &lt;its id&gt;</code>"):
+            self.assertIn(said, shown)                                                          # no placeholder taken for a tag
         self.assertNotIn("Not yet.", page)                                                     # its task has not landed
         self.landed()
         tasks.done(self.store, t, "Read; nothing to merge.")
@@ -139,7 +184,7 @@ class InTheGame(LedgerCase):
         self.assertIn("## Read the fog (`%s`)\n\n| Line | Kind | What |\n|---|---|---|\n| R-%s-1 | bug | Not yet. |\n" % (t, t[2:]), self.batch_page())
 
     def test_a_pull_request_that_edits_a_ledger_by_hand_is_left_out_and_sent_back(self):
-        """spec: ledgers 3.2"""
+        """spec: ledgers 2.2, 3.2"""
         t = self.task("Add a line by hand", owner="technical-art")
         self.run_task(t, [{"sh": "echo '| R-003 | bug | by hand |' >> %s && git add -A && git commit -qm work && board check -- true" % ledgers.path("rendering")},
                           {"sh": "board done --outcome 'Done.'"}])
@@ -152,3 +197,17 @@ class InTheGame(LedgerCase):
         self.assertEqual((fix["title"], fix["owner"]), ("Take the hand edits out of the ledgers: Add a line by hand", "technical-art"))
         self.assertIn("board ledger add", fix["body"])
         self.assertEqual(self.stage(t), "Fixes needed")
+        self.landed()
+        fix_id = self.store.one("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'review'", t)["id"]
+        self.run_task(fix_id, [{"sh": "git checkout -q HEAD~1 -- %s && board ledger add rendering --kind bug --text 'by hand, now an entry' "
+                                      "&& git commit -qam 'as an entry' && board check -- true" % ledgers.path("rendering")},
+                               {"sh": "board done --outcome 'The row is an entry.'"}])
+        mine = self.store.one("SELECT name, task_id FROM ledger_entries WHERE task_id IS NOT NULL AND text LIKE 'by hand%%'")
+        self.assertEqual(mine, {"name": "R-%s-1" % t[2:], "task_id": t})                     # the entry is the pull request's that lands it
+        self.answers(CLEAN); reviews.review(self.store, t)
+        did = landing.land(self.store)
+        self.assertIn("started with %s and the ledgers" % t, " ".join(did))
+        self.assertIn("## Add a line by hand (`%s`)\n\n%s\n| R-%s-1 | bug | by hand, now an entry |\n" % (t, export.LEDGER_TABLE, t[2:]), self.batch_page())
+        self.assertNotIn(fix_id, self.batch_page())
+        self.landed()
+        self.assertEqual(self.row(t)["status"], "closed")

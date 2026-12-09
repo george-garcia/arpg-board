@@ -3,15 +3,18 @@ is written from its records by the batch and never edited by hand, so two tasks 
 on the text or on a number. Decision record 0026. Spec: docs/reference/specs/ledgers.md."""
 from __future__ import annotations
 
-import re
+import contextlib, re
 
 from board import records, tasks
 from board.store import Refused, Store, now
 
 FOLDER = "Docs/Reference/PoE2/"
 SUFFIX = "-ledger.md"
-ROW_ID = re.compile(r"^\|\s*([A-Z][A-Z0-9]{0,3}-[0-9]+[a-z]*)\s*\|")             # a table row that starts with its line's id
-ITEM_ID = re.compile(r"^[-*] \*\*([A-Z][A-Z0-9]{0,3}-[0-9]+[a-z]*)\*\*")        # a list item that does
+ID = r"[A-Z][A-Z0-9]{0,3}-[0-9]+[a-z]*"
+ROW_ID = re.compile(r"^\|\s*(%s)\b([^|]*)\|" % ID)              # a table row whose first cell starts with its line's id, and may name more
+ITEM_ID = re.compile(r"^[-*] \*\*(%s)\b(.*?)\*\*" % ID)          # a list item that does, in its bold
+IDS = re.compile(r"\b(%s)\b" % ID)
+WAIT = 30                                                         # seconds an add waits for another add to the same ledger
 ITEM = re.compile(r"^(?:[-*+]|[0-9]+\.) ")
 NAME = re.compile(r"^[A-Z][A-Z0-9]{0,3}-[0-9A-Za-z.-]+$")
 LEDGERS = re.compile(r"^([a-z][a-z0-9-]*:[A-Z]{1,4})( [a-z][a-z0-9-]*:[A-Z]{1,4})*$")
@@ -52,6 +55,31 @@ def blocks(text: str) -> list[tuple[str | None, str]]:
     return [(n, t) for n, t in out]
 
 
+def ids(text: str) -> list[str]:
+    """Every id a row names as its own: those in a table row's first cell, or a list item's bold, from the first on.
+    A row that closes several lines at once (| R-679, R-043 | ...) is one row, found by each."""
+    m = ROW_ID.match(text) or ITEM_ID.match(text)
+    return [m.group(1)] + IDS.findall(m.group(2)) if m else []
+
+
+@contextlib.contextmanager
+def held(store: Store, ledger: str):
+    """Hold a ledger while one session imports it or adds to it: a named lock of the store's server, so two adds from
+    different connections take their places one after the other and never the same one."""
+    key = "board.%s.ledger.%s" % (store.database, ledger)
+    cur = store.conn.cursor()
+    try:
+        cur.execute("SELECT GET_LOCK(%s, %s) AS got", (key, WAIT))
+        got = (cur.fetchone() or {}).get("got")
+        store.conn.rollback()                      # what is read next is read after the add before this one committed
+        if got != 1: raise Refused("the %s ledger is being added to by another session; run it again" % ledger)
+        try: yield
+        finally:
+            cur.execute("SELECT RELEASE_LOCK(%s)", (key,)); store.conn.rollback()
+    finally:
+        cur.close()
+
+
 def imported(store: Store, ledger: str) -> bool:
     return bool(store.one("SELECT 1 AS x FROM ledger_entries WHERE ledger = %s LIMIT 1", ledger))
 
@@ -72,6 +100,11 @@ def import_page(store: Store, ledger: str, text: str) -> int:
 def ensure(store: Store, ledger: str, read) -> None:
     """Import a ledger the first time it is needed, from its page as read(path) gives it (None: no page yet)."""
     if imported(store, ledger): return
+    with held(store, ledger): _ensure(store, ledger, read)
+
+
+def _ensure(store: Store, ledger: str, read) -> None:
+    if imported(store, ledger): return
     text = read(path(ledger))
     if text and text.strip(): import_page(store, ledger, text)
 
@@ -88,31 +121,45 @@ def _from_main(store: Store):
 
 
 def names(store: Store, ledger: str) -> set[str]:
-    return {r["name"] for r in store.all("SELECT name FROM ledger_entries WHERE ledger = %s AND name IS NOT NULL", ledger)}
+    """Every id a line of the ledger has: an imported row's, each of them where it names several, and a new entry's."""
+    out = set()
+    for r in store.all("SELECT name, text, task_id FROM ledger_entries WHERE ledger = %s AND name IS NOT NULL", ledger):
+        out.add(r["name"])
+        if r["task_id"] is None: out.update(ids(r["text"]))
+    return out
 
 
 def add(store: Store, ledger: str, kind: str, text: str, task_id: str, about: str | None = None, read=None) -> str:
-    """Add an entry for a task. A new entry is named <letters>-<its task's id>-<n>, n counting the task's entries in
-    this ledger from 1; one about an earlier line names that line instead and carries its id. Returns the name."""
+    """Add an entry for a task. The entry belongs to the task whose branch the task works on (its own, or for a
+    review's fixes the task reviewed), since that is the pull request that lands it. A new entry is named
+    <letters>-<that task's id>-<n>, n counting its entries in this ledger from 1; one about an earlier line names that
+    line instead and carries its id. Returns the name."""
     _ledger(store, ledger)
     t = tasks.get(store, task_id)
     if t["status"] == "closed": raise Refused("%s is closed: an entry belongs to a task still being worked" % t["id"])
+    owner = tasks.get(store, tasks.Board(store).branch_owner(t["id"]))
+    if owner["status"] == "closed": raise Refused("%s, whose branch %s works on, is closed" % (owner["id"], t["id"]))
     kind = " ".join((kind or "").split()); text = " ".join((text or "").split())
     if not kind or len(kind) > 40: raise Refused("an entry has a kind (--kind) of a few words, such as bug, read PoE2 or closed")
     tasks._text("the entry's text (--text)", text)
-    ensure(store, ledger, read or _from_main(store))
-    if about is not None:
-        about = about.strip()
-        if about not in names(store, ledger): raise Refused("the %s ledger has no line %s to be about" % (ledger, about))
-    with store.change("ledger.add", t["id"], ledger=ledger, about=about) as (cur, d):
+    with held(store, ledger):
+        _ensure(store, ledger, read or _from_main(store))
+        if about is not None:
+            about = about.strip()
+            if about not in names(store, ledger): raise Refused("the %s ledger has no line %s to be about" % (ledger, about))
+        return _add(store, ledger, kind, text, t, owner, about)
+
+
+def _add(store: Store, ledger: str, kind: str, text: str, t: dict, owner: dict, about: str | None) -> str:
+    with store.change("ledger.add", t["id"], ledger=ledger, about=about, entry_of=owner["id"]) as (cur, d):
         cur.execute("SELECT COALESCE(MAX(place), 0) AS n FROM ledger_entries WHERE ledger = %s", (ledger,))
         place = cur.fetchone()["n"] + 1
         name = None
         if about is None:
-            cur.execute("SELECT COUNT(*) AS n FROM ledger_entries WHERE ledger = %s AND task_id = %s AND name IS NOT NULL", (ledger, t["id"]))
-            name = "%s-%s-%d" % (ledgers(store)[ledger], t["id"].split("-", 1)[-1], cur.fetchone()["n"] + 1)
+            cur.execute("SELECT COUNT(*) AS n FROM ledger_entries WHERE ledger = %s AND task_id = %s AND name IS NOT NULL", (ledger, owner["id"]))
+            name = "%s-%s-%d" % (ledgers(store)[ledger], owner["id"].split("-", 1)[-1], cur.fetchone()["n"] + 1)
         cur.execute("INSERT INTO ledger_entries (ledger, place, name, about, kind, text, task_id, added_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-                    (ledger, place, name, about, kind, text, t["id"], now()))
+                    (ledger, place, name, about, kind, text, owner["id"], now()))
         d["entry"] = name or about
     return name or about
 

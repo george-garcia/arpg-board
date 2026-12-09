@@ -241,7 +241,7 @@ def c_ledger(s, a):
     task = tasks._session_task(a.from_task)
     name = ledgers.add(s, a.ledger, a.kind, a.text, task, about=a.about)
     print("%s added to the %s ledger. The first batch once %s lands or closes writes it into %s." % (
-        "A line about " + name if a.about else name, a.ledger, task, ledgers.path(a.ledger)))
+        "A line about " + name if a.about else name, a.ledger, tasks.Board(s).branch_owner(task), ledgers.path(a.ledger)))
 
 def c_settings(s, a):
     if a.name and a.value: records.set_setting(s, a.name, a.value); print("%s = %s" % (a.name, a.value)); return
