@@ -806,7 +806,7 @@ class TheCommands(RunnerCase):
         low = self.task("P2", page=page); top = self.task("P0", page=page); mid = self.task("P1", page=page)
         for t, p in ((low, 2), (top, 0), (mid, 1)): tasks.set_priority(self.store, t, p)
         launched, held = [], []
-        def launch(tid, by):                                       # a background runner: it holds its task and a seat until it ends
+        def launch(tid, by, queued=None):                          # a background runner: it holds its task and a seat until it ends
             launched.append((tid, by)); held.extend([locks.take(locks.task(tid), task=tid), locks.take_seat(2, task=tid)])
             with self.store.change("test.run", tid) as (cur, _): cur.execute("UPDATE tasks SET status = 'running' WHERE id = %s", (tid,))
             return ["making the workspace", "started %s" % tid]

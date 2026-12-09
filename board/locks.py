@@ -88,6 +88,7 @@ GAME_MAIN = "game-main"     # the board's copy of the game: moved holding it alo
 # (board/update.py) holds it alone, so the code never moves under one and none starts while it moves.
 CODE, CODE_WAIT = "board-code", 120         # the seconds a start or a review waits while the checkout moves
 DISPATCH = "board-dispatch"                 # held by the one pass that starts tasks from the queue
+ADMIT = "board-admit"                       # held by the one start that claims its task, so the limit is counted by one
 UPDATE = "board-update"                     # held by the one landing pass that reads and writes the update's state
 
 

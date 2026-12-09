@@ -374,6 +374,7 @@ def _apply(store: Store, task: dict, run_id: str, n: int, answer: dict, commit: 
                                     % (task["id"], task["pull_request"], n, listed(back), task["id"]), False)
             cur.execute("UPDATE findings SET fix_task_id = %%s, answer = NULL, answer_note = NULL WHERE id IN (%s)" % ", ".join(["%s"] * len(back)),
                         (out["fix_task"], *[f["id"] for f in back]))
+            tasks.queue_fix(store, cur, out["fix_task"], task["started_by"] or "george")
         cur.execute("UPDATE runs SET ended_at = %s, ended_as = 'done' WHERE id = %s", (now(), run_id))
         out["sends_back"] = [f["id"] for f in back]
         d.update(fix_task=out["fix_task"], follow_up=out["follow_up"], stuck=out["stuck"], sends_back=out["sends_back"]); d.pop("by", None); d.pop("task", None)

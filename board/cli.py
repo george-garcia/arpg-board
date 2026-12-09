@@ -291,7 +291,7 @@ def c_start(s, a):
         print(text, flush=True)
         if a.note:
             with open(a.note, "a") as f: f.write(text + "\n")
-    try: out = runner.start(s, a.task, a.by, say)
+    try: out = runner.start(s, a.task, a.by, say, a.queued)
     except Refused as e:
         if a.note: say("refused: %s" % e)
         raise
@@ -502,6 +502,7 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("start", c_start, "Start a task: one fresh session as its owner's role, in its own workspace. Only a ready task starts. When no seat is free, the work-in-progress limit is reached or what it needs is busy, it is queued and its place is said.")
     c.add_argument("task"); c.add_argument("--here", action="store_true", help="run in this terminal until the session ends, instead of in the background")
     c.add_argument("--by", choices=["george", "autopilot"], default="george", help=argparse.SUPPRESS); c.add_argument("--note", help=argparse.SUPPRESS)
+    c.add_argument("--queued", help=argparse.SUPPRESS)
     c = cmd("stop", c_stop, "Stop a task's session. The task is open again, flagged as stopped, and its workspace is kept."); c.add_argument("task")
     cmd("status", c_status, "Show what is running: each seat, the Unity Editor and batch Unity, each session's size, and the queue in order.")
     c = cmd("log", c_log, "Print what a task's latest session did."); c.add_argument("task")
@@ -518,7 +519,7 @@ def parser() -> argparse.ArgumentParser:
     cmd("autopilot", c_autopilot, "One pass of the queue: queue the ready tasks whose standing orders are on, then, while a seat is free and fewer tasks than the work-in-progress limit are in flight, start the queue's tasks in order, passing over one whose needs are busy. A review's fixes go first. Never a task George owns.")
     c = cmd("queue", c_queue, "Queue every ready task of a page, or of a task's tree, in priority order. Each starts when a seat is free and its turn comes. George's own are never queued.")
     c.add_argument("target", help="a page or a task")
-    c = cmd("unqueue", c_unqueue, "Take every queued task of a page, or of a task's tree, out of the queue. One already running carries on.")
+    c = cmd("unqueue", c_unqueue, "Take every queued task of a page, or of a task's tree, out of the queue, a review's fix included. One already running carries on.")
     c.add_argument("target", help="a page or a task")
     cmd("watch", c_watch, "Find tasks whose session and runner are gone, and set them open and flagged as crashed.")
     c = cmd("serve", c_serve, "Serve the board's page on this machine: every page, task and question, and buttons that run these commands.", store=False)

@@ -371,6 +371,7 @@ board start [-h] [--here] task
 | `--here` | run in this terminal until the session ends, instead of in the background |
 | `--by` | ==SUPPRESS== |
 | `--note` | ==SUPPRESS== |
+| `--queued` | ==SUPPRESS== |
 
 ## board stop
 
@@ -479,7 +480,7 @@ board queue [-h] target
 
 ## board unqueue
 
-Take every queued task of a page, or of a task's tree, out of the queue. One already running carries on.
+Take every queued task of a page, or of a task's tree, out of the queue, a review's fix included. One already running carries on.
 
 ```
 board unqueue [-h] target

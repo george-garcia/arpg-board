@@ -54,6 +54,9 @@ MIGRATIONS = [
         "ALTER TABLE tasks ADD COLUMN queued_by VARCHAR(10)",
         "ALTER TABLE tasks ADD CONSTRAINT task_queued_by CHECK ((queued_at IS NULL AND queued_by IS NULL) OR "
         "(queued_at IS NOT NULL AND queued_by IN ('george', 'autopilot')))",
+        # the open fixes of tasks in review are in the queue already, at its head, as whoever started the task they fix
+        "UPDATE tasks f JOIN tasks p ON p.id = f.parent_id SET f.queued_at = f.created_at, f.queued_by = COALESCE(p.started_by, 'george') "
+        "WHERE f.origin = 'review' AND f.status = 'open' AND p.status = 'review' AND f.queued_at IS NULL AND f.owner <> 'george'",
     ]),
 ]
 CURRENT = MIGRATIONS[-1][0]

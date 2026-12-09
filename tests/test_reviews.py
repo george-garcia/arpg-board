@@ -22,6 +22,9 @@ def finding(severity, title, file="Assets/Combo.cs", line=12):
 
 
 class ReviewCase(RunnerCase):
+    def setUp(self):
+        super().setUp()
+        records.set_setting(self.store, "wip_limit", "20")         # these tests put many tasks in review at once; the limit is tested in test_queue
     def answers(self, *answers):
         with open(os.environ["FAKE_REVIEWS"], "w") as f: json.dump(list(answers), f)
         try: os.unlink(os.environ["FAKE_REVIEWS"] + ".asked")
