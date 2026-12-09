@@ -28,6 +28,7 @@ SETTINGS = {
     "board_repo":       ("~/dev/arpg-board", "the board's own checkout, for tasks that change the board or a skill", lambda v: _is_path(v)),
     "workspaces":       ("~/dev/arpg-workspaces", "the folder task workspaces are made in", lambda v: _is_path(v)),
     "editor_checkout":  ("none", "the game checkout the open Unity Editor uses, or none", lambda v: v == "none" or _is_path(v)),
+    "ledgers":          ("rendering:R monsters:L zone-generation:L player:L", "the PoE2 ledgers the board writes into the game from their entries, each as name:letters, the letters that start its new entries' names, with spaces between", lambda v: _is_ledgers(v)),
     "copy_page":        ("Docs/Reference/PoE2CopyWork.md", "the copy-work page, inside the game repo", lambda v: _is_inside(v)),
     "design_page":      ("Docs/Reference/PoE2DesignWork.md", "the design-work page, inside the game repo", lambda v: _is_inside(v)),
     "task_spend_cap":   ("25", "dollars one session may spend, at list prices", lambda v: _is_number(v) and float(v) > 0),
@@ -48,6 +49,11 @@ ROLE_DEFAULTS = {"effort": {r: "high" for r in ("lighting", "environment-art", "
 
 
 def _is_model(v: str) -> bool: return bool(v) and " " not in v and len(v) <= 60
+
+
+def _is_ledgers(v: str) -> bool:
+    from board import ledgers
+    return bool(ledgers.LEDGERS.match(v))
 
 
 def _is_path(v: str) -> bool: return v.startswith(("/", "~/")) and ".." not in v.split("/")

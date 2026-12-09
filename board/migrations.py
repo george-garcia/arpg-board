@@ -61,6 +61,13 @@ MIGRATIONS = [
         "WHERE f.origin = 'review' AND f.status = 'open' AND f.queued_at IS NULL AND f.owner <> 'george' "
         "AND f.parent_id IN (SELECT p.id FROM tasks p WHERE p.status = 'review')",
     ]),
+    (8, "a PoE2 ledger is records, one row per entry", [
+        "CREATE TABLE IF NOT EXISTS ledger_entries (ledger VARCHAR(40) NOT NULL, place INT NOT NULL, name VARCHAR(40), about VARCHAR(40), "
+        "kind VARCHAR(40), text MEDIUMTEXT NOT NULL, task_id VARCHAR(12), added_at DATETIME NOT NULL, PRIMARY KEY (ledger, place), "
+        "CONSTRAINT entry_text CHECK (CHAR_LENGTH(TRIM(text)) > 0), "
+        "CONSTRAINT entry_new CHECK (task_id IS NULL OR (kind IS NOT NULL AND ((name IS NULL AND about IS NOT NULL) OR (name IS NOT NULL AND about IS NULL)))), "
+        "CONSTRAINT entry_task FOREIGN KEY (task_id) REFERENCES tasks (id))",
+    ]),
 ]
 CURRENT = MIGRATIONS[-1][0]
 

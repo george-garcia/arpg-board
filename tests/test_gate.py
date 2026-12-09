@@ -293,7 +293,7 @@ class Gate(unittest.TestCase):
 
 
 class Kinds(StoreCase):
-    def test_the_store_holds_the_ten_kinds_and_no_other(self):
+    def test_the_store_holds_the_eleven_kinds_and_no_other(self):
         """spec: prose 2.7"""
         tables = sorted(list(r.values())[0] for r in self.store.all("SHOW TABLES"))
-        self.assertEqual(tables, ["decisions", "events", "findings", "pages", "questions", "rules", "runs", "settings", "tasks", "waits"])
+        self.assertEqual(tables, ["decisions", "events", "findings", "ledger_entries", "pages", "questions", "rules", "runs", "settings", "tasks", "waits"])
