@@ -28,6 +28,19 @@ board tidy --dry-run        # which workspaces would be removed, and why the res
 `board start t-4k2m --here` runs the session in this terminal until it ends, which is the easiest way to see a
 failure.
 
+## Autopilot
+
+Every two minutes the timer `arpg-board-autopilot` runs `board autopilot`. With the setting on, it starts the
+ready tasks on pages or trees whose standing orders are copy or design, highest priority first, while a seat is
+free. It never starts a task you own.
+
+```
+board settings autopilot on     # off, the default, starts nothing
+board orders <page> copy        # switch a page on; board orders <page> off switches it off
+board autopilot                 # one pass by hand
+systemctl --user enable --now arpg-board-autopilot.timer
+```
+
 ## Reviews and merging
 
 Every pull request a task opens is reviewed by Codex as soon as it is pushed. You do nothing to start it.

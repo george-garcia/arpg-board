@@ -1,0 +1,8 @@
+[Unit]
+Description=arpg-board: autopilot starts ready tasks whose standing orders are on, while seats are free
+After=arpg-board-store.service
+
+[Service]
+Type=oneshot
+Environment=BOARD_ACTOR=autopilot
+ExecStart=/home/george/dev/arpg-board/bin/board autopilot

@@ -145,8 +145,7 @@ def c_tree(s, a):
 
 def c_ready(s, a):
     b = tasks.Board(s)
-    ready = [t for t in b.tasks if not b.not_ready(t)]
-    ready.sort(key=lambda t: (b.inherited(t, "priority") if b.inherited(t, "priority") is not None else 9, b.tasks[t]["created_at"]))
+    ready = b.ready_in_order()
     if not ready: print("Nothing is ready to start.")
     for t in ready:
         pr = b.inherited(t, "priority")
@@ -375,6 +374,11 @@ def c_tidy(s, a):
 
 def c_push(s, a): print("Pushed. %s is in review, pull request %d." % (a.task, runner.push(s, a.task)))
 
+def c_autopilot(s, a):
+    if records.setting(s, "autopilot") != "on": print("Autopilot is off. Switch it on with: board settings autopilot on"); return
+    did = runner.autopilot(s)
+    print("\n".join(did) if did else "Nothing to start.")
+
 def c_watch(s, a):
     found = runner.watch(s)
     for t in found: print("%s crashed: it is open again and flagged; its workspace is kept." % t)
@@ -491,6 +495,7 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("tidy", c_tidy, "Remove the workspaces of closed tasks whose work is safe on GitHub. Anything else is kept, with the reason.")
     c.add_argument("--dry-run", action="store_true", help="say what would be removed and remove nothing")
     c = cmd("push", c_push, "Push a finished task's branch and open its pull request, when the runner could not."); c.add_argument("task")
+    cmd("autopilot", c_autopilot, "One pass of autopilot: while a seat is free, start the highest-priority ready task whose standing orders are on and whose resources are free. Never a task George owns.")
     cmd("watch", c_watch, "Find tasks whose session and runner are gone, and set them open and flagged as crashed.")
     c = cmd("serve", c_serve, "Serve the board's page on this machine: every page, task and question, and buttons that run these commands.", store=False)
     c.add_argument("--port", type=int, default=3313, help="the port, on 127.0.0.1 (3313 if not given)")

@@ -24,6 +24,10 @@ def preflight(store: Store, task_id: str, by: str = "george"):
     if by == "autopilot" and task["origin"] != "review" and not board.autopilot_may(task["id"]):   # a review's fix goes on with its loop
         raise Refused("autopilot may not start %s: its standing orders are off. George can start it, or switch its tree or "
                       "page on with: board orders <task or page> copy" % task["id"])
+    if by == "autopilot" and task["owner"] == "george":                   # George's own work, whatever its orders or priority
+        raise Refused("autopilot never starts %s: it is George's own to do" % task["id"])
+    if by == "autopilot" and task["origin"] != "review" and records.setting(store, "autopilot") != "on":
+        raise Refused("autopilot may not start %s: autopilot is off in settings" % task["id"])
     why = board.not_ready(task["id"])
     if why: raise Refused("%s can't start: %s" % (task["id"], "; ".join(why)))
     if records.setting(store, "sandbox") == "on" and session.sandbox_missing():
@@ -85,9 +89,25 @@ def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder
     with store.change("run.start", task["id"], run=run_id, role=role_name, by=by, folder=folder) as (cur, _):
         cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, workspace) VALUES (%s, %s, 'work', %s, %s, %s, %s)",
                     (run_id, task["id"], role_name, by, now(), folder))
-        cur.execute("UPDATE tasks SET status = 'running', started_by = %s, branch = %s WHERE id = %s AND status = 'open'", (by, branch, task["id"]))
-        if cur.rowcount != 1: raise Refused("%s changed while its workspace was being made: it is no longer open" % task["id"])
+        now_board = tasks.Board(_Reading(cur))     # the board as this claim's own transaction sees it
+        why = now_board.not_ready(task["id"])      # flagged, asked about or made to wait while its workspace was made: it does not start
+        if why: raise Refused("%s can't start: %s" % (task["id"], "; ".join(why)))
+        if by == "autopilot" and task["origin"] != "review":      # switched off while the workspace was made: it starts nothing
+            cur.execute("SELECT value FROM settings WHERE name = 'autopilot'")
+            if (cur.fetchone() or {}).get("value") != "on": raise Refused("autopilot may not start %s: autopilot was switched off" % task["id"])
+            if not now_board.autopilot_may(task["id"]):     # its orders switched off meanwhile: it does not start
+                raise Refused("autopilot may not start %s: its standing orders were switched off while its workspace was made" % task["id"])
+        cur.execute("UPDATE tasks SET status = 'running', started_by = %s, branch = %s WHERE id = %s AND status = 'open' AND owner = %s",
+                    (by, branch, task["id"], task["owner"]))      # the owner its role was worked out from: reassigned meanwhile, it does not start
+        if cur.rowcount != 1: raise Refused("%s changed while its workspace was being made: it is no longer open, or no longer %s's" % (task["id"], task["owner"]))
     return run
+
+
+class _Reading:
+    """Reads through a transaction's own cursor, so a Board built on it sees what the transaction sees."""
+    def __init__(self, cur): self.cur = cur
+    def all(self, sql, *args) -> list[dict]:
+        self.cur.execute(sql, args); return list(self.cur.fetchall())
 
 
 def _usage(run: dict, context_now: int) -> None:
@@ -317,6 +337,31 @@ def loops(store: Store, only: list[str] | None = None) -> list[str]:
         except Refused: continue
         if said.startswith("refused"): continue
         did.append("%s started on its own: it fixes what was sent back on %s" % (r["id"], r["parent"]))
+    return did
+
+
+def autopilot(store: Store) -> list[str]:
+    """One pass of autopilot (design document, 5.6): while a seat is free, start the highest-priority ready task whose
+    standing orders are copy or design and whose resources are free. It never starts a task George owns, and leaves a
+    review's fix tasks to their loop. It decides nothing else. Off in settings, or with BOARD_STARTS=off, it starts nothing."""
+    mode = os.environ.get("BOARD_STARTS", "unit")
+    if mode == "off" or records.setting(store, "autopilot") != "on": return []
+    board = tasks.Board(store); seats = int(records.setting(store, "seats")); did = []
+    for tid in board.ready_in_order():
+        t = board.tasks[tid]
+        if t["owner"] == "george" or t["origin"] == "review" or not board.autopilot_may(tid): continue
+        if all(locks.holder(locks.seat(n)) is not None for n in range(1, seats + 1)): break
+        if records.setting(store, "autopilot") != "on": break     # switched off during this pass: the starts so far stand
+        if locks.live(tid): continue
+        if t["needs_editor"] and locks.holder(locks.EDITOR) is not None: continue
+        if t["needs_batch_unity"] and locks.holder(locks.BATCH_UNITY) is not None: continue
+        try:
+            preflight(store, tid, "autopilot")     # read afresh: a task started earlier in this pass may now hold an area
+            if mode == "inline": start(store, tid, "autopilot"); said = "started"
+            else: said = launch(tid, "autopilot")[-1]
+        except Refused: continue
+        if said.startswith("refused"): continue
+        did.append("%s started by autopilot: %s" % (tid, t["title"]))
     return did
 
 

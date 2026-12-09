@@ -18,13 +18,23 @@ task is decided by the runner, after the session has exited.
 ## 1. Starting
 
 - 1.1 Only a ready task can be started, and only when its owner's role, or that role's stand-in, can run sessions.
+  A task that stops being ready while its workspace is being made does not start.
 - 1.2 A start takes a seat. When every seat is taken the start is refused and nothing is written.
 - 1.3 A task that needs the Unity Editor or batch Unity is refused while another session holds it.
 - 1.4 A task must not have two sessions at once.
 - 1.5 Seats and locks are kernel file locks held by the runner. They are free the moment it ends, however it ends.
 - 1.6 Autopilot may start a task only when its standing orders, read up the tree and then from the page as store
   4.2 says, are copy or design. Otherwise its start is refused and nothing is written. A task that fixes a review
-  is not held by this: it goes on with its task's review loop.
+  is not held by this: it goes on with its task's review loop. Orders switched off while its workspace is being made
+  refuse the start at its claim.
+- 1.7 Autopilot starts a task only while the autopilot setting is on. Each pass, while a seat is free, it starts the
+  ready tasks it may start whose Unity Editor or batch Unity is free, highest priority first (P0 first, a task with
+  no priority line last, then the oldest first). It starts nothing else and changes nothing else. Switched off
+  during a pass, it starts nothing more, and a start it began whose workspace is still being made is refused.
+- 1.8 Autopilot never starts a task owned by george, whatever its standing orders or its priority. A task whose
+  owner changes while its workspace is being made does not start.
+- 1.9 A pass of autopilot runs every two minutes on a timer: `service/arpg-board-autopilot.timer` starts the unit
+  that runs `board autopilot`.
 
 ## 2. Workspaces
 

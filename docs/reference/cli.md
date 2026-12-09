@@ -457,6 +457,14 @@ Push a finished task's branch and open its pull request, when the runner could n
 board push [-h] task
 ```
 
+## board autopilot
+
+One pass of autopilot: while a seat is free, start the highest-priority ready task whose standing orders are on and whose resources are free. Never a task George owns.
+
+```
+board autopilot [-h]
+```
+
 ## board watch
 
 Find tasks whose session and runner are gone, and set them open and flagged as crashed.
