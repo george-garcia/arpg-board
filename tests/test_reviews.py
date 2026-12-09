@@ -1,6 +1,6 @@
 """Checks, reviews and landing. Spec: docs/reference/specs/reviews.md. The reviewer and gh are stand-ins
 (tests/fake_codex.py, tests/fake_gh.py)."""
-import json, os, shlex
+import json, os, shlex, subprocess
 
 from board import batch, context, landing, locks, messages, migrations, records, reviews, runner, tasks, workspace
 from board.store import Refused
@@ -606,14 +606,15 @@ from board import cli, migrations
 VERSION, UPTO = %r, %d
 with open(os.environ["BOARD_TEST_RAN"], "a") as f: print(VERSION, *sys.argv[1:], file=f)
 if sys.argv[1:] == ["migrate"] and os.path.exists(os.environ.get("BOARD_TEST_MIGRATE_FAILS", "")): sys.exit("the migration broke")
-migrations.MIGRATIONS[:] = [m for m in migrations.MIGRATIONS if m[0] <= UPTO]
+migrations.MIGRATIONS[:] = [m for m in migrations.MIGRATIONS if m[0] <= UPTO]; migrations.CURRENT = UPTO
 sys.exit(cli.main(sys.argv[1:]))
 """
 V1, V2 = LANDED % ("v1", 5), LANDED % ("v2", 6)
 # Stands in for systemctl --user: the page's unit is in the state its file says (active when there is none). A restart
-# that is to fail leaves it failed; one that works starts a new process, which says it loaded the checkout's code.
+# that is to fail leaves it failed; one that works starts a new process, which says it loaded the checkout's code. Each
+# process is its own invocation.
 SYSTEMCTL = """#!/bin/sh
-if [ "$2" = show ]; then echo "ActiveState=$(cat %(state)s 2>/dev/null || echo active)"; echo "MainPID=$(cat %(pid)s)"; exit 0; fi
+if [ "$2" = show ]; then echo "ActiveState=$(cat %(state)s 2>/dev/null || echo active)"; echo "MainPID=$(cat %(pid)s)"; echo "InvocationID=inv-$(cat %(pid)s)"; exit 0; fi
 echo "$*" >> %(log)s
 if [ -f %(fails)s ]; then echo failed > %(state)s; echo "Job failed" >&2; exit 1; fi
 echo $(( $(cat %(pid)s) + 1 )) > %(pid)s; echo active > %(state)s
@@ -674,7 +675,8 @@ class BoardUpdates(ReviewCase):
         return [x["why"] for x in page.needs_you(self.store)["items"] if x["what"] == "board"]
     def moved(self, a, b): return ("board.moved", {"from": a[:12], "to": b[:12]})
     def migrated(self, code): return ("board.migrated", {"code": code[:12], "from": 5, "to": 6})
-    def restart(self, a, b): return ("board.restarted", {"unit": PAGE, "before": {"state": "active", "code": a[:12]}, "after": {"state": "active", "code": b[:12]}})
+    def restart(self, a, b, pid=101): return ("board.restarted", {"unit": PAGE, "before": {"state": "active", "code": a[:12]},
+                                                                  "after": {"state": "active", "code": b[:12], "invocation": "inv-%d" % pid}})
 
     def george_merges(self, path, text):
         """Main moves on GitHub without the board: George merges a pull request himself."""
@@ -771,7 +773,7 @@ class BoardUpdates(ReviewCase):
         self.assertEqual(self.said(landing.land(self.store)), ["restarted %s: it had failed; it runs %s now" % (PAGE, code[:8])])
         self.assertEqual(self.problems(), [])
         self.assertEqual([e for k, e in self.events() if k == "board.restarted"][-1],
-                         {"unit": PAGE, "before": {"state": "failed", "code": None}, "after": {"state": "active", "code": code[:12]}})
+                         {"unit": PAGE, "before": {"state": "failed", "code": None}, "after": {"state": "active", "code": code[:12], "invocation": "inv-101"}})
 
     def test_a_page_george_stopped_is_left_stopped_and_one_systemd_is_starting_is_left_to_it(self):
         """spec: reviews 5.4"""
@@ -813,6 +815,111 @@ class BoardUpdates(ReviewCase):
                 update.step(self.store); self.assertEqual(self.events(), everything)
                 self.reset(start)                                                                   # back to before main moved
 
+    def test_a_failed_migration_leaves_a_healthy_page_running_and_is_shown_until_it_works(self):
+        """spec: reviews 5.4 (f-uyyp)"""
+        start = self.head(); code = self.george_merges("board/landed.py", V2)
+        open(self.migrate_fails, "w").close()
+        problem = "board migrate from %s failed, so %s is left on the code it runs (the migration broke)" % (code[:8], PAGE)
+        for _ in range(2):                                                                          # each pass tries the migration again
+            self.assertEqual(self.said(landing.land(self.store))[-1:], [problem] if _ == 0 else [])
+            self.assertEqual((self.head(), migrations.version(self.store), self.restarted(), self.problems()), (code, 5, [], [problem]))
+        with open(self.running) as f: self.assertEqual(json.load(f), {"pid": 100, "code": start})   # the page runs on, on its own code
+        os.remove(self.migrate_fails)
+        self.assertEqual(self.said(landing.land(self.store)), ["board migrate from %s brought the store from schema 5 to 6" % code[:8],
+                                                               "restarted %s: it ran %s; it runs %s now" % (PAGE, start[:8], code[:8])])
+        self.assertEqual(self.problems(), [])
+
+    def test_a_pass_cut_off_between_an_action_and_its_event_leaves_the_next_to_write_the_event(self):
+        """spec: reviews 5.6 (f-psfe)"""
+        from board import update
+        start = self.head(); code = self.george_merges("board/landed.py", V2)
+        everything = [self.moved(start, code), self.migrated(code), self.restart(start, code)]
+        def merge(store, repo, head, target, problems): update._git(repo, "merge", "--ff-only", "--quiet", target)
+        def migrate(store, repo, head, problems):
+            subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True); return [], True
+        def page(store, repo, head, problems): update._systemctl("restart", PAGE)
+        for n, (name, action) in enumerate((("_fast_forward", merge), ("_migrate", migrate), ("_page", page))):
+            with self.subTest(cut_after=name):
+                real = getattr(update, name)
+                def cut(*a, action=action):
+                    action(*a); raise KeyboardInterrupt                                             # the action is done; its event is not
+                setattr(update, name, cut)
+                try:
+                    with self.assertRaises(KeyboardInterrupt): update.step(self.store)
+                finally:
+                    setattr(update, name, real)
+                self.assertEqual(self.events(), everything[:n])
+                update.step(self.store)
+                seen = [dict(e, seen=True) if i == n else e for i, (_, e) in enumerate(everything)]
+                if n == 2: seen[2]["before"]["state"] = None                                        # the state it had before is not known
+                self.assertEqual(self.events(), [(k, e) for (k, _), e in zip(everything, seen)])
+                self.assertEqual((self.head(), migrations.version(self.store), len(self.restarted()), self.problems()), (code, 6, 1, []))
+                update.step(self.store); self.assertEqual(len(self.events()), 3)                    # and nothing twice
+                self.reset(start)
+
+    def cut(self, name, action):
+        """Run a pass that is cut off right after a step's action, before its event."""
+        from board import update
+        real = getattr(update, name)
+        def cut(*a):
+            action(*a); raise KeyboardInterrupt
+        setattr(update, name, cut)
+        try:
+            with self.assertRaises(KeyboardInterrupt): update.step(self.store)
+        finally:
+            setattr(update, name, real)
+
+    def test_a_pass_cut_off_before_its_event_has_the_event_written_even_when_main_moves_again_before_the_next(self):
+        """spec: reviews 5.6 (f-9gn6)"""
+        from board import update
+        start = self.head(); b = self.george_merges("board/landed.py", V2)
+        def merge(store, repo, head, target, problems): update._git(repo, "merge", "--ff-only", "--quiet", target)
+        def migrate(store, repo, head, problems):
+            subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True); return [], True
+        def page(store, repo, head, problems): update._systemctl("restart", PAGE)
+        seen = lambda e: (e[0], dict(e[1], seen=True))
+        for name, action in (("_fast_forward", merge), ("_migrate", migrate), ("_page", page)):
+            with self.subTest(cut_after=name):
+                self.cut(name, action)
+                c = self.george_merges("board/more.py", name)                                       # main moves on before the next pass
+                update.step(self.store)
+                if name == "_fast_forward":
+                    want = [seen(self.moved(start, b)), self.moved(b, c), ("board.migrated", {"code": c[:12], "from": 5, "to": 6}), self.restart(start, c)]
+                elif name == "_migrate":
+                    want = [self.moved(start, b), seen(self.migrated(b)), self.moved(b, c), self.restart(start, c)]
+                else:
+                    restarted = seen(self.restart(start, b)); restarted[1]["before"]["state"] = None
+                    want = [self.moved(start, b), self.migrated(b), restarted, self.moved(b, c), self.restart(b, c, 102)]
+                self.assertEqual(self.events(), want)
+                self.assertEqual((self.head(), migrations.version(self.store), self.problems()), (c, 6, []))
+                update.step(self.store); self.assertEqual(len(self.events()), len(want))
+                self.reset(start); sh(self.origin, "git update-ref refs/heads/main %s" % b)             # main is at b again
+                sh(os.path.join(self.tmp, "george"), "git reset -q --hard %s" % b)
+
+    def test_a_restart_of_a_failed_page_cut_off_before_its_event_has_the_event_written(self):
+        """spec: reviews 5.6 (f-7ujc)"""
+        from board import update
+        start = self.head(); code = self.george_merges("board/landed.py", V2)
+        update.step(self.store)                                                                     # deployed, and its restart logged
+        self.assertEqual(len(self.events()), 3)
+        with open(self.page_state, "w") as f: f.write("failed\n")                                    # later the page fails
+        self.cut("_page", lambda store, repo, head, problems: update._systemctl("restart", PAGE))
+        update.step(self.store)
+        self.assertEqual(self.events()[3:], [("board.restarted", {"unit": PAGE, "before": {"state": None, "code": None},
+                                                                  "after": {"state": "active", "code": code[:12], "invocation": "inv-102"}, "seen": True})])
+        update.step(self.store); self.assertEqual(len(self.events()), 4)                            # and nothing twice
+        self.assertEqual((len(self.restarted()), self.problems()), (2, []))
+
+    def test_a_store_newer_than_the_checkouts_code_is_shown_and_the_page_is_not_restarted(self):
+        """spec: reviews 5.4; spec: runner 7.1 (f-us9w)"""
+        migrations.migrate(self.store)                                                              # migrated by newer code; the checkout knows 5
+        with open(self.page_state, "w") as f: f.write("failed\n")                                    # and the page needs restarting
+        did = landing.land(self.store)
+        problem = ("board migrate from %s failed, so %s is left on the code it runs (refused: the store is at schema 6, newer than this "
+                   "code's 5: run the code that migrated it)" % (self.head()[:8], PAGE))
+        self.assertEqual(self.said(did), [problem])
+        self.assertEqual((self.restarted(), migrations.version(self.store), self.problems()), ([], 6, [problem]))
+
     def reset(self, start):
         """The checkout, the store and the page as they were before main moved."""
         sh(self.game, "git reset -q --hard %s" % start); self.schema_5()
@@ -825,15 +932,15 @@ class BoardUpdates(ReviewCase):
         """spec: reviews 5.5 (f-yqsx)"""
         from board import update
         start = self.head(); code = self.george_merges("board/landed.py", V2)
-        open(self.migrate_fails, "w").close(); open(self.restart_fails, "w").close()
-        update.step(self.store)                                                                     # moved; the migration and the restart failed
+        open(self.migrate_fails, "w").close()
+        update.step(self.store)                                                                     # moved; the migration failed
         self.assertEqual((self.head(), migrations.version(self.store)), (code, 5))
         os.rename(self.origin, self.origin + ".away")                                               # GitHub is down
-        os.remove(self.migrate_fails); os.remove(self.restart_fails)
+        os.remove(self.migrate_fails)
         did = update.step(self.store)
         self.assertIn("git fetch failed in the board's own checkout", did[-1])
         self.assertEqual(did[:2], ["board migrate from %s brought the store from schema 5 to 6" % code[:8],
-                                   "restarted %s: it had failed; it runs %s now" % (PAGE, code[:8])])
+                                   "restarted %s: it ran %s; it runs %s now" % (PAGE, start[:8], code[:8])])
         self.assertEqual(migrations.version(self.store), 6)
         self.assertEqual([p for p in self.problems() if not p.startswith("git fetch failed")], [])
 

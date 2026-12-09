@@ -114,6 +114,9 @@ def _step(store: Store, repo: str) -> list[str]:
     if why:                                        # George's checkout: nothing moves, migrates or restarts from it
         if target and head != target: problems.append("the board's own checkout is not brought up to main: " + why)
     else:
+        _unwritten_move(store, repo, head)         # what a cut-off pass did is logged before anything moves on from it
+        _unwritten_migration(store, head)
+        _unwritten_restart(store, repo, head)
         code = None
         try:
             if target and head != target:          # 1. behind main
@@ -121,8 +124,9 @@ def _step(store: Store, repo: str) -> list[str]:
                 if not code: waits = target        # a session or a review runs on the code as it is
                 else:
                     did += _fast_forward(store, repo, head, target, problems); head = _head(repo)
-            did += _migrate(store, repo, head, problems)          # 2.
-            did += _page(store, repo, head, problems)             # 3.
+            migrated, ok = _migrate(store, repo, head, problems)                       # 2.
+            did += migrated
+            if ok: did += _page(store, repo, head, problems)      # 3. only on a store at the checkout's schema
         finally:
             if code: code.release()
     _write(_status_path(), {"problems": problems, "waits": waits})
@@ -142,37 +146,42 @@ def _fast_forward(store: Store, repo: str, head: str, target: str, problems: lis
     return ["the board's own checkout moved from %s to %s" % (head[:8], now[:8])] if now != head else []
 
 
-def _migrate(store: Store, repo: str, head: str, problems: list) -> list[str]:
-    """Run the checkout's own board migrate, a fresh process, so the migrations are its code's."""
+def _migrate(store: Store, repo: str, head: str, problems: list) -> tuple[list[str], bool]:
+    """Run the checkout's own board migrate, a fresh process, so the migrations are its code's. Its exit says whether
+    the store is now at the schema the checkout's code expects: its migrate refuses a store at a schema newer than it
+    knows."""
     before = migrations.version(store)
     r = subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True, text=True)
     after = migrations.version(store)
-    if r.returncode != 0: problems.append("board migrate from %s failed (%s)" % (head[:8], (r.stderr or r.stdout).strip()[-200:]))
-    if after == before: return []
+    if r.returncode != 0:
+        problems.append("board migrate from %s failed, so %s is left on the code it runs (%s)" % (head[:8], PAGE, (r.stderr or r.stdout).strip()[-200:]))
+    if after == before: return [], r.returncode == 0
     with store.change("board.migrated", **{"code": head[:12], "from": before, "to": after}): pass
-    return ["board migrate from %s brought the store from schema %d to %d" % (head[:8], before, after)]
+    return ["board migrate from %s brought the store from schema %d to %d" % (head[:8], before, after)], r.returncode == 0
 
 
-def _unit() -> tuple[str, int]:
-    """The page unit's state and main process, as systemd sees them now."""
-    r = _systemctl("show", "-p", "ActiveState", "-p", "MainPID", PAGE)
+def _unit() -> tuple[str, int, str]:
+    """The page unit's state, main process and invocation (systemd's id for each time the unit is started), as
+    systemd sees them now."""
+    r = _systemctl("show", "-p", "ActiveState", "-p", "MainPID", "-p", "InvocationID", PAGE)
     if r.returncode != 0: raise OSError((r.stderr or r.stdout).strip()[-160:])
     props = dict(l.split("=", 1) for l in r.stdout.splitlines() if "=" in l)
-    return props.get("ActiveState", ""), int(props.get("MainPID") or 0)
+    return props.get("ActiveState", ""), int(props.get("MainPID") or 0), props.get("InvocationID", "")
 
 
-def _runs() -> tuple[str, str | None]:
-    """The page's state, and the commit whose code its running process loaded (None when it says none)."""
-    state, pid = _unit()
+def _runs() -> tuple[str, str | None, str]:
+    """The page's state, the commit whose code its running process loaded (None when it says none), and its
+    invocation."""
+    state, pid, invocation = _unit()
     said = _read(_running_path())
-    return state, (said.get("code") if state == "active" and pid and said.get("pid") == pid else None)
+    return state, (said.get("code") if state == "active" and pid and said.get("pid") == pid else None), invocation
 
 
 def _page(store: Store, repo: str, head: str, problems: list) -> list[str]:
     """Restart the page when it runs older code than the checkout or has failed. One George stopped is left stopped,
     and one systemd is starting again is left to it. Any but a stopped one is a problem until it runs the checkout's
     code."""
-    try: state, code = _runs()
+    try: state, code, _ = _runs()
     except OSError as e: problems.append("systemctl could not say whether %s runs (%s)" % (PAGE, e)); return []
     if not (state == "failed" or (state == "active" and _code_changed(repo, code, head))):
         if state not in ("active", "inactive"): _not_on(head, state, problems)        # systemd is starting it again
@@ -180,12 +189,13 @@ def _page(store: Store, repo: str, head: str, problems: list) -> list[str]:
     r = _systemctl("restart", PAGE)
     end = time.monotonic() + PAGE_WAIT
     while True:
-        try: now, now_code = _runs()
-        except OSError: now, now_code = "unknown", None
+        try: now, now_code, invocation = _runs()
+        except OSError: now, now_code, invocation = "unknown", None, ""
         if (now == "active" and now_code) or now == "failed" or time.monotonic() >= end: break
         time.sleep(0.2)
     with store.change("board.restarted", **{"unit": PAGE, "before": {"state": state, "code": code[:12] if code else None},
-                                            "after": {"state": now, "code": now_code[:12] if now_code else None}}): pass
+                                            "after": {"state": now, "code": now_code[:12] if now_code else None,
+                                                                                      "invocation": invocation}}): pass
     was = "it had failed" if state == "failed" else "it ran %s" % (code[:8] if code else "code no commit names")
     err = (" (%s)" % (r.stderr or r.stdout).strip()[-160:]) if r.returncode != 0 else ""
     if now == "active" and not _code_changed(repo, now_code, head): return ["restarted %s: %s; it runs %s now" % (PAGE, was, head[:8])]
@@ -195,3 +205,45 @@ def _page(store: Store, repo: str, head: str, problems: list) -> list[str]:
 
 def _not_on(head: str, state: str, problems: list, err: str = "") -> None:
     problems.append("%s does not run the board's checkout (%s): it is %s%s" % (PAGE, head[:8], state if state != "active" else "not yet on it", err))
+
+
+def _last(store: Store, *kinds: str) -> dict | None:
+    marks = ", ".join(["%s"] * len(kinds))
+    return store.one("SELECT id, kind, details FROM events WHERE kind IN (%s) ORDER BY id DESC LIMIT 1" % marks, *kinds)
+
+
+def _unwritten_move(store: Store, repo: str, head: str) -> None:
+    """Write the board.moved of a fast-forward a pass made and was cut off before writing, marked as seen by a later
+    pass: git's reflog names the fast-forward to the checkout's commit, and no board.moved does."""
+    log = _git(repo, "reflog", "-n2", "--format=%H %gs", "HEAD").stdout.splitlines()
+    if len(log) == 2 and log[0].startswith(head + " merge ") and log[0].endswith(": Fast-forward"):
+        if not store.one("SELECT id FROM events WHERE kind = 'board.moved' AND details LIKE %s", '%%"to": "%s"%%' % head[:12]):
+            with store.change("board.moved", **{"from": log[1].split()[0][:12], "to": head[:12], "seen": True}): pass
+
+
+def _unwritten_migration(store: Store, head: str) -> None:
+    """Write the board.migrated of a migration a pass ran and was cut off before writing, marked as seen: the
+    store logged migrations (schema.migrate, written with each) after the last board.moved or board.migrated."""
+    mark = _last(store, "board.moved", "board.migrated")
+    if mark:
+        numbers = [json.loads(e["details"])["number"] for e in store.all(
+            "SELECT details FROM events WHERE kind = 'schema.migrate' AND id > %s ORDER BY id", mark["id"])]
+        if numbers:
+            with store.change("board.migrated", **{"code": head[:12], "from": numbers[0] - 1, "to": numbers[-1], "seen": True}): pass
+
+
+def _unwritten_restart(store: Store, repo: str, head: str) -> None:
+    """Write the board.restarted of a restart a pass made and was cut off before writing, marked as seen: the page runs
+    the checkout's code in an invocation the last board.restarted does not name. Before any board.restarted names an
+    invocation, the evidence is that the page's code changed in the moves since the last board.restarted."""
+    try: state, code, invocation = _runs()
+    except OSError: return
+    if state != "active" or code != head: return
+    restart = _last(store, "board.restarted")
+    named = json.loads(restart["details"])["after"].get("invocation") if restart else None
+    moves = store.all("SELECT details FROM events WHERE kind = 'board.moved' AND id > %s ORDER BY id", restart["id"] if restart else 0)
+    was = json.loads(moves[0]["details"])["from"] if moves else None
+    if named and (not invocation or invocation == named): return
+    if not named and not (moves and _code_changed(repo, was, head)): return
+    with store.change("board.restarted", **{"unit": PAGE, "before": {"state": None, "code": was},
+                                            "after": {"state": state, "code": code[:12], "invocation": invocation}, "seen": True}): pass
