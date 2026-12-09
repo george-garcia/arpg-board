@@ -26,6 +26,17 @@ header{grid-column:1/3;display:flex;align-items:center;gap:18px;padding:0 18px;b
 header .brand{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:.2px}
 header .brand .mark{width:22px;height:22px;border-radius:6px;background:conic-gradient(var(--ready) 0 25%,var(--active) 0 50%,var(--review) 0 75%,var(--attention) 0);opacity:.9}
 header .brand span{color:var(--dim);font-weight:400}header .grow{flex:1}
+/* the search over every task, in the header */
+.search{position:relative;flex:0 1 380px;min-width:200px}.search input{width:100%;background:var(--sunk);padding:5px 10px}
+.search kbd{position:absolute;right:8px;top:50%;transform:translateY(-50%);font:11px var(--mono);color:var(--faint);border:1px solid var(--line2);border-radius:4px;padding:0 5px;pointer-events:none}
+.search input:focus+kbd,.search input:not(:placeholder-shown)+kbd{display:none}
+.results{position:absolute;left:0;top:calc(100% + 6px);width:min(560px,90vw);max-height:min(70vh,560px);overflow:auto;background:var(--surface);border:1px solid var(--line2);border-radius:var(--r);box-shadow:var(--shadow);z-index:20;padding:4px}
+.results[hidden]{display:none}
+.results .res{display:grid;grid-template-columns:62px 1fr auto;gap:2px 10px;align-items:center;padding:7px 10px;border-radius:6px;color:var(--text);cursor:pointer}
+.results .res:hover{text-decoration:none;background:var(--raised)}.results .res.at{background:var(--tint)}
+.results .res .id{font:12px var(--mono);color:var(--dim)}.results .res .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.results .res .where{grid-column:2/4;font-size:12px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.results .say{padding:10px 12px;color:var(--dim);font-size:13px}.results .say b{color:var(--text)}
 .meter{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:13px}
 .dot{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--line2);display:inline-block}.dot.on{background:var(--active);border-color:var(--active)}
 .lock{padding:1px 9px;border-radius:999px;border:1px solid var(--line);font-size:12px;color:var(--dim)}.lock.held{color:var(--text);border-color:var(--active)}
@@ -40,7 +51,7 @@ main{overflow:auto;padding:22px 28px 60px;background:var(--bg)}
 h1{font-size:20px;font-weight:650;margin:0 0 4px;letter-spacing:.1px}h2{font-size:13px;font-weight:600;margin:26px 0 10px;color:var(--dim);text-transform:uppercase;letter-spacing:.8px}
 .sub{color:var(--dim);margin-bottom:14px}
 .toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:12px 0}.toolbar input[type=search]{width:330px;background:var(--surface)}
-.toolbar .note{color:var(--dim);font-size:13px}.toolbar label{color:var(--dim);cursor:pointer}
+.toolbar .note{color:var(--dim);font-size:13px}.toolbar .note.none{color:var(--asking)}.toolbar label{color:var(--dim);cursor:pointer}
 .linkish{background:none;border:0;padding:0;color:var(--link);cursor:pointer}.linkish:hover{background:none;text-decoration:underline}
 /* the stages */
 .k-ready{--c:var(--ready)}.k-active{--c:var(--active)}.k-review{--c:var(--review)}.k-asking{--c:var(--asking)}.k-attention{--c:var(--attention)}
@@ -76,7 +87,15 @@ h1{font-size:20px;font-weight:650;margin:0 0 4px;letter-spacing:.1px}h2{font-siz
 .node .n3,.single .n3{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:12px;color:var(--dim);min-width:0}
 .n3 .owner{white-space:nowrap}.n3 .needs{min-width:0;overflow-wrap:anywhere}.n3 .fold{margin-left:auto;white-space:nowrap;font-size:12px;padding:0 8px;border-radius:999px;background:var(--surface);color:var(--text)}
 .k-done .title,.k-done .n3{color:var(--done)}
-.node.fade,.single.fade{background:var(--surface);border-color:var(--line);border-top-color:var(--line);border-style:dashed;box-shadow:none}.node.hit,.single.hit{box-shadow:0 0 0 2px var(--asking),var(--shadow)}
+/* a filter's matches stand out; the rest go grey but stay readable */
+.node.fade,.single.fade{background:var(--surface);border-color:var(--line);border-top-color:var(--line);border-style:dashed;box-shadow:none}
+.node.fade .pill,.single.fade .pill,.node.fade .prio,.single.fade .prio{filter:saturate(0)}.fade .title,.fade .n3,.fade .n1 .id{color:var(--faint)}
+.canvas.filtering .ln{opacity:.3}
+.node.hit,.single.hit{border-color:var(--asking);box-shadow:0 0 0 2px var(--asking),0 0 22px color-mix(in srgb,var(--asking) 35%,transparent)}
+.node.hit.at,.single.hit.at{outline:3px solid var(--asking);outline-offset:3px}
+.node.found,.single.found{animation:found 1.6s ease-out 2}
+@keyframes found{0%{box-shadow:0 0 0 0 var(--asking),var(--shadow)}30%{box-shadow:0 0 0 7px color-mix(in srgb,var(--asking) 55%,transparent),var(--shadow)}100%{box-shadow:0 0 0 14px transparent,var(--shadow)}}
+@media (prefers-reduced-motion:reduce){.node.found,.single.found{animation:none;outline:3px solid var(--asking)}}
 .node.waits-on,.single.waits-on,.node.waited-by,.single.waited-by{outline:2px dashed var(--text);outline-offset:3px}
 .wmark{position:absolute;top:-11px;right:10px;font-size:11px;padding:0 7px;border-radius:999px;background:var(--text);color:var(--bg);font-weight:600}
 .viewtools{position:absolute;right:12px;top:12px;display:flex;gap:6px}.viewtools button{background:var(--surface);min-width:34px}
@@ -110,6 +129,9 @@ details summary{cursor:pointer;margin:6px 0;color:var(--dim)}.bar{height:8px;bac
 <div class="app">
   <header>
     <div class="brand"><span class="mark" aria-hidden="true"></span>arpg-board <span>&middot; the studio's work</span></div>
+    <div class="search" role="search"><input type="search" id="search" placeholder="Search every task" autocomplete="off" spellcheck="false"
+      role="combobox" aria-label="Search every task, on every page" aria-autocomplete="list" aria-controls="results" aria-expanded="false"><kbd>/</kbd>
+      <div class="results" id="results" role="listbox" aria-label="Tasks found" hidden></div></div>
     <div class="meter" id="seats"></div>
     <div id="locks" class="meter"></div>
     <div class="grow"></div>
@@ -124,7 +146,7 @@ details summary{cursor:pointer;margin:6px 0;color:var(--dim)}.bar{height:8px;bac
 "use strict";
 const $ = (s, el) => (el || document).querySelector(s);
 const esc = s => String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const state = {view: "needs", arg: null, task: null, showDone: false, filter: "", unfold: new Set(), cams: {}, nodes: {}, marks: {}, layout: null,
+const state = {view: "needs", arg: null, task: null, showDone: false, filter: "", unfold: new Set(), cams: {}, nodes: {}, marks: {}, layout: null, focus: null, at: -1,
                drag: null, dragged: false, anchor: null, lastMain: "", roster: [], pages: [], lastDrawer: "", drawerLog: null};
 
 async function get(path) {
@@ -407,14 +429,109 @@ function nearest(from, key) {   // the arrow keys move to the closest card that 
   return best;
 }
 
-function match(n, f) { return (n.id + " " + n.title + " " + n.owner + " " + n.stage).toLowerCase().includes(f); }
-function applyFilter() {        // matches stand out, the rest fade
-  const f = state.filter.trim().toLowerCase(); let hits = 0;
+/* The page's filter: its matches stand out and the rest go grey, as a board's quick filter does; the view moves to
+   the matches as they are typed, Enter steps through them as find in page does, and a filter that matches nothing
+   here says so and offers the search over every page. */
+function match(n, f) { const s = (n.id + " " + n.title + " " + n.owner + " " + n.stage).toLowerCase(); return f.split(" ").every(w => s.includes(w)); }
+function filterHits() {        // the cards it found in reading order: the trees top to bottom and left to right, then the single tasks
+  const L = state.layout, cv = $("#canvas");
+  const at = el => cv && L && cv.contains(el) ? L.pos[el.dataset.row] : null;
+  return [...document.querySelectorAll("#main [data-row].hit")].map((el, i) => ({el, p: at(el), i}))
+    .sort((a, b) => (a.p ? 0 : 1) - (b.p ? 0 : 1) || (a.p && b.p ? a.p.y - b.p.y || a.p.x - b.p.x : a.i - b.i));
+}
+function applyFilter(move) {
+  const f = state.filter.trim().toLowerCase().split(/\s+/).join(" ");
   document.querySelectorAll("#main [data-row]").forEach(el => {
-    const n = state.nodes[el.dataset.row]; const hit = !!(f && n && match(n, f)); hits += hit;
-    el.classList.toggle("hit", hit); el.classList.toggle("fade", !!f && !hit);
+    const n = state.nodes[el.dataset.row]; const hit = !!(f && n && match(n, f));
+    el.classList.toggle("hit", hit); el.classList.toggle("fade", !!f && !hit); el.classList.remove("at");
   });
-  const c = $("#hits"); if (c) c.textContent = f ? hits + " match" + (hits === 1 ? "" : "es") : "";
+  const cv = $("#canvas"); if (cv) cv.classList.toggle("filtering", !!f);
+  const list = f ? filterHits() : [];
+  if (state.at >= list.length) state.at = list.length ? 0 : -1;
+  if (move && list.length) {
+    if (move === "frame") { state.at = -1; if (!frame(list.filter(x => x.p).map(x => x.p))) state.at = 0; }
+    else state.at = ((state.at < 0 ? (move > 0 ? -1 : 0) : state.at) + move + list.length) % list.length;
+    if (state.at >= 0) showCard(list[state.at].el, READABLE);
+    else if (!list[0].p) list[0].el.scrollIntoView({block: "nearest"});
+  }
+  if (state.at >= 0 && list[state.at]) list[state.at].el.classList.add("at");
+  const c = $("#hits"); if (!c) return;
+  c.classList.toggle("none", !!f && !list.length);
+  c.innerHTML = !f ? "" : !list.length ? 'No task on this page matches. <button class="linkish" data-searchall>Search every page</button>'
+    : (state.at >= 0 ? (state.at + 1) + " of " + list.length : list.length + " match" + (list.length === 1 ? "" : "es")) + (list.length > 1 ? " &middot; Enter for the next" : "");
+}
+function viewSize() {          // the part of the canvas the drawer does not cover, as an open task's drawer covers its right
+  const cv = $("#canvas"), b = cv.getBoundingClientRect(), dr = $("#drawer");
+  const right = state.task ? Math.min(b.right, window.innerWidth - dr.offsetWidth) : b.right;
+  return {w: Math.max(CARD_W + 40, right - b.left), h: cv.clientHeight};
+}
+function frame(ps) {           // show every card given at once, if that leaves them readable
+  const cv = $("#canvas"); if (!cv || !ps.length) return false;
+  const x0 = Math.min(...ps.map(p => p.x)), y0 = Math.min(...ps.map(p => p.y)), x1 = Math.max(...ps.map(p => p.x)) + CARD_W, y1 = Math.max(...ps.map(p => p.y)) + CARD_H;
+  const v = viewSize(), s = Math.min(1, (v.w - 80) / (x1 - x0), (v.h - 80) / (y1 - y0));
+  if (s < READABLE) return false;
+  state.cams[state.arg] = {s: s, x: v.w / 2 - (x0 + x1) / 2 * s, y: v.h / 2 - (y0 + y1) / 2 * s}; camera();
+  cv.scrollIntoView({block: "nearest"}); return true;
+}
+function showCard(el, least) {  // bring one card to the middle of the view, at a readable size at least
+  const cv = $("#canvas"), L = state.layout, p = cv && L && cv.contains(el) ? L.pos[el.dataset.row] : null;
+  if (!p) { el.scrollIntoView({block: "center"}); return; }
+  const v = viewSize(), old = state.cams[state.arg], s = Math.min(ZOOM_MAX, Math.max(old ? old.s : 1, least));
+  state.cams[state.arg] = {s: s, x: v.w / 2 - (p.x + CARD_W / 2) * s, y: v.h / 2 - (p.y + CARD_H / 2) * s}; camera();
+  cv.scrollIntoView({block: "nearest"});
+}
+function showFound() {         // the task a search went to: in the middle of the view, at full size, marked for a moment
+  const id = state.focus; state.focus = null;
+  const el = $('#main [data-row="' + CSS.escape(id) + '"]'); if (!el) return;
+  showCard(el, 1); el.classList.add("found"); el.focus({preventScroll: true});
+}
+
+/* The search over every task, in the header, as a ticket board's quick search is: it finds a task on any page by its
+   id, a retired board's id, its title, its owner or its words, finished work too; the arrows and Enter or a click
+   open one, which goes to its page, opens what is folded over it and shows it there. A search that finds nothing
+   says so. */
+const finder = {q: "", hits: [], total: 0, at: 0, seq: 0, timer: null, error: null};
+function openResults(open) { $("#results").hidden = !open; $("#search").setAttribute("aria-expanded", open ? "true" : "false"); }
+async function runSearch() {
+  clearTimeout(finder.timer); finder.timer = null;
+  const q = $("#search").value.trim(), seq = ++finder.seq;
+  if (!q) { finder.hits = []; finder.q = ""; openResults(false); return; }
+  let d; try { d = await get("/api/search?q=" + encodeURIComponent(q)); } catch (e) { d = {error: e.message}; }
+  if (seq !== finder.seq) return;                     // something later has been typed
+  Object.assign(finder, {q: q, hits: d.hits || [], total: d.total || 0, at: 0, error: d.error || null});
+  drawResults(); openResults(true);
+}
+function drawResults() {
+  const r = $("#results"), f = finder;
+  r.innerHTML = f.error ? '<div class="say why">' + esc(f.error) + "</div>"
+    : !f.hits.length ? '<div class="say">No task matches <b>' + esc(f.q) + "</b> on any page, finished work included.</div>"
+    : f.hits.map((h, i) => '<a href="#" class="res' + (i === f.at ? " at" : "") + '" role="option" id="res-' + i + '" aria-selected="' + (i === f.at) + '" data-hit="' + i + '">' +
+        '<span class="id">' + esc(h.id) + '</span><span class="t" title="' + esc(h.title) + '">' + esc(h.title) + "</span>" + pill(h.stage, h.kind) +
+        '<span class="where">' + esc(h.page.title) + " &middot; " + esc(h.owner) + (h.source ? " &middot; was " + esc(h.source) : "") + "</span></a>").join("") +
+      (f.total > f.hits.length ? '<div class="say">' + (f.total - f.hits.length) + " more: keep typing to narrow it</div>" : "");
+  $("#search").setAttribute("aria-activedescendant", f.hits.length ? "res-" + f.at : "");
+  const a = r.querySelector(".res.at"); if (a) a.scrollIntoView({block: "nearest"});
+}
+function openHit(i) {
+  const h = finder.hits[i]; if (!h) return;
+  const box = $("#search"); box.value = ""; finder.hits = []; finder.q = ""; openResults(false); box.blur();
+  h.reveal.forEach(x => state.unfold.add(x));
+  state.filter = ""; state.at = -1; state.focus = h.id; state.drawerLog = null;
+  if (state.view === "page" && state.arg === h.page.id && state.task === h.id) refresh(true); else go("page", h.page.id, h.id);
+}
+async function searchKey(e) {
+  const f = finder;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault(); if (!f.hits.length) return;
+    f.at = (f.at + (e.key === "ArrowDown" ? 1 : -1) + f.hits.length) % f.hits.length; drawResults(); openResults(true);
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    if (f.timer || f.q !== e.target.value.trim()) await runSearch();     // Enter typed before the results came
+    openHit(f.at);
+  } else if (e.key === "Escape") {
+    e.preventDefault();
+    if (e.target.value) { e.target.value = ""; runSearch(); } else { openResults(false); e.target.blur(); }
+  }
 }
 
 async function viewPage(id) {
@@ -429,7 +546,7 @@ async function viewPage(id) {
   return "<h1>" + esc(p.title) + '</h1><div class="sub">' + esc(p.id) + " &middot; standing orders " + esc(p.orders) + (p.priority !== null ? " &middot; priority line P" + p.priority : "") + "</div>" +
     '<div class="toolbar"><button data-cmd="queue ' + esc(p.id) + '">Queue its ready tasks</button><button data-cmd="unqueue ' + esc(p.id) + '">Take them out of the queue</button></div>' +
     (p.description ? '<details><summary>What this page is for</summary>' + md(p.description) + "</details>" : "") +
-    '<div class="toolbar"><input type="search" id="filter" placeholder="Filter by title, id, role or stage   ( / )" value="' + esc(state.filter) + '" aria-label="Filter tasks"><span class="note" id="hits"></span>' +
+    '<div class="toolbar"><input type="search" id="filter" placeholder="Filter this page by title, id, role or stage" value="' + esc(state.filter) + '" aria-label="Filter tasks"><span class="note" id="hits"></span>' +
     '<label><input type="checkbox" id="showdone"' + (state.showDone ? " checked" : "") + "> show finished work</label>" +
     (fin.trees ? '<span class="note">' + fin.trees + " finished tree" + (fin.trees === 1 ? "" : "s") + " (" + fin.tasks + " tasks) hidden: " + '<button class="linkish" data-unfold="' + esc(p.id) + '">show them</button></span>' : "") +
     (!state.showDone && state.unfold.has(p.id) ? '<button class="linkish" data-refold="' + esc(p.id) + '">hide the finished trees</button>' : "") + "</div>" +
@@ -584,6 +701,7 @@ async function refresh(force) {
         if (row) { const el = m.querySelector('[data-row="' + CSS.escape(row) + '"]'); if (el) el.focus({preventScroll: true}); }
         if ($("#canvas")) { if (state.cams[state.arg]) { holdAnchor(); camera(); } else fit(false); }
         if (v === "page") applyFilter();
+        if (v === "page" && state.focus) showFound();
         m.querySelectorAll(".log[data-log]").forEach(el => pumpLog(el.dataset.log, el));
       }
     }
@@ -596,9 +714,11 @@ async function refresh(force) {
 
 document.addEventListener("click", async e => {
   if (state.dragged) { state.dragged = false; if (e.target.closest("#canvas")) return; }
-  const el = e.target.closest("[data-go],[data-task],[data-row],[data-unfold],[data-refold],[data-zoom],[data-cmd],[data-answer],[data-close],[data-flag],[data-save],[data-showlog],[data-before]");
+  const el = e.target.closest("[data-hit],[data-searchall],[data-go],[data-task],[data-row],[data-unfold],[data-refold],[data-zoom],[data-cmd],[data-answer],[data-close],[data-flag],[data-save],[data-showlog],[data-before]");
   if (!el) return;
   const d = el.dataset;
+  if (d.hit !== undefined) { e.preventDefault(); return openHit(Number(d.hit)); }
+  if (d.searchall !== undefined) { const box = $("#search"); box.value = state.filter.trim(); box.focus(); return runSearch(); }
   if (d.unfold || d.refold) { e.stopPropagation(); anchorOn(d.unfold || d.refold); if (d.unfold) state.unfold.add(d.unfold); else state.unfold.delete(d.refold); return refresh(true); }
   if (d.zoom) {
     const cv = $("#canvas"), c = state.cams[state.arg]; if (!cv || !c) return;
@@ -606,7 +726,7 @@ document.addEventListener("click", async e => {
     return zoomAt(c.s * (d.zoom === "in" ? 1.25 : 0.8), cv.clientWidth / 2, cv.clientHeight / 2);
   }
   e.preventDefault();
-  if (d.go) { const va = d.go.split(":"); state.filter = ""; return go(va[0], va[1], state.task); }
+  if (d.go) { const va = d.go.split(":"); state.filter = ""; state.at = -1; return go(va[0], va[1], state.task); }
   if (d.row || d.task) { state.drawerLog = null; return go(state.view, state.arg, d.row || d.task); }
   if (d.close !== undefined) { state.drawerLog = null; return go(state.view, state.arg, null); }
   if (d.cmd) return act(words(d.cmd));
@@ -650,11 +770,22 @@ document.addEventListener("change", e => {
   if (d.move) return act(["move", d.move, "--page", e.target.value]);
   if (d.effort) return act(["settings", "effort." + d.effort, e.target.value]);
 });
-document.addEventListener("input", e => { if (e.target.id === "filter") { state.filter = e.target.value; applyFilter(); } });
+let framing = null;
+document.addEventListener("input", e => {
+  if (e.target.id === "filter") { state.filter = e.target.value; state.at = -1; applyFilter(); clearTimeout(framing); framing = setTimeout(() => applyFilter("frame"), 250); }
+  if (e.target.id === "search") { clearTimeout(finder.timer); finder.timer = setTimeout(runSearch, 120); }
+});
+$("#results").addEventListener("mousedown", e => e.preventDefault());         // a click on a result keeps the box's focus until it opens
+$("#search").addEventListener("focus", () => { if (finder.q) openResults(true); });
+$("#search").addEventListener("blur", () => openResults(false));
 document.addEventListener("keydown", e => {
   const ae = document.activeElement;
+  if (ae && ae.id === "search") return searchKey(e);
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("#search").focus(); $("#search").select(); return; }
+  if (ae && ae.id === "filter" && e.key === "Enter") { e.preventDefault(); clearTimeout(framing); return applyFilter(e.shiftKey ? -1 : 1); }
+  if (ae && ae.id === "filter" && e.key === "Escape" && ae.value) { ae.value = ""; state.filter = ""; state.at = -1; return applyFilter(); }
   if (e.key === "Escape" && state.task) { state.drawerLog = null; go(state.view, state.arg, null); }
-  if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(ae.tagName)) { const f = $("#filter"); if (f) { e.preventDefault(); f.focus(); } }
+  if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(ae.tagName)) { e.preventDefault(); $("#search").focus(); }
   if (e.key === "Enter" && ae && ae.dataset && ae.dataset.row) go(state.view, state.arg, ae.dataset.row);
   if (/^Arrow/.test(e.key) && !/INPUT|TEXTAREA|SELECT/.test(ae.tagName)) {
     const from = ae && ae.dataset && ae.dataset.row ? ae : null;

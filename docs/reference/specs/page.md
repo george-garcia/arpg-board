@@ -6,7 +6,7 @@ description: What the board's page shows, and what its buttons may do. Normative
 | | |
 |---|---|
 | Status | In force |
-| Last verified | 2026-12-08 |
+| Last verified | 2026-12-09 |
 | Implementation | `board/page.py`, `board/page.html` |
 | Design | `engdocs/design/board.md`, section 7 |
 
@@ -41,3 +41,8 @@ The page reads the store, and every button runs a board command. It decides noth
 - 3.7 Finished work is hidden until asked for: a closed task whose whole subtree is closed folds into its parent as
   a count, and a tree whose every task is closed is left out. Asking for finished work shows all of it; opening
   one fold shows the tasks folded there.
+- 3.8 A search finds a task on any page by its id, the id it had on a retired board, its title, its owner or the
+  words of its body, finished work too, and goes to it: to its page, with what is folded over it opened, the task
+  opened and its card in view. A search that finds nothing says so.
+- 3.9 A page's filter marks the tasks it matches apart from the rest, brings them into view, steps from one to the
+  next, and says when nothing on the page matches.
