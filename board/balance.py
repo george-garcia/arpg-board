@@ -44,10 +44,20 @@ def add(store: Store, title: str, body: str, slug: str, task_id: str | None = No
     if task_id: tasks.get(store, task_id)
     with store.change("balance.add", task_id=task_id) as (cur, d):
         eid = store.new_id(cur, "b", "balance_entries"); code = _code(cur, task_id, eid)
+        _unique(cur, code, slug)
         cur.execute("INSERT INTO balance_entries (id, code, slug, title, entry_date, body, task_id, created_at, published_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                     (eid, code, slug, title.strip(), on or now().date(), body.strip() + "\n", task_id, now(), None if task_id else now()))
         d.update(entry=eid, code=code)
     return code
+
+
+def _unique(cur, code: str, slug: str) -> None:
+    """Refuse an entry whose file another entry is written as already: BL-<task> with the slug 2-x and BL-<task>-2
+    with the slug x are both BL-<task>-2-x.md, and one would overwrite the other in the folder."""
+    fn = "%s-%s.md" % (code, slug)
+    cur.execute("SELECT code FROM balance_entries WHERE CONCAT(code, '-', slug, '.md') = %s", (fn,))
+    other = cur.fetchone()
+    if other: raise Refused("%s would be written as %s, the file of %s already; give it another slug" % (code, fn, other["code"]))
 
 
 def rewrite(store: Store, code: str, title: str | None = None, body: str | None = None, by_task: str | None = None) -> None:
@@ -181,6 +191,7 @@ def load_folder(store: Store, folder: str) -> list[str]:
     if not found: raise Refused("every entry of %s is in the store already" % folder)
     with store.change("balance.import", folder=folder, entries=len(found)) as (cur, d):
         for code, slug, title, on, body in found:
+            _unique(cur, code, slug)
             eid = store.new_id(cur, "b", "balance_entries")
             cur.execute("INSERT INTO balance_entries (id, code, slug, title, entry_date, body, task_id, created_at, published_at) VALUES (%s, %s, %s, %s, %s, %s, NULL, %s, %s)",
                         (eid, code, slug, title, on, body.strip() + "\n", now(), now()))

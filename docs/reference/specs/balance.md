@@ -19,6 +19,8 @@ The words "must", "must not" and "may" are normative in this page.
   well-formed slug is refused.
 - 1.2 An entry's code is `BL-` and its task's id without its `t-`. A task's second entry is `BL-<task>-2`, its third
   `-3`, and so on. An entry of no task is named the same way by its own id.
+- 1.3 No two entries are written as one file (3.1): an entry, added or brought in, whose `<code>-<slug>.md` another
+  entry's is already, as `BL-<task>` with the slug `2-x` and `BL-<task>-2` with the slug `x`, is refused.
 
 ## 2. Who adds and rewrites one
 
@@ -50,3 +52,6 @@ The words "must", "must not" and "may" are normative in this page.
 - 3.5 A batch never deletes an entry file the store holds no entry for. While the game's main holds one, no batch is
   built for the game, and the landing pass says which and how George brings them in (2.2); a pull request that adds
   one is left out of its batch and sent back to its owner to make it an entry.
+- 3.6 Once the board writes `Docs/BalanceLog/` (3.3), a pull request that changes or deletes a file there since its
+  merge base with main is left out of its batch and sent back to its owner, so a batch never writes over a hand
+  edit; the change is made to the entry on the board instead.

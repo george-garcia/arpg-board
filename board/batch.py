@@ -222,6 +222,17 @@ def strays(store: Store, repo: str, commit: str) -> list[str]:
     return [p for p in there if os.path.basename(p).startswith("BL-") and p.endswith(".md") and os.path.basename(p) not in held]
 
 
+def edited(store: Store, repo: str, head: str) -> list[str]:
+    """The files of Docs/BalanceLog/ the board writes that a branch changed or deleted by hand since it left main (its
+    merge base with main). The batch writes them again from the entries, so a hand edit would be lost. None until the
+    log is begun, when the folder is the game's own."""
+    if not balance.begun(store): return []
+    base = workspace.git(repo, "merge-base", workspace.MAIN, head).strip()
+    changed = workspace.git(repo, "diff", "--name-only", "--no-renames", base, head, "--", balance.FOLDER).split()
+    stray = set(strays(store, repo, head))
+    return [p for p in changed if p not in stray]
+
+
 def _records(store: Store, repo: str, tree: str, members: list[str], carried: list[str] | None = None) -> tuple[str, list[str]]:
     """The tree with the pages the board writes from its records, for a batch of these members: the rules pages and the
     balance log, with the entries of the tasks carried (_carried). Returns it, and which of them it changed."""
@@ -249,14 +260,25 @@ def _build(store: Store, repo: str, repo_name: str, st: dict, want: list[dict], 
         head = _head(repo, "refs/remotes/origin/" + t["branch"])
         if not head or head != _head(repo, "refs/heads/" + t["branch"]): left.append((t["id"], "its branch is not pushed as it stands here")); continue
         own = strays(store, repo, head) if repo_name == "game" else []
-        if own:                                    # entry files of its own, not records: the batch would delete them
-            names = ", ".join(os.path.basename(p) for p in own)
-            fix = _aside(store, st, t, head, "Make this branch's balance log files entries on the board: ",
-                         "Pull request %s for %s adds %s to %s as files. The board writes that folder from its balance log entries, so a batch would "
-                         "delete them. Make each an entry of this task on the board, with the same title, slug and body, and remove the files from the "
-                         "branch.\n\nDone when the branch adds no file to %s." % (t["pull_request"], t["id"], names, balance.FOLDER, balance.FOLDER), files=own)
-            left.append((t["id"], "it adds %s to %s by hand, which the batch would delete; %s" % (
-                names, balance.FOLDER, "a task to make them entries is filed" if fix else "it has been sent back %s times, so it waits for George" % records.setting(store, "ci_fixes"))))
+        hand = edited(store, repo, head) if repo_name == "game" else []
+        if own or hand:                            # the folder changed by hand: the batch would delete or overwrite it
+            names = ", ".join(os.path.basename(p) for p in own + hand)
+            said = []
+            if own: said.append("adds %s to %s as files. The board writes that folder from its balance log entries, so a batch would delete them. "
+                                "Make each an entry of this task on the board, with the same title, slug and body, and remove the files from the branch."
+                                % (", ".join(os.path.basename(p) for p in own), balance.FOLDER))
+            if hand: said.append("changes or deletes %s in %s by hand. The board writes those files from its balance log entries, so a batch would "
+                                 "write them back as the entries read and the change would be lost. Take the change off the branch: an entry of this "
+                                 "branch's tasks is rewritten on the board, and one already published is rewritten by George, who is asked for it."
+                                 % (", ".join(os.path.basename(p) for p in hand), balance.FOLDER))
+            fix = _aside(store, st, t, head, "Make this branch's balance log changes entries on the board: ",
+                         "Pull request %s for %s %s\n\nDone when the branch changes nothing in %s." % (
+                             t["pull_request"], t["id"], "\n\nIt also ".join(said), balance.FOLDER), files=own + hand)
+            left.append((t["id"], "it %s by hand, which the batch would %s; %s" % (
+                " and ".join(x for x in ("adds %s to %s" % (", ".join(os.path.basename(p) for p in own), balance.FOLDER) if own else "",
+                                         "changes %s in %s" % (", ".join(os.path.basename(p) for p in hand), balance.FOLDER) if hand else "") if x),
+                "undo" if not own else "delete" if not hand else "delete and undo",
+                "a task to make them entries is filed" if fix else "it has been sent back %s times, so it waits for George" % records.setting(store, "ci_fixes"))))
             continue
         p = subprocess.run(["git", "merge-tree", "--write-tree", "--no-messages", acc, head], cwd=repo, capture_output=True, text=True)
         if p.returncode != 0: left.append((t["id"], "it does not merge with what is ahead of it")); continue

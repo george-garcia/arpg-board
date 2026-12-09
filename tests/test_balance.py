@@ -143,6 +143,21 @@ class WhoAddsOne(BalanceCase):
         self.assertEqual(files["Docs/BalanceLog/BL-rpg-ned-freeze-chance-counted-once.md"], text)        # the same file again
 
 
+    def test_two_entries_are_never_written_as_one_file(self):
+        """spec: balance 1.3"""
+        t = self.task("Two-handed axes")
+        first = balance.add(self.store, "Two-handed axes", BODY, "2-handed-axes", t)
+        with self.assertRaises(Refused) as x: balance.add(self.store, "Handed axes", BODY, "handed-axes", t)
+        self.assertIn("would be written as BL-%s-2-handed-axes.md, the file of %s already" % (t[2:], first), str(x.exception))
+        with tempfile.TemporaryDirectory() as d:                                                     # nor brought in from a folder
+            with open(os.path.join(d, "BL-%s-2-handed-axes.md" % t[2:]), "w") as f: f.write("# BL-%s-2: Handed axes (6 Dec 2026)\n\nx\n" % t[2:])
+            with self.assertRaises(Refused) as x: balance.load_folder(self.store, d)
+            self.assertIn("the file of %s already" % first, str(x.exception))
+        second = balance.add(self.store, "Handed axes", BODY, "axes-again", t)
+        self.assertEqual(second, "BL-%s-2" % t[2:])
+        self.assertEqual(self.store.one("SELECT COUNT(*) AS n FROM balance_entries")["n"], 2)
+
+
 class InTheGame(BalanceCase):
     def test_a_session_adds_an_entry_and_its_batch_lands_it_on_the_games_main_without_another_tasks(self):
         """spec: balance 3.1; line: balance.py HEADER"""
@@ -268,6 +283,28 @@ class InTheGame(BalanceCase):
         self.assertEqual(code, 0, err)
         did = landing.land(self.store); self.assertIn("started with the balance log alone", " ".join(did))
         self.assertIn("Docs/BalanceLog/BL-late-came-late.md", self.batch_files()[1])
+
+
+    def test_a_pull_request_that_edits_an_imported_entry_file_is_sent_back_not_overwritten(self):
+        """spec: balance 3.6"""
+        sh(self.game, "git pull -q --ff-only origin main")
+        os.makedirs(os.path.join(self.game, "Docs", "BalanceLog"), exist_ok=True)
+        old = "# BL-old: Old (1 Dec 2026)\n\nTwice to once.\n"
+        with open(os.path.join(self.game, "Docs", "BalanceLog", "BL-old-entry.md"), "w") as f: f.write(old)
+        sh(self.game, "git add -A && git commit -qm log && git push -q origin main")
+        t = self.task("Correct the old entry")                                                         # in flight before the import
+        self.run_task(t, [{"sh": "printf '# BL-old: Old (1 Dec 2026)\\n\\nThrice to once.\\n' > Docs/BalanceLog/BL-old-entry.md "
+                                 "&& git add -A && git commit -qm correct && board check -- true"}, {"sh": DONE}])
+        self.assertEqual(balance.load_folder(self.store, os.path.join(self.game, "Docs", "BalanceLog")), ["BL-old"])
+        self.land_alone()                                                                                 # the board's index
+        self.answers({"summary": "s", "findings": [], "earlier": []}); reviews.review(self.store, t)
+        did = landing.land(self.store)
+        self.assertIn("%s is left out of this batch: it changes BL-old-entry.md in Docs/BalanceLog/ by hand, which the batch would undo" % t, " ".join(did))
+        self.assertEqual([x for x in did if "started" in x], [])
+        fix = self.store.one("SELECT * FROM tasks WHERE parent_id = %s AND origin = 'review'", t)
+        self.assertIn("changes or deletes BL-old-entry.md", fix["body"])
+        self.assertEqual(self.on_main("Docs/BalanceLog/BL-old-entry.md") + "\n", old)                    # main is untouched
+        self.assertEqual(self.entry("BL-old")["body"], "Twice to once.\n")
 
 
 class Isolated(BalanceCase):
