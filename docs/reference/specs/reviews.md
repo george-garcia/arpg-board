@@ -78,14 +78,17 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   where it is. A fix task whose work was not finished, or whose pushed commit is not
   in what merged, closes as not done, and the board shows it as Closed, not done. A fix whose pushed commit the
   board did not keep is taken to have pushed what the branch's history in the board's checkout says it pointed at
-  when the fix's session ended; one whose commit, or what merged, can't be found closes as not known if done, and
-  the board shows it as Closed, not known if done. A task merged while its review
+  when the fix's session ended, and never the branch's head now; what merged is the head GitHub reports, or else the
+  one it keeps on the pull request's ref, fetched before anything is checked against it. A fix whose commit, or what
+  merged, can't be found, and that main does not hold, closes as not known if done, and the board shows it as Closed,
+  not known if done. A task merged while its review
   reads it closes only once that review has recorded what it found; a review that finds its pull request merged
   sends nothing back, and one that finds its task already closed puts what it found in that follow-up, which says
   the pull request merged only when GitHub says so. A review
   resolves a finding only by reading a commit that is in what merged; a finding resolved by one that is not is open
   again when the task closes, and goes to the follow-up. The review's comment on the pull request gives each earlier
-  finding as the board took it, and says when the commit it read is not in what merged.
+  finding as the board took it, and says when the commit it read is not in what merged, or that it can't be told; a
+  review that can't tell resolves nothing.
 - 3.2 When a task's pull request is closed without merging, the task is open again and flagged.
 - 3.3 The board lands reviewed pull requests itself, in batches. It merges them onto main's latest commit, one merge
   commit each, with nothing checked out; pushes that as a branch with a pull request of its own, so CI tests it

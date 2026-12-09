@@ -140,12 +140,6 @@ def land(store: Store) -> list[str]:
     return did
 
 
-def _tip(repo: str, branch: str) -> str | None:
-    """The commit the branch points at on GitHub now, or None when GitHub has no such branch."""
-    out = workspace.git(repo, "ls-remote", "origin", "refs/heads/" + branch)
-    return out.split()[0] if out else None
-
-
 def _pushed(cur, task_id: str) -> str | None:
     """The commit a task's last session pushed, as its run.end event says."""
     cur.execute("SELECT details FROM events WHERE kind = 'run.end' AND task_id = %s ORDER BY id DESC LIMIT 1", (task_id,))
@@ -163,12 +157,10 @@ def _ran_to(cur, repo: str, branch: str, task_id: str) -> str | None:
 
 def _close(store: Store, t: dict, repo: str, merged: str | None = None) -> str | None:
     """Close a task whose pull request merged, and its fix tasks, under its lock. Returns the follow-up's id, if any.
-    merged is the head the pull request merged at. A fix waiting for its review whose commit is not in what merged
+    merged is the head GitHub says the pull request merged at, if it says. A fix waiting for its review whose commit is not in what merged
     closes as not done, and a finding a review resolved by reading a commit that is not in it is open again."""
     workspace.git(repo, "fetch", "--quiet", "origin")          # what merged, and what was pushed since, can be read here
-    try: workspace.git(repo, "fetch", "--quiet", "origin", "refs/pull/%s/head" % t["pull_request"])    # GitHub keeps the head it merged when the branch is gone
-    except workspace.GitFailed: pass
-    tip = None
+    merged = workspace.merge_head(repo, t["pull_request"], merged)     # and the merged head, kept on the pull request's ref when the branch is gone
     with store.change("task.landed", t["id"], pull_request=t["pull_request"]) as (cur, d):
         cur.execute("SELECT details FROM events WHERE kind = 'review.done' AND task_id = %s", (t["id"],))
         again = [i for e in cur.fetchall() for x in [json.loads(e["details"] or "{}")] if x.get("resolved")
@@ -185,12 +177,12 @@ def _close(store: Store, t: dict, repo: str, merged: str | None = None) -> str |
         cur.execute("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'review' AND status = 'review'", (t["id"],))
         for fix in cur.fetchall():                 # pushed, waiting for its review: did the merge take its commit?
             commit = _pushed(cur, fix["id"]) or _ran_to(cur, repo, t["branch"], fix["id"])   # pushed before run.end kept its commit: the branch then
-            if commit is None: commit = tip = tip or _tip(repo, t["branch"])     # nor that: the branch's head
             took = workspace.in_merge(repo, commit, merged)
             if took: continue
             if took is None:                       # no proof either way: it is not called not done
                 outcome = UNKNOWN + "pull request %s was merged, and whether it took this fix's work can't be told: %s%s." % (
-                    t["pull_request"], "the commit it pushed was not kept and its branch is gone" if not commit
+                    t["pull_request"], "the commit it pushed was not kept" if not commit
+                    else "GitHub does not say what it merged, and main does not hold this fix's commit %s" % commit[:10] if not merged
                     else "its commit %s, or what merged, is not in the board's checkout" % commit[:10], also)
             else:
                 outcome = NOT_DONE + "pull request %s was merged without this fix's commit %s; it is on %s and not in main%s." % (t["pull_request"], commit[:10], t["branch"], also)

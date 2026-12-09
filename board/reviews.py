@@ -317,8 +317,9 @@ def review(store: Store, task_id: str) -> dict:
                 cur.execute("UPDATE runs SET ended_at = %s, ended_as = 'badly' WHERE id = %s", (now(), run_id))
             return {"task": task["id"], "round": n, "failed": str(e)}
         merge = _merged(store, task)              # GitHub asked now, after the reading: it may have merged meanwhile
-        out = _apply(store, task, run_id, n, answer, commit, merged=merge is not None,
-                     covered=merge is None or workspace.merged_in(folder, commit, merge.get("headRefOid") or None))
+        covered = True if merge is None else workspace.in_merge(       # what merged is fetched first: this folder may never have seen it
+            folder, commit, workspace.merge_head(folder, task["pull_request"], merge.get("headRefOid") or None))
+        out = _apply(store, task, run_id, n, answer, commit, merged=merge is not None, covered=covered)
         _comment(store, task, out, answer)
         return out
     finally:
@@ -340,19 +341,21 @@ def _merged(store: Store, task: dict) -> dict | None:
 
 
 def _apply(store: Store, task: dict, run_id: str, n: int, answer: dict, commit: str | None = None,
-           merged: bool = False, covered: bool = True) -> dict:
+           merged: bool = False, covered: bool | None = True) -> dict:
     """Record a review's answer. merged: the pull request has merged; covered: what was read is in what merged (or
-    nothing has). A finding is resolved only by a commit that is in what merged: one read past the merge is not."""
+    nothing has), None when that can't be told. A finding is resolved only by a commit shown to be in what merged:
+    one read past the merge is not, nor one that can't be checked."""
     limit = int(records.setting(store, "review_rounds")); first = n == 1
     out = {"task": task["id"], "round": n, "new": len(answer["findings"]), "fix_task": None, "follow_up": None, "stuck": False}
     with store.change("review.done", task["id"], run=run_id, round=n, commit=commit) as (cur, d):
-        resolved = [e["id"] for e in answer["earlier"] if e["state"] == "resolved"] if covered else []
+        resolved = [e["id"] for e in answer["earlier"] if e["state"] == "resolved"] if covered is True else []
         for i in resolved: cur.execute("UPDATE findings SET state = 'fixed' WHERE id = %s AND task_id = %s", (i, task["id"]))
         d["resolved"] = resolved
         d["earlier"] = [{"id": e["id"], "state": "resolved" if e["id"] in resolved else "open", "note": (e.get("note") or "").strip()[:600]}
                         for e in answer["earlier"]]                 # as the board took it: a reading past the merge resolves nothing
-        if not covered: d["not_merged"] = True
-        out.update(earlier=d["earlier"], not_merged=not covered, commit=commit)    # the comment says what the board took, not what was said
+        if covered is False: d["not_merged"] = True
+        if covered is None: d["not_known"] = True
+        out.update(earlier=d["earlier"], not_merged=covered is False, not_known=covered is None, commit=commit)    # the comment says what the board took, not what was said
         for f in answer["findings"]:
             cur.execute("INSERT INTO findings (id, run_id, task_id, severity, text) VALUES (%s, %s, %s, %s, %s)",
                         (store.new_id(cur, "f", "findings"), run_id, task["id"], f["severity"], _text(f)))
@@ -393,10 +396,14 @@ def _comment(store: Store, task: dict, out: dict, answer: dict) -> None:
     for f in answer["findings"]: lines.append("- **%s** %s" % (f["severity"], _text(f).replace("\n\n", ": ", 1).replace("\n", " ")))
     said = {e["id"]: e["state"] for e in answer["earlier"]}
     for e in out.get("earlier", []):
-        past = " The reviewer read it as resolved, at a commit the merge did not take." if e["state"] == "open" and said.get(e["id"]) == "resolved" else ""
+        past = ("" if e["state"] != "open" or said.get(e["id"]) != "resolved" else
+                " The reviewer read it as resolved, at a commit the merge did not take." if out.get("not_merged") else
+                " The reviewer read it as resolved, at a commit not shown to be in what merged.")
         lines.append("- earlier finding %s: %s.%s %s" % (e["id"], e["state"], past, e["note"]))
     if out.get("not_merged"):
         lines += ["", "The commit this review read, %s, is not in what pull request %s merged, so it resolves nothing." % ((out.get("commit") or "(unknown)")[:10], task["pull_request"])]
+    if out.get("not_known"):
+        lines += ["", "Whether the commit this review read, %s, is in what pull request %s merged can't be told from here, so it resolves nothing." % ((out.get("commit") or "(unknown)")[:10], task["pull_request"])]
     if out["fix_task"]: lines += ["", "Sent back as task %s." % out["fix_task"]]
     elif out["stuck"]: lines += ["", "Still not clean after %d rounds. No further fix task is filed; George decides." % out["round"]]
     elif out.get("follow_up"): lines += ["", "The task was closed with findings still open; they are filed as task %s." % out["follow_up"]]

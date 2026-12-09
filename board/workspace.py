@@ -224,12 +224,33 @@ def merged_in(repo: str, commit: str | None, merged: str | None) -> bool:
 
 def in_merge(repo: str, commit: str | None, merged: str | None) -> bool | None:
     """Whether a commit is in what a pull request merged, as merged_in, or None when it can't be told: the commit is
-    not known, or it or the merged head is not in the folder's history. False is proof it was left out."""
+    not known, the merged head is not known, or either is not in the folder's history. False is proof it was left out:
+    a squash or rebase merge leaves no ancestry in main, so only the merged head can show what was left out."""
     if not commit: return None
     if merged_in(repo, commit, merged): return True
-    for c in [commit] + ([merged] if merged else []):
-        if subprocess.run(["git", "cat-file", "-e", c + "^{commit}"], cwd=repo, capture_output=True).returncode != 0: return None
+    if not merged: return None
+    for c in (commit, merged):
+        if not _has_commit(repo, c): return None
     return False
+
+
+def _has_commit(repo: str, commit: str) -> bool:
+    return subprocess.run(["git", "cat-file", "-e", commit + "^{commit}"], cwd=repo, capture_output=True).returncode == 0
+
+
+def merge_head(repo: str, pull_request, head: str | None) -> str | None:
+    """Fetch what a merged pull request merged into the folder, so it can be checked, and return its head: the one
+    GitHub reported, or else the head GitHub keeps on the pull request's own ref, which a push to its branch after the
+    merge does not move. None when neither can be had."""
+    ref = "refs/board/pull/%s" % pull_request
+    try: git(repo, "fetch", "--quiet", "origin", "+refs/pull/%s/head:%s" % (pull_request, ref))
+    except GitFailed: pass
+    if head and not _has_commit(repo, head):
+        try: git(repo, "fetch", "--quiet", "origin", head)      # GitHub serves a commit by its id
+        except GitFailed: pass
+    if head: return head
+    p = subprocess.run(["git", "rev-parse", "--verify", "--quiet", ref + "^{commit}"], cwd=repo, capture_output=True, text=True)
+    return p.stdout.strip() or None if p.returncode == 0 else None
 
 
 def at(repo: str, branch: str, when) -> str | None:
