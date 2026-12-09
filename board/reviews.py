@@ -248,7 +248,9 @@ def review(store: Store, task_id: str) -> dict:
             with store.change("review.failed", task["id"], run=run_id, why=str(e)[:300]) as (cur, _):
                 cur.execute("UPDATE runs SET ended_at = %s, ended_as = 'badly' WHERE id = %s", (now(), run_id))
             return {"task": task["id"], "round": n, "failed": str(e)}
-        out = _apply(store, task, run_id, n, answer, commit)
+        merge = _merged(store, task)              # GitHub asked now, after the reading: it may have merged meanwhile
+        out = _apply(store, task, run_id, n, answer, commit, merged=merge is not None,
+                     covered=merge is None or workspace.merged_in(folder, commit, merge.get("headRefOid") or None))
         _comment(store, task, out, answer)
         return out
     finally:
@@ -261,19 +263,34 @@ def reviewed_commit(store: Store, task_id: str) -> str | None:
     return json.loads(e["details"]).get("commit") if e else None
 
 
-def _apply(store: Store, task: dict, run_id: str, n: int, answer: dict, commit: str | None = None) -> dict:
+def _merged(store: Store, task: dict) -> dict | None:
+    """What GitHub says of a task's pull request once merged ({state, headRefOid}); None while it is open, or when
+    GitHub can't be asked (landing checks again what merged before it closes the task)."""
+    try: pr = json.loads(workspace.git(workspace.repo_of(store, task), "pr", "view", str(task["pull_request"]), "--json", "state,headRefOid", tool="gh"))
+    except (workspace.GitFailed, Refused, ValueError): return None
+    return pr if pr.get("state") == "MERGED" else None
+
+
+def _apply(store: Store, task: dict, run_id: str, n: int, answer: dict, commit: str | None = None,
+           merged: bool = False, covered: bool = True) -> dict:
+    """Record a review's answer. merged: the pull request has merged; covered: what was read is in what merged (or
+    nothing has). A finding is resolved only by a commit that is in what merged: one read past the merge is not."""
     limit = int(records.setting(store, "review_rounds")); first = n == 1
     out = {"task": task["id"], "round": n, "new": len(answer["findings"]), "fix_task": None, "follow_up": None, "stuck": False}
     with store.change("review.done", task["id"], run=run_id, round=n, commit=commit) as (cur, d):
-        for e in answer["earlier"]:
-            if e["state"] == "resolved": cur.execute("UPDATE findings SET state = 'fixed' WHERE id = %s AND task_id = %s", (e["id"], task["id"]))
+        resolved = [e["id"] for e in answer["earlier"] if e["state"] == "resolved"] if covered else []
+        for i in resolved: cur.execute("UPDATE findings SET state = 'fixed' WHERE id = %s AND task_id = %s", (i, task["id"]))
+        d["resolved"] = resolved
+        if not covered: d["not_merged"] = True
         for f in answer["findings"]:
             cur.execute("INSERT INTO findings (id, run_id, task_id, severity, text) VALUES (%s, %s, %s, %s, %s)",
                         (store.new_id(cur, "f", "findings"), run_id, task["id"], f["severity"], _text(f)))
         cur.execute("SELECT status FROM tasks WHERE id = %s", (task["id"],))
-        if cur.fetchone()["status"] == "closed":   # closed while it was read: what it found goes where landing puts a merged task's
-            from board import landing
-            out["follow_up"] = landing._left_open(store, cur, task)
+        closed = cur.fetchone()["status"] == "closed"
+        if closed or merged:                       # merged: nothing goes back on this branch; landing closes it and takes what is open
+            if closed:                             # closed while it was read: what it found goes where landing puts a merged task's
+                from board import landing
+                out["follow_up"] = landing._left_open(store, cur, task)
             cur.execute("UPDATE runs SET ended_at = %s, ended_as = 'done' WHERE id = %s", (now(), run_id))
             out["sends_back"] = []; d.update(follow_up=out["follow_up"], fix_task=None, stuck=False, sends_back=[]); d.pop("by", None); d.pop("task", None)
             return out

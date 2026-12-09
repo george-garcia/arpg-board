@@ -73,10 +73,9 @@ def land(store: Store) -> list[str]:
                 continue
             try:
                 if store.one("SELECT status FROM tasks WHERE id = %s", t["id"])["status"] != "review": continue
-                tip = _tip(repo, t["branch"])     # under the lock: a fix's push is done by now, or has not begun
-                follow = _close(store, t, merged=pr.get("headRefOid") or None, tip=tip)
+                follow = _close(store, t, repo, merged=pr.get("headRefOid") or None)     # under the lock: a fix's push is done by now, or has not begun
             except workspace.GitFailed as e:
-                did.append("%s: pull request %s is merged; the task closes once its branch can be read on GitHub (%s)" % (t["id"], t["pull_request"], str(e)[:120])); continue
+                did.append("%s: pull request %s is merged; the task closes once what merged can be read from GitHub (%s)" % (t["id"], t["pull_request"], str(e)[:120])); continue
             finally: held.release()
             did.append("%s: pull request %s is merged; the task is closed" % (t["id"], t["pull_request"]))
             if follow: did.append("%s: findings were still open when pull request %s merged; they are filed as %s" % (t["id"], t["pull_request"], follow))
@@ -118,22 +117,40 @@ def _tip(repo: str, branch: str) -> str | None:
     return out.split()[0] if out else None
 
 
-def _close(store: Store, t: dict, merged: str | None = None, tip: str | None = None) -> str | None:
+def _pushed(cur, task_id: str) -> str | None:
+    """The commit a task's last session pushed, as its run.end event says."""
+    cur.execute("SELECT details FROM events WHERE kind = 'run.end' AND task_id = %s ORDER BY id DESC LIMIT 1", (task_id,))
+    e = cur.fetchone()
+    return json.loads(e["details"]).get("commit") if e and e["details"] else None
+
+
+def _close(store: Store, t: dict, repo: str, merged: str | None = None) -> str | None:
     """Close a task whose pull request merged, and its fix tasks, under its lock. Returns the follow-up's id, if any.
-    merged is the head the pull request merged at, tip the branch's head on GitHub now: when they differ, something
-    was pushed after the merge, and a fix waiting for its review is not in what merged either."""
-    late = bool(merged and tip and tip != merged)
+    merged is the head the pull request merged at. A fix waiting for its review whose commit is not in what merged
+    closes as not done, and a finding a review resolved by reading a commit that is not in it is open again."""
+    workspace.git(repo, "fetch", "--quiet", "origin")          # what merged, and what was pushed since, can be read here
+    tip = None
     with store.change("task.landed", t["id"], pull_request=t["pull_request"]) as (cur, d):
+        cur.execute("SELECT details FROM events WHERE kind = 'review.done' AND task_id = %s", (t["id"],))
+        again = [i for e in cur.fetchall() for x in [json.loads(e["details"] or "{}")] if x.get("resolved")
+                 and not workspace.merged_in(repo, x.get("commit"), merged) for i in x["resolved"]]
+        if again:
+            cur.execute("UPDATE findings SET state = 'open' WHERE state = 'fixed' AND task_id = %%s AND id IN (%s)" % ", ".join(["%s"] * len(again)), (t["id"], *again))
+            d["reopened"] = sorted(set(again))
         follow = _left_open(store, cur, t)
+        also = "; its findings are in " + follow if follow else ""
         cur.execute("UPDATE tasks SET status = 'closed', closed_at = %s WHERE id = %s", (now(), t["id"]))
         cur.execute("UPDATE tasks SET status = 'closed', closed_at = %s, flag = NULL, outcome = %s "      # a fix whose work never landed is not done work
                     "WHERE parent_id = %s AND origin = 'review' AND status NOT IN ('closed', 'review')",
-                    (now(), NOT_DONE + "pull request %s was merged before this fix was finished%s." % (t["pull_request"], "; its findings are in " + follow if follow else ""), t["id"]))
-        if late:                                   # pushed after the merge: its commits are on the branch, not in main
-            cur.execute("UPDATE tasks SET status = 'closed', closed_at = %s, flag = NULL, outcome = %s "
-                        "WHERE parent_id = %s AND origin = 'review' AND status = 'review'",
-                        (now(), NOT_DONE + "pull request %s was merged at %s, before this fix was pushed; its commits are on %s and not in main%s."
-                         % (t["pull_request"], merged[:10], t["branch"], "; its findings are in " + follow if follow else ""), t["id"]))
+                    (now(), NOT_DONE + "pull request %s was merged before this fix was finished%s." % (t["pull_request"], also), t["id"]))
+        cur.execute("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'review' AND status = 'review'", (t["id"],))
+        for fix in cur.fetchall():                 # pushed, waiting for its review: did the merge take its commit?
+            commit = _pushed(cur, fix["id"])
+            if commit is None: commit = tip = tip or _tip(repo, t["branch"])     # pushed before its commit was kept: the branch's head
+            if workspace.merged_in(repo, commit, merged): continue
+            cur.execute("UPDATE tasks SET status = 'closed', closed_at = %s, flag = NULL, outcome = %s WHERE id = %s",
+                        (now(), NOT_DONE + "pull request %s was merged without this fix's commit %s; it is on %s and not in main%s."
+                         % (t["pull_request"], (commit or "(unknown)")[:10], t["branch"], also), fix["id"]))
         cur.execute("UPDATE tasks SET status = 'closed', closed_at = %s, flag = NULL, outcome = COALESCE(outcome, %s) "
                     "WHERE parent_id = %s AND origin = 'review' AND status <> 'closed'",
                     (now(), "Its pull request, %s, was merged." % t["pull_request"], t["id"]))
