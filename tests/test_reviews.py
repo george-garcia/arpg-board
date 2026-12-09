@@ -1,8 +1,9 @@
 """Checks, reviews and landing. Spec: docs/reference/specs/reviews.md. The reviewer and gh are stand-ins
 (tests/fake_codex.py, tests/fake_gh.py)."""
 import json, os, shlex, subprocess
+from unittest import mock
 
-from board import batch, context, landing, locks, messages, migrations, records, reviews, runner, tasks, workspace
+from board import batch, context, landing, locks, messages, migrations, page, records, reviews, runner, tasks, workspace
 from board.store import Refused
 from tests.support import RunnerCase, sh
 
@@ -399,7 +400,7 @@ class Landing(ReviewCase):
         self.assertFalse(os.path.exists(os.path.join(self.workspaces, t))); self.assertEqual(landing.land(self.store), [])
 
     def test_a_pull_request_merged_with_findings_open_leaves_each_in_one_follow_up_and_a_second_pass_files_nothing(self):
-        """spec: reviews 3.13"""
+        """spec: reviews 3.13; line: landing.py NOT_DONE"""
         t = self.pushed(); tasks.set_priority(self.store, t, 1)
         self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign"), finding("P3", "A nicer name")], "earlier": []})
         fix = reviews.review(self.store, t)["fix_task"]; open_ = sorted(f["id"] for f in self.findings(t))
@@ -417,11 +418,41 @@ class Landing(ReviewCase):
         self.assertEqual(sorted(f["id"] for f in self.findings(t)), open_)
         self.assertEqual(self.store.all("SELECT id FROM findings WHERE task_id = %s AND state = 'open'", t), [])
         self.assertEqual((self.row(t)["status"], self.row(fix)["status"]), ("closed", "closed"))
-        self.assertTrue(self.row(fix)["outcome"].startswith("Not done:"))                          # the unfinished fix is not shown as done work
+        self.assertTrue(self.row(fix)["outcome"].startswith(landing.NOT_DONE))                     # the unfinished fix is not shown as done work
+        self.assertEqual((self.stage(fix), self.stage(t)), ("Closed, not done", "Done"))
+        self.assertEqual(page.kind(self.stage(fix)), "waiting")
         e = self.store.one("SELECT details FROM events WHERE kind = 'task.landed' AND task_id = %s", t)
         self.assertEqual(json.loads(e["details"])["follow_up"], follow["id"])
         self.assertEqual(landing.land(self.store), [])
         self.assertEqual(len(self.store.all("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'found'", t)), 1)
+
+    def test_a_pull_request_merged_while_its_review_reads_it_closes_only_once_the_review_has_recorded_its_findings(self):
+        """spec: reviews 3.13"""
+        t = self.pushed(); self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign")], "earlier": []})
+        real, passes = reviews.ask, []
+        def merged_meanwhile(*a):                                                                 # George merges while the reviewer reads
+            self.pr(t, state="MERGED"); passes.append(landing.land(self.store))
+            return real(*a)
+        with mock.patch.object(reviews, "ask", merged_meanwhile): out = reviews.review(self.store, t)
+        self.assertIn("%s: pull request 1 is merged; the task closes once review on it ends" % t, passes[0])
+        self.assertEqual(self.row(t)["status"], "review")
+        did = landing.land(self.store)
+        follow = self.store.one("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'found'", t)["id"]
+        self.assertIn("%s: findings were still open when pull request 1 merged; they are filed as %s" % (t, follow), did)
+        self.assertEqual([(f["state"], f["fix_task_id"]) for f in self.findings(t)], [("accepted", follow)])
+        self.assertEqual((self.row(t)["status"], self.row(out["fix_task"])["status"], self.stage(out["fix_task"])), ("closed", "closed", "Closed, not done"))
+
+    def test_a_review_of_a_task_closed_while_it_read_leaves_its_findings_in_a_follow_up(self):
+        """spec: reviews 3.13"""
+        t = self.pushed(); self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign")], "earlier": []})
+        real = reviews.ask
+        def closed_meanwhile(*a):
+            with self.store.change("task.closed", t) as (cur, _): cur.execute("UPDATE tasks SET status = 'closed' WHERE id = %s", (t,))
+            return real(*a)
+        with mock.patch.object(reviews, "ask", closed_meanwhile): out = reviews.review(self.store, t)
+        self.assertIsNone(out["fix_task"]); self.assertIsNotNone(out["follow_up"])
+        self.assertEqual([(f["state"], f["fix_task_id"]) for f in self.findings(t)], [("accepted", out["follow_up"])])
+        self.assertEqual(self.store.all("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'review'", t), [])
 
     def test_findings_a_split_off_task_or_a_follow_up_holds_stay_there_when_the_pull_request_merges(self):
         """spec: reviews 3.13"""

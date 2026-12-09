@@ -230,6 +230,8 @@ def review(store: Store, task_id: str) -> dict:
     if not code: raise Refused("the board's own checkout is being brought up to main; the review of %s waits for it" % task["id"])
     lock = locks.take(locks.task(task["id"]), task=task["id"], what="review")
     if not lock: code.release(); raise Refused("a session or a review is already on %s" % task["id"])
+    task = tasks.get(store, task["id"])           # landing closes a merged task under this lock: look again now it is held
+    if task["status"] != "review": lock.release(); code.release(); raise Refused("%s has no pull request waiting for review: it is %s" % (task["id"], task["status"]))
     reviewer = records.setting(store, "reviewer"); run_id = str(uuid.uuid4())
     try:
         folder = workspace.review_folder(store, board, task)
@@ -268,6 +270,13 @@ def _apply(store: Store, task: dict, run_id: str, n: int, answer: dict, commit: 
         for f in answer["findings"]:
             cur.execute("INSERT INTO findings (id, run_id, task_id, severity, text) VALUES (%s, %s, %s, %s, %s)",
                         (store.new_id(cur, "f", "findings"), run_id, task["id"], f["severity"], _text(f)))
+        cur.execute("SELECT status FROM tasks WHERE id = %s", (task["id"],))
+        if cur.fetchone()["status"] == "closed":   # closed while it was read: what it found goes where landing puts a merged task's
+            from board import landing
+            out["follow_up"] = landing._left_open(store, cur, task)
+            cur.execute("UPDATE runs SET ended_at = %s, ended_as = 'done' WHERE id = %s", (now(), run_id))
+            out["sends_back"] = []; d.update(follow_up=out["follow_up"], fix_task=None, stuck=False, sends_back=[]); d.pop("by", None); d.pop("task", None)
+            return out
         cur.execute("SELECT * FROM findings WHERE task_id = %s AND state = 'open' ORDER BY severity, id", (task["id"],))
         still = list(cur.fetchall())
         back = [f for f in still if f["severity"] in SENDS_BACK[first]]
