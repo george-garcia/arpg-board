@@ -200,14 +200,16 @@ task is decided by the runner, after the session has exited.
 - 9.4 A session stopped by the usage stop, or refused by the plan, ends as usage. Its task is open and not flagged,
   keeps its place in flight, is in the queue from the time its session started, or from its place in the queue
   before its start if that is earlier, as whoever started it, unless George
-  took it out of the queue, and shows as Paused for usage. A session that declared done, split or ask before it ended ends as it declared; one George
+  took it out of the queue, and shows as Paused for usage; nothing records it put back in the queue when it is not. The
+  usage stop ends a session as Ctrl-C does, so Claude Code still reports what the run cost. A session that declared done, split or ask before it ended ends as it declared; one George
   stopped ends as stopped.
 - 9.5 A task whose last session ended as usage resumes that same session when it starts again, whether from the
   queue, the page's Resume button or `board start`: Claude Code is given `--resume` with that session and the same
-  settings, and the first message RESUMED. The run's cost is what the resumed session added. When Claude Code no
+  settings, and the first message RESUMED. The run's cost is what the resumed session added: Claude Code's total less the total its
+  conversation carried in, which leaves out what an interrupted run spent. When Claude Code no
   longer has the session's conversation, a fresh session starts in the same workspace.
 - 9.6 Once the window has reset, one session starts before any other, and `board start --here` is refused, saying
-  why, while it runs; the rest start once a reading newer than the
+  why, while it runs, and the queue and `board start` say why the rest wait; the rest start once a reading newer than the
   reset shows usage under the stop. A window last read before its reset holds nothing once a newer reading has come.
   The first reading after the reset is kept even when it says the same as the last one kept.
 - 9.7 While the usage stop holds, the page's Needs you says so, with when it ends, and, unless the plan refused,

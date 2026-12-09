@@ -8,11 +8,14 @@ A step is one of: {"context": N} a reply at that size ({"helper": true} marks it
 rate_limit_info; {"refused": {...}} a refusal for usage as Claude Code writes it, in the stream and the conversation,
 carrying that rate_limit_info; {"quiet_refusal": {...}} the same written only to the conversation;
 {"exit_first": N}, as the first step, ends with that code before writing anything;
-{"throttle_note": true} a 429 the conversation ends on that is no refusal; {"result": {...}} more fields of the result; {"cost": N} the result's total_cost_usd.
-The conversation is kept as Claude Code keeps it (CLAUDE_CONFIG_DIR/projects/<folder>/<session>.jsonl), so a
-session can be resumed: --resume carries on the one named.
+{"throttle_note": true} a 429 the conversation ends on that is no refusal; {"result": {...}} more fields of the result; {"cost": N} what
+this run has spent so far. The conversation is kept as Claude Code keeps it (CLAUDE_CONFIG_DIR/projects/<folder>/<session>.jsonl),
+so a session can be resumed: --resume carries on the one named. As Claude Code's, the result's total_cost_usd is this run's
+spend plus the total the conversation carried in (its last cost-state), and the run writes its own cost-state as it ends;
+Ctrl-C (SIGINT) ends it with an error_during_execution result, and its cost-state leaves out what it spent, as an
+interrupted request's is left out.
 """
-import json, os, re, subprocess, sys, time
+import json, os, re, signal, subprocess, sys, time
 
 if "BOARD_RUN_DIR" not in os.environ:              # not a task's session: a session George opened. Note how, and end
     with open(os.environ["FAKE_ARGV_FILE"], "w") as f: json.dump({"argv": sys.argv[1:], "cwd": os.getcwd()}, f)
@@ -31,9 +34,19 @@ os.makedirs(os.path.dirname(convo), exist_ok=True)
 def keep(e):
     with open(convo, "a") as f: f.write(json.dumps(e) + "\n")
 def emit(e): print(json.dumps(e), flush=True)
+carried = 0.0
+if os.path.exists(convo):
+    for line in open(convo):
+        e = json.loads(line)
+        if e.get("type") == "cost-state": carried = e["totalCostUSD"]
+def interrupted(signum, frame):
+    keep({"type": "cost-state", "sessionId": sid, "totalCostUSD": carried})
+    emit({"type": "result", "subtype": "error_during_execution", "is_error": True, "session_id": sid, "total_cost_usd": carried + cost})
+    sys.exit(1)
 emit({"type": "system", "subtype": "init", "session_id": sid, "model": "fake"})
 keep({"type": "user", "sessionId": sid, "message": {"role": "user", "content": "first message"}})
 subtype = "success"; extra = {}; cost = 0.42
+signal.signal(signal.SIGINT, interrupted)
 for s in steps:
     if "context" in s:
         emit({"type": "assistant", "parent_tool_use_id": "toolu_helper" if s.get("helper") else None,
@@ -59,4 +72,6 @@ for s in steps:
     if "sleep" in s: time.sleep(s["sleep"])
     if "exit" in s: sys.exit(s["exit"])
     subtype = s.get("subtype", subtype); extra.update(s.get("result", {})); cost = s.get("cost", cost)
-emit(dict({"type": "result", "subtype": subtype, "session_id": sid, "num_turns": len(steps), "total_cost_usd": cost}, **extra))
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+keep({"type": "cost-state", "sessionId": sid, "totalCostUSD": carried + cost})
+emit(dict({"type": "result", "subtype": subtype, "session_id": sid, "num_turns": len(steps), "total_cost_usd": carried + cost}, **extra))

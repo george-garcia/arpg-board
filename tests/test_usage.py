@@ -150,7 +150,7 @@ class Resuming(UsageCase):
     def test_a_task_stopped_for_usage_resumes_its_own_session_told_only_to_carry_on(self):
         """spec: runner 9.5; line: messages.py RESUMED"""
         t, first = self.paused()
-        again = self.run_task(t, [{"sh": DONE}, {"cost": 0.72}])
+        again = self.run_task(t, [{"sh": DONE}, {"cost": 0.30}])                 # Claude Code says 0.72: the 0.42 it carried, and this run's
         fake = self.fake(again); argv = fake["argv"]
         self.assertEqual(argv[argv.index("--resume") + 1], first["run"]); self.assertNotIn("--session-id", argv)
         self.assertEqual(fake["stdin"], messages.RESUMED)
@@ -347,6 +347,7 @@ class ItsSecondReview(UsageCase):
         with mock.patch.object(workspace, "prepare", out_of_it):
             out = self.run_task(t, [{"context": 1000}, {"rate": info(0.99)}, {"sleep": 30}])
         self.assertEqual(out["ended"], "usage"); self.assertIsNone(self.row(t)["queued_at"])
+        self.assertFalse(self.store.one("SELECT 1 AS x FROM events WHERE kind = 'queue.add' AND task_id = %s", t))     # nothing says it went back in
 
     def test_needs_you_says_raise_the_stop_only_when_the_plan_did_not_refuse(self):
         """spec: runner 9.7"""
@@ -407,6 +408,26 @@ class ItsThirdReview(UsageCase):
         self.background(a)
         code, _, err = self.run_("start", b, "--here")
         self.assertEqual(code, 1); self.assertIn("one session goes first: %s's, which runs now" % a, err)
+
+    def test_after_the_reset_the_queue_and_board_start_say_the_rest_wait_for_the_session_that_goes_first(self):
+        """spec: runner 9.6"""
+        then = time.time() - 7200
+        usage.record(self.store, usage.reading(info(0.99, int(then + 3600)), at=then))
+        a, b = self.task("First"), self.task("Second")
+        records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "4")
+        self.background(a)
+        code, out, err = self.run_("start", b)
+        said = "one session goes first: %s's, which runs now" % a
+        self.assertIn(said, out + err)
+        self.assertIn(said, [q for q in runner.queue_view(self.store) if q["task"] == b][0]["held"])
+
+    def test_a_session_the_stop_ends_keeps_what_it_cost_and_its_resumed_run_adds_only_its_own(self):
+        """spec: runner 9.4, 9.5"""
+        t = self.task(); out = self.run_task(t, [{"context": 1000}, {"cost": 0.25}, {"rate": info(0.99)}, {"sleep": 30}])
+        self.assertEqual(out["ended"], "usage"); self.assertEqual(float(self.run_row(out)["cost_usd"]), 0.25)
+        self.under()
+        again = self.run_task(t, [{"sh": DONE}, {"cost": 0.10}])          # the interrupted run's 0.25 was not carried: Claude Code says 0.10
+        self.assertEqual((again["ended"], float(self.run_row(again)["cost_usd"])), ("done", 0.10))
 
     def test_a_window_over_the_stop_naming_no_reset_holds_an_hour(self):
         """spec: runner 9.2"""

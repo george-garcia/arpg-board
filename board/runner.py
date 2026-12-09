@@ -197,7 +197,7 @@ def follow(store: Store, run: dict) -> dict:
 
         def end_session(signum=None, frame=None):
             seen["usage" if signum == signal.SIGUSR1 else "stopped"] = True       # SIGUSR1: the usage stop holds (usage.stop_running)
-            try: os.killpg(proc.pid, signal.SIGTERM)
+            try: os.killpg(proc.pid, signal.SIGINT)        # as Ctrl-C: Claude Code still writes its result, with what it cost
             except ProcessLookupError: return
             def kill():
                 try: os.killpg(proc.pid, signal.SIGKILL)
@@ -302,21 +302,26 @@ def finish(store: Store, run: dict, seen: dict) -> dict:
     else:
         out["ended"] = "badly"; sets = {"status": "open", "flag": "ended badly: %s" % _why_badly(seen)}
     if sets.get("flag"): out["flag"] = sets["flag"]
-    if cost is not None and run.get("resumed"):    # Claude Code's total for a resumed session takes in its earlier runs: each is counted once
-        before = float(store.one("SELECT COALESCE(SUM(cost_usd), 0) AS c FROM runs WHERE (session = %s OR id = %s) AND id <> %s", run["session"], run["session"], run["id"])["c"])
-        cost = max(0.0, float(cost) - before)
+    if cost is not None and run.get("resumed"):    # Claude Code's total takes in what its conversation carried, which leaves out an interrupted run's last request
+        cost = max(0.0, float(cost) - session.carried(run["folder"], run["session"], run.get("convo_from", 0)))
     was = ("running", "open") if out["ended"] in ("done", "split") else ("running",)    # an answer mid-session leaves it open
     _end(store, run["id"], task["id"], out["ended"], seen["peak"], cost, sets, was, commit=out.get("commit"))
-    now_t = store.one("SELECT status, owner, kept_out, queued_at FROM tasks WHERE id = %s", task["id"])
-    if out["ended"] == "usage" and now_t["status"] == "open" and now_t["owner"] != "george" and not now_t["kept_out"] and now_t["queued_at"] is None:
+    if out["ended"] == "usage":
         place = store.one("SELECT MIN(started_at) AS t FROM runs WHERE session = %s OR id = %s", run["session"], run["session"])["t"]   # when its session started
         if run.get("queued"): place = min(place, datetime.datetime.fromisoformat(str(run["queued"])))     # or its place in the queue before, if earlier
-        with store.change("queue.add", task["id"], by=run["by"], usage=True) as (cur, _):     # back in the queue at that place, as whoever started it
-            cur.execute("UPDATE tasks SET queued_at = %s, queued_by = %s WHERE id = %s AND queued_at IS NULL AND NOT kept_out",
-                        (place, run["by"], task["id"]))
+        try:
+            with store.change("queue.add", task["id"], by=run["by"], usage=True) as (cur, _):     # back in the queue at that place, as whoever started it
+                cur.execute("UPDATE tasks SET queued_at = %s, queued_by = %s WHERE id = %s AND status = 'open' AND owner <> 'george' "
+                            "AND queued_at IS NULL AND NOT kept_out", (place, run["by"], task["id"]))
+                if cur.rowcount != 1: raise _Unchanged     # George queued it, took it out or took it over meanwhile: nothing to record
+        except _Unchanged: pass
     if sets.get("status") == "review" or (task["origin"] == "review" and sets.get("status") == "closed"):
         out["review"] = workspace.branch_task(tasks.Board(store), task["id"])["id"]       # pushed work, or a fix round ended: review it
     return out
+
+
+class _Unchanged(Exception):
+    """A guarded change that matched no row: rolled back, so no event says it happened."""
 
 
 def _end(store: Store, run_id: str, task_id: str, ended: str, peak, cost, sets: dict, was=("running",), commit: str | None = None) -> None:
@@ -487,7 +492,7 @@ def autopilot_stopped(store) -> str | None:
 
 def queue_view(store: Store, board=None) -> list[dict]:
     """The queue in order, each with whom it starts as and why it is passed over now, if it is."""
-    board = board or tasks.Board(store); stopped = autopilot_stopped(store); out = []; spent = usage.held(store)
+    board = board or tasks.Board(store); stopped = autopilot_stopped(store); out = []; spent = usage.held(store) or _goes_first(store)
     for tid in board.queue():
         t = board.tasks[tid]; fix = t["origin"] == "review"; held = _held(board, tid)
         if not held and not fix and t["queued_by"] == "autopilot" and stopped: held = stopped

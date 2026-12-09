@@ -157,6 +157,23 @@ def transcript(folder: str, session_id: str) -> str:
     return os.path.join(home, "projects", re.sub(r"[^A-Za-z0-9]", "-", os.path.abspath(folder)), session_id + ".jsonl")
 
 
+def carried(folder: str, session_id: str, until: int) -> float:
+    """What Claude Code carries into a resumed session's total_cost_usd: the total its conversation last recorded (a
+    cost-state line) before this run's part began at until, or 0. An interrupted run records its total without the
+    request it was in, so this is what Claude Code counts again, not the sum of the earlier runs' costs."""
+    try:
+        with open(transcript(folder, session_id), "rb") as f: head = f.read(until)
+    except OSError: return 0.0
+    for line in reversed(head.decode("utf-8", "replace").splitlines()):
+        if '"cost-state"' not in line: continue
+        try: e = json.loads(line)
+        except ValueError: continue
+        if isinstance(e, dict) and e.get("type") == "cost-state":
+            try: return float(e.get("totalCostUSD") or 0)
+            except (TypeError, ValueError): return 0.0
+    return 0.0
+
+
 def refusal(folder: str, session_id: str, since: int = 0) -> dict | None:
     """The plan's refusal at the end of a session's conversation, when that is the only place it shows: its
     rate_limit_info, or {} when it names none. None when the conversation does not end on one. since: where this
