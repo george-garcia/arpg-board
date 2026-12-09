@@ -58,7 +58,17 @@ def _node(board, tid: str) -> dict:
     pr = board.inherited(tid, "priority")
     return {"id": tid, "title": t["title"], "owner": t["owner"], "status": t["status"], "origin": t["origin"], "stage": stage,
             "kind": kind(stage, t["flag"]), "flag": t["flag"], "priority": pr, "own_priority": t["priority"], "needs": tasks.needs_of(t),
-            "repo": t["repo"], "children": children, "all_done": t["status"] == "closed" and all(c["all_done"] for c in children)}
+            "repo": t["repo"], "waits": board.waits.get(tid, []), "children": children, "size": 1 + sum(c["size"] for c in children),
+            "all_done": t["status"] == "closed" and all(c["all_done"] for c in children)}
+
+
+def _fold(n: dict, shown) -> dict:
+    """Finished work folds into its parent: a child whose whole subtree is closed is left out and counted in its
+    parent's "finished", unless all finished work is shown or this parent's fold was opened."""
+    opened = shown is True or n["id"] in shown
+    n["finished"] = 0 if opened else sum(c["size"] for c in n["children"] if c["all_done"])
+    n["children"] = [_fold(c, shown) for c in n["children"] if opened or not c["all_done"]]
+    return n
 
 
 def pages(store: Store) -> dict:
@@ -73,10 +83,17 @@ def pages(store: Store) -> dict:
             "needs_you": len(needs_you(store, board)["items"])}
 
 
-def tree(store: Store, page_id: str) -> dict:
+def tree(store: Store, page_id: str, finished: bool = False, unfold=()) -> dict:
+    """A page's trees, finished work folded (page 3.7). finished shows all of it; unfold opens the folds of the
+    tasks named, and naming the page itself shows its trees whose every task is closed."""
     board = tasks.Board(store); p = tasks.get_page(store, page_id)
+    shown = True if finished else set(unfold)
+    roots = [_node(board, r) for r in board.roots(page_id)]
+    opened = shown is True or p["id"] in shown
+    hidden = [] if opened else [r for r in roots if r["all_done"]]
+    keep = [r for r in roots if opened or not r["all_done"]]
     return {"page": {"id": p["id"], "title": p["title"], "orders": p["orders"], "priority": p["priority"], "description": p["description"]},
-            "roots": [_node(board, r) for r in board.roots(page_id)]}
+            "roots": [_fold(r, shown) for r in keep], "finished": {"trees": len(hidden), "tasks": sum(r["size"] for r in hidden)}}
 
 
 def task(store: Store, tid: str) -> dict:
@@ -232,7 +249,7 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path); q = {k: v[0] for k, v in parse_qs(u.query).items()}
         if u.path in ("/", "/index.html"):
             with open(HTML, "rb") as f: return self._send(200, f.read(), "text/html")
-        routes = {"/api/pages": lambda s: pages(s), "/api/tree": lambda s: tree(s, q.get("page", "")), "/api/task": lambda s: task(s, q.get("id", "")),
+        routes = {"/api/pages": lambda s: pages(s), "/api/tree": lambda s: tree(s, q.get("page", ""), q.get("finished") == "1", [x for x in q.get("unfold", "").split(",") if x]), "/api/task": lambda s: task(s, q.get("id", "")),
                   "/api/needs": lambda s: needs_you(s), "/api/status": lambda s: status(s), "/api/costs": lambda s: costs(s),
                   "/api/settings": lambda s: settings(s), "/api/roster": lambda s: roster_info(),
                   "/api/log": lambda s: log(s, q.get("run", ""), int(q.get("offset", "0") or 0)),

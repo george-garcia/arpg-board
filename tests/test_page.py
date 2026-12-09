@@ -68,8 +68,32 @@ class Showing(PageCase):
         listed = {p["id"]: p for p in self.call("GET", "/api/pages")[1]["pages"]}
         self.assertEqual((listed[page_id]["tasks"], listed[page_id]["open"], listed[other]["tasks"]), (2, 2, 1))
         tasks.done(self.store, child, "Rows in."); tasks.done(self.store, root, "In.")
-        self.assertTrue(self.call("GET", "/api/tree?page=" + page_id)[1]["roots"][0]["all_done"])
+        self.assertTrue(self.call("GET", "/api/tree?finished=1&page=" + page_id)[1]["roots"][0]["all_done"])
         self.assertEqual(self.call("GET", "/api/tree?page=p-none")[0], 400)
+
+    def test_finished_work_is_hidden_until_asked_for(self):
+        """spec: page 3.7"""
+        new = lambda title, parent: tasks.new(self.store, title, "Body.", "qa", parent=parent)
+        root = self.task("Monsters D3b"); page_id = tasks.get(self.store, root)["page_id"]
+        leaf = new("A finished leaf", root); mid = new("Finished with a finished child", root); low = new("Its child", mid)
+        open_ = new("Still open", root); closed = new("Finished over open work", root); under = new("Open under it", closed)
+        lone = tasks.new(self.store, "A finished root", "Body.", "qa", page=page_id)
+        top = tasks.new(self.store, "A finished tree", "Body.", "qa", page=page_id); bottom = new("Its leaf", top)
+        for t in (leaf, low, mid, closed, lone, bottom, top): tasks.done(self.store, t, "In.")
+        get = lambda q="": self.call("GET", "/api/tree?page=" + page_id + q)[1]
+        ids = lambda n: {c["id"] for c in n["children"]}; kid = lambda n, i: {c["id"]: c for c in n["children"]}[i]
+        d = get(); r = d["roots"][0]
+        self.assertEqual([x["id"] for x in d["roots"]], [root])                       # a tree whose every task is closed is left out
+        self.assertEqual(d["finished"], {"trees": 2, "tasks": 3})
+        self.assertEqual((ids(r), r["finished"]), ({open_, closed}, 3))               # a finished leaf and a finished subtree fold, as +3
+        self.assertEqual(ids(kid(r, closed)), {under})                              # a finished task over open work shows
+        d = get("&finished=1"); r = {x["id"]: x for x in d["roots"]}[root]
+        self.assertEqual({x["id"] for x in d["roots"]}, {root, lone, top}); self.assertEqual(d["finished"], {"trees": 0, "tasks": 0})
+        self.assertEqual((ids(r), r["finished"]), ({leaf, mid, open_, closed}, 0)); self.assertEqual(ids(kid(r, mid)), {low})
+        r = get("&unfold=" + root)["roots"][0]                                           # one fold opened: its own children only
+        self.assertEqual(ids(r), {leaf, mid, open_, closed}); self.assertEqual((ids(kid(r, mid)), kid(r, mid)["finished"]), (set(), 1))
+        d = get("&unfold=" + page_id)
+        self.assertEqual({x["id"] for x in d["roots"]}, {root, lone, top}); tree = {x["id"]: x for x in d["roots"]}[top]; self.assertEqual((ids(tree), tree["finished"]), (set(), 1))
 
     def test_needs_you_lists_questions_problems_and_what_only_george_merges(self):
         """spec: page 3.2"""
