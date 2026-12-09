@@ -54,7 +54,15 @@ task is decided by the runner, after the session has exited.
   the checkout at a start, left by a runner that died, is saved under the task whose branch the checkout is on.
 
 - 2.7 A task in the board's repo works in a folder made from the board's checkout, and its pull request goes to
-  the board's repo. It may read the game's checkout, and its kind-of-work page is read from the game.
+  the board's repo. It may read the board's copy of the game (2.8), and its kind-of-work page is read from the game.
+- 2.8 The board keeps its own copy of the game at main, in a folder among the workspaces. A task in the board's repo
+  reads the game there, the rule check checks it, and the board's prose hooks run the game's there. Every landing
+  pass brings it up to main, holding its lock alone; a hook reading it shares the lock. George's own checkout is
+  read for none of these and never moved. Tidy leaves the copy.
+- 2.9 Every commit in either repo runs that repo's prose check first, and git refuses the commit while it fails. The
+  board puts the pre-commit hook into the repo's git folder, which George's checkout and every workspace share, when
+  it makes a workspace. It never overwrites a hook that is not its own, and refuses to start while one is there or
+  while core.hooksPath would hide its hook. A session may not commit with the hook skipped.
 
 ## 3. The session
 

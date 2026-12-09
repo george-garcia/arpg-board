@@ -10,10 +10,14 @@ from board import batch, locks, records, reviews, tasks, workspace
 from board import rules as rulebook
 from board.store import Refused, Store, now
 
-# Paths whose changes always wait for George's own merge, even on a task autopilot started (design document, Q6). A
-# hook waits for him; the settings that only point at the hooks do not.
-GEORGE_MERGES = {"game": ("ProjectSettings/", "Packages/", ".github/"),
-                 "board": ("board/hooks.py", "board/session.py", ".claude/hooks/", "service/", ".github/", "roster.toml")}
+# Paths whose changes always wait for George's own merge, even on a task autopilot started (design document, Q6). In
+# both repos a session's hooks wait for him, so do the settings that register them and say what it may not run, and
+# so does the prose check with what runs it at a commit: CI runs a pull request's own copy of the check, so a change
+# that weakened it would pass itself. The lists of lines the check holds are ordinary work, and stay off.
+GEORGE_MERGES = {"game": ("ProjectSettings/", "Packages/", ".github/", ".claude/hooks/", ".claude/settings.json",
+                          "Tools/ci/check_prose.py", "Tools/ci/pre-commit"),
+                 "board": ("board/hooks.py", "board/session.py", ".claude/hooks/", ".claude/settings.json", "service/", ".github/", "roster.toml",
+                           "checks/prose_gate.py", "checks/pre-commit")}
 PASSED = ("SUCCESS", "NEUTRAL", "SKIPPED")
 NOT_DONE = "Not done: "          # how the outcome of a fix closed by a merge before it was finished begins
 
@@ -102,6 +106,9 @@ def land(store: Store) -> list[str]:
     did += _warn(still_open)
     from board import runner
     did += runner.loops(store)                     # a fix task that couldn't start when its review filed it starts here
+    if "game" in repos.values():                   # every pass: the board's copy of the game follows main, for its readers
+        try: workspace.game_main(store)
+        except Refused as e: did.append(str(e))
     try:                                           # every pass: a closed task's workspace goes, however the task was closed
         removed, _ = workspace.tidy(store)
         did += ["removed the workspace %s" % f for f in removed if not f.startswith("what ")]

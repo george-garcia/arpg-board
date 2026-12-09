@@ -605,17 +605,25 @@ class Landing(ReviewCase):
         self.pr(t, files=[{"path": "Assets/Game/Core/Stun.cs"}])
         self.assertIn("started with %s" % t, landing.land(self.store)[0])
 
-    def test_a_board_pull_request_changing_its_hooks_waits_for_george_and_one_changing_only_its_settings_does_not(self):
+    def test_a_pull_request_changing_a_sessions_hooks_or_the_settings_that_register_them_waits_for_george_in_both_repos(self):
         """spec: reviews 3.4"""
         records.set_setting(self.store, "board_repo", self.game)
         hooks = self.reviewed("Change the prose hook", by="autopilot", repo="board", file="a.txt")
-        self.pr(hooks, files=[{"path": ".claude/hooks/prose.sh"}, {"path": ".claude/settings.json"}])
-        self.assertEqual(landing.land(self.store), []); self.assertEqual(self.stage(hooks), "Waiting for your merge")
+        self.pr(hooks, files=[{"path": ".claude/hooks/prose.sh"}])
         settings = self.reviewed("Point the settings at the hook", by="autopilot", repo="board", file="b.txt")
-        self.pr(settings, files=[{"path": ".claude/settings.json"}])     # settings only point at the hooks
+        self.pr(settings, files=[{"path": ".claude/settings.json"}])     # the settings register the hooks: a change can switch them off
+        self.assertEqual(landing.land(self.store), [])
+        self.assertEqual((self.stage(hooks), self.stage(settings)), ("Waiting for your merge", "Waiting for your merge"))
+        for repo in ("game", "board"):
+            self.assertEqual(landing.waits_for_george({"repo": repo}, [{"path": ".claude/hooks/prose.sh"}, {"path": ".claude/settings.json"}, {"path": "Docs/a.md"}]),
+                             [".claude/hooks/prose.sh", ".claude/settings.json"])
+        changed = [{"path": p} for p in ("Tools/ci/check_prose.py", "Tools/ci/pre-commit", "Tools/ci/prose_lines.toml", "checks/prose_gate.py", "checks/pre-commit", "checks/lines.toml")]
+        self.assertEqual(landing.waits_for_george({"repo": "game"}, changed), ["Tools/ci/check_prose.py", "Tools/ci/pre-commit"])      # the check itself:
+        self.assertEqual(landing.waits_for_george({"repo": "board"}, changed), ["checks/prose_gate.py", "checks/pre-commit"])         # CI runs the branch's own
+        other = self.reviewed("Change a page", by="autopilot", repo="board", file="c.txt")
+        self.pr(other, files=[{"path": "Docs/a.md"}])
         did = landing.land(self.store)
-        self.assertEqual(len(did), 1); self.assertIn("started with %s (pull request" % settings, did[0]); self.assertNotIn(hooks, did[0])
-        self.assertEqual((self.stage(hooks), self.stage(settings)), ("Waiting for your merge", "Landing: in a batch CI is testing"))
+        self.assertEqual(len(did), 1); self.assertIn("started with %s (pull request" % other, did[0])
 
     def test_a_pass_runs_every_two_minutes_on_a_timer(self):
         """spec: reviews 3.12"""

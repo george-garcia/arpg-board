@@ -1,38 +1,30 @@
 {
   "hooks": {
-    "UserPromptSubmit": [
+    "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/prose.sh inject",
             "timeout": 10
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Edit|Write|NotebookEdit|Bash|REPL",
-        "hooks": [
+          },
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/prose.sh gate",
-            "timeout": 60
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/prose.sh inject-game",
+            "timeout": 130
           }
         ]
       }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/prose.sh stop",
-            "timeout": 60
-          }
-        ]
-      }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Bash(git commit*--no-verify*)",
+      "Bash(git -C * commit*--no-verify*)",
+      "Bash(git commit* -n*)",
+      "Bash(git -C * commit* -n*)",
+      "Bash(git -c *)",
+      "Bash(git -C * -c *)"
     ]
   }
 }

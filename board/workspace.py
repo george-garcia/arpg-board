@@ -8,6 +8,8 @@ from board import locks, records
 from board.store import Refused, Store
 
 MAIN = "origin/main"
+GAME_MAIN = "game-main"     # the folder, among the workspaces, of the board's own copy of the game at main
+GAME_MAIN_WAIT = 120        # the seconds it waits for the hooks reading it to finish before it moves
 
 
 class GitFailed(Exception):
@@ -41,9 +43,73 @@ def repo_of(store: Store, task: dict) -> str:
     return repo
 
 
+PRE_COMMIT = {"game": "Tools/ci/pre-commit", "board": "checks/pre-commit"}     # each repo's prose check at a commit
+PRE_COMMIT_MARK = "# Put here by the board."
+PRE_COMMIT_HOOK = """#!/bin/sh
+%s Every commit in this repo runs the prose check of the checkout being committed; CI runs it again.
+hook="$(git rev-parse --show-toplevel)/%s"
+if [ -x "$hook" ]; then exec "$hook"; fi
+echo "This branch is from before the prose check ran at each commit ($hook is missing); CI still checks it." >&2
+"""
+
+
+def pre_commit(repo: str, name: str) -> None:
+    """Make sure every commit in a repo runs its prose check first: a pre-commit hook in the repo's git folder, which
+    George's checkout and every workspace made from it share. The board writes and updates its own hook and never
+    overwrites anyone else's, nor one hidden by core.hooksPath: then it refuses, so the check is never quietly off."""
+    if _has_config(repo, "core.hooksPath"):
+        raise Refused("%s sets core.hooksPath, so the pre-commit hook that runs the prose check would not run; unset it "
+                      "(git config --unset core.hooksPath) or have the hooks there run %s" % (repo, PRE_COMMIT[name]))
+    hooks = os.path.join(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"), "hooks")
+    path, want = os.path.join(hooks, "pre-commit"), PRE_COMMIT_HOOK % (PRE_COMMIT_MARK, PRE_COMMIT[name])
+    try:
+        with open(path) as f: now = f.read()
+    except OSError: now = None
+    if now == want: return
+    if now is not None and PRE_COMMIT_MARK not in now:
+        raise Refused("%s already has a pre-commit hook of its own (%s), so the board can't put the prose check there; have "
+                      "it also run %s, or move it aside" % (repo, path, PRE_COMMIT[name]))
+    os.makedirs(hooks, exist_ok=True)
+    with open(path, "w") as f: f.write(want)
+    os.chmod(path, 0o755)
+
+
+def _has_config(repo: str, key: str) -> bool:
+    return subprocess.run(["git", "config", "--get", key], cwd=repo, capture_output=True).returncode == 0
+
+
+def game_main(store: Store) -> str:
+    """The board's own copy of the game, at main as GitHub has it: what a task in the board's repo reads of the game,
+    what the rule check reads, and where the board's prose hooks run the game's. It is made from the game's checkout
+    the first time and brought up to main each time it is asked for; George's own checkout is read for nothing and
+    never moved. It is moved only holding its lock alone, and the hooks share that lock while they read it, so a
+    check never reads it half moved. When GitHub can't be reached it stays where it was. Its folder is written down
+    on this machine, for the hooks to find."""
+    repo = records.path_setting(store, "game_repo")
+    folder = os.path.join(records.path_setting(store, "workspaces"), GAME_MAIN)
+    lock = locks.hold(locks.GAME_MAIN, GAME_MAIN_WAIT, what="bringing the board's copy of the game up to main")
+    if not lock: raise Refused("the board's copy of the game is being read by a check that has not finished; try again in a minute")
+    try:
+        try: git(repo, "fetch", "--quiet", "origin", "main")
+        except GitFailed: pass                             # GitHub is away: the copy stays where it was
+        if not os.path.exists(os.path.join(folder, ".git")):
+            os.makedirs(os.path.dirname(folder), exist_ok=True)
+            git(repo, "worktree", "prune")
+            git(repo, "worktree", "add", "--quiet", "--detach", folder, MAIN)
+        elif git(folder, "rev-parse", "HEAD") != git(folder, "rev-parse", MAIN):
+            git(folder, "checkout", "--quiet", "--force", "--detach", MAIN)
+        with open(os.path.join(locks.state_dir(), GAME_MAIN), "w") as f: f.write(folder + "\n")
+    except GitFailed as e:
+        raise Refused("the board's copy of the game could not be brought up to main: %s" % e) from e
+    finally:
+        lock.release()
+    return folder
+
+
 def prepare(store: Store, board, task: dict) -> tuple[str, str]:
     """Make, or find again, the folder and branch a task's session works in. Returns (folder, branch)."""
     repo = repo_of(store, task)
+    pre_commit(repo, task.get("repo") or "game")
     owner = branch_task(board, task["id"])
     branch = store.one("SELECT branch FROM tasks WHERE id = %s", owner["id"])["branch"] or "task/" + owner["id"]
     try:
@@ -201,7 +267,7 @@ def tidy(store: Store, dry_run: bool = False) -> tuple[list[str], list[tuple[str
     removed, kept, asked = [], [], set()
     for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
         folder = os.path.join(root, name)
-        if not os.path.isdir(folder): continue
+        if not os.path.isdir(folder) or name == GAME_MAIN: continue      # the board's copy of the game stays
         reviewing = name.endswith("-review")
         task = store.one("SELECT id, status, pull_request, repo FROM tasks WHERE id = %s", name[:-7] if reviewing else name)
         try:
