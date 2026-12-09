@@ -61,6 +61,12 @@ MIGRATIONS = [
         "WHERE f.origin = 'review' AND f.status = 'open' AND f.queued_at IS NULL AND f.owner <> 'george' "
         "AND f.parent_id IN (SELECT p.id FROM tasks p WHERE p.status = 'review')",
     ]),
+    (8, "a balance log entry is a record", [
+        "CREATE TABLE IF NOT EXISTS balance_entries (id VARCHAR(12) NOT NULL PRIMARY KEY, code VARCHAR(40) NOT NULL UNIQUE, "
+        "slug VARCHAR(80) NOT NULL, title VARCHAR(300) NOT NULL, entry_date DATE NOT NULL, body MEDIUMTEXT NOT NULL, task_id VARCHAR(12), "
+        "created_at DATETIME NOT NULL, CONSTRAINT entry_title CHECK (CHAR_LENGTH(TRIM(title)) > 0), "
+        "CONSTRAINT entry_body CHECK (CHAR_LENGTH(TRIM(body)) > 0), CONSTRAINT entry_task FOREIGN KEY (task_id) REFERENCES tasks (id))",
+    ]),
 ]
 CURRENT = MIGRATIONS[-1][0]
 

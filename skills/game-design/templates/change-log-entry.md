@@ -1,6 +1,5 @@
-# <one-line summary> (<date>)
-
-<!-- A file of its own in Docs/BalanceLog/ (references/tuning-workflow.md §3). -->
+<!-- The body of one balance log entry (references/tuning-workflow.md §3). Its one-line title and its date are the
+entry's own; the board heads the file it writes with them, as "# BL-<task>: <title> (<date>)". -->
 
 | | |
 |---|---|

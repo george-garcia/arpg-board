@@ -163,6 +163,20 @@ CREATE TABLE rules (
   CONSTRAINT rule_task     FOREIGN KEY (task_id) REFERENCES tasks (id)
 );
 
+CREATE TABLE balance_entries (
+  id         VARCHAR(12)  NOT NULL PRIMARY KEY,
+  code       VARCHAR(40)  NOT NULL UNIQUE,
+  slug       VARCHAR(80)  NOT NULL,
+  title      VARCHAR(300) NOT NULL,
+  entry_date DATE         NOT NULL,
+  body       MEDIUMTEXT   NOT NULL,
+  task_id    VARCHAR(12),
+  created_at DATETIME     NOT NULL,
+  CONSTRAINT entry_title CHECK (CHAR_LENGTH(TRIM(title)) > 0),
+  CONSTRAINT entry_body  CHECK (CHAR_LENGTH(TRIM(body)) > 0),
+  CONSTRAINT entry_task  FOREIGN KEY (task_id) REFERENCES tasks (id)
+);
+
 CREATE TABLE settings (
   name       VARCHAR(60)  NOT NULL PRIMARY KEY,
   value      VARCHAR(300) NOT NULL,
@@ -179,4 +193,4 @@ CREATE TABLE events (
 );
 
 -- The number of this schema. board/migrations.py brings an older store up to it.
-INSERT INTO settings (name, value, changed_at) VALUES ('schema', '7', NOW());
+INSERT INTO settings (name, value, changed_at) VALUES ('schema', '8', NOW());

@@ -28,7 +28,7 @@ each other. This page gives every kind of statement one home.
 | 1.6 | George's rules in force for the game | Rule records in the store | Skills, identities, files |
 | 1.7 | Why and when something was decided | Decision records in the store | Read by nothing as an instruction |
 | 1.8 | How to build, test and find things in a repo | That repo's `AGENTS.md` | — |
-| 1.9 | What the board itself says to a session: its notices, the frame of a first message, the form of a question, the head of a page it writes | Named text in `board/messages.py`, `board/questions.py`, `board/export.py`, `board/importer.py` | Skills, identities, AGENTS.md |
+| 1.9 | What the board itself says to a session: its notices, the frame of a first message, the form of a question, the head of a page it writes | Named text in `board/messages.py`, `board/questions.py`, `board/export.py`, `board/balance.py`, `board/importer.py` | Skills, identities, AGENTS.md |
 | 1.10 | How a reviewer reads and grades a pull request: what it is given, what is a finding, the scale it grades by | The review prompt: named text in `board/reviews.py`, read by the reviewer and by no task's session | Skills, identities, task records |
 
 ## 2. Rules
@@ -40,7 +40,7 @@ each other. This page gives every kind of statement one home.
   code or a rule record.
 - 2.4 A rule that must hold must be enforced by code: every numbered rule in a spec must be named by a test.
 - 2.5 AGENTS.md must stay under 80 lines.
-- 2.7 The store must hold the ten kinds of record of the design document, section 4.1, and no other.
+- 2.7 The store must hold the eleven kinds of record of the design document, section 4.1, and no other.
 - 2.8 Every line of agent-facing prose carries an id and is held by a test, a check or George's judgement. The
   lines are a spec's numbered rules (`prose 2.8`), AGENTS.md's lines, each carrying its number as a spec's rule
   does (`AGENTS.md 2.1`), each role's identity (`roster.toml qa`), each file of a skill (`skill qa/SKILL.md`), and

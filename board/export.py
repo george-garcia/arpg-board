@@ -52,12 +52,12 @@ def _git(repo: str, args: list[str], env=None, stdin: str | None = None) -> str:
     return p.stdout.strip()
 
 
-def tree_with(repo: str, tree: str, files: dict[str, str]) -> str:
-    """The tree that is this one with its Docs/Rules/ exactly these files, made with nothing checked out."""
+def tree_with(repo: str, tree: str, files: dict[str, str], folders: tuple[str, ...] = (FOLDER,)) -> str:
+    """The tree that is this one with each of these folders holding exactly these files, made with nothing checked out."""
     with tempfile.TemporaryDirectory(prefix="board-pages-") as d:
         env = dict(os.environ, GIT_INDEX_FILE=os.path.join(d, "index"), **WHO)
         _git(repo, ["read-tree", tree], env)
-        there = [p for p in _git(repo, ["ls-tree", "-r", "--name-only", tree, "--", FOLDER]).splitlines() if p]
+        there = [p for p in _git(repo, ["ls-tree", "-r", "--name-only", tree, "--", *folders]).splitlines() if p]
         for p in there:
             if p not in files: _git(repo, ["update-index", "--force-remove", p], env)
         for p, text in sorted(files.items()):

@@ -183,8 +183,8 @@ def needs_you(store: Store, board=None) -> dict:
     except Refused: game = None
     st = batch.state(game) if game else {}
     if st.get("aside_pages"):                      # reviews 3.16: else nothing says the rules have stopped reaching the game
-        items.append({"what": "board", "why": "The rules pages fail CI on their own (the board's pull request %s), so no batch carries them "
-                      "again until a rule changes." % st.get("aside_pages_pr", "?")})
+        items.append({"what": "board", "why": "The pages the board writes from its records fail CI on their own (the board's pull request %s), so no batch carries them "
+                      "again until a rule or a balance log entry changes." % st.get("aside_pages_pr", "?")})
     return {"items": items}
 
 
