@@ -381,10 +381,11 @@ def _by(board, tid: str) -> str:
     return (board.tasks[t["parent_id"]]["started_by"] or "george") if t["origin"] == "review" else t["queued_by"]
 
 
-def day_start() -> datetime.datetime:
-    """When today began, by this machine's clock, as the store keeps times: in UTC."""
-    local = datetime.datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
-    return local.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+def day_start(now: datetime.datetime | None = None) -> datetime.datetime:
+    """When today began, by this machine's clock, as the store keeps times: in UTC. Midnight is made in local time
+    first and given its own offset, which on a day the clocks change is not the offset of now."""
+    midnight = (now or datetime.datetime.now()).replace(hour=0, minute=0, second=0, microsecond=0)
+    return midnight.astimezone(datetime.timezone.utc).replace(tzinfo=None)
 
 
 def spent_today(store) -> float:

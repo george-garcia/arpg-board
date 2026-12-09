@@ -202,6 +202,9 @@ class Starting(RunnerCase):
         self.assertEqual([d.split()[0] for d in did], [a, b]); self.assertEqual(self.row(c)["status"], "open")
         self.assertAlmostEqual(runner.spent_today(self.store), 0.84)
         self.assertEqual(runner.started(runner.dispatch(self.store)), [])
+        records.set_setting(self.store, "day_spend_cap", "0.84")   # spend exactly at the cap: reached, nothing starts
+        self.assertEqual(runner.started(runner.dispatch(self.store)), []); self.assertEqual(self.row(c)["status"], "open")
+        records.set_setting(self.store, "day_spend_cap", "0.80")
         held = [q for q in runner.queue_view(self.store) if q["task"] == c][0]["held"]
         self.assertIn("the day's spend cap is reached: $0.84 spent today of $0.80", held)
         with self.assertRaises(Refused) as r: runner.preflight(self.store, c, "autopilot")
@@ -213,6 +216,15 @@ class Starting(RunnerCase):
         self.assertEqual(runner.started(runner.dispatch(self.store)), []); self.assertEqual(self.row(c)["status"], "open")
         records.set_setting(self.store, "day_spend_cap", "none")   # none: no cap
         self.assertEqual(sorted(x.split()[0] for x in runner.started(runner.dispatch(self.store))), sorted([c, d]))
+
+    def test_the_day_begins_at_local_midnight_on_the_days_the_clocks_change(self):
+        """spec: runner 1.11"""
+        import datetime
+        self.addCleanup(time.tzset); patch = mock.patch.dict(os.environ, {"TZ": "America/Chicago"}); patch.start(); self.addCleanup(patch.stop)
+        time.tzset()
+        for noon, midnight_utc in ((datetime.datetime(2026, 3, 8, 12), datetime.datetime(2026, 3, 8, 6)),     # CST at midnight, CDT at noon
+                                   (datetime.datetime(2026, 11, 1, 12), datetime.datetime(2026, 11, 1, 5))):  # CDT at midnight, CST at noon
+            self.assertEqual(runner.day_start(noon), midnight_utc)
 
     def test_autopilot_does_not_start_a_task_whose_page_orders_go_off_while_its_workspace_is_made(self):
         """spec: runner 1.6"""
