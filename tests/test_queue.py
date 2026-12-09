@@ -494,9 +494,43 @@ class StartsInTheBackground(RunnerCase):
 
     def test_board_start_waits_for_its_own_start_to_be_confirmed(self):
         """spec: runner 8.3, 8.8"""
-        t = self.task()
-        code, out, _ = QueueCase.run_(self, "start", t)
+        t = self.task(); self.held(t); said = []
+        p = threading.Thread(target=lambda: said.append(QueueCase.run_(self, "start", t)), daemon=True); p.start()
+        for _ in range(300):                       # until its runner holds its seat and is making its workspace
+            if (locks.holder(locks.seat(1)) or {}).get("task") == t and runner._said(t) == ["making the workspace"]: break
+            time.sleep(0.1)
+        self.assertEqual(runner._said(t), ["making the workspace"])
+        time.sleep(1); self.assertTrue(p.is_alive(), "board start returned before its start was confirmed")
+        self.let_go(t); p.join(60); self.assertFalse(p.is_alive())
+        code, out, _ = said[0]
         self.assertEqual(code, 0); self.assertIn("started %s as qa in seat 1" % t, out)
         self.assertEqual(tasks.get(self.store, t)["status"], "running")
+
+    def test_a_runner_that_has_not_said_it_holds_a_seat_by_the_deadline_is_not_said_to_be_making_its_workspace(self):
+        """spec: runner 8.8; line: runner.py UNSEATED"""
+        records.set_setting(self.store, "seats", "2")
+        first = self.task("First"); later = self.task("Later"); tasks.queue(self.store, first); tasks.queue(self.store, later)
+        code = locks.take(locks.CODE); self.addCleanup(code.release)      # the checkout moves: a runner waits before it takes a seat
+        wait = runner.LAUNCH_WAIT; runner.LAUNCH_WAIT = 1; self.addCleanup(setattr, runner, "LAUNCH_WAIT", wait)
+        did = runner.dispatch(self.store)
+        self.assertEqual([d["task"] for d in did], [first])                   # which seats are free is not known: the pass ends
+        self.assertEqual(did[0]["lines"], [runner.UNSEATED])
+        self.assertEqual(runner.started(did), ["%s's runner has not said within 1 seconds that it holds a seat, so it is not known to be "
+                                               "making its workspace: board status shows whether it starts" % first])
+        self.assertNotIn("making its workspace for", did[0]["said"])
+        code.release()
+        self.assertTrue(runner.confirm(first, wait=60)[-1].startswith("started %s" % first))
+
+    def test_a_fix_being_made_is_part_of_its_tasks_flight_and_takes_no_place_of_its_own(self):
+        """spec: runner 8.1, 8.8"""
+        records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "2")
+        parent = self.task("In review")
+        with self.store.change("test.review", parent) as (cur, _):
+            cur.execute("UPDATE tasks SET status = 'review', started_by = 'george' WHERE id = %s", (parent,))
+        fix = QueueCase.fix_of(self, parent); other = self.task("Other"); tasks.queue(self.store, other)
+        self.held(parent, other)                   # the fix works in its task's folder
+        did = runner.dispatch(self.store)
+        self.assertEqual([(d["task"], d.get("pending")) for d in did], [(fix, True), (other, True)])
+        self.assertEqual(sorted((locks.holder(locks.seat(n)) or {}).get("task") for n in (1, 2)), sorted([fix, other]))
 
     def queue(self): return tasks.Board(self.store).queue()
