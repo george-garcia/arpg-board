@@ -4,7 +4,7 @@ import json, os, shlex, signal, subprocess, sys, time
 from unittest import mock
 
 from board import cli, hooks, locks, messages, migrations, questions, records, roster, runner, tasks, workspace
-from board.store import Refused
+from board.store import Refused, now as store_now
 from tests.support import HERE, RunnerCase, sh
 
 ROOT = os.path.dirname(HERE)
@@ -144,10 +144,12 @@ class Starting(RunnerCase):
         with open(os.path.join(units, "arpg-board-autopilot.service")) as f: service = f.read()
         self.assertIn("\nOnUnitActiveSec=2min\n", timer); self.assertRegex(service, r"\nExecStart=\S*/bin/board autopilot\n")
 
-    def during_prepare(self, then):
-        """Run then() while a start is making its workspace, as George might at that moment."""
-        real = workspace.prepare
-        def prepare(*a): then(); return real(*a)
+    def during_prepare(self, then, once=False):
+        """Run then() while a start is making its workspace, as George might at that moment; once, only the first time."""
+        real = workspace.prepare; armed = [True]
+        def prepare(*a):
+            if armed[0]: armed[0] = not once; then()
+            return real(*a)
         workspace.prepare = prepare; self.addCleanup(setattr, workspace, "prepare", real)
 
     def test_autopilot_switched_off_mid_start_starts_nothing_more(self):
@@ -161,6 +163,56 @@ class Starting(RunnerCase):
         with self.assertRaises(Refused) as r: runner.preflight(self.store, b, "autopilot")
         self.assertIn("autopilot is off in settings", str(r.exception))
         self.assertEqual(self.run_task(b, [{"sh": DONE}])["ended"], "done")       # George's own start is not autopilot's
+
+    def test_board_autopilot_off_stops_it_at_once_and_on_starts_it_again(self):
+        """spec: runner 1.10"""
+        page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
+        a = self.task("First", page=page); tasks.set_priority(self.store, a, 0); b = self.task("Second", page=page)
+        self.autopilot_inline()
+        self.during_prepare(lambda: TheCommands.run_(self, "autopilot", "off"), once=True)   # off while a start of its own makes its workspace
+        self.assertEqual(runner.started(runner.dispatch(self.store)), [])
+        self.assertEqual((records.setting(self.store, "autopilot"), self.started()), ("off", []))
+        code, out, _ = TheCommands.run_(self, "autopilot", "off")
+        self.assertEqual(code, 0); self.assertIn("Autopilot is off", out); self.assertNotIn("Nothing to start", out)   # off runs no pass
+        self.assertIn("Autopilot is off", TheCommands.run_(self, "autopilot")[1])   # alone, a pass, which leaves the setting as it is
+        self.assertEqual((records.setting(self.store, "autopilot"), self.started()), ("off", []))
+        code, out, _ = TheCommands.run_(self, "autopilot", "on")                    # on, and a pass at once
+        self.assertEqual(code, 0); self.assertEqual(records.setting(self.store, "autopilot"), "on")
+        self.assertIn("%s started by autopilot: First" % a, out); self.assertIn("%s started by autopilot: Second" % b, out)
+        self.assertEqual(sorted(self.started()), sorted([a, b]))
+        with self.assertRaises(SystemExit): TheCommands.run_(self, "autopilot", "pause")   # on and off are its only words
+
+    def cost(self, task_id: str, dollars: float, ended_days_ago: int = 0) -> None:
+        """A run of task_id that cost dollars and ended so many days ago."""
+        import datetime
+        at = store_now() - datetime.timedelta(days=ended_days_ago)
+        with self.store.change("test.cost", task_id) as (cur, _):
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_at, ended_as, cost_usd) "
+                        "VALUES (%s, %s, 'review', 'qa', 'george', %s, %s, 'done', %s)", ("run-" + os.urandom(4).hex(), task_id, at, at, dollars))
+
+    def test_autopilot_starts_below_the_days_spend_cap_and_nothing_once_it_is_reached(self):
+        """spec: runner 1.11"""
+        page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
+        old = self.task("Yesterday's", owner="george"); self.cost(old, 500, ended_days_ago=2)     # an earlier day's spend counts for nothing
+        a = self.task("First", page=page); tasks.set_priority(self.store, a, 0)
+        b = self.task("Second", page=page); tasks.set_priority(self.store, b, 1); c = self.task("Third", page=page)
+        self.autopilot_inline(); records.set_setting(self.store, "day_spend_cap", "0.80")
+        with self.assertRaises(Refused): records.set_setting(self.store, "day_spend_cap", "0")
+        did = runner.started(runner.dispatch(self.store))        # $0, then $0.42 of $0.80: two start; at $0.84 the third does not
+        self.assertEqual([d.split()[0] for d in did], [a, b]); self.assertEqual(self.row(c)["status"], "open")
+        self.assertAlmostEqual(runner.spent_today(self.store), 0.84)
+        self.assertEqual(runner.started(runner.dispatch(self.store)), [])
+        held = [q for q in runner.queue_view(self.store) if q["task"] == c][0]["held"]
+        self.assertIn("the day's spend cap is reached: $0.84 spent today of $0.80", held)
+        with self.assertRaises(Refused) as r: runner.preflight(self.store, c, "autopilot")
+        self.assertIn("the day's spend cap is reached", str(r.exception))
+        self.assertIn("the day's spend cap is reached", TheCommands.run_(self, "autopilot")[1])
+        records.set_setting(self.store, "day_spend_cap", "5")    # raised: it starts again
+        d = self.task("Fourth", page=page)
+        self.during_prepare(lambda: self.cost(old, 10), once=True)   # reached while a start of its own makes its workspace: refused at its claim
+        self.assertEqual(runner.started(runner.dispatch(self.store)), []); self.assertEqual(self.row(c)["status"], "open")
+        records.set_setting(self.store, "day_spend_cap", "none")   # none: no cap
+        self.assertEqual(sorted(x.split()[0] for x in runner.started(runner.dispatch(self.store))), sorted([c, d]))
 
     def test_autopilot_does_not_start_a_task_whose_page_orders_go_off_while_its_workspace_is_made(self):
         """spec: runner 1.6"""

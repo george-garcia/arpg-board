@@ -291,8 +291,10 @@ holds no place in flight. It ends a run only while it holds the run's task lock,
 runner that ended its run normally meanwhile is left as it ended it.
 `board queue <page|task>` is the one-off fling of a page or tree; `board unqueue` takes it back, a review's fix
 included, and a fix it took out stays out until queued again; any other ready fix of a task in review rejoins. A task George owns is never queued. What autopilot queued
-starts only while the autopilot setting is on; `board autopilot off` and the pause setting stop it at once. It also
-stops when the day's spend cap is reached.
+starts only while the autopilot setting is on; `board autopilot off` sets it off and stops it at once, and `board
+autopilot on` sets it on again. The pause setting is no setting of its own: it is the autopilot setting. It also
+stops when the day's spend cap is reached: the setting `day_spend_cap`, in dollars, against the cost recorded for
+the runs that ended since midnight; none, the default, sets no cap.
 
 ### 5.7 The watch script
 
@@ -351,7 +353,7 @@ Every number is a setting, and each is enforced by code.
 | Session context, warn | 150,000 tokens | Budget hook |
 | Session context, stop | 200,000 tokens | Budget hook, then the turn and spend caps |
 | Spend per task | 25 dollars at list prices, to begin with | The session's spend cap |
-| Spend per day | set with autopilot | Autopilot |
+| Spend per day | none until George sets one: `day_spend_cap` | Autopilot |
 | Turns per session | 400, to begin with | The session's turn cap |
 | Helper sessions per session | 4 | Budget hook |
 | Review rounds | 5 | Review script |

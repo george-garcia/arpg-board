@@ -30,16 +30,27 @@ failure.
 
 ## Autopilot
 
-Every two minutes the timer `arpg-board-autopilot` runs `board autopilot`. With the setting on, it starts the
-ready tasks on pages or trees whose standing orders are copy or design, highest priority first, while a seat is
-free. It never starts a task you own.
+Autopilot starts work from the queue on its own. Every two minutes the timer `arpg-board-autopilot` runs
+`board autopilot`, one pass of the queue. Each pass first brings the queue in line with standing orders: every ready
+task on a page or tree whose orders are copy or design joins it, as autopilot's. Then, while a seat is free and
+fewer tasks than the work-in-progress limit are in flight, it starts the queue's tasks in order: the fixes a review
+filed first, then the rest by priority line and by when they were queued, passing over one whose needs are busy.
+It never starts a task you own. What you queued yourself (`board start`, `board queue`) starts whatever autopilot's
+setting says; what standing orders queued starts only while autopilot is on and the day's spend is under its cap.
 
 ```
-board settings autopilot on     # off, the default, starts nothing
+board autopilot on              # switch it on, and run a pass now
+board autopilot off             # stop it at once: nothing more of its own starts
+board autopilot                 # one pass by hand; on or off stays as it is
 board orders <page> copy        # switch a page on; board orders <page> off switches it off
-board autopilot                 # one pass by hand
+board settings day_spend_cap 40 # dollars a day; once the day's runs cost that much it starts nothing till midnight
+board settings day_spend_cap none   # no cap, the default
+board status                    # the queue, and why a task in it is passed over now
 systemctl --user enable --now arpg-board-autopilot.timer
 ```
+
+The day's spend is the cost recorded for every run, of any kind, that ended since midnight by this machine's clock.
+A run in progress counts once it ends, so a pass under the cap can start a task that takes the day over it.
 
 ## Reviews and merging
 

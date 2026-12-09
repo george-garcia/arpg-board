@@ -16,6 +16,7 @@ SETTINGS = {
     "ci_fixes":         ("2", "fix tasks a pull request whose CI fails, on its own or alone in a batch, is sent before it waits for George", lambda v: v.isdigit() and int(v) <= 10),
     "reviewer":         ("codex", "which reviewer reads pull requests: codex or neon", lambda v: v in ("codex", "neon")),
     "autopilot":        ("off", "whether autopilot may start tasks: on or off", lambda v: v in ("on", "off")),
+    "day_spend_cap":    ("none", "dollars, at list prices, the day's runs may cost before autopilot starts nothing more that day (the day as this machine's clock has it); or none", lambda v: v == "none" or (_is_number(v) and float(v) > 0)),
     "batch":            ("on", "whether the board lands reviewed pull requests itself, in batches: on or off", lambda v: v in ("on", "off")),
     "batch_size":       ("4", "pull requests in one batch", lambda v: v.isdigit() and 1 <= int(v) <= 12),
     "game_checks":      ("Core rules (.NET), All suites (Unity EditMode and PlayMode)", "the checks CI must pass on a batch in the game repo, by name, with commas between; or none", lambda v: bool(v.strip())),

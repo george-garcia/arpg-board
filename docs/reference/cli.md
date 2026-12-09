@@ -460,11 +460,15 @@ board push [-h] task
 
 ## board autopilot
 
-One pass of the queue: queue the ready tasks whose standing orders are on, then, while a seat is free and fewer tasks than the work-in-progress limit are in flight, start the queue's tasks in order, passing over one whose needs are busy. A review's fixes go first. Never a task George owns.
+One pass of the queue: queue the ready tasks whose standing orders are on, then, while a seat is free and fewer tasks than the work-in-progress limit are in flight, start the queue's tasks in order, passing over one whose needs are busy. A review's fixes go first. Never a task George owns. What autopilot queued starts only while it is on and the day's runs have cost less than the day_spend_cap setting.
 
 ```
-board autopilot [-h]
+board autopilot [-h] [{on,off}]
 ```
+
+| Argument | What it is |
+|---|---|
+| `switch` | on switches autopilot on, then runs a pass; off switches it off at once and runs none |
 
 ## board queue
 
