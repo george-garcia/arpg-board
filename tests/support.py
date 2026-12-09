@@ -72,7 +72,7 @@ class RunnerCase(StoreCase):
         self.steps_file = os.path.join(self.tmp, "steps.json")
         os.environ.update(BOARD_STATE=os.path.join(self.tmp, "state"), BOARD_CLAUDE=os.path.join(HERE, "fake_claude.py"),
                           BOARD_GH=os.path.join(HERE, "fake_gh.py"), FAKE_GH_DIR=os.path.join(self.tmp, "gh"), FAKE_GH_ORIGIN=os.path.join(self.tmp, "origin.git"),
-                          FAKE_CLAUDE_STEPS=self.steps_file, BOARD_HOST=self.store.host, BOARD_PORT=str(self.store.port),
+                          FAKE_CLAUDE_STEPS=self.steps_file, CLAUDE_CONFIG_DIR=os.path.join(self.tmp, "claude"), BOARD_HOST=self.store.host, BOARD_PORT=str(self.store.port),
                           BOARD_DB=self.store.database, GIT_AUTHOR_NAME="Tests", GIT_AUTHOR_EMAIL="tests@board",
                           GIT_COMMITTER_NAME="Tests", GIT_COMMITTER_EMAIL="tests@board", GIT_CONFIG_GLOBAL=os.devnull)
         os.environ.pop("FAKE_GH_FAIL", None)

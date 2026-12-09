@@ -1,0 +1,111 @@
+"""Claude usage: what the sessions' streams say of the plan's usage windows, and the usage stop.
+
+Claude Code reports the account's usage on each session's stream (its rate_limit_event). The board keeps each
+reading as an event. The usage stop holds while the latest reading has a window at or over the usage_stop setting,
+or says the plan refused, until that window resets: no session starts, every running one is stopped, and each of
+their tasks waits at the head of the queue to resume its own session. After the reset one session starts first;
+the rest follow once a reading shows usage under the stop again. Spec: docs/reference/specs/runner.md, section 9.
+"""
+from __future__ import annotations
+
+import datetime, json, os, signal, time
+
+from board import locks, records
+from board.store import Store
+
+MARGIN = 120            # seconds after a window resets before anything starts again
+UNKNOWN_WAIT = 3600     # a refusal that names no reset is tried again after this long
+
+
+def _num(v):
+    try: return float(v) if v is not None else None
+    except (TypeError, ValueError): return None
+
+
+def _share(v):
+    """A window's share used, 0 to 1. Claude Code gives a fraction; a percentage is read as one."""
+    v = _num(v)
+    return v / 100 if v is not None and v > 1.5 else v
+
+
+def reading(info: dict, at: float | None = None, refused: bool = False) -> dict:
+    """One reading from a rate_limit_event's rate_limit_info: each window's share used and when it resets, and
+    whether the plan refused (rejected, with no overage paying for it)."""
+    info = info or {}; windows = {}
+    for name, w in (info.get("unifiedWindows") or {}).items():
+        if isinstance(w, dict): windows[name] = {"used": _share(w.get("utilization")), "resets": _num(w.get("resetsAt"))}
+    top = info.get("rateLimitType") or info.get("rate_limit_type")
+    if top and top not in windows and (info.get("utilization") is not None or info.get("resetsAt")):
+        windows[top] = {"used": _share(info.get("utilization")), "resets": _num(info.get("resetsAt"))}
+    refused = refused or (info.get("status") == "rejected" and not info.get("isUsingOverage"))
+    return {"at": at or time.time(), "windows": windows, "refused": bool(refused), "resets": _num(info.get("resetsAt"))}
+
+
+def record(store: Store, r: dict, task: str | None = None, run: str | None = None) -> None:
+    """Keep a reading as the board's latest."""
+    with store.change("usage.seen", task, run=run, **r): pass
+
+
+def latest(store) -> dict | None:
+    row = store.one("SELECT details FROM events WHERE kind = 'usage.seen' ORDER BY id DESC LIMIT 1")
+    return json.loads(row["details"]) if row and row["details"] else None
+
+
+def stop_share(store) -> float | None:
+    v = records.setting(store, "usage_stop")
+    return None if v == "none" else int(v) / 100
+
+
+def _hit(r: dict, stop: float | None) -> tuple[str, float] | None:
+    """What in this reading calls for the stop, and when it ends, the clock aside. None when nothing does."""
+    hits = []
+    if r["refused"]:                               # first, so a refusal is what is said when a window ends at the same time
+        resets = r.get("resets") or max([w["resets"] for w in r["windows"].values() if w["resets"] and w["resets"] > r["at"]] or [0])
+        hits.append(("the plan refused: a usage limit is reached", resets + MARGIN if resets else r["at"] + UNKNOWN_WAIT))
+    for name, w in r["windows"].items():
+        if stop is not None and w["used"] is not None and w["used"] >= stop and w["resets"] and w["resets"] > r["at"]:
+            hits.append(("the %s window is at %d%%, at or over the usage stop of %d%%" % (name, round(w["used"] * 100), round(stop * 100)), w["resets"] + MARGIN))
+    return max(hits, key=lambda h: h[1]) if hits else None
+
+
+def state(store, at: float | None = None) -> dict:
+    """Whether the usage stop holds now. stopped: why, with until (seconds since the epoch); trial: the window has
+    reset since, but no reading has shown usage under the stop yet, so one session goes first."""
+    r = latest(store); stop = stop_share(store); out = {"reading": r, "stop": stop, "stopped": None, "until": None, "trial": False}
+    if not r: return out
+    hit = _hit(r, stop)
+    if hit and (at or time.time()) < hit[1]: out.update(stopped=hit[0], until=hit[1])
+    elif hit: out["trial"] = True
+    return out
+
+
+def when(t: float) -> str:
+    """A time as George reads it: this machine's local time."""
+    return datetime.datetime.fromtimestamp(t).strftime("%a %d %b %H:%M")
+
+
+def held(store) -> str | None:
+    """Why nothing starts now, or None."""
+    s = state(store)
+    return "the usage stop holds until %s: %s" % (when(s["until"]), s["stopped"]) if s["stopped"] else None
+
+
+def stop_running(store: Store) -> list[str]:
+    """Tell every running task's runner that the usage stop holds: each ends its session as stopped for usage.
+    Returns the tasks told."""
+    told = []
+    for r in store.all("SELECT task_id FROM runs WHERE kind = 'work' AND ended_at IS NULL"):
+        who = locks.holder(locks.task(r["task_id"])) or {}
+        if who.get("what") == "running" and who.get("pid"):
+            try: os.kill(who["pid"], signal.SIGUSR1); told.append(r["task_id"])
+            except OSError: pass
+    return told
+
+
+def view(store) -> dict:
+    """The usage as the page and board status show it."""
+    s = state(store); r = s["reading"] or {}
+    windows = [{"name": n, "used": w["used"], "resets": when(w["resets"]) if w["resets"] else None}
+               for n, w in sorted((r.get("windows") or {}).items())]
+    return {"windows": windows, "stop": None if s["stop"] is None else round(s["stop"] * 100), "seen": when(r["at"]) if r else None,
+            "stopped": s["stopped"], "until": when(s["until"]) if s["until"] else None, "trial": s["trial"]}

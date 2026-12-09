@@ -814,6 +814,7 @@ class TheSchema(RunnerCase):
         cur.execute("ALTER TABLE findings DROP CONSTRAINT finding_answer"); cur.execute("ALTER TABLE findings DROP CONSTRAINT answer_says_why")
         cur.execute("ALTER TABLE findings DROP COLUMN answer"); cur.execute("ALTER TABLE findings DROP COLUMN answer_note")
         cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_queued_by"); cur.execute("ALTER TABLE tasks DROP COLUMN queued_at"); cur.execute("ALTER TABLE tasks DROP COLUMN queued_by")
+        cur.execute("ALTER TABLE runs DROP COLUMN session")
         cur.execute("DROP TABLE rules")                                       # the rules table as Phase 1 made it
         cur.execute("CREATE TABLE rules (id VARCHAR(12) NOT NULL PRIMARY KEY, text MEDIUMTEXT NOT NULL, decision_id VARCHAR(12) NOT NULL, applies_to VARCHAR(40) NOT NULL DEFAULT 'all', "
                     "active BOOLEAN NOT NULL DEFAULT TRUE, set_at DATETIME NOT NULL, retired_at DATETIME, CONSTRAINT rule_text CHECK (CHAR_LENGTH(TRIM(text)) > 0), "
@@ -822,12 +823,13 @@ class TheSchema(RunnerCase):
         cur.execute("INSERT INTO rules (id, text, decision_id, set_at) VALUES ('r-old1', 'An old rule.', 'd-1', NOW())")
         cur.execute("DELETE FROM settings WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 1)
-        self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5, 6, 7]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5, 6, 7, 8]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         t = self.task("Tidy a skill", repo="board"); self.assertEqual(self.row(t)["repo"], "board")
         old = self.store.one("SELECT area, status, decision_id FROM rules WHERE id = 'r-old1'")
         self.assertEqual((old["area"], old["status"], old["decision_id"]), ("direction", "in force", "d-1"))
         with self.store.change("test") as (cur, _):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_as) VALUES ('r', %s, 'work', 'qa', 'george', NOW(), 'stopped')", (t,))
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_as, session) VALUES ('r2', %s, 'work', 'qa', 'george', NOW(), 'usage', 'r')", (t,))
 
 
 class TheCommands(RunnerCase):
@@ -850,7 +852,7 @@ class TheCommands(RunnerCase):
         self.assertIn("kept  %s  (its task is not closed)" % os.path.join(self.workspaces, t), self.run_("tidy", "--dry-run")[1])
         self.assertEqual(self.run_("watch")[1].strip(), "Nothing has crashed.")
         code, _, err = self.run_("start", t, "--here"); self.assertEqual(code, 1); self.assertIn("can't start: it is in review", err)
-        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 7.")
+        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 8.")
 
     def test_start_refuses_autopilot_before_anything_goes_to_the_background(self):
         """spec: runner 1.6"""

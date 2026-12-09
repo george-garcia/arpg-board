@@ -59,6 +59,12 @@ MIGRATIONS = [
         "UPDATE tasks f JOIN tasks p ON p.id = f.parent_id SET f.queued_at = f.created_at, f.queued_by = COALESCE(p.started_by, 'george') "
         "WHERE f.origin = 'review' AND f.status = 'open' AND p.status = 'review' AND f.queued_at IS NULL AND f.owner <> 'george'",
     ]),
+    (8, "a run can end stopped for usage, and resume its session", [
+        "ALTER TABLE runs ADD COLUMN session VARCHAR(40)",
+        "ALTER TABLE runs DROP CONSTRAINT run_ended_as",
+        "ALTER TABLE runs ADD CONSTRAINT run_ended_as CHECK (ended_as IS NULL OR ended_as IN "
+        "('done', 'split', 'asking', 'badly', 'crashed', 'stopped', 'usage'))",
+    ]),
 ]
 CURRENT = MIGRATIONS[-1][0]
 

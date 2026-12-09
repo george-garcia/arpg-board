@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import argparse, json, os, subprocess, sys, uuid
 
-from board import context, importer, landing, locks, migrations, reviews, questions, records, roster, runlog, runner, session, tasks, tree, workspace
+from board import context, importer, landing, locks, migrations, reviews, questions, records, roster, runlog, runner, session, tasks, tree, usage, workspace
 from board.store import Refused, Store
 
 
@@ -311,6 +311,11 @@ def c_status(s, a):
         print("  seat %d  %s  %s" % (x["seat"], x["task"], "; ".join(b for b in bits if b)))
     for name, h in (("Unity Editor", st["editor"]), ("Batch Unity", st["batch_unity"])):
         print("%s: %s" % (name, "held by " + h.get("task", "?") if h else "free"))
+    u = usage.view(s)
+    seen = ", ".join("%s %d%% (resets %s)" % (w["name"], round(w["used"] * 100), w["resets"]) for w in u["windows"] if w["used"] is not None)
+    print("Usage: %s; the usage stop is %s." % (seen + " as of " + u["seen"] if seen else "no reading yet", "%d%%" % u["stop"] if u["stop"] else "none"))
+    if u["stopped"]: print("  Stopped until %s: %s. Nothing starts; each paused task resumes its own session then." % (u["until"], u["stopped"]))
+    elif u["trial"]: print("  The window has reset: one session goes first, the rest once it reports usage under the stop.")
     q = runner.queue_view(s, b)
     print("Queue: %s" % ("empty" if not q else "%d, in the order they start" % len(q)))
     for n, x in enumerate(q, 1):
