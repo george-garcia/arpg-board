@@ -204,6 +204,19 @@ class InTheBrowser(PageCase):
         tab.check("#showdone"); row(lone).wait_for(); self.assertEqual((row(mid).count(), row(low).count()), (1, 1))
         tab.uncheck("#showdone"); row(lone).wait_for(state="detached")
 
+    def test_opening_a_fold_keeps_its_card_where_it_was(self):
+        """spec: page 3.7"""
+        root = self.task("A wide root"); page_id = tasks.get(self.store, root)["page_id"]
+        tasks.new(self.store, "Still open", "Body.", "qa", parent=root)
+        done = [tasks.new(self.store, "Done %d" % i, "Body.", "qa", parent=root) for i in range(24)]
+        for t in done: tasks.done(self.store, t, "In.")
+        tab = self.open(page_id, width=1000); view = tab.locator("#canvas").bounding_box(); card = '[data-row="%s"]' % root
+        before = tab.locator(card).bounding_box(); self.assertTrue(self.inside(tab, card, view))
+        tab.click('[data-unfold="%s"]' % root); tab.locator('[data-row="%s"]' % done[-1]).wait_for()
+        self.assertEqual(tab.locator(card).bounding_box(), before); self.assertTrue(self.inside(tab, card, view))
+        tab.click('[data-refold="%s"]' % root); tab.locator('[data-row="%s"]' % done[-1]).wait_for(state="detached")
+        self.assertEqual(tab.locator(card).bounding_box(), before)
+
     def test_fit_shows_the_whole_forest_however_wide(self):
         """spec: page 3.1"""
         root = self.task("A wide root"); page_id = tasks.get(self.store, root)["page_id"]

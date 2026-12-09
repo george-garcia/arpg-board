@@ -125,7 +125,7 @@ details summary{cursor:pointer;margin:6px 0;color:var(--dim)}.bar{height:8px;bac
 const $ = (s, el) => (el || document).querySelector(s);
 const esc = s => String(s === null || s === undefined ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const state = {view: "needs", arg: null, task: null, showDone: false, filter: "", unfold: new Set(), cams: {}, nodes: {}, marks: {}, layout: null,
-               drag: null, dragged: false, lastMain: "", roster: [], pages: [], lastDrawer: "", drawerLog: null};
+               drag: null, dragged: false, anchor: null, lastMain: "", roster: [], pages: [], lastDrawer: "", drawerLog: null};
 
 async function get(path) {
   const r = await fetch(path, {cache: "no-store"}); const d = await r.json();
@@ -365,6 +365,27 @@ function fit(whole) {
   }
   state.cams[state.arg] = c; camera();
 }
+/* A fold opened or closed redraws the trees with new positions; the card it was opened from (or, for the page's own
+   fold or show finished, the card nearest the middle of the view) stays where it was on the screen. */
+function anchorOn(id) {
+  const cv = $("#canvas"), L = state.layout, c = state.cams[state.arg]; state.anchor = null;
+  if (!cv || !L || !c) return;
+  if (!id || !L.pos[id]) {
+    const mx = (cv.clientWidth / 2 - c.x) / c.s, my = (cv.clientHeight / 2 - c.y) / c.s;
+    let best = Infinity; id = null;
+    for (const k of Object.keys(L.pos)) {
+      const p = L.pos[k], d = Math.hypot(p.x + CARD_W / 2 - mx, p.y + CARD_H / 2 - my);
+      if (d < best) { best = d; id = k; }
+    }
+    if (!id) return;
+  }
+  const p = L.pos[id]; state.anchor = {page: state.arg, id: id, x: c.x + p.x * c.s, y: c.y + p.y * c.s};
+}
+function holdAnchor() {
+  const a = state.anchor, L = state.layout, c = state.cams[state.arg]; state.anchor = null;
+  if (!a || a.page !== state.arg || !L || !c || !L.pos[a.id]) return;
+  c.x = a.x - L.pos[a.id].x * c.s; c.y = a.y - L.pos[a.id].y * c.s;
+}
 function reveal(el) {        // keep a card the keys moved to in view
   const cv = $("#canvas"); if (!cv || !cv.contains(el)) return;
   const a = cv.getBoundingClientRect(), b = el.getBoundingClientRect(), c = state.cams[state.arg]; if (!c) return;
@@ -557,13 +578,13 @@ async function refresh(force) {
         Object.keys(answers).forEach(id => { const x = document.getElementById(id); if (x) x.value = answers[id]; });
         if (caret !== null) { const f = $("#filter"); if (f) { f.focus(); f.setSelectionRange(caret, caret); } }
         if (row) { const el = m.querySelector('[data-row="' + CSS.escape(row) + '"]'); if (el) el.focus({preventScroll: true}); }
-        if ($("#canvas")) { if (state.cams[state.arg]) camera(); else fit(false); }
+        if ($("#canvas")) { if (state.cams[state.arg]) { holdAnchor(); camera(); } else fit(false); }
         if (v === "page") applyFilter();
         m.querySelectorAll(".log[data-log]").forEach(el => pumpLog(el.dataset.log, el));
       }
     }
     await renderDrawer(force);
-  } finally { refreshing = false; }
+  } finally { refreshing = false; state.anchor = null; }
 }
 
 document.addEventListener("click", async e => {
@@ -571,7 +592,7 @@ document.addEventListener("click", async e => {
   const el = e.target.closest("[data-go],[data-task],[data-row],[data-unfold],[data-refold],[data-zoom],[data-cmd],[data-answer],[data-close],[data-flag],[data-save],[data-showlog],[data-before]");
   if (!el) return;
   const d = el.dataset;
-  if (d.unfold || d.refold) { e.stopPropagation(); if (d.unfold) state.unfold.add(d.unfold); else state.unfold.delete(d.refold); return refresh(true); }
+  if (d.unfold || d.refold) { e.stopPropagation(); anchorOn(d.unfold || d.refold); if (d.unfold) state.unfold.add(d.unfold); else state.unfold.delete(d.refold); return refresh(true); }
   if (d.zoom) {
     const cv = $("#canvas"), c = state.cams[state.arg]; if (!cv || !c) return;
     if (d.zoom === "fit") return fit(true);
@@ -616,7 +637,7 @@ document.addEventListener("wheel", e => {
 }, {passive: false});
 document.addEventListener("change", e => {
   const d = e.target.dataset;
-  if (e.target.id === "showdone") { state.showDone = e.target.checked; return refresh(true); }
+  if (e.target.id === "showdone") { anchorOn(null); state.showDone = e.target.checked; return refresh(true); }
   if (d.owner) return act(["owner", d.owner, e.target.value]);
   if (d.prio) return act(["priority", d.prio, e.target.value]);
   if (d.move) return act(["move", d.move, "--page", e.target.value]);
