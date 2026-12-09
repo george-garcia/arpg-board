@@ -217,6 +217,21 @@ class InTheBrowser(PageCase):
         tab.click('[data-refold="%s"]' % root); tab.locator('[data-row="%s"]' % done[-1]).wait_for(state="detached")
         self.assertEqual(tab.locator(card).bounding_box(), before)
 
+    def test_hiding_finished_work_from_a_finished_card_keeps_the_rest_in_view(self):
+        """spec: page 3.7"""
+        root = self.task("A wide root"); page_id = tasks.get(self.store, root)["page_id"]
+        still = tasks.new(self.store, "Still open", "Body.", "qa", parent=root)
+        done = [tasks.new(self.store, "Done %d" % i, "Body.", "qa", parent=root) for i in range(24)]
+        for t in done: tasks.done(self.store, t, "In.")
+        tab = self.open(page_id, width=1000); view = tab.locator("#canvas").bounding_box()
+        tab.check("#showdone"); tab.locator('[data-row="%s"]' % done[-1]).wait_for()
+        far = max(done, key=lambda t: tab.evaluate("id => state.layout.pos[id].x", t))   # pan to centre the rightmost
+        tab.evaluate("""id => { const cv = $("#canvas"), c = state.cams[state.arg], p = state.layout.pos[id];
+            c.x = cv.clientWidth / 2 - (p.x + CARD_W / 2) * c.s; c.y = cv.clientHeight / 2 - (p.y + CARD_H / 2) * c.s; camera(); }""", far)
+        self.assertTrue(self.inside(tab, '[data-row="%s"]' % far, view))
+        tab.uncheck("#showdone"); tab.locator('[data-row="%s"]' % far).wait_for(state="detached")
+        self.assertTrue(any(self.inside(tab, '[data-row="%s"]' % t, view) for t in (root, still)))
+
     def test_fit_shows_the_whole_forest_however_wide(self):
         """spec: page 3.1"""
         root = self.task("A wide root"); page_id = tasks.get(self.store, root)["page_id"]
