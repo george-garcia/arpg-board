@@ -93,9 +93,9 @@ def land(store: Store) -> list[str]:
                                   origin="review", parent=t["id"], repo=t["repo"],
                                   needs=tasks.needs_of(t))
                 did.append("%s: its branch conflicts with main; a task to bring it up to date is filed" % t["id"])
-    for name in ("game", "board"):                 # a repo with nothing waiting may still have a batch in flight to look at
+    for name in ("game", "board"):                 # a repo with nothing waiting may still have a batch in flight, or a stop, to look at
         path = records.path_setting(store, name + "_repo")       # the game's always: its rules pages may need a batch of their own
-        if (name == "game" and os.path.exists(os.path.join(path, ".git"))) or batch.state(path).get("batch") or batch.state(path).get("next"):
+        if (name == "game" and os.path.exists(os.path.join(path, ".git"))) or any(batch.state(path).get(k) for k in ("batch", "next", "main_red")):
             repos.setdefault(path, name)
     for repo, name in repos.items():
         did += batch.step(store, board, repo, name, waiting, prs, owns)

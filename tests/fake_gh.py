@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """A stand-in for gh in the tests: pull requests kept in a file under FAKE_GH_DIR. FAKE_GH_FAIL makes it fail.
-A test changes a pull request by editing that file (state, checks, files, mergeStateStatus, mergeable)."""
+A test changes a pull request by editing that file (state, checks, files, mergeStateStatus, mergeable). Actions runs
+are kept in prs.json.runs: a rerun starts the run's next attempt, in progress until a test marks it completed; a run
+with "refuse" set refuses to be rerun."""
 import json, os, sys
 
 a = sys.argv[1:]; path = os.path.join(os.environ.get("FAKE_GH_DIR") or os.path.join(os.environ["BOARD_STATE"], "gh"), "prs.json")
@@ -36,7 +38,16 @@ elif a[:2] == ["pr", "comment"]:
     find(a[2])["comments"].append(a[a.index("--body") + 1]); save()
 elif a[:2] == ["pr", "merge"]:
     pr = find(a[2]); pr["state"] = "MERGED"; pr["did"].append("merge"); save()
-elif a[:2] == ["run", "rerun"]:
+elif a[:2] in (["run", "rerun"], ["run", "view"]):
+    try:
+        with open(path + ".runs") as f: runs = json.load(f)
+    except OSError: runs = {}
+    run = runs.setdefault(a[2], {"attempt": 1, "status": "completed", "conclusion": "failure"})
+    if a[1] == "view": print(json.dumps({f: run.get(f) for f in a[a.index("--json") + 1].split(",")})); sys.exit()
+    if run.get("refuse"): sys.exit("run %s cannot be rerun: %s" % (a[2], run["refuse"]))
+    if run["status"] != "completed": sys.exit("run %s cannot be rerun; it is still in progress" % a[2])
+    run.update(attempt=run["attempt"] + 1, status="in_progress", conclusion=None)
+    with open(path + ".runs", "w") as f: json.dump(runs, f)
     with open(path + ".reruns", "a") as f: f.write(a[2] + "\n")
 elif a[:2] == ["pr", "update-branch"]:
     pr = find(a[2]); pr["mergeStateStatus"] = "CLEAN"; pr["did"].append("update-branch"); save()
