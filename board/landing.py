@@ -191,7 +191,7 @@ def _close(store: Store, t: dict, repo: str, merged: str | None = None) -> str |
                     "WHERE parent_id = %s AND origin = 'review' AND status <> 'closed'",
                     (now(), "Its pull request, %s, was merged." % t["pull_request"], t["id"]))
         from board import balance
-        balance.landed(cur, t["id"])               # its balance log entries, and those of the fixes the merge took
+        balance.landed(cur, t["id"], balance.fixes_in(cur, repo, t, merged))      # its balance log entries, and those of the fixes the merge took
         cur.execute("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'review'", (t["id"],))
         d["rules"] = rulebook.landed(store, cur, [t["id"]] + [r["id"] for r in cur.fetchall()])
         if follow: d["follow_up"] = follow

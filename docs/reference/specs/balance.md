@@ -27,7 +27,9 @@ The words "must", "must not" and "may" are normative in this page.
   published (3.4). George adds and rewrites any. The reviewer of a task is given each entry of the task and of its
   fixes as it reads now, with its record's id (`reviews.md`, 2.15).
 - 2.2 Bringing a folder of entry files into the store is George's. Each comes in as it is written, code, title, date
-  and body, so the next batch writes the same file; an entry already in the store is refused.
+  and body, so the next batch writes the same file. A file the store already holds by its code and slug is passed
+  over, so a folder can be brought in again for what reached it since; one whose code the store holds under another
+  slug is refused, and so is a folder with nothing new.
 - 2.3 George begins the log empty with `board balance begin` only where the game's main holds no entry file; where it
   holds some, he imports them (2.2).
 
@@ -43,5 +45,8 @@ The words "must", "must not" and "may" are normative in this page.
   `Docs/BalanceLog/` as it is, whatever entries the store holds.
 - 3.4 George's entries are published when they are added. A task's are published when its pull request merges, or
   when it closes with nothing to merge. A review fix's are published when the pull request of the task it fixes
-  merges, unless that merge closed the fix as not done, or as not known to be done; a batch of that task carries
-  them on the same terms.
+  merges and its head holds the commit the fix pushed, the fix being neither under way nor closed as not done or as
+  not known to be done; a batch of that task carries them on the same terms, asked of the head it merges.
+- 3.5 A batch never deletes an entry file the store holds no entry for. While the game's main holds one, no batch is
+  built for the game, and the landing pass says which and how George brings them in (2.2); a pull request that adds
+  one is left out of its batch and sent back to its owner to make it an entry.

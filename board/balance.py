@@ -76,26 +76,29 @@ def _branch(store: Store, task_id: str) -> str:
 
 
 def _went_in(sql_tasks: str) -> str:
-    """The review fixes, of the tasks sql_tasks selects, whose work was not left out of a merge: one closed as not
-    done, or as not known to be done, has nothing in the game for its entries to describe."""
+    """The review fixes, of the tasks sql_tasks selects, not left out of a merge and not under way: one closed as not
+    done, or as not known to be done, has nothing in the game for its entries to describe, and one still being worked
+    has not finished its work."""
     from board import landing
-    return ("SELECT id FROM tasks WHERE origin = 'review' AND parent_id IN (%s) AND NOT (status = 'closed' AND "
+    return ("SELECT id FROM tasks WHERE origin = 'review' AND parent_id IN (%s) AND status IN ('review', 'closed') AND NOT (status = 'closed' AND "
             "(COALESCE(outcome, '') LIKE '%s%%%%' OR COALESCE(outcome, '') LIKE '%s%%%%'))" % (sql_tasks, landing.NOT_DONE, landing.UNKNOWN))
 
 
-def with_fixes(store: Store, task_ids: list[str]) -> list[str]:
-    """These tasks and the review fixes on their branches whose work their branches hold: whose entries a batch of
-    them writes."""
-    if not task_ids: return []
-    marks = ", ".join(["%s"] * len(task_ids))
-    return list(task_ids) + [r["id"] for r in store.all(_went_in(marks), *task_ids)]
+def fixes_in(cur, repo: str, t: dict, head: str | None) -> list[str]:
+    """The review fixes on t's branch whose work is in head, the commit of t's branch a batch merges or a merge took:
+    the commit each pushed (or its branch stood at when it ended) is that commit or under it. A fix whose commit can't
+    be told is not in it. The batch and the landing both ask this, so the file a batch writes and the entry landing
+    publishes are the same."""
+    from board import landing, workspace
+    cur.execute(_went_in("%s"), (t["id"],))
+    return [f["id"] for f in cur.fetchall()
+            if workspace.in_merge(repo, landing._pushed(cur, f["id"]) or landing._ran_to(cur, repo, t["branch"], f["id"]), head)]
 
 
-def landed(cur, task_id: str) -> None:
+def landed(cur, task_id: str, fixes: list[str]) -> None:
     """Inside a landing's change, once its fixes are closed: the entries of a task whose pull request merged, and of
-    the review fixes whose work the merge took, are published."""
-    cur.execute(_went_in("%s"), (task_id,))
-    ids = [task_id] + [r["id"] for r in cur.fetchall()]
+    the review fixes whose work the merge took (fixes_in), are published."""
+    ids = [task_id] + list(fixes)
     cur.execute("UPDATE balance_entries SET published_at = %%s WHERE published_at IS NULL AND task_id IN (%s)" % ", ".join(["%s"] * len(ids)), (now(), *ids))
 
 
@@ -160,7 +163,9 @@ def files(store: Store, extra: list[str] | None = None) -> dict[str, str] | None
 
 def load_folder(store: Store, folder: str) -> list[str]:
     """Bring the entries the game's Docs/BalanceLog/ holds as files into the store, in one change, each as it is
-    written: its code, title, date and body. An entry already in the store is refused. Returns the codes."""
+    written: its code, title, date and body. A file the store holds already, by its code and slug, is passed over, so
+    the folder can be brought in again for entries that reached it by hand since; one whose code the store holds under
+    another slug is refused. Returns the codes brought in."""
     found = []
     for fn in sorted(os.listdir(folder)):
         if not (fn.startswith("BL-") and fn.endswith(".md")): continue
@@ -169,8 +174,11 @@ def load_folder(store: Store, folder: str) -> list[str]:
         if not m or not fn.startswith(m.group(1) + "-"): raise Refused("%s does not start with a heading # BL-<code>: <title> (<date>) that its name begins with" % fn)
         found.append((m.group(1), _slug(fn[len(m.group(1)) + 1:-3]), m.group(2), datetime.datetime.strptime(m.group(3), "%d %b %Y").date(), body))
     if not found: raise Refused("%s holds no BL-*.md entry" % folder)
-    for code, *_ in found:
-        if store.one("SELECT 1 AS x FROM balance_entries WHERE code = %s", code): raise Refused("%s is in the store already" % code)
+    held = {e["code"]: name(e) for e in store.all("SELECT code, slug FROM balance_entries")}
+    for code, slug, *_ in found:                   # the board's own files, or those imported before, are passed over
+        if code in held and held[code] != "%s-%s.md" % (code, slug): raise Refused("%s is in the store already, as %s" % (code, held[code]))
+    found = [f for f in found if f[0] not in held]
+    if not found: raise Refused("every entry of %s is in the store already" % folder)
     with store.change("balance.import", folder=folder, entries=len(found)) as (cur, d):
         for code, slug, title, on, body in found:
             eid = store.new_id(cur, "b", "balance_entries")

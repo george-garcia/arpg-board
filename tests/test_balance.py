@@ -130,7 +130,13 @@ class WhoAddsOne(BalanceCase):
             with open(os.path.join(d, "README.md"), "w") as f: f.write("# Balance log entries\n")
             self.assertEqual(balance.load_folder(self.store, d), ["BL-rpg-ned"])
             with self.assertRaises(Refused) as x: balance.load_folder(self.store, d)
-            self.assertIn("in the store already", str(x.exception))
+            self.assertIn("every entry of %s is in the store already" % d, str(x.exception))
+            with open(os.path.join(d, "BL-late-came-by-hand.md"), "w") as f: f.write("# BL-late: Came by hand (7 Dec 2026)\n\nx\n")
+            self.assertEqual(balance.load_folder(self.store, d), ["BL-late"])                            # again: only what is new
+            os.rename(os.path.join(d, "BL-late-came-by-hand.md"), os.path.join(d, "BL-late-renamed.md"))
+            with self.assertRaises(Refused) as x: balance.load_folder(self.store, d)
+            self.assertIn("BL-late is in the store already, as BL-late-came-by-hand.md", str(x.exception))
+            os.unlink(os.path.join(d, "BL-late-renamed.md"))
             with open(os.path.join(d, "BL-x-wrong.md"), "w") as f: f.write("# Not a heading\n\nbody\n")
             with self.assertRaises(Refused): balance.load_folder(self.store, d)
         files = balance.files(self.store)
@@ -216,6 +222,15 @@ class InTheGame(BalanceCase):
         with self.store.change("test.closed_not_done") as (cur, _):                                  # as landing closes a fix the merge left out
             cur.execute("UPDATE tasks SET origin = 'review', parent_id = %s, status = 'closed', outcome = %s WHERE id = %s", (t, L.NOT_DONE + "never pushed.", unfinished))
         left_out = balance.add(self.store, "Left out", BODY, "left-out", unfinished)
+        dropped = self.task("A fix whose commit its branch no longer holds")                       # pushed, in review, then dropped from the branch
+        side = sh(self.game, "git commit-tree HEAD^{tree} -p HEAD -m side")
+        with self.store.change("run.end", dropped, commit=side) as (cur, _):
+            cur.execute("UPDATE tasks SET origin = 'review', parent_id = %s, status = 'review' WHERE id = %s", (t, dropped))
+        not_in = balance.add(self.store, "Not in the branch", BODY, "not-in-the-branch", dropped)
+        working = self.task("A fix in review that pushed nothing the board kept")
+        with self.store.change("test.working") as (cur, _):
+            cur.execute("UPDATE tasks SET origin = 'review', parent_id = %s, status = 'review' WHERE id = %s", (t, working))
+        still = balance.add(self.store, "Nothing kept", BODY, "nothing-kept", working)
         self.assertIsNone(self.entry("BL-" + fix[2:])["published_at"])                                     # its branch has not landed
         self.assertNotIn("bleed", " ".join(balance.files(self.store)))
         self.answers({"summary": "s", "findings": [], "earlier": [{"id": finding, "state": "resolved"}]}); reviews.review(self.store, t)
@@ -223,12 +238,36 @@ class InTheGame(BalanceCase):
         self.assertIn("started with %s and the balance log" % t, " ".join(did))
         pr, files = self.batch_files()
         self.assertIn("Docs/BalanceLog/BL-%s-bleed-counted-once.md" % fix[2:], files); self.assertIn("Docs/BalanceLog/%s-freeze-counted-once.md" % mine, files)
-        self.assertNotIn("Docs/BalanceLog/%s-left-out.md" % left_out, files)
+        for absent in (left_out, not_in, still): self.assertFalse([f for f in files if absent in f], absent)
         self.green(pr); landing.land(self.store); landing.land(self.store)
         self.assertEqual(tasks.get(self.store, t)["status"], "closed")
         self.assertIsNotNone(self.entry(mine)["published_at"]); self.assertIsNotNone(self.entry("BL-" + fix[2:])["published_at"])
-        self.assertIsNone(self.entry(left_out)["published_at"])
+        for absent in (left_out, not_in, still): self.assertIsNone(self.entry(absent)["published_at"], absent)    # the same as the batch wrote
+        self.assertTrue(tasks.get(self.store, dropped)["outcome"].startswith(L.NOT_DONE))
         self.assertIn("Docs/BalanceLog/BL-%s-bleed-counted-once.md" % fix[2:], sh(self.origin, "git ls-tree -r --name-only main"))
+
+    def test_entry_files_the_board_has_no_record_of_are_never_deleted_by_a_batch(self):
+        """spec: balance 3.5"""
+        self.begin(); self.land_alone()
+        t = self.task("Logged by hand")
+        self.run_task(t, [{"sh": "mkdir -p Docs/BalanceLog && printf '# BL-hand: By hand (1 Dec 2026)\\n\\nx\\n' > Docs/BalanceLog/BL-hand-by-hand.md "
+                                 "&& git add -A && git commit -qm x && board check -- true"}, {"sh": DONE}])
+        self.answers({"summary": "s", "findings": [], "earlier": []}); reviews.review(self.store, t)
+        did = landing.land(self.store)                                                                    # a pull request begun under the old way
+        self.assertIn("%s is left out of this batch: it adds BL-hand-by-hand.md to Docs/BalanceLog/ by hand" % t, " ".join(did))
+        self.assertEqual([x for x in did if "started" in x], [])
+        fix = self.store.one("SELECT * FROM tasks WHERE parent_id = %s AND origin = 'review'", t)
+        self.assertIn("BL-hand-by-hand.md", fix["body"])
+        sh(self.game, "git checkout -q main && git pull -q --ff-only origin main")                       # one reaches main after the import
+        with open(os.path.join(self.game, "Docs", "BalanceLog", "BL-late-came-late.md"), "w") as f: f.write("# BL-late: Came late (7 Dec 2026)\n\nx\n")
+        sh(self.game, "git add -A && git commit -qm late && git push -q origin main")
+        did = landing.land(self.store)
+        self.assertIn("no batch is built for the game while its main's Docs/BalanceLog/ holds entries the board has no record of (BL-late-came-late.md)", " ".join(did))
+        self.assertEqual([x for x in did if "started" in x], [])
+        code, _, err = self.board("balance", "import", "--folder", os.path.join(workspace.game_main(self.store), "Docs", "BalanceLog"))
+        self.assertEqual(code, 0, err)
+        did = landing.land(self.store); self.assertIn("started with the balance log alone", " ".join(did))
+        self.assertIn("Docs/BalanceLog/BL-late-came-late.md", self.batch_files()[1])
 
 
 class Isolated(BalanceCase):
