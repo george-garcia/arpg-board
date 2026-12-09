@@ -5,6 +5,10 @@ words an agent needs about the board's commands come from here and nowhere else,
 that every command named here exists.
 """
 
+RESUMED = """\
+This session was stopped when Claude's usage reached the board's usage stop, and the usage window has reset since. \
+Carry on from where you stopped: the work so far is in this conversation and in this folder."""
+
 FOOTER = """\
 This session works task {task}. End it in one of three ways:
 - the work is finished and committed: run your tests as board check -- <the test command>, then board done --outcome "<what was done, in a sentence or two>"

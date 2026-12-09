@@ -35,6 +35,7 @@ class Board:
         for r in store.all("SELECT task_id, ended_as FROM runs WHERE kind = 'work' AND ended_at IS NOT NULL ORDER BY started_at, id"):
             last[r["task_id"]] = r["ended_as"]
         self.paused = {i for i, e in last.items() if e == "asking"}     # its session asked and exited: it resumes after the answer
+        self.usage_paused = {i for i, e in last.items() if e == "usage"}  # stopped for usage: it resumes its own session after the reset
         self.reviews: dict[str, list] = {}         # each task's reviews so far, as how each ended
         for r in store.all("SELECT task_id, ended_as FROM runs WHERE kind = 'review' AND ended_at IS NOT NULL ORDER BY started_at"):
             self.reviews.setdefault(r["task_id"], []).append(r["ended_as"])
@@ -96,11 +97,11 @@ class Board:
         A task whose work run has not ended is in flight however its status has moved meanwhile: asking, or open again
         once its question is answered, its runner still holds a seat until its session exits. A task whose session
         asked and exited stays in flight, asking or answered and waiting to resume, deferred or not, until it is
-        started again or closed; a run that crashed or was stopped leaves its task flagged, and a flagged task holds no place (only
+        started again or closed, as does one whose session was stopped for usage; a run that crashed or was stopped leaves its task flagged, and a flagged task holds no place (only
         not pushed does). A fix is part of its task's flight, not one of its own."""
         return [i for i, t in self.tasks.items() if t["origin"] != "review" and (
             t["status"] in ("running", "review") or i in self.working
-            or (i in self.paused and t["status"] in ("asking", "open", "deferred") and not t["flag"])
+            or ((i in self.paused or i in self.usage_paused) and t["status"] in ("asking", "open", "deferred") and not t["flag"])
             or (t["status"] == "open" and (t["flag"] or "").startswith("not pushed")))]
 
     def is_fix(self, task_id: str) -> bool:
@@ -165,6 +166,7 @@ class Board:
         if t["status"] == "review": return self._review_stage(t)
         if t["status"] == "deferred": return "Waiting: deferred"
         why = self.not_ready(task_id)
+        if not why and task_id in self.usage_paused: return "Paused for usage"
         return "Waiting: " + "; ".join(w.replace("it is ", "").replace("it waits ", "") for w in why) if why else "Ready"
 
 

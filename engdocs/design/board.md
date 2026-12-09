@@ -298,6 +298,23 @@ autopilot on` sets it on again. The pause setting is no setting of its own: it i
 stops when the day's spend cap is reached: the setting `day_spend_cap`, in dollars, against the cost recorded for
 the runs that ended since midnight; none, the default, sets no cap.
 
+### 5.6a The usage stop
+
+Claude Code reports the plan's usage on every session's stream (`rate_limit_event`: each usage window's share used
+and when it resets, and whether the plan refused). The board keeps each reading as an event and stops hard at one
+setting, `usage_stop` (99% to begin with), so a week ends with its usage spent and nothing is lost when it runs out
+(`adr/0026`):
+
+- At the stop, or when the plan refuses, no session starts and every running one is stopped: by its own runner on
+  its next reading or within 30 seconds, and by every pass.
+- A session stopped so ends as usage, not as a failure: its task keeps its place in flight and in the queue, unflagged,
+  and shows as Paused for usage.
+- Two minutes after the window resets, one session starts first; the rest follow once a reading shows usage under the
+  stop. Each paused task resumes its own conversation (`claude --resume`), told only to carry on; a fresh session in
+  the same workspace when Claude Code no longer has it.
+- The page shows the usage and the stop in its header, the stop in Needs you while it holds, and a Resume button on a
+  paused task. Lowering the setting in Settings stops what runs; raising it lets the queue go on.
+
 ### 5.7 The watch script
 
 A script on a timer, every minute, costing no tokens. It runs `stage_of` over every task that isn't closed and
@@ -356,6 +373,7 @@ Every number is a setting, and each is enforced by code.
 | Session context, stop | 200,000 tokens | Budget hook, then the turn and spend caps |
 | Spend per task | 25 dollars at list prices, to begin with | The session's spend cap |
 | Spend per day | none until George sets one: `day_spend_cap` | Autopilot |
+| Claude usage | 99% of any usage window: `usage_stop` | The usage stop: no session starts, the running ones stop and resume after the reset |
 | Turns per session | 400, to begin with | The session's turn cap |
 | Helper sessions per session | 4 | Budget hook |
 | Review rounds | 5 | Review script |
