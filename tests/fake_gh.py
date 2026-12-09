@@ -38,6 +38,12 @@ elif a[:2] == ["pr", "merge"]:
     pr = find(a[2]); pr["state"] = "MERGED"; pr["did"].append("merge"); save()
 elif a[:2] == ["run", "rerun"]:
     with open(path + ".reruns", "a") as f: f.write(a[2] + "\n")
+elif a[:2] == ["run", "view"]:                     # a job's log: FAKE_GH_DIR/logs.json by job id, or a line saying which
+    try:
+        with open(os.path.join(os.path.dirname(path), "logs.json")) as f: logs = json.load(f)
+    except OSError: logs = {}
+    job = a[a.index("--job") + 1]
+    print(logs.get(job, "the log of job %s" % job))
 elif a[:2] == ["pr", "update-branch"]:
     pr = find(a[2]); pr["mergeStateStatus"] = "CLEAN"; pr["did"].append("update-branch"); save()
 else:

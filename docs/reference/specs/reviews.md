@@ -87,8 +87,8 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   request that does not merge with what is ahead of it in the batch is left out of it. A branch that conflicts with
   main goes back as a task, whoever started it.
 - 3.7 A batch that fails CI is run once more. Failing again, it is split in half and each half tried, until one pull
-  request fails alone; that one gets a fix task naming the checks that failed, and is left out until its branch
-  changes.
+  request fails alone; that one gets a fix task naming the checks that failed, with the end of each failing job's
+  log, and is left out until its branch changes.
 - 3.8 A batch is dropped and built again when main moves under it, or a member's branch changes or closes.
 - 3.9 A batch in the game repo carries one commit the board generates, on top of its merges: what the
   `game_generate` command writes when it is run on the merged result, and the rules pages (`rules.md`, 4.1). The
@@ -100,14 +100,20 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   out until its branch changes.
 - 3.6 Every pass test-merges the open branches in a repo against each other, with nothing checked out, and names
   each pair that will clash, once.
+- 3.15 A pull request whose own checks fail goes back to its owner as a fix task, once for each commit, carrying the
+  end of each failing job's log, while no review or fix is under way on it. It is not batched while they fail.
+- 3.16 A pull request is sent at most as many fix tasks for failing CI, on its own pull request or alone in a batch,
+  as the ci_fixes setting says; then none is filed and it waits for George, shown as CI failed. One set aside from
+  batches whose branch has not changed since, because its fix changed nothing or none was sent, shows CI failed in
+  a batch, and waits for George. When the rules pages alone fail CI, that waits for George too.
 - 3.12 A pass over the pull requests runs every two minutes on a timer: `service/arpg-board-land.timer` starts the
   unit that runs `board land`.
 
 ## 4. Stages
 
 - 4.1 A task with a pull request shows where it stands: waiting for its review, being reviewed, fixes needed, review
-  failed, review stuck, waiting for CI, CI failed, waiting for the next batch, landing in a batch, or waiting for
-  George's merge.
+  failed, review stuck, waiting for CI, CI failed, CI failed in a batch, waiting for the next batch, landing in a
+  batch, or waiting for George's merge.
 
 ## 5. The board's own code
 

@@ -12,6 +12,7 @@ SETTINGS = {
     "context_warn":     ("150000", "tokens of context at which a session is told to wrap up", lambda v: v.isdigit() and int(v) >= 20000),
     "context_stop":     ("200000", "tokens of context by which a session must have stopped", lambda v: v.isdigit() and int(v) >= 20000),
     "review_rounds":    ("5", "review rounds before a task is flagged for George", lambda v: v.isdigit() and 1 <= int(v) <= 20),
+    "ci_fixes":         ("2", "fix tasks a pull request whose CI fails, on its own or alone in a batch, is sent before it waits for George", lambda v: v.isdigit() and int(v) <= 10),
     "reviewer":         ("codex", "which reviewer reads pull requests: codex or neon", lambda v: v in ("codex", "neon")),
     "autopilot":        ("off", "whether autopilot may start tasks: on or off", lambda v: v in ("on", "off")),
     "batch":            ("on", "whether the board lands reviewed pull requests itself, in batches: on or off", lambda v: v in ("on", "off")),
