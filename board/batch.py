@@ -5,8 +5,9 @@ The board merges the reviewed pull requests onto main's latest commit, one merge
 out; pushes the result as a branch of its own with a pull request, so CI tests it once; and when CI passes moves
 main to exactly that commit. GitHub then shows every member pull request as merged. A member that will not merge is
 left out. A batch that fails is run once more (its failed workflow runs rerun once they have finished, and only the finished rerun counts); failing again, main is run through CI alone first, and only when main
-passes is the batch split in half until one pull request fails alone. When main fails alone too, the queue stops and
-says so, and blames no pull request until main changes.
+passes (every check that failed the batch has passed on it) is the batch split in half until one pull request fails
+alone. When main fails alone too, twice, the queue stops and says so, and blames no pull request until main changes.
+A run of main alone that is closed or cannot be rerun is pushed again, a few times, before the batch is given up.
 One batch is in flight in a repo at a time. Spec: docs/reference/specs/reviews.md, section 3.
 """
 from __future__ import annotations
@@ -19,6 +20,7 @@ from board.store import Refused, Store
 GENERATED = "generate"                             # the folder, among the workspaces, of the game checkout the generators run in
 FAILED = ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "STARTUP_FAILURE", "ACTION_REQUIRED")
 RERUN_REFUSALS = 3                                 # passes GitHub may refuse to rerun a failed batch's CI before it is built again
+PROBES = 3                                         # times main alone is pushed for one failed batch before its diagnosis is given up
 GENERATE_MINUTES = 90                              # the first run in a fresh checkout imports the whole Unity project
 WHO = {"GIT_AUTHOR_NAME": "arpg-board", "GIT_AUTHOR_EMAIL": "board@arpg-board", "GIT_COMMITTER_NAME": "arpg-board", "GIT_COMMITTER_EMAIL": "board@arpg-board"}
 
@@ -214,8 +216,15 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
     from board import landing
     b = st["batch"]; n = str(b["pr"])
     def drop(why):
-        _delete(repo, b["branch"])
-        st.pop("batch"); return ["batch %s is dropped and will be built again: %s" % (b["branch"], why)]
+        _delete(repo, b["branch"]); st.pop("batch")
+        a = b.get("alone")
+        if a and _head(repo, workspace.MAIN) == b["base"]:       # the diagnosis goes on: main is pushed alone again, a fresh run of CI
+            if (a.get("probes") or 1) < PROBES:
+                return (["main alone, on %s, is dropped and run again: %s" % (b["branch"], why)]
+                        + _alone(store, repo, st, dict(a, base=b["base"], probes=(a.get("probes") or 1) + 1)))
+            return ["main alone, on %s, is dropped (%s), %d times for batch pull request %s; that batch is given up and its pull requests go back to the queue"
+                    % (b["branch"], why, PROBES, a["pr"])]
+        return ["batch %s is dropped and will be built again: %s" % (b["branch"], why)]
     if _head(repo, workspace.MAIN) == b["sha"]:
         st.pop("batch"); return []                                         # it has landed; the pass closes its tasks
     if _head(repo, workspace.MAIN) != b["base"]: return drop("main moved under it")
@@ -226,10 +235,13 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
         run = json.loads(workspace.git(repo, "run", "view", r, "--json", "attempt,status", tool="gh"))
         if int(run.get("attempt") or 0) <= attempt or (run.get("status") or "").lower() != "completed": return []
     pr = json.loads(workspace.git(repo, "pr", "view", n, "--json", "state,statusCheckRollup", tool="gh"))
+    if (pr.get("state") or "OPEN") != "OPEN": return drop("its pull request is %s" % (pr.get("state") or "").lower())    # closed by hand: CI will not finish on it
+    rollup = pr.get("statusCheckRollup") or []
     need = required(store, repo_name)
     if b.get("alone"): need = need + [c for c in b["alone"]["failed"] if c != "a check"]     # main is clear only once the checks that failed the batch have run on it
-    checks = landing.ci(pr.get("statusCheckRollup"), need)
-    if checks == "pending" or (checks == "green" and b.get("alone") and not pr.get("statusCheckRollup")): return []
+    checks = landing.ci(rollup, need)
+    if checks == "pending": return []
+    if checks == "green" and b.get("alone") and len(rollup) < max(1, b["alone"].get("checks") or 0): return []   # CI not all scheduled yet: no evidence main passes
     if checks == "green" and b.get("alone"):       # main passes by itself: now the failed batch is to blame
         _delete(repo, b["branch"]); st.pop("batch")
         a = b["alone"]
@@ -243,18 +255,21 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
         with store.change("batch.landed", members=b["members"], pull_request=b["pr"], commit=b["sha"][:12]): pass
         st.pop("batch")
         return ["batch %s landed: main is at the commit CI tested, with %s" % (b["branch"], ", ".join(b["members"]) or "the rules pages")]
-    bad = [c for c in pr.get("statusCheckRollup") or [] if (c.get("conclusion") or c.get("state") or "").upper() in FAILED]
+    bad = [c for c in rollup if (c.get("conclusion") or c.get("state") or "").upper() in FAILED]
     failed = sorted({c.get("name") or c.get("context") or "a check" for c in bad})
     what = "main alone, on " + b["branch"] if b.get("alone") else "batch " + b["branch"]
     reruns = b.setdefault("reruns", {})
+    if set(b.get("first") or []) & {c.get("detailsUrl") for c in bad}: return []     # GitHub still shows the first attempt: a rerun's jobs are new
     fresh = sorted({m.group(1) for c in bad for m in [re.search(r"/actions/runs/(\d+)", c.get("detailsUrl") or "")] if m} - set(reruns))
-    if fresh:                                      # once more, so a test that depends on its order or its machine blames nobody
+    if fresh or not reruns:                        # once more, so a test that depends on its order or its machine blames nobody
         try:
             runs = {r: json.loads(workspace.git(repo, "run", "view", r, "--json", "attempt,status", tool="gh")) for r in fresh}
             if any((run.get("status") or "").lower() != "completed" for run in runs.values()): return []   # GitHub reruns only a finished run
             for r in fresh:
                 workspace.git(repo, "run", "rerun", r, "--failed", tool="gh")
                 reruns[r] = int(runs[r].get("attempt") or 1)
+                b.setdefault("first", []).extend(c["detailsUrl"] for c in bad if "/actions/runs/%s/" % r in (c.get("detailsUrl") or "") + "/")
+            if not fresh and not reruns: raise workspace.GitFailed("no check that failed has an Actions run to rerun")
         except workspace.GitFailed as e:
             b["refused"] = b.get("refused", 0) + 1
             if b["refused"] >= RERUN_REFUSALS: return drop("GitHub would not run its CI once more, %d passes running (%s)" % (b["refused"], str(e)[:120]))
@@ -266,7 +281,7 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
         with store.change("batch.main_failed", commit=b["base"][:12], pull_request=b["pr"], checks=failed, members=b["alone"]["members"]): pass
         return ["main fails CI by itself (%s), twice running, on pull request %s; the batch queue stops and blames no pull request until main changes" % (", ".join(failed), n)]
     out = drop("it failed CI twice (%s)" % ", ".join(failed))
-    return out + _alone(store, repo, st, dict(b, failed=failed))     # before blaming a pull request, CI runs on main alone, for this batch
+    return out + _alone(store, repo, st, dict(b, failed=failed, checks=len(rollup)))     # before blaming a pull request, CI runs on main alone, for this batch
 
 
 def _delete(repo: str, branch: str) -> None:
@@ -290,7 +305,7 @@ def _alone(store: Store, repo: str, st: dict, failed_batch: dict) -> list[str]:
     url = workspace.git(repo, "pr", "create", "--head", branch, "--base", "main", "--title", "main alone, at %s" % main[:8], "--body", body, tool="gh")
     number = int(re.search(r"/pull/(\d+)", url).group(1))
     st["batch"] = {"members": [], "heads": {}, "sha": sha, "base": main, "branch": branch, "pr": number, "tries": 1, "since": int(time.time()), "pages": None,
-                   "alone": {k: failed_batch.get(k) for k in ("members", "heads", "pages", "pr", "failed")}}
+                   "alone": {k: failed_batch.get(k) for k in ("members", "heads", "pages", "pr", "failed", "checks", "probes")}}
     with store.change("batch.main_alone", members=failed_batch["members"], pull_request=number, commit=main[:12]): pass
     return ["before it blames a pull request, CI runs on main alone (pull request %d)" % number]
 

@@ -83,15 +83,19 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   request that does not merge with what is ahead of it in the batch is left out of it. A branch that conflicts with
   main goes back as a task, whoever started it.
 - 3.7 A batch that fails CI is run once more: the workflow runs with a failed check, and no other, are rerun once
-  each has finished, and only the rerun's finished result counts.
-  When GitHub refuses the rerun it is asked again on the next pass, and refused three passes running the batch is
-  dropped and built again. Failing again, once main has passed CI by itself (3.14), it is split
+  each has finished, and only the rerun's finished result counts: its run's next attempt has completed and the
+  failed checks are the rerun's own jobs, not the first attempt's. When GitHub refuses the rerun, or no failed check
+  has an Actions run to rerun, it is asked again on the next pass, and refused three passes running the batch is
+  dropped and built again. A batch whose pull request is closed is dropped and built again. Failing again, once main has passed CI by itself (3.14), it is split
   in half and each half tried, until one pull request fails alone; that one gets a fix task naming the checks that
   failed, and is left out until its branch changes.
 - 3.14 Before each batch that failed twice is blamed, CI runs on main alone, even when main passed alone on the
   same commit for another batch: main's tree, as one empty commit on main,
   with a pull request of its own that is never merged, run once more if it fails. main passes only once every check
-  that failed the batch has passed on it, whatever the repo requires. When main passes, the batch is
+  that failed the batch has passed on it, whatever the repo requires, and its rollup holds at least as many checks
+  as the failed batch's did; an empty rollup never passes. Dropped for any reason but main moving (a refused rerun,
+  its pull request closed), main is pushed alone again, a fresh run of CI; dropped three times for one batch, that
+  batch is given up and its pull requests go back to the queue. When main passes, the batch is
   blamed as at 3.7. When main fails twice too, the queue blames no pull request, says so, its event says so and the
   page shows it, and it builds no batch until main changes.
 - 3.8 A batch is dropped and built again when main moves under it, or a member's branch changes or closes.

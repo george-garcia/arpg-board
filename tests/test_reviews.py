@@ -15,6 +15,7 @@ CLEAN = {"summary": "It does what was asked.", "findings": [], "earlier": []}
 CORE, UNITY = "Core rules (.NET)", "All suites (Unity EditMode and PlayMode)"
 GREEN = [{"name": CORE, "conclusion": "SUCCESS"}, {"name": UNITY, "conclusion": "SUCCESS"}]
 RED = [{"name": CORE, "conclusion": "SUCCESS"}, {"name": UNITY, "conclusion": "FAILURE", "detailsUrl": "https://github.com/x/y/actions/runs/777/job/1"}]
+RED_AGAIN = [{"name": CORE, "conclusion": "SUCCESS"}, {"name": UNITY, "conclusion": "FAILURE", "detailsUrl": "https://github.com/x/y/actions/runs/777/job/2"}]   # the rerun's own jobs
 
 
 def finding(severity, title, file="Assets/Combo.cs", line=12):
@@ -61,6 +62,10 @@ class ReviewCase(RunnerCase):
         r = runs.setdefault(run, {"attempt": 1, "status": "completed", "conclusion": "failure"}); r.update(change)
         with open(path, "w") as f: json.dump(runs, f)
         return r
+
+    def fails_again(self, run="777", rollup=None):
+        """The rerun GitHub started finishes and fails: the run's next attempt is completed and the rollup shows its jobs."""
+        self.actions_run(run, status="completed"); self.batch_pr(statusCheckRollup=rollup or RED_AGAIN)
 
     def pr(self, t, **change):
         path = os.path.join(os.environ["FAKE_GH_DIR"], "prs.json")
@@ -661,7 +666,7 @@ class Landing(ReviewCase):
         self.assertEqual(landing.land(self.store), ["batch %s failed CI (%s); it is run once more" % (first, UNITY)])
         with open(os.path.join(os.environ["FAKE_GH_DIR"], "prs.json.reruns")) as f: self.assertEqual(f.read().split(), ["777"])
         self.assertEqual(landing.land(self.store), [])                                          # the rerun has not finished
-        self.actions_run(status="completed"); did = landing.land(self.store)                            # failed again: main alone first
+        self.fails_again(); did = landing.land(self.store)                            # failed again: main alone first
         self.assertEqual(did, ["batch %s is dropped and will be built again: it failed CI twice (%s)" % (first, UNITY),
                                "before it blames a pull request, CI runs on main alone (pull request 4)"])
         self.batch_pr(statusCheckRollup=GREEN)                                                  # main passes: split in two
@@ -672,7 +677,7 @@ class Landing(ReviewCase):
         self.batch_pr(statusCheckRollup=GREEN)
         self.assertIn("landed", landing.land(self.store)[0])                                    # the first half was fine
         did = landing.land(self.store); self.assertIn("started with %s (pull request 6)" % b, " ".join(did))
-        self.batch_pr(statusCheckRollup=bad); landing.land(self.store); self.actions_run(status="completed")
+        self.batch_pr(statusCheckRollup=bad); landing.land(self.store); self.fails_again()
         self.assertIn("before it blames a pull request, CI runs on main alone (pull request 7)", landing.land(self.store))
         self.batch_pr(statusCheckRollup=GREEN); did = landing.land(self.store)
         self.assertIn("%s fails CI by itself; a task to fix it is filed, and it is left out until its branch changes" % b, did)
@@ -688,7 +693,7 @@ class Landing(ReviewCase):
         """spec: reviews 3.14"""
         a = self.reviewed("First", file="a.txt"); b = self.reviewed("Second", file="b.txt")
         landing.land(self.store); first = self.batch_pr()["branch"]; before = self.main()
-        self.batch_pr(statusCheckRollup=RED); landing.land(self.store); self.actions_run(status="completed")
+        self.batch_pr(statusCheckRollup=RED); landing.land(self.store); self.fails_again()
         did = landing.land(self.store)
         self.assertEqual(did[1], "before it blames a pull request, CI runs on main alone (pull request 4)")
         alone = self.batch_pr(); branch = alone["branch"]
@@ -698,7 +703,7 @@ class Landing(ReviewCase):
         self.batch_pr(statusCheckRollup=RED)
         self.assertEqual(landing.land(self.store), ["main alone, on %s failed CI (%s); it is run once more" % (branch, UNITY)])
         self.assertEqual(landing.land(self.store), [])                                          # the rerun has not finished
-        self.actions_run(status="completed"); did = landing.land(self.store)
+        self.fails_again(); did = landing.land(self.store)
         self.assertEqual(did, ["main fails CI by itself (%s), twice running, on pull request 4; the batch queue stops and blames no pull request until main changes" % UNITY])
         self.assertEqual(self.main(), before)                                                   # never merged
         self.assertEqual(self.store.all("SELECT id FROM tasks WHERE parent_id IN (%s, %s)", a, b), [])      # nobody is blamed
@@ -715,14 +720,14 @@ class Landing(ReviewCase):
         """spec: reviews 3.14, 3.7"""
         a = self.reviewed("First", file="a.txt"); b = self.reviewed("Second", file="b.txt")
         landing.land(self.store); before = self.main()
-        self.batch_pr(statusCheckRollup=RED); landing.land(self.store); self.actions_run(status="completed"); landing.land(self.store)
+        self.batch_pr(statusCheckRollup=RED); landing.land(self.store); self.fails_again(); landing.land(self.store)
         self.batch_pr(statusCheckRollup=GREEN)                                                  # main passes alone: the batch is halved
         self.assertIn("started with %s (pull request 5)" % a, " ".join(landing.land(self.store)))
-        self.batch_pr(statusCheckRollup=RED); landing.land(self.store); self.actions_run(status="completed")      # a shared dependency of CI breaks
+        self.batch_pr(statusCheckRollup=RED); landing.land(self.store); self.fails_again()      # a shared dependency of CI breaks
         did = landing.land(self.store); self.assertEqual(self.main(), before)                   # main has not moved, yet it runs alone again
         self.assertIn("before it blames a pull request, CI runs on main alone (pull request 6)", did)
         self.assertEqual(self.store.all("SELECT id FROM tasks WHERE parent_id = %s", a), [])
-        self.batch_pr(statusCheckRollup=RED); landing.land(self.store); self.actions_run(status="completed")
+        self.batch_pr(statusCheckRollup=RED); landing.land(self.store); self.fails_again()
         self.assertIn("the batch queue stops and blames no pull request", " ".join(landing.land(self.store)))
         self.assertEqual(self.store.all("SELECT id FROM tasks WHERE parent_id IN (%s, %s)", a, b), [])      # nobody is blamed
 
@@ -730,7 +735,7 @@ class Landing(ReviewCase):
         """spec: reviews 3.7, 3.14"""
         a = self.reviewed("First", file="a.txt")
         landing.land(self.store); self.batch_pr(statusCheckRollup=RED); self.actions_run(status="completed")
-        landing.land(self.store); self.actions_run(status="completed"); landing.land(self.store)
+        landing.land(self.store); self.fails_again(); landing.land(self.store)
         branch = self.batch_pr()["branch"]; self.batch_pr(statusCheckRollup=RED)                # main alone fails, once
         self.actions_run(refuse="the workflow file is gone")                                            # GitHub refuses the rerun
         refused = "main alone, on %s failed CI (%s); GitHub would not run it once more (" % (branch, UNITY)
@@ -741,7 +746,9 @@ class Landing(ReviewCase):
         self.assertEqual(landing.land(self.store), ["main alone, on %s failed CI (%s); it is run once more" % (branch, UNITY)])
         for _ in range(3): self.assertEqual(landing.land(self.store), [])                        # GitHub still shows the first attempt
         self.assertEqual(batch.state(self.game).get("main_red"), None); self.assertEqual(self.store.all("SELECT id FROM tasks WHERE parent_id = %s", a), [])
-        self.actions_run(status="completed")
+        self.actions_run(status="completed")                                                     # the rerun has finished, but the rollup still shows the first attempt
+        self.assertEqual(landing.land(self.store), []); self.assertEqual(batch.state(self.game).get("main_red"), None)
+        self.batch_pr(statusCheckRollup=RED_AGAIN)
         self.assertIn("the batch queue stops", landing.land(self.store)[0])                     # the rerun's own result: red twice
         sh(self.origin, "git commit-tree main^{tree} -p main -m fix | xargs git update-ref refs/heads/main")
         landing.land(self.store); self.batch_pr(statusCheckRollup=RED); self.actions_run(refuse="no")     # refused three passes running:
@@ -753,7 +760,7 @@ class Landing(ReviewCase):
         """spec: reviews 3.14"""
         records.set_setting(self.store, "game_checks", "none")                                   # no required checks: an empty rollup must not read as passed
         a = self.reviewed("First", file="a.txt"); b = self.reviewed("Second", file="b.txt")
-        landing.land(self.store); self.batch_pr(statusCheckRollup=RED); landing.land(self.store); self.actions_run(status="completed")
+        landing.land(self.store); self.batch_pr(statusCheckRollup=RED); landing.land(self.store); self.fails_again()
         self.assertIn("before it blames a pull request, CI runs on main alone (pull request 4)", landing.land(self.store))
         self.assertEqual(landing.land(self.store), [])                                          # GitHub has not scheduled CI yet
         self.batch_pr(statusCheckRollup=[GREEN[0]])                                              # one workflow reported, the failed one not yet
@@ -778,9 +785,68 @@ class Landing(ReviewCase):
         with open(os.path.join(os.environ["FAKE_GH_DIR"], "prs.json.reruns")) as f: self.assertEqual(f.read().split(), ["888"])
         self.actions_run("888", attempt=1, status="completed")                                  # GitHub still shows the first attempt
         self.assertEqual(landing.land(self.store), [])
-        self.actions_run("888", attempt=2, status="completed")                                  # the rerun failed too; Unity still runs
+        self.actions_run("888", attempt=2, status="completed")                                  # the rerun has finished; the rollup still shows the first attempt's job
+        self.assertEqual(landing.land(self.store), [])
+        self.batch_pr(statusCheckRollup=[running, dict(core, detailsUrl="https://github.com/x/y/actions/runs/888/job/3")])     # the rerun failed too; Unity still runs
         self.assertIn("it failed CI twice (%s)" % CORE, landing.land(self.store)[0])
         self.assertEqual(self.store.all("SELECT id FROM tasks WHERE parent_id = %s", a), [])     # main runs alone before anyone is blamed
+
+    def test_a_closed_main_alone_pull_request_is_run_again_and_then_given_up(self):
+        """spec: reviews 3.14"""
+        a = self.reviewed("First", file="a.txt"); b = self.reviewed("Second", file="b.txt")
+        landing.land(self.store); self.batch_pr(statusCheckRollup=RED); landing.land(self.store); self.fails_again()
+        self.assertIn("before it blames a pull request, CI runs on main alone (pull request 4)", landing.land(self.store))
+        probe = self.batch_pr()["branch"]; self.batch_pr(state="CLOSED")                       # closed by hand, its checks not finished
+        did = landing.land(self.store)
+        self.assertEqual(did, ["main alone, on %s, is dropped and run again: its pull request is closed" % probe,
+                               "before it blames a pull request, CI runs on main alone (pull request 5)"])
+        self.assertEqual(batch.state(self.game)["batch"]["alone"]["pr"], 3)                     # the diagnosis of the same batch goes on
+        self.batch_pr(state="CLOSED"); landing.land(self.store)
+        probe = self.batch_pr()["branch"]; self.batch_pr(state="CLOSED"); did = landing.land(self.store)
+        self.assertEqual(did[0], "main alone, on %s, is dropped (its pull request is closed), 3 times for batch pull request 3; "
+                                 "that batch is given up and its pull requests go back to the queue" % probe)
+        self.assertIn("started with %s, %s" % (a, b), " ".join(did))                               # the queue goes on, in the same pass
+        self.assertEqual(batch.state(self.game).get("main_red"), None); self.assertEqual(self.store.all("SELECT id FROM tasks WHERE parent_id IN (%s, %s)", a, b), [])
+
+    def test_a_batch_whose_pull_request_is_closed_is_built_again(self):
+        """spec: reviews 3.7"""
+        a = self.reviewed("First", file="a.txt")
+        landing.land(self.store); first = self.batch_pr()["branch"]; self.batch_pr(state="CLOSED")
+        did = landing.land(self.store)
+        self.assertEqual(did[0], "batch %s is dropped and will be built again: its pull request is closed" % first)
+        self.assertIn("started with %s (pull request 3)" % a, " ".join(did))
+
+    def test_main_alone_stops_the_queue_only_on_a_finished_rerun(self):
+        """spec: reviews 3.14, 3.7"""
+        records.set_setting(self.store, "game_checks", "none")
+        a = self.reviewed("First", file="a.txt")
+        landing.land(self.store); self.batch_pr(statusCheckRollup=RED); landing.land(self.store); self.fails_again(); landing.land(self.store)
+        self.assertEqual(landing.land(self.store), [])                                          # the empty first poll: nobody is blamed
+        self.assertEqual(self.store.all("SELECT id FROM tasks WHERE parent_id = %s", a), [])
+        probe = self.batch_pr()["branch"]; self.batch_pr(statusCheckRollup=RED); self.actions_run(refuse="no")      # GitHub rejects every rerun
+        for _ in range(2): self.assertIn("GitHub would not run it once more", landing.land(self.store)[0])
+        did = landing.land(self.store)
+        self.assertTrue(did[0].startswith("main alone, on %s, is dropped and run again: GitHub would not run its CI once more, 3 passes running" % probe), did)
+        self.assertEqual(batch.state(self.game).get("main_red"), None)                         # one failed attempt stops nothing
+        self.actions_run(refuse=None); probe = self.batch_pr()["branch"]
+        self.batch_pr(statusCheckRollup=[{"name": UNITY, "state": "FAILURE"}])                  # a check with no Actions run: it cannot be rerun
+        self.assertIn("GitHub would not run it once more (no check that failed has an Actions run to rerun)", landing.land(self.store)[0])
+        self.assertEqual(batch.state(self.game).get("main_red"), None)
+        self.batch_pr(statusCheckRollup=RED); self.assertIn("it is run once more", landing.land(self.store)[0])
+        self.actions_run(status="completed"); self.assertEqual(landing.land(self.store), [])     # the rollup still shows the first attempt
+        self.batch_pr(statusCheckRollup=RED_AGAIN); self.assertIn("the batch queue stops", landing.land(self.store)[0])
+
+    def test_main_alone_with_an_unnamed_failed_check_waits_for_as_many_checks_as_the_batch_had(self):
+        """spec: reviews 3.14"""
+        records.set_setting(self.store, "game_checks", "none")
+        a = self.reviewed("First", file="a.txt"); b = self.reviewed("Second", file="b.txt")
+        unnamed = [{"name": CORE, "conclusion": "SUCCESS"}, {"conclusion": "FAILURE", "detailsUrl": "https://github.com/x/y/actions/runs/777/job/1"}]
+        landing.land(self.store); self.batch_pr(statusCheckRollup=unnamed); landing.land(self.store)
+        self.fails_again(rollup=[unnamed[0], dict(unnamed[1], detailsUrl="https://github.com/x/y/actions/runs/777/job/2")])
+        self.assertIn("before it blames a pull request, CI runs on main alone (pull request 4)", landing.land(self.store))
+        self.batch_pr(statusCheckRollup=[GREEN[0]]); self.assertEqual(landing.land(self.store), [])       # one of two checks reported so far
+        self.batch_pr(statusCheckRollup=GREEN)
+        self.assertIn("main passes CI by itself (pull request 4); batch pull request 3 is to blame", landing.land(self.store))
 
     def test_a_stop_in_a_repo_with_nothing_waiting_clears_when_its_main_moves(self):
         """spec: reviews 3.14"""
