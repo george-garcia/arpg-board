@@ -46,8 +46,18 @@ board orders <page> copy        # switch a page on; board orders <page> off swit
 board settings day_spend_cap 40 # dollars a day; once the day's runs cost that much it starts nothing till midnight
 board settings day_spend_cap none   # no cap, the default
 board status                    # the queue, and why a task in it is passed over now
+```
+
+The timer is new: copy the units in and reload systemd before you enable it, as an update of the checkout leaves
+the copies in `~/.config/systemd/user/` as they were.
+
+```
+cp service/arpg-board-autopilot.* ~/.config/systemd/user/ && systemctl --user daemon-reload
 systemctl --user enable --now arpg-board-autopilot.timer
 ```
+
+A pass does not wait while a task's workspace is made: it says the task "is making its workspace", goes on to the
+next free seat, and `board status` shows the task running once its session has started.
 
 The day's spend is the cost recorded for every run, of any kind, that ended since midnight by this machine's clock.
 A run in progress counts once it ends, so a pass under the cap can start a task that takes the day over it.
