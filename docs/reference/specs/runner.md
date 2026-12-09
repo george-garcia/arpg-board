@@ -137,8 +137,8 @@ task is decided by the runner, after the session has exited.
   seats unless George sets a number, limits how many tasks are in flight: started and not yet closed, running or in
   review, which takes in its fixes, its batch and its landing, or done and flagged not pushed, waiting for `board
   push`; a task whose work run has not ended is in flight whatever its status, asking or answered, until the run
-  ends; and a task whose session asked and exited stays in flight, asking or answered, until it is
-  closed; flagged since (crashed, stopped or by George), it holds none. While that many are in flight no new task starts,
+  ends; and a task whose session asked and exited stays in flight, asking or answered, deferred or not, until it
+  is closed; flagged since (crashed, stopped or by George), it holds none. While that many are in flight no new task starts,
   though a seat is free: not from the queue, and not by `board start --here`, which is refused; a task in flight
   already, one that asked, starts again in its own place; the claim that makes a task running counts them again, one claim at a time.
   A run whose runner is gone holds no place: every pass ends it first, as `board watch` does (6.2).

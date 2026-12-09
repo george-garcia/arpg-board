@@ -92,12 +92,12 @@ class Board:
         and its landing, or done and waiting for its push (flagged not pushed), which keeps its place for board push.
         A task whose work run has not ended is in flight however its status has moved meanwhile: asking, or open again
         once its question is answered, its runner still holds a seat until its session exits. A task whose session
-        asked and exited stays in flight, asking or answered and waiting to resume, until it is started again or
-        closed; a run that crashed or was stopped leaves its task flagged, and a flagged task holds no place (only
+        asked and exited stays in flight, asking or answered and waiting to resume, deferred or not, until it is
+        started again or closed; a run that crashed or was stopped leaves its task flagged, and a flagged task holds no place (only
         not pushed does). A fix is part of its task's flight, not one of its own."""
         return [i for i, t in self.tasks.items() if t["origin"] != "review" and (
             t["status"] in ("running", "review") or i in self.working
-            or (i in self.paused and t["status"] in ("asking", "open") and not t["flag"])
+            or (i in self.paused and t["status"] in ("asking", "open", "deferred") and not t["flag"])
             or (t["status"] == "open" and (t["flag"] or "").startswith("not pushed")))]
 
     def is_fix(self, task_id: str) -> bool:

@@ -321,6 +321,21 @@ class WhatTheQueueHoldsStill(QueueCase):
         tasks.flag(self.store, a, "held: George looks at it first")              # flagged, it holds no place, as a crashed one does not
         self.assertEqual(runner.started(runner.dispatch(self.store)), ["%s started from the queue: Waits" % b])
 
+    def test_a_task_that_asked_keeps_its_place_while_it_is_deferred_and_after(self):
+        """spec: runner 8.1"""
+        records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "1")
+        a = self.task("Asks"); b = self.task("Waits")
+        self.run_("start", a); q = questions.ask(self.store, a, TITLE, GOOD)
+        self.ends(a, None, ended="asking"); questions.answer(self.store, q, "Stop at the wall.")
+        tasks.defer(self.store, a)                                                 # set aside, answered: it keeps its place
+        self.assertEqual(tasks.Board(self.store).in_flight(), [a])
+        self.assertIn("%s is queued, 1 of 1: the work-in-progress limit is reached: 1 of 1 tasks are in flight" % b, self.run_("start", b)[1])
+        self.assertEqual(runner.dispatch(self.store), []); self.assertEqual(self.launched, [a])
+        tasks.undefer(self.store, a)                                               # back: still one in flight, and B still waits
+        self.assertEqual(tasks.Board(self.store).in_flight(), [a]); self.assertEqual(runner.dispatch(self.store), [])
+        self.assertEqual(self.queue(), [b])
+        self.assertIn("started %s" % a, self.run_("start", a)[1])                  # it resumes in its own place
+
     def test_a_fix_filed_while_a_pass_makes_a_workspace_takes_the_next_seat(self):
         """spec: runner 8.2"""
         records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "3")
