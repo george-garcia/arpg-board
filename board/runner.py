@@ -89,10 +89,13 @@ def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder
     with store.change("run.start", task["id"], run=run_id, role=role_name, by=by, folder=folder) as (cur, _):
         cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, workspace) VALUES (%s, %s, 'work', %s, %s, %s, %s)",
                     (run_id, task["id"], role_name, by, now(), folder))
+        now_board = tasks.Board(_Reading(cur))     # the board as this claim's own transaction sees it
+        why = now_board.not_ready(task["id"])      # flagged, asked about or made to wait while its workspace was made: it does not start
+        if why: raise Refused("%s can't start: %s" % (task["id"], "; ".join(why)))
         if by == "autopilot" and task["origin"] != "review":      # switched off while the workspace was made: it starts nothing
             cur.execute("SELECT value FROM settings WHERE name = 'autopilot'")
             if (cur.fetchone() or {}).get("value") != "on": raise Refused("autopilot may not start %s: autopilot was switched off" % task["id"])
-            if _orders_now(cur, task["id"]) not in ("copy", "design"):     # its orders switched off meanwhile: it does not start
+            if not now_board.autopilot_may(task["id"]):     # its orders switched off meanwhile: it does not start
                 raise Refused("autopilot may not start %s: its standing orders were switched off while its workspace was made" % task["id"])
         cur.execute("UPDATE tasks SET status = 'running', started_by = %s, branch = %s WHERE id = %s AND status = 'open' AND owner = %s",
                     (by, branch, task["id"], task["owner"]))      # the owner its role was worked out from: reassigned meanwhile, it does not start
@@ -100,15 +103,11 @@ def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder
     return run
 
 
-def _orders_now(cur, task_id: str):
-    """A task's standing orders read inside the claim's own transaction, as Board.inherited reads them: up the tree, then the page."""
-    while True:
-        cur.execute("SELECT parent_id, page_id, orders FROM tasks WHERE id = %s", (task_id,)); t = cur.fetchone()
-        if t["orders"] is not None: return t["orders"]
-        if t["parent_id"] is None or t["page_id"] is not None: break       # Board.shown_under: a task with a page of its own
-        task_id = t["parent_id"]
-    cur.execute("SELECT orders FROM pages WHERE id = %s", (t["page_id"],))
-    return (cur.fetchone() or {}).get("orders")
+class _Reading:
+    """Reads through a transaction's own cursor, so a Board built on it sees what the transaction sees."""
+    def __init__(self, cur): self.cur = cur
+    def all(self, sql, *args) -> list[dict]:
+        self.cur.execute(sql, args); return list(self.cur.fetchall())
 
 
 def _usage(run: dict, context_now: int) -> None:

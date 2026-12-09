@@ -182,6 +182,18 @@ class Starting(RunnerCase):
         self.assertIn("no longer open, or no longer qa's", str(r.exception))
         self.assertEqual((self.row(t)["status"], self.row(t)["owner"], self.store.all("SELECT id FROM runs WHERE task_id = %s", t)), ("open", "george", []))
 
+    def test_a_task_flagged_while_its_workspace_is_made_does_not_start(self):
+        """spec: runner 1.1"""
+        page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
+        t = self.task("An agent's", page=page); self.autopilot_inline()
+        once = [t]                                 # flagged at the first start only
+        self.during_prepare(lambda: once and tasks.flag(self.store, once.pop(), "hold: George wants a look first"))
+        with self.assertRaises(Refused) as r: self.run_task(t, by="autopilot")
+        self.assertIn("it is flagged: hold", str(r.exception))
+        self.assertEqual((self.row(t)["status"], self.started(), self.store.all("SELECT id FROM runs WHERE task_id = %s", t)), ("open", [], []))
+        tasks.flag(self.store, t, None)
+        self.assertEqual(self.run_task(t, [{"sh": DONE}], by="autopilot")["ended"], "done")
+
     def test_a_task_has_one_session_at_a_time(self):
         """spec: runner 1.4"""
         t = self.task(); mine = locks.take(locks.task(t), task=t); self.addCleanup(mine.release)

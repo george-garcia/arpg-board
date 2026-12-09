@@ -18,6 +18,7 @@ task is decided by the runner, after the session has exited.
 ## 1. Starting
 
 - 1.1 Only a ready task can be started, and only when its owner's role, or that role's stand-in, can run sessions.
+  A task that stops being ready while its workspace is being made does not start.
 - 1.2 A start takes a seat. When every seat is taken the start is refused and nothing is written.
 - 1.3 A task that needs the Unity Editor or batch Unity is refused while another session holds it.
 - 1.4 A task must not have two sessions at once.
