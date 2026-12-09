@@ -212,6 +212,23 @@ class WhatTheQueueHolds(QueueCase):
         seat.release(); self.assertEqual(runner.dispatch(self.store), []); self.assertEqual(self.launched, [])
         self.run_("start", a); self.assertEqual(self.launched, [a])               # queued again after the switch, it starts
 
+    def test_a_claim_right_after_a_pages_orders_go_off_finds_its_tasks_out_of_the_queue(self):
+        """spec: runner 8.5"""
+        import contextlib
+        records.set_setting(self.store, "seats", "1"); seat = locks.take_seat(1, task="t-else")
+        page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
+        t = self.task("Queued by George", page=page); self.run_("queue", t); seat.release()
+        self.assertEqual((self.queue(), tasks.get(self.store, t)["queued_by"]), ([t], "george"))
+        real = self.store.change; claims = []
+        @contextlib.contextmanager
+        def change(kind, *a, **k):                 # a runner claims the moment the orders change commits
+            with real(kind, *a, **k) as got: yield got
+            if kind == "orders.set": claims.append(runner.dispatch(self.store))
+        self.store.change = change; self.addCleanup(setattr, self.store, "change", real)
+        tasks.set_orders(self.store, page, "off")
+        self.assertEqual((claims, self.launched, self.queue()), ([[]], [], []))
+        self.assertEqual(tasks.get(self.store, t)["status"], "open")
+
     def test_a_task_taken_out_of_the_queue_while_its_workspace_is_made_does_not_start(self):
         """spec: runner 8.3, 8.4"""
         records.set_setting(self.store, "seats", "1"); seat = locks.take_seat(1, task="t-else")
