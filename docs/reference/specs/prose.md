@@ -46,15 +46,18 @@ each other. This page gives every kind of statement one home.
   does (`AGENTS.md 2.1`), each role's identity (`roster.toml qa`), each file of a skill (`skill qa/SKILL.md`), and
   each piece of named text of the places section 1 names under `board/` (`messages.py FOOTER`). A test names the
   lines it holds in its own docstring, as `spec: prose 2.8` or `line: messages.py FOOTER`, and nowhere else: a
-  test is a function named `test_...` in a file under `tests/`. `checks/lines.toml` holds the others, each by at
-  least one check of section 3 (`check prose 3.1`) or as `judged`; a rule outside section 3 is no check. A spec's rule is held by a test only.
+  test is what unittest runs, a method named `test...` of a `TestCase` class in a file under `tests/`.
+  `checks/lines.toml` holds the others, each by at least one check of section 3 the gate implements
+  (`check prose 3.1`) or as `judged`; a rule outside section 3, or one the gate does not implement, is no check.
+  A spec's rule is held by a test only.
 - 2.9 A spec states only rules something enforces. A rule meant but not yet enforced is work still to do, and its
   home is its task record (§1.3), not a section of the spec.
 - 2.10 Every place the board hands text to an agent is named by a row of section 1. Every module of `board/` that
   holds words is a place section 1 names, a builder the gate lists, or one the gate lists as speaking only as a
   command's output (what it prints, refuses with or shows on the page). A builder puts together a session's
   prompt, its first message, its hooks' words, its settings or the review prompt; it takes its words from named
-  text in the places section 1 names and writes none inline, not even two.
+  text in the places section 1 names and writes none inline, not even two. Words are words however they are
+  written: a string, an f-string or strings joined with `+`, inside a function or out of one.
 - 2.11 Every path AGENTS.md's table names must exist.
 
 ## 3. The gate
@@ -68,7 +71,7 @@ each other. This page gives every kind of statement one home.
 - 3.5 a numbered rule in any spec is not named by a test (§2.4);
 - 3.6 a page under `docs/` is not listed in `docs/index.md`;
 - 3.7 a line of §2.8 is held by nothing or carries no id, or a test or `checks/lines.toml` names a line that does not
-  exist, holds one by a rule that is no check of section 3, or holds one by nothing; or a test file names a line anywhere but in a
+  exist, holds one by a rule that is no check of section 3 the gate implements, or holds one by nothing; or a test file names a line anywhere but in a
   test's docstring, names one in a malformed mark, or does not parse (§2.8);
 - 3.8 a spec has a section titled "not yet enforced" (§2.9);
 - 3.9 a place that hands text to an agent is named by no row of section 1, a module of `board/` that holds words
