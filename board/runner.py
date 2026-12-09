@@ -26,6 +26,8 @@ def preflight(store: Store, task_id: str, by: str = "george"):
                       "page on with: board orders <task or page> copy" % task["id"])
     if by == "autopilot" and task["owner"] == "george":                   # George's own work, whatever its orders or priority
         raise Refused("autopilot never starts %s: it is George's own to do" % task["id"])
+    if by == "autopilot" and task["origin"] != "review" and records.setting(store, "autopilot") != "on":
+        raise Refused("autopilot may not start %s: autopilot is off in settings" % task["id"])
     why = board.not_ready(task["id"])
     if why: raise Refused("%s can't start: %s" % (task["id"], "; ".join(why)))
     if records.setting(store, "sandbox") == "on" and session.sandbox_missing():
@@ -87,8 +89,12 @@ def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder
     with store.change("run.start", task["id"], run=run_id, role=role_name, by=by, folder=folder) as (cur, _):
         cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, workspace) VALUES (%s, %s, 'work', %s, %s, %s, %s)",
                     (run_id, task["id"], role_name, by, now(), folder))
-        cur.execute("UPDATE tasks SET status = 'running', started_by = %s, branch = %s WHERE id = %s AND status = 'open'", (by, branch, task["id"]))
-        if cur.rowcount != 1: raise Refused("%s changed while its workspace was being made: it is no longer open" % task["id"])
+        if by == "autopilot" and task["origin"] != "review":      # switched off while the workspace was made: it starts nothing
+            cur.execute("SELECT value FROM settings WHERE name = 'autopilot'")
+            if (cur.fetchone() or {}).get("value") != "on": raise Refused("autopilot may not start %s: autopilot was switched off" % task["id"])
+        cur.execute("UPDATE tasks SET status = 'running', started_by = %s, branch = %s WHERE id = %s AND status = 'open' AND owner = %s",
+                    (by, branch, task["id"], task["owner"]))      # the owner its role was worked out from: reassigned meanwhile, it does not start
+        if cur.rowcount != 1: raise Refused("%s changed while its workspace was being made: it is no longer open, or no longer %s's" % (task["id"], task["owner"]))
     return run
 
 
@@ -331,6 +337,7 @@ def autopilot(store: Store) -> list[str]:
         t = board.tasks[tid]
         if t["owner"] == "george" or t["origin"] == "review" or not board.autopilot_may(tid): continue
         if all(locks.holder(locks.seat(n)) is not None for n in range(1, seats + 1)): break
+        if records.setting(store, "autopilot") != "on": break     # switched off during this pass: the starts so far stand
         if locks.live(tid): continue
         if t["needs_editor"] and locks.holder(locks.EDITOR) is not None: continue
         if t["needs_batch_unity"] and locks.holder(locks.BATCH_UNITY) is not None: continue

@@ -27,8 +27,10 @@ task is decided by the runner, after the session has exited.
   is not held by this: it goes on with its task's review loop.
 - 1.7 Autopilot starts a task only while the autopilot setting is on. Each pass, while a seat is free, it starts the
   ready tasks it may start whose Unity Editor or batch Unity is free, highest priority first (P0 first, a task with
-  no priority line last, then the oldest first). It starts nothing else and changes nothing else.
-- 1.8 Autopilot never starts a task owned by george, whatever its standing orders or its priority.
+  no priority line last, then the oldest first). It starts nothing else and changes nothing else. Switched off
+  during a pass, it starts nothing more, and a start it began whose workspace is still being made is refused.
+- 1.8 Autopilot never starts a task owned by george, whatever its standing orders or its priority. A task whose
+  owner changes while its workspace is being made does not start.
 - 1.9 A pass of autopilot runs every two minutes on a timer: `service/arpg-board-autopilot.timer` starts the unit
   that runs `board autopilot`.
 
