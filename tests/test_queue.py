@@ -1,7 +1,7 @@
 """The queue: seats, the work-in-progress limit, and the one pass that starts tasks from the queue.
 Spec: docs/reference/specs/runner.md, section 8. Each start goes to a stand-in background runner that holds its
 task's lock and a seat until the test lets it go, as a real one holds them until its session ends."""
-import contextlib, io, os
+import contextlib, io, os, shutil, signal, sys, threading, time
 
 from board import cli, locks, questions, records, runner, tasks
 from board.store import Refused
@@ -422,3 +422,81 @@ class WhatTheQueueHoldsAfterARunnerDies(QueueCase):
         self.assertEqual(runner.dispatch(self.store), []); self.assertEqual(self.launched, [first])
         self.assertIn("%s started on its own" % fix, self.run_("queue", fix)[1])     # board queue puts it back
         self.assertEqual(self.launched, [first, fix])
+
+
+class StartsInTheBackground(RunnerCase):
+    """Real runners in the background: systemd-run and systemctl are stand-ins (tests/fake_systemd.py) that run
+    board start --here as a process of its own, and git is a wrapper that holds a workspace's worktree add while the
+    test says, so a slow workspace is made as slowly as the test wants."""
+    def setUp(self):
+        super().setUp()
+        os.environ.pop("BOARD_STARTS", None)
+        bin_ = os.path.join(self.tmp, "bin"); os.makedirs(bin_); self.hold = os.path.join(self.tmp, "hold"); os.makedirs(self.hold)
+        fake = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_systemd.py")
+        for name in ("systemd-run", "systemctl"):
+            with open(os.path.join(bin_, name), "w") as f: f.write("#!/bin/sh\nFAKE_SYSTEMD_AS=%s exec %s %s \"$@\"\n" % (name, sys.executable, fake))
+        with open(os.path.join(bin_, "git"), "w") as f: f.write(
+            "#!/bin/sh\nif [ \"$1\" = worktree ] && [ \"$2\" = add ]; then for a in \"$@\"; do "
+            "while [ -e \"%s/$(basename -- \"$a\")\" ]; do sleep 0.1; done; done; fi\nexec %s \"$@\"\n" % (self.hold, shutil.which("git")))
+        for name in os.listdir(bin_): os.chmod(os.path.join(bin_, name), 0o755)
+        self.units = os.path.join(self.tmp, "units")
+        os.environ.update(PATH=bin_ + os.pathsep + os.environ["PATH"], FAKE_SYSTEMD_DIR=self.units)
+        self.steps([{"sleep": 30}])                # each session holds its seat while the test looks
+        def kill():
+            for n in os.listdir(self.units) if os.path.isdir(self.units) else ():
+                if n.endswith(".log"): continue
+                with open(os.path.join(self.units, n)) as f: pid = int(f.read())
+                try: os.killpg(pid, signal.SIGKILL)
+                except OSError: pass
+            for _ in range(100):                   # until every runner is gone, before the store is dropped
+                if not any(locks.live(t["id"]) for t in self.store.all("SELECT id FROM tasks")): break
+                time.sleep(0.1)
+        self.addCleanup(kill)
+
+    def held(self, *tids):
+        for t in tids: open(os.path.join(self.hold, t), "w").close()
+
+    def let_go(self, tid): os.remove(os.path.join(self.hold, tid))
+
+    def test_a_slow_workspace_does_not_hold_up_the_next_seat_and_a_start_still_making_one_is_not_said_started(self):
+        """spec: runner 8.8"""
+        records.set_setting(self.store, "seats", "2"); page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
+        first = self.task("P0 work", page=page); second = self.task("P1 work", page=page)
+        tasks.set_priority(self.store, first, 0); tasks.set_priority(self.store, second, 1)
+        records.set_setting(self.store, "autopilot", "on"); self.held(first, second)
+        said = []; t0 = time.time()
+        p = threading.Thread(target=lambda: said.extend(runner.started(runner.dispatch(self.store))), daemon=True); p.start(); p.join(60)
+        self.assertFalse(p.is_alive(), "the pass waited while a workspace was made")
+        self.assertLess(time.time() - t0, 60)
+        self.assertEqual(said, ["%s is making its workspace for autopilot: P0 work. It has not started yet: board status shows when it does" % first,
+                                "%s is making its workspace for autopilot: P1 work. It has not started yet: board status shows when it does" % second])
+        self.assertTrue(locks.live(first) and locks.live(second))                    # each runner holds its task and a seat
+        self.assertEqual(runner.dispatch(self.store), [])                            # both seats are taken: nothing more is tried
+        self.let_go(first)
+        self.assertTrue(runner.confirm(first, wait=60)[-1].startswith("started %s as qa" % first))
+        self.assertEqual(tasks.get(self.store, first)["status"], "running")
+        tasks.unqueue(self.store, second)                                            # taken out while its workspace is made
+        self.let_go(second)
+        with self.assertRaises(Refused) as e: runner.confirm(second, wait=60)
+        self.assertIn("taken out of the queue while its workspace was made", str(e.exception))
+        self.assertEqual(tasks.get(self.store, second)["status"], "open")
+
+    def test_a_task_still_making_its_workspace_counts_against_the_work_in_progress_limit(self):
+        """spec: runner 8.8"""
+        records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "1")
+        first = self.task("First"); later = self.task("Later"); self.held(first)
+        tasks.queue(self.store, first); tasks.queue(self.store, later)
+        did = runner.dispatch(self.store)
+        self.assertEqual([(d["task"], d.get("pending")) for d in did], [(first, True)])     # later waits: first is as good as in flight
+        self.assertEqual(self.queue(), [first, later])
+        self.let_go(first); self.assertTrue(runner.confirm(first, wait=60)[-1].startswith("started %s" % first))
+        self.assertEqual(runner.dispatch(self.store), []); self.assertEqual(self.queue(), [later])
+
+    def test_board_start_waits_for_its_own_start_to_be_confirmed(self):
+        """spec: runner 8.3, 8.8"""
+        t = self.task()
+        code, out, _ = QueueCase.run_(self, "start", t)
+        self.assertEqual(code, 0); self.assertIn("started %s as qa in seat 1" % t, out)
+        self.assertEqual(tasks.get(self.store, t)["status"], "running")
+
+    def queue(self): return tasks.Board(self.store).queue()
