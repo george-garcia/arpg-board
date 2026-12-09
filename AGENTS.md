@@ -21,6 +21,7 @@
 | 1.10 | `tests/` | One throwaway Dolt server per run, a fresh database per test. `fake_claude.py`, `fake_codex.py`, `fake_agy.py` and `fake_gh.py` stand in for Claude Code, the reviewers and gh |
 | 1.11 | `migration/` | Exports from the retired boards and the pages built from them |
 | 1.12 | `spikes/` | Throwaway experiments from Phase 0 |
+| 1.13 | `.github/workflows/board-tests.yml` | CI: the check "board tests": the unit tests and the prose gate on every pull request into main and every batch branch, with dolt pinned |
 
 ## 2. Build and test
 
