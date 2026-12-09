@@ -344,12 +344,12 @@ board rules [-h] [--for ROLE] [--area AREA] [--proposed] [--check]
 
 ## board balance
 
-Add, rewrite, show or list the balance log's entries: one for each change to a balance number or a maths page. An entry belongs to its task, and the batch that carries the task writes it into the game's Docs/BalanceLog/; George's own go in the next batch.
+Add, rewrite, show or list the balance log's entries: one for each change to a balance number or a maths page. An entry belongs to its task, and the batch that carries the task writes it into the game's Docs/BalanceLog/; George's own go in the next batch. The board writes the folder once George has imported the game's own entries (import), or begun the log empty where the game has none (begin).
 
 ```
 board balance [-h] [--title TITLE] [--slug SLUG] [--body-file FILE]
-                     [--body BODY] [--on ON] [--task TASK] [--folder FOLDER]
-                     {add,rewrite,show,list,import} [code]
+                     [--body BODY] [--on DATE] [--task TASK] [--folder FOLDER]
+                     {add,rewrite,show,list,import,begin} [code]
 ```
 
 | Argument | What it is |

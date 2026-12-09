@@ -172,6 +172,7 @@ CREATE TABLE balance_entries (
   body       MEDIUMTEXT   NOT NULL,
   task_id    VARCHAR(12),
   created_at DATETIME     NOT NULL,
+  published_at DATETIME,                   -- when its work reached the game's main, or at once for George's: from then every batch writes it
   CONSTRAINT entry_title CHECK (CHAR_LENGTH(TRIM(title)) > 0),
   CONSTRAINT entry_body  CHECK (CHAR_LENGTH(TRIM(body)) > 0),
   CONSTRAINT entry_task  FOREIGN KEY (task_id) REFERENCES tasks (id)

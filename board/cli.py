@@ -243,7 +243,11 @@ def c_balance(s, a):
     if a.action == "import":
         if inside: raise Refused("bringing a folder of entries into the store is George's")
         if not a.folder: raise Refused("which folder? board balance import --folder <the game's Docs/BalanceLog>")
-        print("Imported: " + ", ".join(balance.load_folder(s, a.folder))); return
+        print("Imported: " + ", ".join(balance.load_folder(s, a.folder)) + ". The next batch writes Docs/BalanceLog/ from the board's entries."); return
+    if a.action == "begin":
+        if inside: raise Refused("beginning the balance log is George's")
+        from board import workspace
+        balance.begin(s, workspace.game_main(s)); print("Begun: the next batch writes Docs/BalanceLog/ from the board's entries."); return
     if a.action == "list":
         for e in s.all("SELECT code, entry_date, title, task_id FROM balance_entries ORDER BY entry_date DESC, created_at DESC, code"):
             print("%s  %s  %s%s" % (e["code"], e["entry_date"], e["title"], "  (" + e["task_id"] + ")" if e["task_id"] else ""))
@@ -254,9 +258,9 @@ def c_balance(s, a):
     if a.action == "add":
         if inside and a.task not in (None, task): raise Refused("this session works %s, and can't add an entry for another task" % task)
         on = None
-        if a.on:
-            try: on = datetime.date.fromisoformat(a.on)
-            except ValueError: raise Refused("a date is given as 2026-12-09, not %r" % a.on)
+        if a.date:
+            try: on = datetime.date.fromisoformat(a.date)
+            except ValueError: raise Refused("a date is given as 2026-12-09, not %r" % a.date)
         print("Added %s. The batch that carries %s writes it into Docs/BalanceLog/." % (
             balance.add(s, a.title or "", _body(a) or "", a.slug or "", task, on), "its task" if task else "it"))
         return
@@ -529,11 +533,11 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("rules", c_rules, "List the rules in force, by area and section."); c.add_argument("--for", dest="role", help="the rules one role's sessions are given")
     c.add_argument("--area"); c.add_argument("--proposed", action="store_true", help="the proposals waiting to come into force")
     c.add_argument("--check", action="store_true", help="check the rules against the game repo's tests")
-    c = cmd("balance", c_balance, "Add, rewrite, show or list the balance log's entries: one for each change to a balance number or a maths page. An entry belongs to its task, and the batch that carries the task writes it into the game's Docs/BalanceLog/; George's own go in the next batch.")
-    c.add_argument("action", choices=["add", "rewrite", "show", "list", "import"]); c.add_argument("code", nargs="?", help="the entry, as BL-<task>, for rewrite and show")
+    c = cmd("balance", c_balance, "Add, rewrite, show or list the balance log's entries: one for each change to a balance number or a maths page. An entry belongs to its task, and the batch that carries the task writes it into the game's Docs/BalanceLog/; George's own go in the next batch. The board writes the folder once George has imported the game's own entries (import), or begun the log empty where the game has none (begin).")
+    c.add_argument("action", choices=["add", "rewrite", "show", "list", "import", "begin"]); c.add_argument("code", nargs="?", help="the entry, as BL-<task>, for rewrite and show")
     c.add_argument("--title", help="what changed, in one line"); c.add_argument("--slug", help="a few lower-case words joined by hyphens, for the entry's file name")
     c.add_argument("--body-file", metavar="FILE", help="the entry's body, from a file ('-' reads standard input)"); c.add_argument("--body", help="the entry's body, given here")
-    c.add_argument("--on", help="the entry's date, as 2026-12-09 (today if not given)"); c.add_argument("--task", help="outside a session: the task it belongs to")
+    c.add_argument("--on", dest="date", help="the entry's date, as 2026-12-09 (today if not given)"); c.add_argument("--task", help="outside a session: the task it belongs to")
     c.add_argument("--folder", help="for import: a folder of BL-*.md entry files, such as the game's Docs/BalanceLog")
     c = cmd("settings", c_settings, "Show the settings, or change one. A role's own model or effort is model.<role> or effort.<role>.")
     c.add_argument("name", nargs="?"); c.add_argument("value", nargs="?")

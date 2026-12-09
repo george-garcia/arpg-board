@@ -97,11 +97,18 @@ def step(store: Store, board, repo: str, repo_name: str, waiting: list[dict], pr
         st["aside"] = {k: v for k, v in (st.get("aside") or {}).items() if k in branch and _head(repo, "refs/remotes/origin/" + branch[k]) == v}
         can = [t for t in can if t["id"] not in st["aside"]]                # set aside until its branch changes
         halves = st.get("next") or []
-        if halves:
+        first, pages = alone(store, repo) if repo_name == "game" else (None, [])
+        if first and first == st.get("aside_pages"):           # they fail CI alone: a batch of pull requests would carry them
+            if can: did.append("no batch of pull requests is built while the pages the board writes from its records (%s) fail CI alone "
+                               "(pull request %s): a batch would fail for them, not for its pull requests; a rule or a balance log entry changing frees it" % (" and ".join(pages), st.get("aside_pages_pr")))
+            _save(repo, st); return did
+        if first:                                  # record changes waiting: they go alone first; the halves wait their turn
+            did += _build(store, repo, repo_name, st, [])
+        elif halves:
             want = [t for t in can if t["id"] in halves[0]]; st["next"] = halves[1:]
         else:
             want = can[:int(records.setting(store, "batch_size"))]
-        if want or repo_name == "game": did += _build(store, repo, repo_name, st, want, half=bool(halves))
+        if not first and (want or repo_name == "game"): did += _build(store, repo, repo_name, st, want, half=bool(halves))
         _save(repo, st)
     except workspace.GitFailed as e:
         did.append("the batch queue could not go on: %s" % str(e)[:200])
@@ -186,6 +193,26 @@ def set_aside(store: Store, t: dict) -> bool:
     return bool(head) and head == _head(repo, "refs/remotes/origin/" + (t["branch"] or ""))
 
 
+def _records(store: Store, repo: str, tree: str, members: list[str]) -> tuple[str, list[str]]:
+    """The tree with the pages the board writes from its records, for a batch of these members: the rules pages and the
+    balance log. Returns it, and which of them it changed."""
+    from board import export
+    ruled = export.tree_with(repo, tree, export.pages(store, members))
+    log = balance.files(store, balance.with_fixes(store, members))     # none until the log is begun: the folder is left as it is
+    final = export.tree_with(repo, ruled, log, (balance.FOLDER,)) if log is not None else ruled
+    return final, [x for x, changed in (("the rules pages", ruled != tree), ("the balance log", final != ruled)) if changed]
+
+
+def alone(store: Store, repo: str) -> tuple[str | None, list[str]]:
+    """The tree of main with the record changes that come from no pull request waiting (George's rules and entries,
+    and those of tasks landed or closed since): None when main has them all. They go to main in a batch of their own,
+    before any batch of pull requests, so a failure they cause is never taken for a pull request's. Returns the tree, and
+    which pages it changes."""
+    main = workspace.git(repo, "rev-parse", workspace.MAIN + "^{tree}")
+    final, wrote = _records(store, repo, main, [])
+    return (final, wrote) if final != main else (None, [])
+
+
 def _build(store: Store, repo: str, repo_name: str, st: dict, want: list[dict], half: bool = False) -> list[str]:
     main = _head(repo, workspace.MAIN); acc = main; members, heads, left = [], {}, []
     env = dict(os.environ, **WHO)
@@ -202,7 +229,6 @@ def _build(store: Store, repo: str, repo_name: str, st: dict, want: list[dict], 
     did = ["%s is left out of this batch: %s" % x for x in left]
     pages_tree, generated, wrote = None, False, []
     if repo_name == "game":                        # one generated commit: what the game's generators write, the rules pages and the balance log
-        from board import export
         base = workspace.git(repo, "rev-parse", acc + "^{tree}"); tree = base
         if members:                                # the generators only run on a batch that changes the game
             how, got = generate(store, repo, acc)
@@ -223,10 +249,8 @@ def _build(store: Store, repo: str, repo_name: str, st: dict, want: list[dict], 
                 if not fix: return did + ["%s makes the generators fail by itself, again; it has been sent back %s times, so it waits for George" % (t["id"], records.setting(store, "ci_fixes"))]
                 return did + ["%s makes the generators fail by itself; a task to fix it is filed, and it is left out until its branch changes" % t["id"]]
             if how == "tree": tree = got; generated = tree != base
-        ruled = export.tree_with(repo, tree, export.pages(store, members))
-        log = balance.files(store, members)        # none until the store holds the log's entries: the folder is left as it is
-        final = export.tree_with(repo, ruled, log, (balance.FOLDER,)) if log is not None else ruled
-        if final != tree: pages_tree = final; wrote = [x for x, changed in (("the rules pages", ruled != tree), ("the balance log", final != ruled)) if changed]
+        final, wrote = _records(store, repo, tree, members)
+        if final != tree: pages_tree = final
         if final != base:
             made = "Generated by the board: " + " and ".join(x for x in (generated and "what %s writes" % records.setting(store, "game_generate"),
                                                                           pages_tree and " and ".join(WROTE[x][0] for x in wrote)) if x)

@@ -16,13 +16,19 @@ be records, written into the repo by the batch, as the rules pages are (decision
 1. **An entry is a record**, an eleventh kind: its code, title, date, slug, body (the entry's table, as the
    game-design skill's template gives it) and its task. The code stays the game's `BL-<task>`, so citations in the
    maths pages and specs keep working.
-2. **It belongs to its task** and reaches the game with it: the batch that carries the task writes it. George's own,
-   and those of tasks closed with nothing to merge, go in the next batch. A session can correct its own task's entry
-   until the task lands; after that an entry is history.
+2. **It belongs to its task** and reaches the game with it: the batch that carries the task writes it, and it is
+   published when the task's pull request merges, or when the task closes with nothing to merge. A review fix's
+   entry goes with the branch it fixes, and is published only if that merge took the fix's work. George's own are
+   published at once. A session can correct the entries of its branch until they are published; after that an entry
+   is history. The reviewer reads each entry with the change.
 3. **The batch writes the folder whole**, in the same generated commit as the rules pages: a file per entry with the
-   name and heading the files had, and an index. While the store holds no entry the folder is left alone, so a
-   store not yet given the existing files never empties it.
+   name and heading the files had, and an index. Until George has imported the game's existing files, or begun the
+   log empty where the game has none, the folder is left alone, so a store not yet given the existing files never
+   empties it.
 4. **The existing files are brought in once** by George with `board balance import`, each as written.
+5. **Changes that come from no pull request go alone**: George's entries and rules, and those published since the
+   last batch, reach main in a batch of their own before any batch of pull requests, so a failure they cause is never
+   blamed on a pull request. While they fail alone, no batch of pull requests is built.
 
 ## Consequences
 

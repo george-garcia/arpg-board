@@ -44,18 +44,20 @@ def add(store: Store, title: str, body: str, slug: str, task_id: str | None = No
     if task_id: tasks.get(store, task_id)
     with store.change("balance.add", task_id=task_id) as (cur, d):
         eid = store.new_id(cur, "b", "balance_entries"); code = _code(cur, task_id, eid)
-        cur.execute("INSERT INTO balance_entries (id, code, slug, title, entry_date, body, task_id, created_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-                    (eid, code, slug, title.strip(), on or now().date(), body.strip() + "\n", task_id, now()))
+        cur.execute("INSERT INTO balance_entries (id, code, slug, title, entry_date, body, task_id, created_at, published_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    (eid, code, slug, title.strip(), on or now().date(), body.strip() + "\n", task_id, now(), None if task_id else now()))
         d.update(entry=eid, code=code)
     return code
 
 
 def rewrite(store: Store, code: str, title: str | None = None, body: str | None = None, by_task: str | None = None) -> None:
-    """Change an entry's title or body. A session changes only its own task's entries, and only before its task lands."""
+    """Change an entry's title or body. A session changes only the entries of the branch it works on, its task's and
+    those of the review fixes on it, and only until they are published."""
     e = get(store, code)
     if by_task is not None:
-        if e["task_id"] != by_task: raise Refused("%s belongs to %s; a session rewrites only its own task's entries" % (e["code"], e["task_id"] or "George"))
-        if tasks.get(store, by_task)["status"] == "closed": raise Refused("%s has landed; its entry is history now. Add a new one" % by_task)
+        if not e["task_id"] or _branch(store, e["task_id"]) != _branch(store, by_task):
+            raise Refused("%s belongs to %s; a session rewrites only the entries of its own task and of the review fixes on its branch" % (e["code"], e["task_id"] or "George"))
+        if e["published_at"]: raise Refused("%s has landed; its entry is history now. Add a new one" % e["task_id"])
     if title is not None:
         tasks._text("the entry's title (--title)", title)
         if "\n" in title.strip(): raise Refused("an entry's title is one line")
@@ -66,13 +68,67 @@ def rewrite(store: Store, code: str, title: str | None = None, body: str | None 
                     (title.strip() if title is not None else None, body.strip() + "\n" if body is not None else None, e["id"]))
 
 
+def _branch(store: Store, task_id: str) -> str:
+    """The task whose branch this one works on: its own, or for a review's fix the task that was reviewed."""
+    t = tasks.get(store, task_id)
+    while t["origin"] == "review" and t["parent_id"]: t = tasks.get(store, t["parent_id"])
+    return t["id"]
+
+
+def _went_in(sql_tasks: str) -> str:
+    """The review fixes, of the tasks sql_tasks selects, whose work was not left out of a merge: one closed as not
+    done, or as not known to be done, has nothing in the game for its entries to describe."""
+    from board import landing
+    return ("SELECT id FROM tasks WHERE origin = 'review' AND parent_id IN (%s) AND NOT (status = 'closed' AND "
+            "(COALESCE(outcome, '') LIKE '%s%%%%' OR COALESCE(outcome, '') LIKE '%s%%%%'))" % (sql_tasks, landing.NOT_DONE, landing.UNKNOWN))
+
+
+def with_fixes(store: Store, task_ids: list[str]) -> list[str]:
+    """These tasks and the review fixes on their branches whose work their branches hold: whose entries a batch of
+    them writes."""
+    if not task_ids: return []
+    marks = ", ".join(["%s"] * len(task_ids))
+    return list(task_ids) + [r["id"] for r in store.all(_went_in(marks), *task_ids)]
+
+
+def landed(cur, task_id: str) -> None:
+    """Inside a landing's change, once its fixes are closed: the entries of a task whose pull request merged, and of
+    the review fixes whose work the merge took, are published."""
+    cur.execute(_went_in("%s"), (task_id,))
+    ids = [task_id] + [r["id"] for r in cur.fetchall()]
+    cur.execute("UPDATE balance_entries SET published_at = %%s WHERE published_at IS NULL AND task_id IN (%s)" % ", ".join(["%s"] * len(ids)), (now(), *ids))
+
+
+def closed_alone(cur, task_id: str) -> None:
+    """Inside the change that closes a task with nothing to merge: its entries are published. A review fix's wait for
+    the landing of the branch it fixes, and a task with a pull request for its merge."""
+    cur.execute("SELECT origin, pull_request, status FROM tasks WHERE id = %s", (task_id,))
+    t = cur.fetchone()
+    if t and t["status"] == "closed" and t["origin"] != "review" and t["pull_request"] is None:
+        cur.execute("UPDATE balance_entries SET published_at = %s WHERE published_at IS NULL AND task_id = %s", (now(), task_id))
+
+
 def entries(store: Store, extra: list[str] | None = None) -> list[dict]:
-    """The entries the game's main is to hold: George's own, those of tasks closed, and those of the tasks in extra (a
-    batch's own). Newest first."""
+    """The entries the game's main is to hold: those published (George's own, and those of work that reached main), and
+    those of the tasks in extra (a batch's own, with their fixes). Newest first."""
     extra = list(extra or [])
-    rows = store.all("SELECT e.*, t.status AS task_status FROM balance_entries e LEFT JOIN tasks t ON t.id = e.task_id "
-                     "ORDER BY e.entry_date DESC, e.created_at DESC, e.code")
-    return [e for e in rows if not e["task_id"] or e["task_status"] == "closed" or e["task_id"] in extra]
+    rows = store.all("SELECT * FROM balance_entries ORDER BY entry_date DESC, created_at DESC, code")
+    return [e for e in rows if e["published_at"] or e["task_id"] in extra]
+
+
+def begun(store: Store) -> bool:
+    """Whether the board writes the game's Docs/BalanceLog/: once George has imported the game's own entries, or begun
+    the log empty where the game has none."""
+    return bool(store.one("SELECT 1 AS x FROM events WHERE kind IN ('balance.import', 'balance.begin') LIMIT 1"))
+
+
+def begin(store: Store, game: str) -> None:
+    """Begin the log empty, for a game whose main (the checkout game) holds no entry of its own to import."""
+    folder = os.path.join(game, FOLDER)
+    there = sorted(f for f in os.listdir(folder) if f.startswith("BL-") and f.endswith(".md")) if os.path.isdir(folder) else []
+    if there: raise Refused("the game's %s holds %d entries (%s, ...): import them with board balance import --folder %s" % (FOLDER, len(there), there[0], folder))
+    if begun(store): raise Refused("the board writes the balance log already")
+    with store.change("balance.begin", folder=folder): pass
 
 
 def name(e: dict) -> str:
@@ -88,10 +144,10 @@ def text(e: dict) -> str:
 
 
 def files(store: Store, extra: list[str] | None = None) -> dict[str, str] | None:
-    """Every file of Docs/BalanceLog/: one per entry and an index. None while the store holds no entry, so a store not
+    """Every file of Docs/BalanceLog/: one per entry and an index. None until the log is begun (begun), so a store not
     yet given the folder's own entries never empties it."""
+    if not begun(store): return None
     es = entries(store, extra)
-    if not store.one("SELECT 1 AS x FROM balance_entries"): return None
     out = {FOLDER + name(e): text(e) for e in es}
     index = [HEADER, "", "# The balance log", "",
              "One entry for each change to a balance number or to a maths page (`Docs/CombatMaths.md`, `Docs/ItemMaths.md`, "
@@ -118,6 +174,6 @@ def load_folder(store: Store, folder: str) -> list[str]:
     with store.change("balance.import", folder=folder, entries=len(found)) as (cur, d):
         for code, slug, title, on, body in found:
             eid = store.new_id(cur, "b", "balance_entries")
-            cur.execute("INSERT INTO balance_entries (id, code, slug, title, entry_date, body, task_id, created_at) VALUES (%s, %s, %s, %s, %s, %s, NULL, %s)",
-                        (eid, code, slug, title, on, body.strip() + "\n", now()))
+            cur.execute("INSERT INTO balance_entries (id, code, slug, title, entry_date, body, task_id, created_at, published_at) VALUES (%s, %s, %s, %s, %s, %s, NULL, %s, %s)",
+                        (eid, code, slug, title, on, body.strip() + "\n", now(), now()))
     return [c for c, *_ in found]
