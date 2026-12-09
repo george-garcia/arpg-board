@@ -32,6 +32,7 @@ def preflight(store: Store, task_id: str, by: str = "george", queueing: bool = F
     why = board.not_ready(task["id"], areas=not queueing)
     if why: raise Refused("%s can't start: %s" % (task["id"], "; ".join(why)))
     if not queueing and (why := usage.held(store)): raise Refused("%s can't start: %s" % (task["id"], why))
+    if not queueing and (first := _goes_first(store)): raise Refused("%s can't start: %s" % (task["id"], first))
     if not queueing: _within_wip(wip_limit(store), board, task)
     if records.setting(store, "sandbox") == "on" and session.sandbox_missing():
         raise Refused("the sandbox is on in settings and %s is not installed. Install it, or run: board settings sandbox off"
@@ -41,6 +42,13 @@ def preflight(store: Store, task_id: str, by: str = "george", queueing: bool = F
         raise Refused("nobody can work %s yet: its owner is %s, which has no agent that can run (on the roster it is '%s')"
                       % (task["id"], task["owner"], roles[task["owner"]]["status"]))
     return board, task, name, roles[name]
+
+
+def _goes_first(store, run_id: str = "") -> str | None:
+    """After a reset, while the one session that goes first runs: why no other starts. Else None."""
+    if not usage.state(store)["trial"]: return None
+    r = store.one("SELECT task_id FROM runs WHERE kind = 'work' AND ended_at IS NULL AND id <> %s LIMIT 1", run_id)
+    return "the usage window has reset and one session goes first: %s's, which runs now" % r["task_id"] if r else None
 
 
 def _within_wip(limit: int, board, task: dict) -> None:
@@ -105,7 +113,7 @@ def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder
         folder, reads, role.get("commands", ()), git_folder, records.setting(store, "sandbox_sockets") == "open"), indent=1))
     run = {"id": run_id, "task": task["id"], "role": role_name, "folder": folder, "branch": branch, "dir": d, "by": by,
            "session": back["session"] if back else run_id, "resumed": bool(back),
-           "convo_from": os.path.getsize(session.transcript(folder, back["session"])) if back else 0,     # what the earlier runs wrote
+           "queued": queued, "convo_from": os.path.getsize(session.transcript(folder, back["session"])) if back else 0,     # what the earlier runs wrote
            "warn": int(records.setting(store, "context_warn")), "stop": int(records.setting(store, "context_stop")),
            "helper_cap": int(records.setting(store, "helper_sessions")), "sandbox": git_folder is not None,
            "command": session.command(run_id, d, records.setting(store, "model." + role_name), records.setting(store, "effort." + role_name),
@@ -129,6 +137,7 @@ def _claim(store: Store, task: dict, run: dict, role_name: str, folder: str, bra
         why = now_board.not_ready(task["id"])      # flagged, asked about or made to wait while its workspace was made: it does not start
         if why: raise Refused("%s can't start: %s" % (task["id"], "; ".join(why)))
         if (why := usage.held(_Reading(cur))): raise Refused("%s can't start: %s, since its workspace began to be made" % (task["id"], why))
+        if (why := _goes_first(_Reading(cur), run_id)): raise Refused("%s can't start: %s" % (task["id"], why))
         if by == "autopilot" and task["origin"] != "review":      # switched off while the workspace was made: it starts nothing
             why = autopilot_stopped(_Reading(cur))         # switched off, or the day's cap reached, meanwhile
             if why: raise Refused("autopilot may not start %s: %s while its workspace was made" % (task["id"], why))
@@ -245,7 +254,8 @@ def _refused(store: Store, run: dict, seen: dict) -> bool:
     if info is None and r.get("api_error") == "usage_limit_reached": info = {}      # a bare 429 is a throttle, not the plan's limit
     if info is None and (not r or r.get("is_error")): info = session.refusal(run["folder"], run.get("session") or run["id"], run.get("convo_from", 0))
     if info is None: return False
-    usage.record(store, usage.reading(info, refused=True), run["task"], run["id"])
+    try: usage.record(store, usage.reading(info, refused=True), run["task"], run["id"])
+    except Exception: pass                         # the store out of reach: still paused for usage, and the next reading is kept
     return True
 
 
@@ -299,9 +309,11 @@ def finish(store: Store, run: dict, seen: dict) -> dict:
     _end(store, run["id"], task["id"], out["ended"], seen["peak"], cost, sets, was, commit=out.get("commit"))
     now_t = store.one("SELECT status, owner, kept_out, queued_at FROM tasks WHERE id = %s", task["id"])
     if out["ended"] == "usage" and now_t["status"] == "open" and now_t["owner"] != "george" and not now_t["kept_out"] and now_t["queued_at"] is None:
-        with store.change("queue.add", task["id"], by=run["by"], usage=True) as (cur, _):     # back in the queue from when it started, as whoever started it
-            cur.execute("UPDATE tasks SET queued_at = (SELECT started_at FROM runs WHERE id = %s), queued_by = %s WHERE id = %s AND queued_at IS NULL AND NOT kept_out",
-                        (run["id"], run["by"], task["id"]))
+        place = store.one("SELECT MIN(started_at) AS t FROM runs WHERE session = %s OR id = %s", run["session"], run["session"])["t"]   # when its session started
+        if run.get("queued"): place = min(place, datetime.datetime.fromisoformat(str(run["queued"])))     # or its place in the queue before, if earlier
+        with store.change("queue.add", task["id"], by=run["by"], usage=True) as (cur, _):     # back in the queue at that place, as whoever started it
+            cur.execute("UPDATE tasks SET queued_at = %s, queued_by = %s WHERE id = %s AND queued_at IS NULL AND NOT kept_out",
+                        (place, run["by"], task["id"]))
     if sets.get("status") == "review" or (task["origin"] == "review" and sets.get("status") == "closed"):
         out["review"] = workspace.branch_task(tasks.Board(store), task["id"])["id"]       # pushed work, or a fix round ended: review it
     return out

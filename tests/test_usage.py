@@ -29,6 +29,13 @@ class UsageCase(RunnerCase):
         """A reading well under the stop, as a session after the reset would bring."""
         usage.record(self.store, usage.reading(info(0.1)))
 
+    def background(self, t):
+        self.steps([{"context": 1000}, {"sleep": 60}])
+        p = subprocess.Popen([sys.executable, "-m", "board.cli", "start", t, "--here"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(p.wait); self.addCleanup(p.kill)
+        wait_for(lambda: (locks.holder(locks.task(t)) or {}).get("what") == "running")
+        return p
+
     def ended(self, out):
         return self.store.one("SELECT ended_as FROM runs WHERE id = %s", out["run"])["ended_as"]
 
@@ -89,13 +96,6 @@ class TheUsageStop(UsageCase):
 
 
 class WhileItHolds(UsageCase):
-    def background(self, t):
-        self.steps([{"context": 1000}, {"sleep": 60}])
-        p = subprocess.Popen([sys.executable, "-m", "board.cli", "start", t, "--here"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        self.addCleanup(p.wait); self.addCleanup(p.kill)
-        wait_for(lambda: (locks.holder(locks.task(t)) or {}).get("what") == "running")
-        return p
-
     def test_nothing_starts_and_start_says_why_it_waits(self):
         """spec: runner 9.3"""
         usage.record(self.store, usage.reading(info(0.995)))
@@ -376,3 +376,40 @@ class ItsThirdReview(UsageCase):
         self.assertTrue(usage.state(self.store)["trial"])
         usage.record(self.store, usage.reading(week))                           # the trial session's reading: the week as it was
         s = usage.state(self.store); self.assertEqual((s["stopped"], s["trial"]), (None, False))
+
+    def test_a_start_told_of_the_stop_before_claude_starts_keeps_its_earlier_place_in_the_queue(self):
+        """spec: runner 9.4"""
+        from unittest import mock
+        t = self.task(); tasks.enqueue(self.store, t)
+        with self.store.change("test.place", t) as (cur, _): cur.execute("UPDATE tasks SET queued_at = queued_at - INTERVAL 5 HOUR WHERE id = %s", (t,))
+        place = self.row(t)["queued_at"]
+        real = runner.open_run
+        def claimed(*a, **kw):
+            run = real(*a, **kw); usage.record(self.store, usage.reading(info(0.995))); return run
+        self.steps([{"sh": DONE}])
+        with mock.patch.object(runner, "open_run", claimed): out = runner.start(self.store, t, queued=str(place))
+        self.assertEqual(out["ended"], "usage"); self.assertEqual(self.row(t)["queued_at"], place)
+
+    def test_a_store_out_of_reach_when_a_refused_session_ends_still_pauses_it_for_usage(self):
+        """spec: runner 9.4"""
+        from unittest import mock
+        t = self.task()
+        with mock.patch.object(usage, "record", side_effect=RuntimeError("the store is restarting")):
+            out = self.run_task(t, [{"context": 1000}, {"refused": info(1.0, status="rejected")}, {"exit": 1}])
+        self.assertEqual((out["ended"], self.row(t)["flag"]), ("usage", None))
+
+    def test_after_the_reset_start_here_waits_for_the_session_that_goes_first(self):
+        """spec: runner 9.6"""
+        then = time.time() - 7200
+        usage.record(self.store, usage.reading(info(0.99, int(then + 3600)), at=then))
+        a, b = self.task("First"), self.task("Second")
+        records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "4")
+        self.background(a)
+        code, _, err = self.run_("start", b, "--here")
+        self.assertEqual(code, 1); self.assertIn("one session goes first: %s's, which runs now" % a, err)
+
+    def test_a_window_over_the_stop_naming_no_reset_holds_an_hour(self):
+        """spec: runner 9.2"""
+        usage.record(self.store, usage.reading({"status": "allowed", "unifiedWindows": {"seven_day": {"utilization": 1.0}}}))
+        s = usage.state(self.store)
+        self.assertIn("the seven_day window is at 100%", s["stopped"]); self.assertGreater(s["until"], time.time() + 3000)

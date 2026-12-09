@@ -184,7 +184,8 @@ task is decided by the runner, after the session has exited.
   the page show it, with the `usage_stop` setting.
 - 9.2 The usage stop holds while the latest reading has a window at or over `usage_stop` percent, or says the plan
   refused, until two minutes after that window resets; a refusal that names no reset holds until the reset of the
-  window nearest its limit, or for an hour after it was read when no window's reset is ahead. A refusal is read from the stream (a rejected reading, or a usage-limit error), from the session's result
+  window nearest its limit, or for an hour after it was read when no window's reset is ahead; a window at or over the
+  stop that names no reset holds for an hour after it was read. A refusal is read from the stream (a rejected reading, or a usage-limit error), from the session's result
   (`api_error` usage_limit_reached), and, when the session ended with neither, from what its own last turn wrote at
   the end of its conversation (a resumed session's earlier runs wrote none of it); a refusal that names no window keeps the windows last read. Every refusal is kept,
   even one that says the same as the last. A 429 alone is a throttle
@@ -197,14 +198,16 @@ task is decided by the runner, after the session has exited.
   stream carries a reading or every 30 seconds while it has output, stops every running session, so lowering
   `usage_stop` in Settings stops what runs.
 - 9.4 A session stopped by the usage stop, or refused by the plan, ends as usage. Its task is open and not flagged,
-  keeps its place in flight, is in the queue from the time its session started, as whoever started it, unless George
+  keeps its place in flight, is in the queue from the time its session started, or from its place in the queue
+  before its start if that is earlier, as whoever started it, unless George
   took it out of the queue, and shows as Paused for usage. A session that declared done, split or ask before it ended ends as it declared; one George
   stopped ends as stopped.
 - 9.5 A task whose last session ended as usage resumes that same session when it starts again, whether from the
   queue, the page's Resume button or `board start`: Claude Code is given `--resume` with that session and the same
   settings, and the first message RESUMED. The run's cost is what the resumed session added. When Claude Code no
   longer has the session's conversation, a fresh session starts in the same workspace.
-- 9.6 Once the window has reset, one session starts before any other; the rest start once a reading newer than the
+- 9.6 Once the window has reset, one session starts before any other, and `board start --here` is refused, saying
+  why, while it runs; the rest start once a reading newer than the
   reset shows usage under the stop. A window last read before its reset holds nothing once a newer reading has come.
   The first reading after the reset is kept even when it says the same as the last one kept.
 - 9.7 While the usage stop holds, the page's Needs you says so, with when it ends, and, unless the plan refused,

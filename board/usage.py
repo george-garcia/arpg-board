@@ -91,8 +91,10 @@ def _hits(r: dict, stop: float | None) -> list[tuple[str, float]]:
         resets = r.get("resets") if (r.get("resets") or 0) > r["at"] else (nearest["resets"] if nearest else None)
         hits.append(("the plan refused: a usage limit is reached", resets + MARGIN if resets else r["at"] + UNKNOWN_WAIT))
     for name, w in r["windows"].items():
-        if stop is not None and w["used"] is not None and w["used"] >= stop and w["resets"] and w["resets"] > w.get("at", r["at"]):
-            hits.append(("the %s window is at %d%%, at or over the usage stop of %d%%" % (name, round(w["used"] * 100), round(stop * 100)), w["resets"] + MARGIN))
+        if stop is None or w["used"] is None or w["used"] < stop: continue
+        why = "the %s window is at %d%%, at or over the usage stop of %d%%" % (name, round(w["used"] * 100), round(stop * 100)); seen = w.get("at", r["at"])
+        if w["resets"] and w["resets"] > seen: hits.append((why, w["resets"] + MARGIN))
+        elif not w["resets"]: hits.append((why, seen + UNKNOWN_WAIT))       # naming no reset: an hour after it was read
     return hits
 
 
