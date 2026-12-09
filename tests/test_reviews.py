@@ -477,10 +477,11 @@ class Answers(ReviewCase):
 
 class Loops(ReviewCase):
     def test_a_fix_task_starts_on_its_own_while_a_seat_is_free_and_the_follow_up_of_a_merge_does_not(self):
-        """spec: reviews 2.10"""
+        """spec: reviews 2.10; spec: runner 1.6"""
         os.environ["BOARD_STARTS"] = "inline"
         try:
             t = self.pushed(by="autopilot")
+            tasks.set_orders(self.store, t, "off")                                         # a fix starts with the tree switched off: runner 1.6
             self.answers({"summary": "s", "findings": [finding("P2", "An edge case")], "earlier": []})
             seats = [locks.take(locks.seat(n), task="t-zzzz") for n in (1, 2, 3)]          # every seat taken: it waits
             try: fix = reviews.review(self.store, t)["fix_task"]; self.assertEqual(runner.started(runner.dispatch(self.store)), [])
