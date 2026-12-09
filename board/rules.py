@@ -53,6 +53,39 @@ def _check(store: Store, area, text, why, decision_id, code, applies_to, replace
         if old["status"] != "in force": raise Refused("%s is %s: only a rule in force can be replaced" % (replaces, old["status"]))
 
 
+def _held(store: Store, enforced: str | None, code: str | None, folder: str, where: str) -> None:
+    """A rule enforced by a test is refused unless the test holds it already: it has a code, a test file in the
+    checkout of the game it will be held in defines the test, and that file names the rule. Then the rules pages the
+    batch writes never name a test the game lacks, which would fail every pull request's CI (Docs/Prose.md 2.6)."""
+    kind, name = _enforced(enforced)
+    if kind != "test": return
+    if not code: raise Refused("a rule enforced by a test has a code (--code), which the test's file names as rule: <code>")
+    from board import rulecheck
+    names, marks = rulecheck.scan(folder)
+    if name not in names:
+        raise Refused("no test file in %s defines the test %s: write it first, with rule: %s in its file, then give the rule" % (where, name, code))
+    if not names[name] & set(marks.get(code, [])):
+        raise Refused("%s defines %s but doesn't name the rule: put rule: %s in it first, then give the rule" % (", ".join(sorted(names[name])), name, code))
+
+
+def _unnamed(store: Store, refs: list[str]) -> None:
+    """A rule is not retired, nor replaced under another code, while a test on the game's main still names it: the
+    marker would name a rule not in force, which fails the game's batches (Docs/Prose.md 2.6)."""
+    from board import rulecheck, workspace
+    _, marks = rulecheck.scan(workspace.game_main(store))
+    for ref in refs:
+        if ref in marks:
+            raise Refused("a test on the game's main still names rule %s (%s): take rule: %s out of it first, and retire the rule "
+                          "once that has landed" % (ref, ", ".join(sorted(set(marks[ref]))[:3]), ref))
+
+
+def _replaced(store: Store, code: str | None, replaces: str | None) -> list[str]:
+    """How tests name the rules this one retires as it comes into force, where that is not its own code."""
+    from board import export
+    old = [get(store, replaces)] if replaces else []
+    return [export.ref(r) for r in old if export.ref(r) != code]
+
+
 def _insert(store: Store, cur, *, area, text, why, decision_id, code, section, enforced, applies_to, status, task_id, replaces) -> str:
     kind, name = _enforced(enforced)
     rid = store.new_id(cur, "r", "rules")
@@ -73,8 +106,13 @@ def _into_force(store: Store, cur, rule: dict) -> None:
 
 def add(store: Store, text: str, area: str = DIRECTION, why: str | None = None, decision_id: str | None = None, code: str | None = None,
         section: str | None = None, enforced: str | None = None, applies_to: str = "all", replaces: str | None = None, task_id: str | None = None) -> str:
-    """Put a rule in force, at once: George's, or a session's in its own role's areas (task_id names that task)."""
+    """Put a rule in force, at once: George's, or a session's in its own role's areas (task_id names that task). In
+    force at once, so a test that enforces it must already hold it on the game's main."""
     _check(store, area, text, why, decision_id, code, applies_to, replaces)
+    if _enforced(enforced)[0] == "test":
+        from board import workspace
+        _held(store, enforced, code, workspace.game_main(store), "the game's main")
+    if _replaced(store, code, replaces): _unnamed(store, _replaced(store, code, replaces))
     with store.change("rule.add", task_id, area=area, code=code) as (cur, d):
         rid = _insert(store, cur, area=area, text=text, why=why, decision_id=decision_id, code=code, section=section, enforced=enforced,
                       applies_to=applies_to, status="proposed", task_id=task_id, replaces=replaces)
@@ -89,6 +127,10 @@ def propose(store: Store, task_id: str, text: str, area: str, why: str | None = 
     t = tasks.get(store, task_id)
     if t["status"] == "closed": raise Refused("%s is closed: a proposal belongs to a task still being worked" % t["id"])
     _check(store, area, text, why, None, code, applies_to, replaces)
+    if _enforced(enforced)[0] == "test":              # it lands with the task's pull request: its test is in the task's work
+        from board import workspace
+        folder = tasks._session_folder(store, t["id"])
+        _held(store, enforced, code, folder or workspace.game_main(store), "this session's workspace" if folder else "the game's main")
     with store.change("rule.propose", t["id"], area=area, code=code, replaces=replaces) as (cur, d):
         d["rule"] = _insert(store, cur, area=area, text=text, why=why, decision_id=None, code=code, section=section, enforced=enforced,
                             applies_to=applies_to, status="proposed", task_id=t["id"], replaces=replaces)
@@ -131,6 +173,8 @@ def dropped(store: Store, cur, task_ids: list[str]) -> None:
 def retire(store: Store, rule_id: str, task_id: str | None = None) -> None:
     r = get(store, rule_id)
     if r["status"] != "in force": raise Refused("%s is %s: only a rule in force can be retired" % (r["id"], r["status"]))
+    from board import export
+    _unnamed(store, [export.ref(r)])
     with store.change("rule.retire", task_id, rule=r["id"]) as (cur, d):
         cur.execute("UPDATE rules SET status = 'retired', retired_at = %s WHERE id = %s", (now(), r["id"]))
 

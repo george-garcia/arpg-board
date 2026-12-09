@@ -50,3 +50,7 @@ The words "must", "must not" and "may" are normative in this page.
 
 - 6.1 `board rules --check` fails a rule in force whose named test doesn't exist, a test whose own file doesn't
   name its rule (a marker elsewhere doesn't count), and a test that names a rule not in force.
+- 6.2 A rule enforced by a test has a code, and is refused unless a test file defines the test and names the rule: in
+  the board's copy of the game at main for a rule put in force at once, and in the session's own workspace for a
+  session's proposal, which lands with its task. A rule is not retired, nor replaced by one under another code, while
+  a test on the game's main names it.
