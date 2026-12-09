@@ -22,6 +22,9 @@ task is decided by the runner, after the session has exited.
 - 1.3 A task that needs the Unity Editor or batch Unity is refused while another session holds it.
 - 1.4 A task must not have two sessions at once.
 - 1.5 Seats and locks are kernel file locks held by the runner. They are free the moment it ends, however it ends.
+- 1.6 Autopilot may start a task only when its standing orders, read up the tree and then from the page as store
+  4.2 says, are copy or design. Otherwise its start is refused and nothing is written. A task that fixes a review
+  is not held by this: it goes on with its task's review loop.
 
 ## 2. Workspaces
 
