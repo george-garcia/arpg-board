@@ -97,6 +97,49 @@ def tree(store: Store, page_id: str, finished: bool = False, unfold=()) -> dict:
             "roots": [_fold(r, shown, opened and r["all_done"]) for r in keep], "finished": {"trees": len(hidden), "tasks": sum(r["size"] for r in hidden)}}
 
 
+def _reveal(board, tid: str) -> list[str]:
+    """What must be unfolded for a task to be drawn: the parent whose fold holds it, or its page when its whole tree is
+    finished (page 3.7). Nothing when it is drawn as it is."""
+    done: dict[str, bool] = {}
+    def all_done(x: str) -> bool:
+        if x not in done: done[x] = board.tasks[x]["status"] == "closed" and all(all_done(c) for c in board.children.get(x, []))
+        return done[x]
+    chain = [tid]
+    while board.shown_under(board.tasks[chain[-1]]): chain.append(board.tasks[chain[-1]]["parent_id"])
+    chain.reverse()                                   # from its root down to it
+    for i, x in enumerate(chain):
+        if all_done(x): return [board.place_of(tid)[0]] if i == 0 else [chain[i - 1]]
+    return []
+
+
+SEARCH_SHOWN = 30
+def search(store: Store, q: str) -> dict:
+    """Every task on every page that the words find, finished work too (page 3.8): an id or a retired board's id first,
+    then a title holding the words as typed, then one holding every word, then one whose body does. Each says where it
+    sits and what must be unfolded to draw it."""
+    q = " ".join((q or "").split()).lower(); words = q.split()
+    if not q: return {"q": q, "hits": [], "total": 0}
+    board = tasks.Board(store); found = []
+    body = {r["id"]: (r["body"] or "").lower() for r in store.all("SELECT id, body FROM tasks")}
+    for tid, t in board.tasks.items():
+        ids = [tid.lower()] + ([t["source"].lower()] if t["source"] else [])
+        title = t["title"].lower(); near = " ".join([title, tid.lower(), (t["source"] or "").lower(), t["owner"].lower()])
+        if q in ids: tier = 0
+        elif any(i.startswith(q) for i in ids): tier = 1
+        elif q in title: tier = 2
+        elif all(w in near for w in words): tier = 3
+        elif all(w in near or w in body.get(tid, "") for w in words): tier = 4
+        else: continue
+        found.append((tier, t["status"] == "closed", title, tid))
+    found.sort()
+    hits = []
+    for _, _, _, tid in found[:SEARCH_SHOWN]:
+        t = board.tasks[tid]; page_id, _ = board.place_of(tid); stage = board.stage_of(tid)
+        hits.append({"id": tid, "title": t["title"], "owner": t["owner"], "source": t["source"], "stage": stage, "kind": kind(stage, t["flag"]),
+                     "page": {"id": page_id, "title": board.pages[page_id]["title"]}, "reveal": _reveal(board, tid)})
+    return {"q": q, "hits": hits, "total": len(found)}
+
+
 def task(store: Store, tid: str) -> dict:
     t = tasks.get(store, tid); board = tasks.Board(store); tid = t["id"]
     page, under = board.place_of(tid); stage = board.stage_of(tid)
@@ -251,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path in ("/", "/index.html"):
             with open(HTML, "rb") as f: return self._send(200, f.read(), "text/html")
         routes = {"/api/pages": lambda s: pages(s), "/api/tree": lambda s: tree(s, q.get("page", ""), q.get("finished") == "1", [x for x in q.get("unfold", "").split(",") if x]), "/api/task": lambda s: task(s, q.get("id", "")),
-                  "/api/needs": lambda s: needs_you(s), "/api/status": lambda s: status(s), "/api/costs": lambda s: costs(s),
+                  "/api/needs": lambda s: needs_you(s), "/api/search": lambda s: search(s, q.get("q", "")), "/api/status": lambda s: status(s), "/api/costs": lambda s: costs(s),
                   "/api/settings": lambda s: settings(s), "/api/roster": lambda s: roster_info(),
                   "/api/log": lambda s: log(s, q.get("run", ""), int(q.get("offset", "0") or 0)),
                   "/api/before": lambda s: tasks.before(s, q.get("id", "")) or {},

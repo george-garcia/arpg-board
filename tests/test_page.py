@@ -152,6 +152,29 @@ class Showing(PageCase):
         self.assertEqual(sorted(r["code"] for r in self.call("GET", "/api/rules?area=lighting")[1]["rules"]), ["LT02", "LT30"])
         self.assertIn("in force", [h["status"] for h in self.call("GET", "/api/rule?id=" + p)[1]["history"]])
 
+    def test_a_search_finds_a_task_on_any_page_finished_work_too(self):
+        """spec: page 3.8"""
+        new = lambda title, parent, body="Body.": tasks.new(self.store, title, body, "qa", parent=parent)
+        root = self.task("Monsters D3b"); page_id = tasks.get(self.store, root)["page_id"]
+        folded = new("Light the crypt walls", root); under = new("Crypt torch rows", folded)
+        new("Still open", root, "The crypt needs a second pass on its fog.")
+        other = tasks.new_page(self.store, "Engine clean-up"); moved = new("Walk grid for the crypt", root); tasks.move(self.store, moved, other)
+        lone = tasks.new(self.store, "A finished crypt tree", "Body.", "qa", page=page_id); leaf = new("Its leaf", lone)
+        for t in (under, folded, leaf, lone): tasks.done(self.store, t, "In.")
+        find = lambda q: self.call("GET", "/api/search?q=" + q)[1]
+        hits = lambda q: {h["id"]: h for h in find(q)["hits"]}
+        d = find(folded); self.assertEqual(d["hits"][0]["id"], folded)                        # its id first
+        self.assertEqual(find(folded.upper())["hits"][0]["id"], folded)
+        h = hits("crypt")
+        self.assertEqual(set(h), {folded, under, moved, lone} | {x for x in h if tasks.get(self.store, x)["title"] == "Still open"})
+        self.assertEqual(h[moved]["page"]["id"], other); self.assertEqual(h[folded]["page"]["id"], page_id)
+        self.assertEqual((h[moved]["reveal"], h[folded]["reveal"], h[under]["reveal"], h[lone]["reveal"]), ([], [root], [root], [page_id]))
+        self.assertEqual((h[folded]["stage"], h[folded]["kind"]), ("Done", "done"))
+        self.assertEqual(list(hits("crypt%20torch")), [under])                                  # every word, in any order
+        self.assertEqual(hits("fog%20pass")[next(iter(hits("fog")))]["title"], "Still open")   # the words of its body
+        self.assertEqual(find("nothing%20like%20it"), {"q": "nothing like it", "hits": [], "total": 0})
+        self.assertEqual(find("")["hits"], [])
+
     def test_settings_show_every_setting_and_each_roles_model(self):
         """spec: page 3.5"""
         d = self.call("GET", "/api/settings")[1]
@@ -279,6 +302,51 @@ class InTheBrowser(PageCase):
         needs = tab.locator(card + " .needs"); self.assertEqual(needs.inner_text(), "needs editor, batch-unity, packages")
         self.assertLessEqual(tab.eval_on_selector(card + " .needs", "e => e.scrollWidth - e.clientWidth"), 0)
         self.assertTrue(self.inside(tab, card + " .needs", tab.locator(card).bounding_box()))
+
+    def test_a_search_goes_to_the_task_on_its_page_and_shows_it(self):
+        """spec: page 3.8"""
+        here = self.task("Monsters D3b"); page_id = tasks.get(self.store, here)["page_id"]
+        other = tasks.new_page(self.store, "Engine clean-up"); top = tasks.new(self.store, "Engine work", "Body.", "qa", page=other)
+        tasks.new(self.store, "Still open", "Body.", "qa", parent=top)
+        wide = [tasks.new(self.store, "Wide %d" % i, "Body.", "qa", page=other) for i in range(12)]
+        for t in wide: tasks.new(self.store, "Under " + t, "Body.", "qa", parent=t)
+        found = tasks.new(self.store, "Bake the crypt navmesh", "Body.", "qa", parent=wide[-1]); tasks.done(self.store, found, "In.")
+        tab = self.open(page_id, width=1400)
+        tab.keyboard.press("/"); self.assertEqual(tab.evaluate("document.activeElement.id"), "search")
+        tab.keyboard.type("crypt navmesh"); tab.wait_for_selector('#results [data-hit="0"]')
+        self.assertIn("Engine clean-up", tab.inner_text("#results"))
+        tab.keyboard.press("Enter"); tab.wait_for_selector("#drawer.open h1")
+        self.assertEqual(tab.inner_text("#drawer h1"), "Bake the crypt navmesh")
+        self.assertIn("page:" + other, tab.evaluate("decodeURIComponent(location.hash)"))
+        card = '[data-row="%s"]' % found; tab.wait_for_selector(card)                        # its fold was opened
+        view = tab.locator("#canvas").bounding_box(); drawer = tab.locator("#drawer").bounding_box()
+        view = dict(view, width=drawer["x"] - view["x"])                                     # in the part the drawer leaves
+        self.assertTrue(self.inside(tab, card, view))
+        self.assertGreaterEqual(tab.evaluate("state.cams[state.arg].s"), 1)
+        tab.keyboard.press("Control+k"); tab.keyboard.type("nothing like it"); tab.wait_for_selector("#results .say")
+        self.assertIn("No task matches", tab.inner_text("#results"))
+
+    def test_the_filter_brings_its_matches_into_view_and_says_when_none_does(self):
+        """spec: page 3.9"""
+        root = self.task("A wide root"); page_id = tasks.get(self.store, root)["page_id"]
+        kids = [tasks.new(self.store, "Step %d" % i, "Body.", "qa", parent=root) for i in range(30)]
+        with self.store.change("test.order") as (cur, _):                                     # drawn in the order they were made
+            for i, k in enumerate(kids): cur.execute("UPDATE tasks SET created_at = TIMESTAMPADD(SECOND, %s, created_at) WHERE id = %s", (i, k))
+        far = tasks.new(self.store, "The far crypt", "Body.", "qa", parent=kids[-1]); near = tasks.new(self.store, "The near crypt", "Body.", "qa", parent=kids[0])
+        tab = self.open(page_id, width=1000); card = '[data-row="%s"]' % far
+        seen = lambda sel: self.inside(tab, sel, tab.locator("#canvas").bounding_box())         # the view as it is now: a move may scroll it
+        self.assertFalse(seen(card))
+        tab.fill("#filter", "far crypt"); tab.wait_for_timeout(600); self.assertEqual(tab.inner_text("#hits"), "1 match")
+        self.assertTrue(seen(card)); self.assertIn("hit", tab.get_attribute(card, "class"))
+        tab.fill("#filter", "crypt"); tab.wait_for_timeout(600)                              # too far apart to show both readable: the first
+        self.assertTrue(tab.inner_text("#hits").startswith("1 of 2")); self.assertTrue(seen('[data-row="%s"]' % near))
+        tab.press("#filter", "Enter"); self.assertTrue(tab.inner_text("#hits").startswith("2 of 2"))
+        self.assertIn(" at", tab.get_attribute(card, "class")); self.assertTrue(seen(card))
+        tab.press("#filter", "Enter"); self.assertTrue(tab.inner_text("#hits").startswith("1 of 2")); self.assertTrue(seen('[data-row="%s"]' % near))
+        tab.fill("#filter", "nothing like it"); tab.wait_for_selector("#hits.none")
+        self.assertIn("No task on this page matches", tab.inner_text("#hits"))
+        tab.click("[data-searchall]"); tab.wait_for_selector("#results .say")
+        self.assertEqual(tab.input_value("#search"), "nothing like it")
 
     def test_the_page_comes_back_after_a_failed_refresh(self):
         """spec: page 3.1"""
