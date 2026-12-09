@@ -43,6 +43,41 @@ def repo_of(store: Store, task: dict) -> str:
     return repo
 
 
+PRE_COMMIT = {"game": "Tools/ci/pre-commit", "board": "checks/pre-commit"}     # each repo's prose check at a commit
+PRE_COMMIT_MARK = "# Put here by the board."
+PRE_COMMIT_HOOK = """#!/bin/sh
+%s Every commit in this repo runs the prose check of the checkout being committed; CI runs it again.
+hook="$(git rev-parse --show-toplevel)/%s"
+if [ -x "$hook" ]; then exec "$hook"; fi
+echo "This branch is from before the prose check ran at each commit ($hook is missing); CI still checks it." >&2
+"""
+
+
+def pre_commit(repo: str, name: str) -> None:
+    """Make sure every commit in a repo runs its prose check first: a pre-commit hook in the repo's git folder, which
+    George's checkout and every workspace made from it share. The board writes and updates its own hook and never
+    overwrites anyone else's, nor one hidden by core.hooksPath: then it refuses, so the check is never quietly off."""
+    if _has_config(repo, "core.hooksPath"):
+        raise Refused("%s sets core.hooksPath, so the pre-commit hook that runs the prose check would not run; unset it "
+                      "(git config --unset core.hooksPath) or have the hooks there run %s" % (repo, PRE_COMMIT[name]))
+    hooks = os.path.join(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"), "hooks")
+    path, want = os.path.join(hooks, "pre-commit"), PRE_COMMIT_HOOK % (PRE_COMMIT_MARK, PRE_COMMIT[name])
+    try:
+        with open(path) as f: now = f.read()
+    except OSError: now = None
+    if now == want: return
+    if now is not None and PRE_COMMIT_MARK not in now:
+        raise Refused("%s already has a pre-commit hook of its own (%s), so the board can't put the prose check there; have "
+                      "it also run %s, or move it aside" % (repo, path, PRE_COMMIT[name]))
+    os.makedirs(hooks, exist_ok=True)
+    with open(path, "w") as f: f.write(want)
+    os.chmod(path, 0o755)
+
+
+def _has_config(repo: str, key: str) -> bool:
+    return subprocess.run(["git", "config", "--get", key], cwd=repo, capture_output=True).returncode == 0
+
+
 def game_main(store: Store) -> str:
     """The board's own copy of the game, at main as GitHub has it: what a task in the board's repo reads of the game,
     what the rule check reads, and where the board's prose hooks run the game's. It is made from the game's checkout
@@ -74,6 +109,7 @@ def game_main(store: Store) -> str:
 def prepare(store: Store, board, task: dict) -> tuple[str, str]:
     """Make, or find again, the folder and branch a task's session works in. Returns (folder, branch)."""
     repo = repo_of(store, task)
+    pre_commit(repo, task.get("repo") or "game")
     owner = branch_task(board, task["id"])
     branch = store.one("SELECT branch FROM tasks WHERE id = %s", owner["id"])["branch"] or "task/" + owner["id"]
     try:

@@ -59,6 +59,10 @@ task is decided by the runner, after the session has exited.
   reads the game there, the rule check checks it, and the board's prose hooks run the game's there. Every landing
   pass brings it up to main, holding its lock alone; a hook reading it shares the lock. George's own checkout is
   read for none of these and never moved. Tidy leaves the copy.
+- 2.9 Every commit in either repo runs that repo's prose check first, and git refuses the commit while it fails. The
+  board puts the pre-commit hook into the repo's git folder, which George's checkout and every workspace share, when
+  it makes a workspace. It never overwrites a hook that is not its own, and refuses to start while one is there or
+  while core.hooksPath would hide its hook. A session may not commit with the hook skipped.
 
 ## 3. The session
 

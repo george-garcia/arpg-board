@@ -617,6 +617,9 @@ class Landing(ReviewCase):
         for repo in ("game", "board"):
             self.assertEqual(landing.waits_for_george({"repo": repo}, [{"path": ".claude/hooks/prose.sh"}, {"path": ".claude/settings.json"}, {"path": "Docs/a.md"}]),
                              [".claude/hooks/prose.sh", ".claude/settings.json"])
+        changed = [{"path": p} for p in ("Tools/ci/check_prose.py", "Tools/ci/pre-commit", "Tools/ci/prose_lines.toml", "checks/prose_gate.py", "checks/pre-commit", "checks/lines.toml")]
+        self.assertEqual(landing.waits_for_george({"repo": "game"}, changed), ["Tools/ci/check_prose.py", "Tools/ci/pre-commit"])      # the check itself:
+        self.assertEqual(landing.waits_for_george({"repo": "board"}, changed), ["checks/prose_gate.py", "checks/pre-commit"])         # CI runs the branch's own
         other = self.reviewed("Change a page", by="autopilot", repo="board", file="c.txt")
         self.pr(other, files=[{"path": "Docs/a.md"}])
         did = landing.land(self.store)

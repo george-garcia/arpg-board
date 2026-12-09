@@ -11,9 +11,13 @@ from board import rules as rulebook
 from board.store import Refused, Store, now
 
 # Paths whose changes always wait for George's own merge, even on a task autopilot started (design document, Q6). In
-# both repos a session's hooks wait for him, and so do the settings that register them and say what it may not run.
-GEORGE_MERGES = {"game": ("ProjectSettings/", "Packages/", ".github/", ".claude/hooks/", ".claude/settings.json"),
-                 "board": ("board/hooks.py", "board/session.py", ".claude/hooks/", ".claude/settings.json", "service/", ".github/", "roster.toml")}
+# both repos a session's hooks wait for him, so do the settings that register them and say what it may not run, and
+# so does the prose check with what runs it at a commit: CI runs a pull request's own copy of the check, so a change
+# that weakened it would pass itself. The lists of lines the check holds are ordinary work, and stay off.
+GEORGE_MERGES = {"game": ("ProjectSettings/", "Packages/", ".github/", ".claude/hooks/", ".claude/settings.json",
+                          "Tools/ci/check_prose.py", "Tools/ci/pre-commit"),
+                 "board": ("board/hooks.py", "board/session.py", ".claude/hooks/", ".claude/settings.json", "service/", ".github/", "roster.toml",
+                           "checks/prose_gate.py", "checks/pre-commit")}
 PASSED = ("SUCCESS", "NEUTRAL", "SKIPPED")
 NOT_DONE = "Not done: "          # how the outcome of a fix closed by a merge before it was finished begins
 

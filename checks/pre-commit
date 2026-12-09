@@ -1,0 +1,10 @@
+#!/bin/sh
+# The board's pre-commit check: git refuses a commit while the prose gate fails. The repo's .git/hooks/pre-commit runs
+# this file in the checkout being committed; the board puts that line there when it makes a workspace. CI runs the
+# same gate on every pull request.
+cd "$(dirname "$0")/.." || exit 1
+if ! out=$(python3 checks/prose_gate.py 2>&1); then
+  echo "The prose gate fails, so git refuses this commit. Fix what it names, then commit again:" >&2
+  echo "$out" >&2
+  exit 1
+fi

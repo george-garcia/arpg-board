@@ -348,6 +348,29 @@ class Workspaces(RunnerCase):
             reader.release()
         self.assertEqual(workspace.tidy(self.store), ([], []))                        # tidy leaves it, and says nothing of it
 
+    def test_every_commit_runs_the_repos_prose_check_and_a_session_may_not_skip_it(self):
+        """spec: runner 2.9
+        line: workspace.py PRE_COMMIT_HOOK, PRE_COMMIT_MARK"""
+        os.makedirs(os.path.join(self.game, "Tools", "ci"))
+        check = os.path.join(self.game, "Tools", "ci", "pre-commit")
+        with open(check, "w") as f: f.write('#!/bin/sh\nif [ -f "$(git rev-parse --show-toplevel)/BROKEN" ]; then echo "the prose check fails" >&2; exit 1; fi\n')
+        os.chmod(check, 0o755)
+        sh(self.game, "git add -A && git commit -qm check && git push -q origin main")
+        t = self.task()
+        out = self.run_task(t, [{"sh": "touch BROKEN && git add -A && git commit -qm broken 2>&1; echo exit=$?"}, {"sh": "git log -1 --format=%s"}])
+        said = self.shell_log(out)
+        self.assertIn("the prose check fails", said[0]["out"]); self.assertIn("exit=1", said[0]["out"]); self.assertEqual(said[1]["out"].strip(), "check")
+        with open(os.path.join(self.game, ".git", "hooks", "pre-commit")) as f: hook = f.read()                # shared by every checkout of the repo
+        self.assertIn(workspace.PRE_COMMIT_MARK, hook); self.assertIn("Tools/ci/pre-commit", hook)
+        with open(os.path.join(os.environ["BOARD_STATE"], "runs", out["run"], "settings.json")) as f: deny = json.load(f)["permissions"]["deny"]
+        for way in ("git commit*--no-verify*", "git commit* -n*", "git -c *", "git -C * -c *"): self.assertIn("Bash(%s)" % way, deny)
+        with open(os.path.join(self.game, ".git", "hooks", "pre-commit"), "w") as f: f.write("#!/bin/sh\nexit 0\n")   # someone else's hook
+        with self.assertRaises(Refused) as r: workspace.pre_commit(self.game, "game")
+        self.assertIn("already has a pre-commit hook of its own", str(r.exception))
+        os.remove(os.path.join(self.game, ".git", "hooks", "pre-commit")); sh(self.game, "git config core.hooksPath elsewhere")
+        with self.assertRaises(Refused) as r: workspace.pre_commit(self.game, "game")
+        self.assertIn("core.hooksPath", str(r.exception))
+
     def test_tidy_removes_a_closed_tasks_workspace_and_keeps_only_commits_that_are_not_on_github(self):
         """spec: runner 2.4"""
         landed = self.task("Landed"); self.run_task(landed, [{"sh": COMMIT}, {"sh": DONE}])
