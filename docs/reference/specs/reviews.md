@@ -61,6 +61,9 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   request holds: the tasks they filed, made or reworded, as they read now, the questions they asked, and the rules
   they proposed. It judges them as it judges the change's files, and a finding on one names the record. Records
   George writes are not given; a task whose sessions wrote none is given no such section.
+- 2.16 A fix task's session is given, in its first message, each earlier round of the review of the task it fixes
+  that sent work back: the findings it sent, what the review after it said of each, resolved or still open and why,
+  and what that round's fix said it did. The fix of a first round is given none.
 
 ## 3. Landing
 

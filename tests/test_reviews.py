@@ -379,6 +379,34 @@ class Answers(ReviewCase):
         self.answers(CLEAN); reviews.review(self.store, t)
         self.assertIn("Detail of An edge case\n  " + reviews.NO_ANSWER, self.asked()[0]["prompt"])
 
+    def test_a_fixing_session_is_given_each_earlier_round_what_the_review_after_it_said_and_what_its_fix_said(self):
+        """spec: reviews 2.16; line: messages.py EARLIER_ROUNDS, EARLIER_ROUND, NEXT_RESOLVED, NEXT_OPEN, FIX_SAID_NOTHING"""
+        t = self.pushed()
+        self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign"), finding("P1", "An edge case")], "earlier": []})
+        first = reviews.review(self.store, t)["fix_task"]
+        a = [f["id"] for f in self.findings(t) if "sign" in f["text"]][0]; b = [f["id"] for f in self.findings(t) if "edge" in f["text"]][0]
+        out = self.run_task(first, [{"sh": FIX}, {"sh": self.fixed(first, "Sign flipped; edge guarded.")}])
+        self.assertNotIn("sent work back before this round", self.fake(out)["stdin"])      # a first round's fix: none
+        self.answers({"summary": "s", "findings": [finding("P1", "The guard skips zero")],
+                      "earlier": [{"id": a, "state": "resolved", "note": "The sign is right now."}, {"id": b, "state": "open", "note": "A stun of 0 still gets through."}]})
+        second = reviews.review(self.store, t)["fix_task"]
+        out = self.run_task(second, [{"sh": FIX}, {"sh": self.fixed(second)}])
+        said = self.fake(out)["stdin"]
+        lines = {a: [messages.EARLIER_FINDING.format(id=a, severity="P1", title="Wrong sign (Assets/Combo.cs:12)"),
+                     messages.NEXT_RESOLVED.format(note="The sign is right now.")],
+                 b: [messages.EARLIER_FINDING.format(id=b, severity="P1", title="An edge case (Assets/Combo.cs:12)"),
+                     messages.NEXT_OPEN.format(note="A stun of 0 still gets through.")]}
+        round1 = messages.EARLIER_ROUND.format(round=1, fix=first, outcome="Sign flipped; edge guarded.",
+                                               findings="\n".join(lines[a] + lines[b] if a < b else lines[b] + lines[a]))
+        self.assertIn(messages.EARLIER_ROUNDS.format(reviewed=t, rounds=round1), said)
+        with self.store.change("test.blank", second) as (cur, _): cur.execute("UPDATE tasks SET outcome = NULL WHERE id = %s", (second,))
+        self.answers({"summary": "s", "findings": [], "earlier": [{"id": b, "state": "open", "note": "Still."}, {"id": [f["id"] for f in self.findings(t) if "zero" in f["text"]][0], "state": "open", "note": "Still."}]})
+        third = reviews.review(self.store, t)["fix_task"]
+        given = context.first_message(self.store, tasks.Board(self.store), tasks.get(self.store, third), "qa")
+        self.assertIn(round1, given); self.assertIn("Round 2, fixed in %s:" % second, given)
+        self.assertIn("Its fix said: " + messages.FIX_SAID_NOTHING, given)
+        self.assertNotIn("fixed in %s:" % third, given)
+
 
 class Loops(ReviewCase):
     def test_a_fix_task_starts_on_its_own_while_a_seat_is_free_and_a_follow_up_does_not(self):
