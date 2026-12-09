@@ -280,3 +280,76 @@ class TheFindingsOfItsReview(UsageCase):
         t = self.task(); self.run_task(t, [{"sh": DONE}])
         os.kill(os.getpid(), signal.SIGUSR1); time.sleep(0.2)                 # it arrives after the session is over
         self.assertEqual(self.row(t)["status"], "closed")
+
+
+class ItsSecondReview(UsageCase):
+    def test_a_refusal_naming_no_reset_waits_for_the_window_nearest_its_limit(self):
+        """spec: runner 9.2"""
+        soon, later = int(time.time()) + 7200, int(time.time()) + 5 * 86400
+        usage.record(self.store, usage.reading({"status": "allowed", "unifiedWindows": {"five_hour": {"utilization": 0.97, "resetsAt": soon}, "seven_day": {"utilization": 0.4, "resetsAt": later}}}))
+        usage.record(self.store, usage.reading({}, refused=True))
+        self.assertEqual(usage.state(self.store)["until"], soon + usage.MARGIN)
+
+    def test_a_conversation_ending_on_a_bare_429_is_no_refusal(self):
+        """spec: runner 9.2"""
+        t = self.task(); out = self.run_task(t, [{"context": 1000}, {"throttle_note": True}, {"exit": 1}])
+        self.assertEqual(out["ended"], "badly"); self.assertIsNone(usage.latest(self.store))
+
+    def test_a_window_read_before_its_reset_holds_nothing_once_a_newer_reading_comes(self):
+        """spec: runner 9.6"""
+        then = time.time() - 7200
+        usage.record(self.store, usage.reading(info(0.99, int(then + 3600)), at=then))
+        self.assertTrue(usage.state(self.store)["trial"])
+        usage.record(self.store, usage.reading({"status": "allowed", "rateLimitType": "five_hour", "utilization": 0.1, "resetsAt": int(time.time()) + 3600}))
+        s = usage.state(self.store); self.assertEqual((s["stopped"], s["trial"]), (None, False))
+
+    def test_a_refusal_after_a_past_reset_holds_an_hour_and_each_refusal_is_kept(self):
+        """spec: runner 9.2"""
+        then = time.time() - 7200
+        usage.record(self.store, usage.reading(info(0.3, int(then + 3600)), at=then))      # its reset is past
+        usage.record(self.store, usage.reading({}, refused=True)); usage.record(self.store, usage.reading({}, refused=True))
+        s = usage.state(self.store)
+        self.assertTrue(s["stopped"].startswith("the plan refused")); self.assertGreater(s["until"], time.time() + 3000)
+        self.assertEqual(self.store.one("SELECT COUNT(*) AS n FROM events WHERE kind = 'usage.seen'")["n"], 3)
+
+    def test_a_store_out_of_reach_for_a_reading_leaves_the_session_running(self):
+        """spec: runner 9.3"""
+        from unittest import mock
+        t = self.task()
+        with mock.patch.object(usage, "record", side_effect=RuntimeError("the store is restarting")):
+            out = self.run_task(t, [{"rate": info(0.3)}, {"sh": DONE}])
+        self.assertEqual((out["ended"], self.row(t)["status"]), ("done", "closed"))
+
+    def test_told_of_the_stop_after_its_claim_it_does_not_start_claude_and_a_late_signal_ends_nothing(self):
+        """spec: runner 9.3, 9.4"""
+        import signal
+        from unittest import mock
+        real = runner.open_run
+        def claimed(*a, **kw):
+            run = real(*a, **kw); usage.record(self.store, usage.reading(info(0.995))); return run
+        t = self.task()
+        with mock.patch.object(runner, "open_run", claimed): out = self.run_task(t, [{"sh": DONE}])
+        self.assertEqual(out["ended"], "usage")
+        self.assertFalse(os.path.exists(os.path.join(os.environ["BOARD_STATE"], "runs", out["run"], "fake.json")))     # never started
+        os.kill(os.getpid(), signal.SIGUSR1); time.sleep(0.2)
+        self.assertFalse(runner._usage_asked.is_set())
+
+    def test_a_task_george_took_out_of_the_queue_stays_out_when_it_is_paused(self):
+        """spec: runner 9.4"""
+        from unittest import mock
+        from board import workspace
+        real = workspace.prepare
+        def out_of_it(store, board, task):
+            made = real(store, board, task)
+            with self.store.change("test.unqueue", task["id"]) as (cur, _): cur.execute("UPDATE tasks SET kept_out = TRUE WHERE id = %s", (task["id"],))
+            return made
+        t = self.task()
+        with mock.patch.object(workspace, "prepare", out_of_it):
+            out = self.run_task(t, [{"context": 1000}, {"rate": info(0.99)}, {"sleep": 30}])
+        self.assertEqual(out["ended"], "usage"); self.assertIsNone(self.row(t)["queued_at"])
+
+    def test_needs_you_says_raise_the_stop_only_when_the_plan_did_not_refuse(self):
+        """spec: runner 9.7"""
+        usage.record(self.store, usage.reading(info(1.0, status="rejected")))
+        said = [i["why"] for i in page.needs_you(self.store)["items"] if i["what"] == "board"]
+        self.assertTrue(any(w.startswith("The usage stop holds until") for w in said)); self.assertFalse(any("Raise usage_stop" in w for w in said))

@@ -51,9 +51,10 @@ def record(store: Store, r: dict, task: str | None = None, run: str | None = Non
     or reset takes them from the readings before it, so the stop still knows when the window resets."""
     last = _merged(store)
     if r["refused"] and not r["windows"] and last:
-        r = dict(r, windows=last["windows"], resets=r.get("resets") or last.get("resets"))
+        later = last.get("resets") if (last.get("resets") or 0) > r["at"] else None       # a reset already past says nothing
+        r = dict(r, windows={n: {"used": w["used"], "resets": w["resets"]} for n, w in last["windows"].items()}, resets=r.get("resets") or later)
     newest = store.one("SELECT details FROM events WHERE kind = 'usage.seen' ORDER BY id DESC LIMIT 1")
-    if newest and newest["details"] and _same(json.loads(newest["details"]), r): return
+    if not r["refused"] and newest and newest["details"] and _same(json.loads(newest["details"]), r): return    # a refusal is always kept
     with store.change("usage.seen", task, run=run, **r): pass
 
 
@@ -80,16 +81,18 @@ def stop_share(store) -> float | None:
     return None if v == "none" else int(v) / 100
 
 
-def _hit(r: dict, stop: float | None) -> tuple[str, float] | None:
-    """What in this reading calls for the stop, and when it ends, the clock aside. None when nothing does."""
+def _hits(r: dict, stop: float | None) -> list[tuple[str, float]]:
+    """What in this reading calls for the stop, each with when it ends, the clock aside."""
     hits = []
     if r["refused"]:                               # first, so a refusal is what is said when a window ends at the same time
-        resets = r.get("resets") or max([w["resets"] for w in r["windows"].values() if w["resets"] and w["resets"] > r["at"]] or [0])
+        ahead = [w for w in r["windows"].values() if w["resets"] and w["resets"] > r["at"]]
+        nearest = max(ahead, key=lambda w: (w["used"] or 0, -w["resets"]), default=None)    # naming no reset: the window nearest its limit
+        resets = r.get("resets") if (r.get("resets") or 0) > r["at"] else (nearest["resets"] if nearest else None)
         hits.append(("the plan refused: a usage limit is reached", resets + MARGIN if resets else r["at"] + UNKNOWN_WAIT))
     for name, w in r["windows"].items():
         if stop is not None and w["used"] is not None and w["used"] >= stop and w["resets"] and w["resets"] > w.get("at", r["at"]):
             hits.append(("the %s window is at %d%%, at or over the usage stop of %d%%" % (name, round(w["used"] * 100), round(stop * 100)), w["resets"] + MARGIN))
-    return max(hits, key=lambda h: h[1]) if hits else None
+    return hits
 
 
 def state(store, at: float | None = None) -> dict:
@@ -97,9 +100,11 @@ def state(store, at: float | None = None) -> dict:
     reset since, but no reading has shown usage under the stop yet, so one session goes first."""
     r = latest(store); stop = stop_share(store); out = {"reading": r, "stop": stop, "stopped": None, "until": None, "trial": False}
     if not r: return out
-    hit = _hit(r, stop)
-    if hit and (at or time.time()) < hit[1]: out.update(stopped=hit[0], until=hit[1])
-    elif hit: out["trial"] = True
+    t = at or time.time(); hits = _hits(r, stop)
+    holding = [h for h in hits if t < h[1]]
+    if holding:
+        h = max(holding, key=lambda h: h[1]); out.update(stopped=h[0], until=h[1], refused=h[0].startswith("the plan refused"))
+    elif hits and r["at"] < max(h[1] for h in hits): out["trial"] = True    # reset since, and no reading since: one goes first
     return out
 
 
@@ -132,4 +137,4 @@ def view(store) -> dict:
     windows = [{"name": n, "used": w["used"], "resets": when(w["resets"]) if w["resets"] else None}
                for n, w in sorted((r.get("windows") or {}).items())]
     return {"windows": windows, "stop": None if s["stop"] is None else round(s["stop"] * 100), "seen": when(r["at"]) if r else None,
-            "stopped": s["stopped"], "until": when(s["until"]) if s["until"] else None, "trial": s["trial"]}
+            "stopped": s["stopped"], "refused": bool(s.get("refused")), "until": when(s["until"]) if s["until"] else None, "trial": s["trial"]}

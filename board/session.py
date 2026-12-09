@@ -168,7 +168,8 @@ def refusal(folder: str, session_id: str) -> dict | None:
         try: e = json.loads(line)
         except ValueError: continue
         if not isinstance(e, dict): continue
-        if e.get("isApiErrorMessage") and (e.get("apiError") == "usage_limit_reached" or e.get("error") == "rate_limit" or e.get("apiErrorStatus") == 429):
-            return ((e.get("apiErrorParams") or {}).get("rate_limit_info")) or {}
+        limit = (e.get("apiErrorParams") or {}).get("rate_limit_info") or {}
+        if e.get("isApiErrorMessage") and (e.get("apiError") == "usage_limit_reached" or limit.get("status") == "rejected"):
+            return limit                           # a 429 alone is a throttle Claude Code retried, not the plan's refusal
         if e.get("type") in ("assistant", "user"): return None       # what came before this session's last turn is not its refusal
     return None

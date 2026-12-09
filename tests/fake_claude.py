@@ -7,7 +7,7 @@ A step is one of: {"context": N} a reply at that size ({"helper": true} marks it
 {"subtype": "..."} the result's subtype (success if not given); {"rate": {...}} a rate_limit_event carrying that
 rate_limit_info; {"refused": {...}} a refusal for usage as Claude Code writes it, in the stream and the conversation,
 carrying that rate_limit_info; {"quiet_refusal": {...}} the same written only to the conversation;
-{"result": {...}} more fields of the result; {"cost": N} the result's total_cost_usd.
+{"throttle_note": true} a 429 the conversation ends on that is no refusal; {"result": {...}} more fields of the result; {"cost": N} the result's total_cost_usd.
 The conversation is kept as Claude Code keeps it (CLAUDE_CONFIG_DIR/projects/<folder>/<session>.jsonl), so a
 session can be resumed: --resume carries on the one named.
 """
@@ -51,6 +51,9 @@ for s in steps:
             if k == "refused":
                 emit({"type": "rate_limit_event", "rate_limit_info": s[k], "session_id": sid})
                 emit(dict(limit, parent_tool_use_id=None))
+    if s.get("throttle_note"):
+        keep({"type": "assistant", "sessionId": sid, "isApiErrorMessage": True, "error": "rate_limit", "apiErrorStatus": 429,
+              "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "API Error: Rate limit reached"}]}})
     if "sleep" in s: time.sleep(s["sleep"])
     if "exit" in s: sys.exit(s["exit"])
     subtype = s.get("subtype", subtype); extra.update(s.get("result", {})); cost = s.get("cost", cost)

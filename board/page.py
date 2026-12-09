@@ -182,7 +182,7 @@ def needs_you(store: Store, board=None) -> dict:
     u = usage.view(store)
     if u["stopped"]:                               # nothing runs until the window resets, or George raises the stop in Settings
         items.append({"what": "board", "why": "The usage stop holds until %s: %s. Nothing starts and the running sessions were stopped; "
-                      "each paused task resumes its own session then. Raise usage_stop in Settings to go on now." % (u["until"], u["stopped"])})
+                      "each paused task resumes its own session then.%s" % (u["until"], u["stopped"], "" if u["refused"] else " Raise usage_stop in Settings to go on now.")})
     try: game = records.path_setting(store, "game_repo")
     except Refused: game = None
     st = batch.state(game) if game else {}

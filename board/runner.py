@@ -173,6 +173,10 @@ def follow(store: Store, run: dict) -> dict:
     env.pop("BOARD_ACTOR", None)
     if run["sandbox"]: env.update(session.git_ignores(run["dir"]))
     seen = {"result": None, "peak": 0, "stopped": False, "exit": None, "usage": False, "refused": None}
+    try: told = _usage_asked.is_set() or usage.state(store)["stopped"]      # the stop began while its workspace was made
+    except Exception: told = _usage_asked.is_set()
+    if told:
+        seen["usage"] = True; open(os.path.join(run["dir"], "stream.jsonl"), "w").close(); return seen    # Claude Code is not started
     with open(os.path.join(run["dir"], "first-message.md")) as first, open(os.path.join(run["dir"], "stream.jsonl"), "w") as log:
         try:
             proc = subprocess.Popen(run["command"], cwd=run["folder"], env=env, stdin=first, stdout=subprocess.PIPE,
@@ -213,10 +217,14 @@ def follow(store: Store, run: dict) -> dict:
                 elif ev.get("type") == "rate_limit_event":          # the plan's usage, as of this session's last call
                     r = usage.reading(ev.get("rate_limit_info") or {})
                     if r["refused"]: seen["refused"] = ev.get("rate_limit_info") or {}
-                    usage.record(store, r, run["task"], run["id"]); checked = 0
+                    try: usage.record(store, r, run["task"], run["id"])
+                    except Exception: pass         # the store out of reach: the session goes on, and the next reading is kept
+                    checked = 0
                 if not seen["usage"] and time.time() - checked > USAGE_CHECK:   # a reading, or the setting, may stop it
                     checked = time.time()
-                    if usage.state(store)["stopped"]: end_session(signal.SIGUSR1)
+                    try: stopped = usage.state(store)["stopped"]
+                    except Exception: stopped = None
+                    if stopped: end_session(signal.SIGUSR1)
             seen["exit"] = proc.wait()
         finally:
             proc.stdout.close()
@@ -283,15 +291,16 @@ def finish(store: Store, run: dict, seen: dict) -> dict:
     else:
         out["ended"] = "badly"; sets = {"status": "open", "flag": "ended badly: %s" % _why_badly(seen)}
     if sets.get("flag"): out["flag"] = sets["flag"]
-    if cost is not None and run.get("resumed"):    # a resumed session's total takes in what its earlier runs cost: counted once
+    if cost is not None and run.get("resumed"):    # Claude Code's total for a resumed session takes in its earlier runs: each is counted once
         before = float(store.one("SELECT COALESCE(SUM(cost_usd), 0) AS c FROM runs WHERE (session = %s OR id = %s) AND id <> %s", run["session"], run["session"], run["id"])["c"])
-        if float(cost) >= before: cost = float(cost) - before
+        cost = max(0.0, float(cost) - before)
     was = ("running", "open") if out["ended"] in ("done", "split") else ("running",)    # an answer mid-session leaves it open
     _end(store, run["id"], task["id"], out["ended"], seen["peak"], cost, sets, was, commit=out.get("commit"))
-    if out["ended"] == "usage":                    # back in the queue ahead of what was queued after it started, as whoever started it
-        with store.change("queue.add", task["id"], by=run["by"], usage=True) as (cur, _):
-            cur.execute("UPDATE tasks SET queued_at = COALESCE(queued_at, (SELECT started_at FROM runs WHERE id = %s)), queued_by = COALESCE(queued_by, %s), "
-                        "kept_out = FALSE WHERE id = %s AND status = 'open' AND owner <> 'george'", (run["id"], run["by"], task["id"]))
+    now_t = store.one("SELECT status, owner, kept_out, queued_at FROM tasks WHERE id = %s", task["id"])
+    if out["ended"] == "usage" and now_t["status"] == "open" and now_t["owner"] != "george" and not now_t["kept_out"] and now_t["queued_at"] is None:
+        with store.change("queue.add", task["id"], by=run["by"], usage=True) as (cur, _):     # back in the queue from when it started, as whoever started it
+            cur.execute("UPDATE tasks SET queued_at = (SELECT started_at FROM runs WHERE id = %s), queued_by = %s WHERE id = %s AND queued_at IS NULL AND NOT kept_out",
+                        (run["id"], run["by"], task["id"]))
     if sets.get("status") == "review" or (task["origin"] == "review" and sets.get("status") == "closed"):
         out["review"] = workspace.branch_task(tasks.Board(store), task["id"])["id"]       # pushed work, or a fix round ended: review it
     return out
@@ -315,6 +324,13 @@ def start(store: Store, task_id: str, by: str = "george", say=lambda text: None,
     _usage_asked.clear()
     usr1 = signal.signal(signal.SIGUSR1, lambda *a: _usage_asked.set()) if threading.current_thread() is threading.main_thread() else None
     try:
+        return _start(store, board, task, role_name, role, held, by, say, queued)
+    finally:
+        if usr1 is not None: signal.signal(signal.SIGUSR1, usr1 if usr1 not in (signal.SIG_DFL, None) else signal.SIG_IGN)   # a late usage signal ends nothing
+
+
+def _start(store: Store, board, task: dict, role_name: str, role: dict, held: list, by: str, say, queued: str | None) -> dict:
+    try:
         say("making the workspace")
         folder, branch = workspace.prepare(store, board, task)
         run = open_run(store, board, task, role_name, role, folder, branch, by, queued)
@@ -337,10 +353,7 @@ def start(store: Store, task_id: str, by: str = "george", say=lambda text: None,
                 except Exception: pass             # the next editor task's start does it instead
     finally:
         for l in held: l.release()
-    try:
-        if out.get("review"): reviews.begin(store, out["review"])     # pushed work, or a fix round ended: the review takes the task's lock itself
-    finally:
-        if usr1 is not None: signal.signal(signal.SIGUSR1, usr1 if usr1 not in (signal.SIG_DFL, None) else signal.SIG_IGN)   # a late usage signal ends nothing
+    if out.get("review"): reviews.begin(store, out["review"])     # pushed work, or a fix round ended: the review takes the task's lock itself
     return out
 
 
