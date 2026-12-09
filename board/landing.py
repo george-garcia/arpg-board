@@ -67,13 +67,19 @@ def land(store: Store) -> list[str]:
         if pr["state"] == "OPEN": still_open.setdefault(repo, []).append(t)
         if pr["state"] == "MERGED":
             with store.change("task.landed", t["id"], pull_request=t["pull_request"]) as (cur, d):
+                follow = _left_open(store, cur, t)
                 cur.execute("UPDATE tasks SET status = 'closed', closed_at = %s WHERE id = %s", (now(), t["id"]))
+                cur.execute("UPDATE tasks SET status = 'closed', closed_at = %s, flag = NULL, outcome = %s "      # a fix whose work never landed is not done work
+                            "WHERE parent_id = %s AND origin = 'review' AND status NOT IN ('closed', 'review')",
+                            (now(), "Not done: pull request %s was merged before this fix was finished%s." % (t["pull_request"], "; its findings are in " + follow if follow else ""), t["id"]))
                 cur.execute("UPDATE tasks SET status = 'closed', closed_at = %s, flag = NULL, outcome = COALESCE(outcome, %s) "
                             "WHERE parent_id = %s AND origin = 'review' AND status <> 'closed'",
                             (now(), "Its pull request, %s, was merged." % t["pull_request"], t["id"]))
                 cur.execute("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'review'", (t["id"],))
                 d["rules"] = rulebook.landed(store, cur, [t["id"]] + [r["id"] for r in cur.fetchall()])
+                if follow: d["follow_up"] = follow
             did.append("%s: pull request %s is merged; the task is closed" % (t["id"], t["pull_request"]))
+            if follow: did.append("%s: findings were still open when pull request %s merged; they are filed as %s" % (t["id"], t["pull_request"], follow))
         elif pr["state"] == "CLOSED":
             with store.change("task.unmerged", t["id"], pull_request=t["pull_request"]) as (cur, _):
                 cur.execute("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'review'", (t["id"],))
@@ -104,6 +110,22 @@ def land(store: Store) -> list[str]:
     from board import update                       # last: it may move the code this pass runs from
     did += update.step(store)
     return did
+
+
+def _left_open(store: Store, cur, t: dict) -> str | None:
+    """A task closing on a merge leaves no finding open on it: every one still open, at any severity, goes to one
+    follow-up task under it, as a review's minor points do. One a split-off task holds, or a follow-up already took,
+    is no longer open and stays where it is. Returns the follow-up's id, or None when nothing was open."""
+    cur.execute("SELECT * FROM findings WHERE task_id = %s AND state = 'open' ORDER BY severity, id", (t["id"],))
+    left = list(cur.fetchall())
+    if not left: return None
+    listed = "\n\n".join("%s (%s). %s" % (f["id"], f["severity"], f["text"]) for f in left)
+    follow = tasks._insert(store, cur, {"by": "land"}, title=("Findings left open when this merged: " + t["title"])[:290], owner=t["owner"],
+                           body="Pull request %s for %s was merged with these review findings still open.\n\n%s\n\nDone when each is fixed or shown not to apply."
+                           % (t["pull_request"], t["id"], listed),
+                           origin="found", parent=t["id"], repo=t["repo"], needs=[n for n in tasks.needs_of(t) if n in tasks.SHARED])
+    cur.execute("UPDATE findings SET state = 'accepted', fix_task_id = %%s WHERE id IN (%s)" % ", ".join(["%s"] * len(left)), (follow, *[f["id"] for f in left]))
+    return follow
 
 
 def _warn(still_open: dict[str, list[dict]]) -> list[str]:
