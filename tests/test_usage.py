@@ -353,3 +353,26 @@ class ItsSecondReview(UsageCase):
         usage.record(self.store, usage.reading(info(1.0, status="rejected")))
         said = [i["why"] for i in page.needs_you(self.store)["items"] if i["what"] == "board"]
         self.assertTrue(any(w.startswith("The usage stop holds until") for w in said)); self.assertFalse(any("Raise usage_stop" in w for w in said))
+
+
+class ItsThirdReview(UsageCase):
+    def test_a_resumed_session_that_ends_before_writing_anything_is_no_refusal(self):
+        """spec: runner 9.2"""
+        t = self.task(); out = self.run_task(t, [{"context": 1000}, {"quiet_refusal": info(1.0, status="rejected")}, {"exit": 1}])
+        self.assertEqual(out["ended"], "usage"); self.under()
+        seen = self.store.one("SELECT COUNT(*) AS n FROM events WHERE kind = 'usage.seen'")["n"]
+        again = self.run_task(t, [{"exit_first": 1}])
+        self.assertIn("--resume", self.fake(again)["argv"])
+        self.assertEqual((again["ended"], self.row(t)["flag"].split(":")[0]), ("badly", "ended badly"))
+        self.assertEqual(self.store.one("SELECT COUNT(*) AS n FROM events WHERE kind = 'usage.seen'")["n"], seen)
+        self.assertIsNone(usage.state(self.store)["stopped"])
+
+    def test_the_first_reading_after_the_reset_ends_the_trial_even_when_it_says_the_same_as_the_last(self):
+        """spec: runner 9.6"""
+        then = time.time() - 7200; far = int(time.time()) + 3 * 86400
+        usage.record(self.store, usage.reading({"status": "allowed", "rateLimitType": "five_hour", "utilization": 0.99, "resetsAt": int(then + 3600)}, at=then - 60))
+        week = {"status": "allowed", "unifiedWindows": {"seven_day": {"utilization": 0.5, "resetsAt": far}}}
+        usage.record(self.store, usage.reading(week, at=then))                  # the stream names only the week
+        self.assertTrue(usage.state(self.store)["trial"])
+        usage.record(self.store, usage.reading(week))                           # the trial session's reading: the week as it was
+        s = usage.state(self.store); self.assertEqual((s["stopped"], s["trial"]), (None, False))

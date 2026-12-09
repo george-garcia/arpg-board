@@ -7,6 +7,7 @@ A step is one of: {"context": N} a reply at that size ({"helper": true} marks it
 {"subtype": "..."} the result's subtype (success if not given); {"rate": {...}} a rate_limit_event carrying that
 rate_limit_info; {"refused": {...}} a refusal for usage as Claude Code writes it, in the stream and the conversation,
 carrying that rate_limit_info; {"quiet_refusal": {...}} the same written only to the conversation;
+{"exit_first": N}, as the first step, ends with that code before writing anything;
 {"throttle_note": true} a 429 the conversation ends on that is no refusal; {"result": {...}} more fields of the result; {"cost": N} the result's total_cost_usd.
 The conversation is kept as Claude Code keeps it (CLAUDE_CONFIG_DIR/projects/<folder>/<session>.jsonl), so a
 session can be resumed: --resume carries on the one named.
@@ -22,6 +23,7 @@ d = os.environ["BOARD_RUN_DIR"]; argv = sys.argv[1:]
 with open(os.path.join(d, "fake.json"), "w") as f:
     json.dump({"argv": argv, "stdin": sys.stdin.read(), "cwd": os.getcwd(), "pid": os.getpid(),
                "env": {k: v for k, v in os.environ.items() if k.startswith(("BOARD_", "ARPG_", "CLAUDE_"))}}, f)
+if steps and "exit_first" in steps[0]: sys.exit(steps[0]["exit_first"])     # it ends before it writes anything
 sid = argv[argv.index("--resume") + 1] if "--resume" in argv else argv[argv.index("--session-id") + 1]
 home = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
 convo = os.path.join(home, "projects", re.sub(r"[^A-Za-z0-9]", "-", os.path.abspath(os.getcwd())), sid + ".jsonl")

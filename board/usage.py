@@ -47,14 +47,15 @@ def _same(a: dict, b: dict) -> bool:
 
 
 def record(store: Store, r: dict, task: str | None = None, run: str | None = None) -> None:
-    """Keep a reading as the board's latest, unless the last one kept says the same. A refusal that names no window
-    or reset takes them from the readings before it, so the stop still knows when the window resets."""
+    """Keep a reading as the board's latest, unless the last one kept says the same and no window has reset since. A
+    refusal that names no window or reset takes them from the readings before it, so the stop still knows when the
+    window resets."""
     last = _merged(store)
     if r["refused"] and not r["windows"] and last:
         later = last.get("resets") if (last.get("resets") or 0) > r["at"] else None       # a reset already past says nothing
         r = dict(r, windows={n: {"used": w["used"], "resets": w["resets"]} for n, w in last["windows"].items()}, resets=r.get("resets") or later)
     newest = store.one("SELECT details FROM events WHERE kind = 'usage.seen' ORDER BY id DESC LIMIT 1")
-    if not r["refused"] and newest and newest["details"] and _same(json.loads(newest["details"]), r): return    # a refusal is always kept
+    if not r["refused"] and newest and newest["details"] and _same(json.loads(newest["details"]), r) and not state(store)["trial"]: return    # a refusal is always kept; after a reset, the first reading ends the trial
     with store.change("usage.seen", task, run=run, **r): pass
 
 

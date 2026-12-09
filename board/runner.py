@@ -105,6 +105,7 @@ def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder
         folder, reads, role.get("commands", ()), git_folder, records.setting(store, "sandbox_sockets") == "open"), indent=1))
     run = {"id": run_id, "task": task["id"], "role": role_name, "folder": folder, "branch": branch, "dir": d, "by": by,
            "session": back["session"] if back else run_id, "resumed": bool(back),
+           "convo_from": os.path.getsize(session.transcript(folder, back["session"])) if back else 0,     # what the earlier runs wrote
            "warn": int(records.setting(store, "context_warn")), "stop": int(records.setting(store, "context_stop")),
            "helper_cap": int(records.setting(store, "helper_sessions")), "sandbox": git_folder is not None,
            "command": session.command(run_id, d, records.setting(store, "model." + role_name), records.setting(store, "effort." + role_name),
@@ -242,7 +243,7 @@ def _refused(store: Store, run: dict, seen: dict) -> bool:
     r = seen["result"] or {}
     info = seen["refused"]
     if info is None and r.get("api_error") == "usage_limit_reached": info = {}      # a bare 429 is a throttle, not the plan's limit
-    if info is None and (not r or r.get("is_error")): info = session.refusal(run["folder"], run.get("session") or run["id"])
+    if info is None and (not r or r.get("is_error")): info = session.refusal(run["folder"], run.get("session") or run["id"], run.get("convo_from", 0))
     if info is None: return False
     usage.record(store, usage.reading(info, refused=True), run["task"], run["id"])
     return True

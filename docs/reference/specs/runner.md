@@ -186,7 +186,7 @@ task is decided by the runner, after the session has exited.
   refused, until two minutes after that window resets; a refusal that names no reset holds until the reset of the
   window nearest its limit, or for an hour after it was read when no window's reset is ahead. A refusal is read from the stream (a rejected reading, or a usage-limit error), from the session's result
   (`api_error` usage_limit_reached), and, when the session ended with neither, from what its own last turn wrote at
-  the end of its conversation; a refusal that names no window keeps the windows last read. Every refusal is kept,
+  the end of its conversation (a resumed session's earlier runs wrote none of it); a refusal that names no window keeps the windows last read. Every refusal is kept,
   even one that says the same as the last. A 429 alone is a throttle
   Claude Code retries, not a refusal. With `usage_stop` none only a refusal stops it.
 - 9.3 While the usage stop holds no session starts: no pass starts one, `board start --here` is refused, saying
@@ -206,5 +206,6 @@ task is decided by the runner, after the session has exited.
   longer has the session's conversation, a fresh session starts in the same workspace.
 - 9.6 Once the window has reset, one session starts before any other; the rest start once a reading newer than the
   reset shows usage under the stop. A window last read before its reset holds nothing once a newer reading has come.
+  The first reading after the reset is kept even when it says the same as the last one kept.
 - 9.7 While the usage stop holds, the page's Needs you says so, with when it ends, and, unless the plan refused,
   that raising `usage_stop` in Settings lets work go on.

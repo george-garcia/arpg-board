@@ -157,12 +157,15 @@ def transcript(folder: str, session_id: str) -> str:
     return os.path.join(home, "projects", re.sub(r"[^A-Za-z0-9]", "-", os.path.abspath(folder)), session_id + ".jsonl")
 
 
-def refusal(folder: str, session_id: str) -> dict | None:
+def refusal(folder: str, session_id: str, since: int = 0) -> dict | None:
     """The plan's refusal at the end of a session's conversation, when that is the only place it shows: its
-    rate_limit_info, or {} when it names none. None when the conversation does not end on one."""
+    rate_limit_info, or {} when it names none. None when the conversation does not end on one. since: where this
+    run's part of the conversation begins, so a resumed run that wrote nothing is not read as the earlier run."""
     try:
         with open(transcript(folder, session_id), "rb") as f:
-            f.seek(0, 2); f.seek(max(0, f.tell() - 65536)); tail = f.read().decode("utf-8", "replace").splitlines()
+            f.seek(0, 2); end = f.tell()
+            if end <= since: return None
+            f.seek(max(since, end - 65536)); tail = f.read().decode("utf-8", "replace").splitlines()
     except OSError: return None
     for line in reversed(tail[-20:]):
         try: e = json.loads(line)
