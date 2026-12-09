@@ -749,6 +749,39 @@ class Landing(ReviewCase):
         self.assertTrue(did[0].startswith("batch %s is dropped and will be built again: GitHub would not run its CI once more, 3 passes running" % branch), did)
         self.assertIn("started with %s" % a, " ".join(did))
 
+    def test_main_alone_is_clear_only_once_the_checks_that_failed_the_batch_have_passed_on_it(self):
+        """spec: reviews 3.14"""
+        records.set_setting(self.store, "game_checks", "none")                                   # no required checks: an empty rollup must not read as passed
+        a = self.reviewed("First", file="a.txt"); b = self.reviewed("Second", file="b.txt")
+        landing.land(self.store); self.batch_pr(statusCheckRollup=RED); landing.land(self.store); self.actions_run(status="completed")
+        self.assertIn("before it blames a pull request, CI runs on main alone (pull request 4)", landing.land(self.store))
+        self.assertEqual(landing.land(self.store), [])                                          # GitHub has not scheduled CI yet
+        self.batch_pr(statusCheckRollup=[GREEN[0]])                                              # one workflow reported, the failed one not yet
+        self.assertEqual(landing.land(self.store), [])
+        self.assertEqual(self.store.all("SELECT id FROM tasks WHERE parent_id IN (%s, %s)", a, b), []); self.assertEqual(batch.state(self.game).get("next"), None)
+        self.batch_pr(statusCheckRollup=GREEN)
+        self.assertIn("main passes CI by itself (pull request 4); batch pull request 3 is to blame", landing.land(self.store))
+
+    def test_only_a_failed_workflow_is_run_once_more_and_only_once_it_has_finished(self):
+        """spec: reviews 3.7"""
+        a = self.reviewed("First", file="a.txt")
+        landing.land(self.store); branch = self.batch_pr()["branch"]
+        running = {"name": UNITY, "status": "IN_PROGRESS", "detailsUrl": "https://github.com/x/y/actions/runs/111/job/1"}
+        core = {"name": CORE, "conclusion": "FAILURE", "detailsUrl": "https://github.com/x/y/actions/runs/888/job/2"}
+        self.actions_run("111", status="in_progress", conclusion=None); self.actions_run("888", status="in_progress", conclusion=None)
+        self.batch_pr(statusCheckRollup=[running, core])                                         # Core failed; its workflow and Unity's still run
+        for _ in range(4): self.assertEqual(landing.land(self.store), [])                        # nothing is rerun, nothing is refused or dropped
+        self.assertFalse(os.path.exists(os.path.join(os.environ["FAKE_GH_DIR"], "prs.json.reruns")))
+        self.assertEqual(batch.state(self.game)["batch"].get("refused"), None)
+        self.actions_run("888", status="completed", conclusion="failure")
+        self.assertEqual(landing.land(self.store), ["batch %s failed CI (%s); it is run once more" % (branch, CORE)])
+        with open(os.path.join(os.environ["FAKE_GH_DIR"], "prs.json.reruns")) as f: self.assertEqual(f.read().split(), ["888"])
+        self.actions_run("888", attempt=1, status="completed")                                  # GitHub still shows the first attempt
+        self.assertEqual(landing.land(self.store), [])
+        self.actions_run("888", attempt=2, status="completed")                                  # the rerun failed too; Unity still runs
+        self.assertIn("it failed CI twice (%s)" % CORE, landing.land(self.store)[0])
+        self.assertEqual(self.store.all("SELECT id FROM tasks WHERE parent_id = %s", a), [])     # main runs alone before anyone is blamed
+
     def test_a_stop_in_a_repo_with_nothing_waiting_clears_when_its_main_moves(self):
         """spec: reviews 3.14"""
         sh(self.tmp, "git init -q --bare -b main board-origin.git && git clone -q board-origin.git boardrepo 2>/dev/null")
