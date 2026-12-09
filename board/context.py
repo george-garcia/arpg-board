@@ -2,7 +2,7 @@
 Built here in code from the roster, the skill files and the store. Spec: docs/reference/specs/runner.md, 3."""
 from __future__ import annotations
 
-import os
+import json, os
 
 from board import messages, questions, records, roster, rules as rulebook
 from board.store import Refused, Store
@@ -93,8 +93,36 @@ def first_message(store: Store, board, task: dict, role_name: str, earlier: int 
         from board import tasks
         children = ", ".join(c["id"] for c in tasks.split_children(store, sent[0]["task_id"])) or messages.NO_SPLIT_CHILDREN
         parts.append(messages.ANSWER_FINDINGS.format(ids=", ".join(f["id"] for f in sent), reviewed=sent[0]["task_id"], children=children))
+    if task["origin"] == "review" and task["parent_id"]:
+        rounds = earlier_rounds(store, task)
+        if rounds: parts.append(rounds)
     parts.append(messages.FOOTER.format(task=task["id"]))
     return "\n\n".join(parts) + "\n"
+
+
+def earlier_rounds(store: Store, fix: dict) -> str:
+    """For a fix task, each earlier round of its task's review that sent work back: the findings it sent, what the
+    review after it said of each, and what its fix said it did. Empty for a first round's fix."""
+    events = [json.loads(e["details"] or "{}") for e in
+              store.all("SELECT details FROM events WHERE kind = 'review.done' AND task_id = %s ORDER BY id", fix["parent_id"])]
+    made = {t["id"]: t for t in store.all("SELECT id, outcome FROM tasks WHERE parent_id = %s AND origin = 'review'", fix["parent_id"])}
+    out = []
+    for i, e in enumerate(events):
+        f_id = e.get("fix_task")
+        if f_id == fix["id"]: break                # the round that filed this fix, and none after it
+        if not f_id or f_id not in made: continue
+        after = {x["id"]: x for x in (events[i + 1].get("earlier") or [])} if i + 1 < len(events) else {}
+        lines = []
+        for fid in e.get("sends_back") or []:
+            f = store.one("SELECT id, severity, text, state, fix_task_id FROM findings WHERE id = %s", fid)
+            if not f: continue
+            lines.append(messages.EARLIER_FINDING.format(id=f["id"], severity=f["severity"], title=f["text"].strip().split("\n")[0]))
+            said = after.get(fid)
+            if said: lines.append((messages.NEXT_RESOLVED if said["state"] == "resolved" else messages.NEXT_OPEN).format(note=said.get("note", "")).rstrip())
+            if f["state"] == "accepted" and f["fix_task_id"]: lines.append(messages.NOW_HELD.format(task=f["fix_task_id"]))   # a split-off task or a follow-up took it
+        out.append(messages.EARLIER_ROUND.format(round=e.get("round"), fix=f_id, findings="\n".join(lines),
+                                                 outcome=(made[f_id]["outcome"] or messages.FIX_SAID_NOTHING).strip()))
+    return messages.EARLIER_ROUNDS.format(reviewed=fix["parent_id"], rounds="\n\n".join(out)) if out else ""
 
 
 def talk_message(store: Store, board, task: dict, role_name: str) -> str:
