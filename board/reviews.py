@@ -55,7 +55,7 @@ Task {id}: {title}
 ## Checks the author recorded
 
 {checks}
-{earlier}
+{records}{earlier}
 {rules}
 ## What to report
 
@@ -116,6 +116,36 @@ AGAIN = """
 This is a review after fixes. New defects the fixes brought in are findings like any other.
 """
 
+RECORDS = """
+## What its sessions wrote on the board
+
+The sessions of this work also wrote these to the board's store. They are in no pull request, so this review is where
+they are judged: as you judge the files, against what was asked, the rules below, and where each kind of statement
+belongs (sections 1 and 2 of {prose}). A finding on one names its id in place of the file, with line 0.
+
+{list}
+"""
+
+RECORD_TASK = """\
+### Task {id}, {how}: {title}
+
+{body}"""
+
+RECORD_QUESTION = """\
+### Question {id}: {title}
+
+{body}"""
+
+RECORD_RULE = """\
+### Rule {id}, proposed for the {area} area, enforced by {enforced}
+
+{text}
+
+Why: {why}"""
+
+RECORD_HOW = {"task.file": "filed", "task.new": "made", "task.rewrite": "reworded"}
+NOT_NAMED = "nothing named yet"
+
 KEEP = """
 ## The rules this work must keep
 
@@ -151,6 +181,32 @@ def checks(store: Store, task_ids: list[str]) -> list[dict]:
     return [dict(json.loads(r["details"]), task=r["task_id"], at=r["at"]) for r in rows]
 
 
+def written(store: Store, task_ids: list[str]) -> str:
+    """What the sessions of these tasks wrote to the store, for the reviewer to judge: the tasks they filed, made or
+    reworded, as they read now, the questions they asked, and the rules they proposed. The tasks they split off are
+    shown on their own (SPLIT). Empty when they wrote none of these."""
+    marks = ", ".join(["%s"] * len(task_ids))
+    runs = ["run:" + r["id"] for r in store.all("SELECT id FROM runs WHERE task_id IN (%s)" % marks, *task_ids)]
+    items, seen = [], set()
+    if runs:
+        events = store.all("SELECT kind, task_id, details FROM events WHERE actor IN (%s) AND kind IN ('task.file', 'task.new', "
+                           "'task.rewrite', 'question.ask') ORDER BY id" % ", ".join(["%s"] * len(runs)), *runs)
+        for e in events:
+            d = json.loads(e["details"] or "{}")
+            if e["kind"] == "question.ask":
+                q = store.one("SELECT id, title, body FROM questions WHERE id = %s", d.get("question"))
+                if q: items.append(RECORD_QUESTION.format(id=q["id"], title=q["title"], body=q["body"].strip()))
+                continue
+            t = store.one("SELECT id, title, body FROM tasks WHERE id = %s", d.get("task") or e["task_id"])
+            if t and t["id"] not in seen:
+                seen.add(t["id"]); items.append(RECORD_TASK.format(id=t["id"], how=RECORD_HOW[e["kind"]], title=t["title"], body=t["body"].strip()))
+    from board import rules as rulebook
+    for r in rulebook.proposals(store, task_ids):
+        enforced = r["enforced_kind"] if r["enforced_kind"] in (None, "judged") else "%s %s" % (r["enforced_kind"], r["enforced_name"])
+        items.append(RECORD_RULE.format(id=r["id"], area=r["area"], enforced=enforced or NOT_NAMED, text=r["text"].strip(), why=(r["why"] or "").strip()))
+    return RECORDS.format(prose=os.path.join(ROOT, "docs", "reference", "specs", "prose.md"), list="\n\n".join(items)) if items else ""
+
+
 def prompt(store: Store, task: dict, first: bool) -> str:
     fixes = store.all("SELECT id, title, outcome FROM tasks WHERE parent_id = %s AND origin = 'review' ORDER BY created_at", task["id"])
     recorded = checks(store, [task["id"]] + [f["id"] for f in fixes])
@@ -176,7 +232,8 @@ def prompt(store: Store, task: dict, first: bool) -> str:
     rules = KEEP.format(rules=context.rule_list(own)) if own else ""
     return ASK.format(qa=os.path.join(ROOT, "skills", "qa", "references", "review-method.md"), id=task["id"], title=task["title"],
                       body=task["body"].strip(), outcome=(task["outcome"] or NO_OUTCOME).strip(),
-                      checks="\n".join(lines) or NO_CHECKS, split=split, held=held, earlier=earlier, rules=rules, scale=SCALE, again=again)
+                      checks="\n".join(lines) or NO_CHECKS, records=written(store, [task["id"]] + [f["id"] for f in fixes]), split=split, held=held,
+                      earlier=earlier, rules=rules, scale=SCALE, again=again)
 
 
 def parse(text: str, known: set[str]) -> dict:
