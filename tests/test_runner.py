@@ -815,6 +815,7 @@ class TheSchema(RunnerCase):
         cur.execute("ALTER TABLE findings DROP COLUMN answer"); cur.execute("ALTER TABLE findings DROP COLUMN answer_note")
         cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_queued_by")
         for col in ("queued_at", "queued_by", "kept_out"): cur.execute("ALTER TABLE tasks DROP COLUMN " + col)
+        cur.execute("ALTER TABLE runs DROP COLUMN session")
         cur.execute("DROP TABLE balance_entries"); cur.execute("DROP TABLE rules")      # the rules table as Phase 1 made it
         cur.execute("CREATE TABLE rules (id VARCHAR(12) NOT NULL PRIMARY KEY, text MEDIUMTEXT NOT NULL, decision_id VARCHAR(12) NOT NULL, applies_to VARCHAR(40) NOT NULL DEFAULT 'all', "
                     "active BOOLEAN NOT NULL DEFAULT TRUE, set_at DATETIME NOT NULL, retired_at DATETIME, CONSTRAINT rule_text CHECK (CHAR_LENGTH(TRIM(text)) > 0), "
@@ -823,7 +824,7 @@ class TheSchema(RunnerCase):
         cur.execute("INSERT INTO rules (id, text, decision_id, set_at) VALUES ('r-old1', 'An old rule.', 'd-1', NOW())")
         cur.execute("DELETE FROM settings WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 1)
-        self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5, 6, 7, 8]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5, 6, 7, 8, 9]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         t = self.task("Tidy a skill", repo="board"); self.assertEqual(self.row(t)["repo"], "board")
         from board import balance
         self.assertEqual(balance.add(self.store, "Bosses hit harder", "x", "bosses", t), "BL-" + t[2:])
@@ -831,6 +832,7 @@ class TheSchema(RunnerCase):
         self.assertEqual((old["area"], old["status"], old["decision_id"]), ("direction", "in force", "d-1"))
         with self.store.change("test") as (cur, _):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_as) VALUES ('r', %s, 'work', 'qa', 'george', NOW(), 'stopped')", (t,))
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_as, session) VALUES ('r2', %s, 'work', 'qa', 'george', NOW(), 'usage', 'r')", (t,))
 
     def test_migration_7_adds_the_queue_to_a_schema_6_store_and_puts_a_review_fix_in_it(self):
         """spec: runner 7.1"""
@@ -844,9 +846,11 @@ class TheSchema(RunnerCase):
         cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_queued_by")
         for col in ("queued_at", "queued_by", "kept_out"): cur.execute("ALTER TABLE tasks DROP COLUMN " + col)
         cur.execute("DROP TABLE balance_entries")
+        cur.execute("ALTER TABLE runs DROP COLUMN session"); cur.execute("ALTER TABLE runs DROP CONSTRAINT run_ended_as")      # and before migration 8
+        cur.execute("ALTER TABLE runs ADD CONSTRAINT run_ended_as CHECK (ended_as IS NULL OR ended_as IN ('done', 'split', 'asking', 'badly', 'crashed', 'stopped'))")
         cur.execute("UPDATE settings SET value = '6' WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 6)
-        self.assertEqual(migrations.migrate(self.store), [7, 8]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), [7, 8, 9]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         col = self.store.one("SELECT column_default AS d, is_nullable AS n FROM information_schema.columns "
                              "WHERE table_schema = DATABASE() AND table_name = 'tasks' AND column_name = 'kept_out'")
         self.assertEqual(col["n"], "NO"); self.assertIn(str(col["d"]).lower(), ("0", "false"))

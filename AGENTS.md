@@ -13,12 +13,12 @@
 | 1.2 | `engdocs/design/adr/` | One decision record per design decision, numbered, never edited after acceptance |
 | 1.3 | `docs/reference/specs/` | Normative specs. Every numbered rule is named by a test |
 | 1.4 | `docs/` | How to use the board: runbooks, generated reference, specs. `docs/index.md` lists every page |
-| 1.5 | `board/` | The code: `schema.sql`, the store, tasks, questions, records, the tree, import, the commands; the runner (`runner.py`, `locks.py`, `workspace.py`, `context.py`, `session.py`, `hooks.py`); reviews and landing (`reviews.py`, `landing.py`, `batch.py`, `update.py`, which brings the board's own checkout up to main); the page (`page.py`, `page.html`); rule records (`rules.py`, `export.py`, `rulecheck.py`); balance log entries (`balance.py`); what the board says to a session (`messages.py`) |
+| 1.5 | `board/` | The code: `schema.sql`, the store, tasks, questions, records, the tree, import, the commands; the runner (`runner.py`, `locks.py`, `workspace.py`, `context.py`, `session.py`, `hooks.py`, and `usage.py`, the usage stop); reviews and landing (`reviews.py`, `landing.py`, `batch.py`, `update.py`, which brings the board's own checkout up to main); the page (`page.py`, `page.html`); rule records (`rules.py`, `export.py`, `rulecheck.py`); balance log entries (`balance.py`); what the board says to a session (`messages.py`) |
 | 1.6 | `checks/prose_gate.py` | Fails when prose does what only code may do, or a line of agent-facing prose is held by nothing |
 | 1.7 | `checks/lines.toml` | The lines of agent-facing prose held by a check of the gate or by George's judgement, not by a test |
 | 1.8 | `roster.toml`, `skills/` | The roles (and any board commands a role's sessions are given), and each built role's craft skill |
 | 1.9 | `service/` | The systemd units: the store, its push to GitHub, the landing pass, the page |
-| 1.10 | `tests/` | One throwaway Dolt server per run, a fresh database per test. `fake_claude.py`, `fake_codex.py`, `fake_agy.py` and `fake_gh.py` stand in for Claude Code, the reviewers and gh |
+| 1.10 | `tests/` | One throwaway Dolt server per run, a fresh database per test. `fake_claude.py`, `fake_codex.py`, `fake_agy.py`, `fake_gh.py` and `fake_systemd.py` stand in for Claude Code, the reviewers, gh and systemd |
 | 1.11 | `migration/` | Exports from the retired boards and the pages built from them |
 | 1.12 | `spikes/` | Throwaway experiments from Phase 0 |
 | 1.13 | `.github/workflows/board-tests.yml` | CI: the check "board tests": the unit tests and the prose gate on every pull request into main and every batch branch, with dolt pinned |

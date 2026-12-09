@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import ctypes, datetime, json, os, signal, subprocess, sys, threading, time, uuid
 
-from board import context, locks, records, reviews, roster, session, tasks, workspace
+from board import context, locks, messages, records, reviews, roster, session, tasks, usage, workspace
 from board.store import Refused, Store, now
 
 ROOT = session.ROOT
@@ -31,6 +31,8 @@ def preflight(store: Store, task_id: str, by: str = "george", queueing: bool = F
         raise Refused("autopilot may not start %s: %s" % (task["id"], why))
     why = board.not_ready(task["id"], areas=not queueing)
     if why: raise Refused("%s can't start: %s" % (task["id"], "; ".join(why)))
+    if not queueing and (why := usage.held(store)): raise Refused("%s can't start: %s" % (task["id"], why))
+    if not queueing and (first := _goes_first(store)): raise Refused("%s can't start: %s" % (task["id"], first))
     if not queueing: _within_wip(wip_limit(store), board, task)
     if records.setting(store, "sandbox") == "on" and session.sandbox_missing():
         raise Refused("the sandbox is on in settings and %s is not installed. Install it, or run: board settings sandbox off"
@@ -40,6 +42,13 @@ def preflight(store: Store, task_id: str, by: str = "george", queueing: bool = F
         raise Refused("nobody can work %s yet: its owner is %s, which has no agent that can run (on the roster it is '%s')"
                       % (task["id"], task["owner"], roles[task["owner"]]["status"]))
     return board, task, name, roles[name]
+
+
+def _goes_first(store, run_id: str = "") -> str | None:
+    """After a reset, while the one session that goes first runs: why no other starts. Else None."""
+    if not usage.state(store)["trial"]: return None
+    r = store.one("SELECT task_id FROM runs WHERE kind = 'work' AND ended_at IS NULL AND id <> %s LIMIT 1", run_id)
+    return "the usage window has reset and one session goes first: %s's, which runs now" % r["task_id"] if r else None
 
 
 def _within_wip(limit: int, board, task: dict) -> None:
@@ -80,24 +89,37 @@ def _write(path: str, text: str) -> None:
     os.replace(tmp, path)                          # a reader never sees half a file
 
 
+def resumes(store: Store, task_id: str, folder: str) -> dict | None:
+    """The session a task's start carries on: its last work session, when it was stopped for usage and Claude Code
+    still has its conversation. None when the start is a fresh session."""
+    last = store.one("SELECT id, session, ended_as FROM runs WHERE task_id = %s AND kind = 'work' ORDER BY started_at DESC, id DESC LIMIT 1", task_id)
+    if not last or last["ended_as"] != "usage": return None
+    sid = last["session"] or last["id"]
+    return {"session": sid, "run": last["id"]} if os.path.isfile(session.transcript(folder, sid)) else None
+
+
 def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder: str, branch: str, by: str, queued: str | None = None) -> dict:
     """Write the session's files and record the run. From here the task is running. A task started from the queue
-    names its place there (when it was queued), and starts only if it holds that place still."""
+    names its place there (when it was queued), and starts only if it holds that place still. A task stopped for
+    usage carries on its own session, told only that it may go on."""
     run_id = str(uuid.uuid4()); d = locks.state_dir("runs", run_id)
-    earlier = workspace.commits(folder)
+    earlier = workspace.commits(folder); back = resumes(store, task["id"], folder)
     _write(os.path.join(d, "system-prompt.md"), context.system_prompt(store, board, task, role, folder))
-    _write(os.path.join(d, "first-message.md"), context.first_message(store, board, task, role_name, earlier, branch))
+    _write(os.path.join(d, "first-message.md"), messages.RESUMED if back else context.first_message(store, board, task, role_name, earlier, branch))
     reads = [workspace.game_main(store)] if task["repo"] == "board" else []      # a board task may read the game, at main
     reads.append(os.path.join(ROOT, "skills"))     # every role may read every skill: each one's first section says what it covers
     git_folder = workspace.git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir") if records.setting(store, "sandbox") == "on" else None
     _write(os.path.join(d, "settings.json"), json.dumps(session.settings(
         folder, reads, role.get("commands", ()), git_folder, records.setting(store, "sandbox_sockets") == "open"), indent=1))
     run = {"id": run_id, "task": task["id"], "role": role_name, "folder": folder, "branch": branch, "dir": d, "by": by,
+           "session": back["session"] if back else run_id, "resumed": bool(back),
+           "queued": queued, "convo_from": os.path.getsize(session.transcript(folder, back["session"])) if back else 0,     # what the earlier runs wrote
            "warn": int(records.setting(store, "context_warn")), "stop": int(records.setting(store, "context_stop")),
            "helper_cap": int(records.setting(store, "helper_sessions")), "sandbox": git_folder is not None,
            "command": session.command(run_id, d, records.setting(store, "model." + role_name), records.setting(store, "effort." + role_name),
                                       records.setting(store, "max_turns"), records.setting(store, "task_spend_cap"), git_folder is not None,
-                                      mcp if os.path.isfile(mcp := os.path.join(folder, ".mcp.json")) else None)}
+                                      mcp if os.path.isfile(mcp := os.path.join(folder, ".mcp.json")) else None,
+                                      back["session"] if back else None)}
     _usage(run, 0)
     admit = locks.hold(locks.ADMIT, 30, task=task["id"], what="admitting")     # one claim at a time: the limit is counted by one
     if admit is None: raise Refused("%s did not start: another task's start held the board for 30 seconds; try again" % task["id"])
@@ -109,11 +131,13 @@ def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder
 def _claim(store: Store, task: dict, run: dict, role_name: str, folder: str, branch: str, by: str, queued: str | None) -> None:
     run_id = run["id"]; limit = wip_limit(store)  # read before the claim's transaction opens
     with store.change("run.start", task["id"], run=run_id, role=role_name, by=by, folder=folder) as (cur, _):
-        cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, workspace) VALUES (%s, %s, 'work', %s, %s, %s, %s)",
-                    (run_id, task["id"], role_name, by, now(), folder))
+        cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, workspace, session) VALUES (%s, %s, 'work', %s, %s, %s, %s, %s)",
+                    (run_id, task["id"], role_name, by, now(), folder, run["session"]))
         now_board = tasks.Board(tasks._Reading(cur))     # the board as this claim's own transaction sees it
         why = now_board.not_ready(task["id"])      # flagged, asked about or made to wait while its workspace was made: it does not start
         if why: raise Refused("%s can't start: %s" % (task["id"], "; ".join(why)))
+        if (why := usage.held(tasks._Reading(cur))): raise Refused("%s can't start: %s, since its workspace began to be made" % (task["id"], why))
+        if (why := _goes_first(tasks._Reading(cur), run_id)): raise Refused("%s can't start: %s" % (task["id"], why))
         if by == "autopilot" and task["origin"] != "review":      # switched off while the workspace was made: it starts nothing
             why = autopilot_stopped(tasks._Reading(cur))         # switched off, or the day's cap reached, meanwhile
             if why: raise Refused("autopilot may not start %s: %s while its workspace was made" % (task["id"], why))
@@ -149,7 +173,11 @@ def follow(store: Store, run: dict) -> dict:
                PATH=os.path.join(ROOT, "bin") + os.pathsep + session.tool_path(os.environ.get("PATH", "")))
     env.pop("BOARD_ACTOR", None)
     if run["sandbox"]: env.update(session.git_ignores(run["dir"]))
-    seen = {"result": None, "peak": 0, "stopped": False, "exit": None}
+    seen = {"result": None, "peak": 0, "stopped": False, "exit": None, "usage": False, "refused": None}
+    try: told = _usage_asked.is_set() or usage.state(store)["stopped"]      # the stop began while its workspace was made
+    except Exception: told = _usage_asked.is_set()
+    if told:
+        seen["usage"] = True; open(os.path.join(run["dir"], "stream.jsonl"), "w").close(); return seen    # Claude Code is not started
     with open(os.path.join(run["dir"], "first-message.md")) as first, open(os.path.join(run["dir"], "stream.jsonl"), "w") as log:
         try:
             proc = subprocess.Popen(run["command"], cwd=run["folder"], env=env, stdin=first, stdout=subprocess.PIPE,
@@ -159,8 +187,8 @@ def follow(store: Store, run: dict) -> dict:
             return seen
 
         def end_session(signum=None, frame=None):
-            seen["stopped"] = True
-            try: os.killpg(proc.pid, signal.SIGTERM)
+            seen["usage" if signum == signal.SIGUSR1 else "stopped"] = True       # SIGUSR1: the usage stop holds (usage.stop_running)
+            try: os.killpg(proc.pid, signal.SIGINT)        # as Ctrl-C: Claude Code still writes its result, with what it cost
             except ProcessLookupError: return
             def kill():
                 try: os.killpg(proc.pid, signal.SIGKILL)
@@ -168,7 +196,9 @@ def follow(store: Store, run: dict) -> dict:
             t = threading.Timer(20, kill); t.daemon = True; t.start()
         old = {}
         if threading.current_thread() is threading.main_thread():
-            for s in (signal.SIGTERM, signal.SIGINT): old[s] = signal.signal(s, end_session)
+            for s in (signal.SIGTERM, signal.SIGINT, signal.SIGUSR1): old[s] = signal.signal(s, end_session)
+        if _usage_asked.is_set(): end_session(signal.SIGUSR1)     # told while its workspace was made
+        checked = 0                                # looked at with its first output, then every USAGE_CHECK seconds
         try:
             for line in proc.stdout:
                 log.write(line); log.flush()
@@ -180,13 +210,44 @@ def follow(store: Store, run: dict) -> dict:
                     size = (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0)
                     if size:
                         seen["peak"] = max(seen["peak"], size); _usage(run, size)
+                    limit = (ev.get("apiErrorParams") or {}).get("rate_limit_info") or {}
+                    if ev.get("error") == "rate_limit" and (ev.get("apiError") == "usage_limit_reached" or limit.get("status") == "rejected"):
+                        seen["refused"] = seen["refused"] or limit       # the plan's refusal, not a short throttle Claude Code retries
                 elif ev.get("type") == "result":
                     seen["result"] = ev
+                elif ev.get("type") == "rate_limit_event":          # the plan's usage, as of this session's last call
+                    r = usage.reading(ev.get("rate_limit_info") or {})
+                    if r["refused"]: seen["refused"] = ev.get("rate_limit_info") or {}
+                    try: usage.record(store, r, run["task"], run["id"])
+                    except Exception: pass         # the store out of reach: the session goes on, and the next reading is kept
+                    checked = 0
+                if not seen["usage"] and time.time() - checked > USAGE_CHECK:   # a reading, or the setting, may stop it
+                    checked = time.time()
+                    try: stopped = usage.state(store)["stopped"]
+                    except Exception: stopped = None
+                    if stopped: end_session(signal.SIGUSR1)
             seen["exit"] = proc.wait()
         finally:
             proc.stdout.close()
             for s, h in old.items(): signal.signal(s, h)
     return seen
+
+
+USAGE_CHECK = float(os.environ.get("BOARD_USAGE_CHECK", "30"))   # seconds between a running session's looks at the usage stop
+_usage_asked = threading.Event()                   # the usage stop was sent before the session began
+
+
+def _refused(store: Store, run: dict, seen: dict) -> bool:
+    """Whether the plan refused this session for usage: in its stream, its result, or only at the end of its
+    conversation. A refusal is kept as the latest reading, so the usage stop holds."""
+    r = seen["result"] or {}
+    info = seen["refused"]
+    if info is None and r.get("api_error") == "usage_limit_reached": info = {}      # a bare 429 is a throttle, not the plan's limit
+    if info is None and (not r or r.get("is_error")): info = session.refusal(run["folder"], run.get("session") or run["id"], run.get("convo_from", 0))
+    if info is None: return False
+    try: usage.record(store, usage.reading(info, refused=True), run["task"], run["id"])
+    except Exception: pass                         # the store out of reach: still paused for usage, and the next reading is kept
+    return True
 
 
 def _why_badly(seen: dict) -> str:
@@ -209,7 +270,9 @@ def finish(store: Store, run: dict, seen: dict) -> dict:
     cost = (seen["result"] or {}).get("total_cost_usd")
     out = {"run": run["id"], "task": task["id"], "peak": seen["peak"], "cost": cost}
     sets: dict = {}
-    if seen["stopped"]:
+    if declared not in ("done", "split", "asking") and not seen["stopped"] and (seen["usage"] or _refused(store, run, seen)):
+        out["ended"] = "usage"; sets = {"status": "open", "flag": None}      # it resumes its own session after the reset
+    elif seen["stopped"]:
         out["ended"] = "stopped"; sets = {"status": "open", "flag": "stopped: its session was stopped"}
     elif declared in ("done", "split"):
         out["ended"] = declared
@@ -230,11 +293,26 @@ def finish(store: Store, run: dict, seen: dict) -> dict:
     else:
         out["ended"] = "badly"; sets = {"status": "open", "flag": "ended badly: %s" % _why_badly(seen)}
     if sets.get("flag"): out["flag"] = sets["flag"]
+    if cost is not None and run.get("resumed"):    # Claude Code's total takes in what its conversation carried, which leaves out an interrupted run's last request
+        cost = max(0.0, float(cost) - session.carried(run["folder"], run["session"], run.get("convo_from", 0)))
     was = ("running", "open") if out["ended"] in ("done", "split") else ("running",)    # an answer mid-session leaves it open
     _end(store, run["id"], task["id"], out["ended"], seen["peak"], cost, sets, was, commit=out.get("commit"))
+    if out["ended"] == "usage":
+        place = store.one("SELECT MIN(started_at) AS t FROM runs WHERE session = %s OR id = %s", run["session"], run["session"])["t"]   # when its session started
+        if run.get("queued"): place = min(place, datetime.datetime.fromisoformat(str(run["queued"])))     # or its place in the queue before, if earlier
+        try:
+            with store.change("queue.add", task["id"], by=run["by"], usage=True) as (cur, _):     # back in the queue at that place, as whoever started it
+                cur.execute("UPDATE tasks SET queued_at = %s, queued_by = %s WHERE id = %s AND status = 'open' AND owner <> 'george' "
+                            "AND queued_at IS NULL AND NOT kept_out", (place, run["by"], task["id"]))
+                if cur.rowcount != 1: raise _Unchanged     # George queued it, took it out or took it over meanwhile: nothing to record
+        except _Unchanged: pass
     if sets.get("status") == "review" or (task["origin"] == "review" and sets.get("status") == "closed"):
         out["review"] = workspace.branch_task(tasks.Board(store), task["id"])["id"]       # pushed work, or a fix round ended: review it
     return out
+
+
+class _Unchanged(Exception):
+    """A guarded change that matched no row: rolled back, so no event says it happened."""
 
 
 def _end(store: Store, run_id: str, task_id: str, ended: str, peak, cost, sets: dict, was=("running",), commit: str | None = None) -> None:
@@ -255,6 +333,15 @@ def start(store: Store, task_id: str, by: str = "george", say=lambda text: None,
     names its place there (queued), and starts only while it holds that place."""
     board, task, role_name, role = preflight(store, task_id, by)
     held = take_locks(store, task, workspace.branch_task(board, task["id"])["id"])
+    _usage_asked.clear()
+    usr1 = signal.signal(signal.SIGUSR1, lambda *a: _usage_asked.set()) if threading.current_thread() is threading.main_thread() else None
+    try:
+        return _start(store, board, task, role_name, role, held, by, say, queued)
+    finally:
+        if usr1 is not None: signal.signal(signal.SIGUSR1, usr1 if usr1 not in (signal.SIG_DFL, None) else signal.SIG_IGN)   # a late usage signal ends nothing
+
+
+def _start(store: Store, board, task: dict, role_name: str, role: dict, held: list, by: str, say, queued: str | None) -> dict:
     try:
         say("making the workspace")
         folder, branch = workspace.prepare(store, board, task)
@@ -399,20 +486,28 @@ def autopilot_stopped(store) -> str | None:
 
 def queue_view(store: Store, board=None) -> list[dict]:
     """The queue in order, each with whom it starts as and why it is passed over now, if it is."""
-    board = board or tasks.Board(store); stopped = autopilot_stopped(store); out = []
+    board = board or tasks.Board(store); stopped = autopilot_stopped(store); out = []; spent = usage.held(store) or _goes_first(store)
     for tid in board.queue():
         t = board.tasks[tid]; fix = t["origin"] == "review"; held = _held(board, tid)
         if not held and not fix and t["queued_by"] == "autopilot" and stopped: held = stopped
+        if not held and spent: held = spent
         out.append({"task": tid, "title": t["title"], "kind": "fix" if fix else t["queued_by"], "by": _by(board, tid),
                     "fixes": t["parent_id"] if fix else None, "priority": board.inherited(tid, "priority"), "held": held})
     return out
+
+
+def _making(board) -> set[str]:
+    """The queued new tasks whose runner is making their workspace now: each will be in flight once it claims its task.
+    A fix being made is not one: it is part of its task's flight, which is counted already."""
+    return {i for i in board.queue() if board.tasks[i]["origin"] != "review"
+            and (locks.holder(locks.task(i)) or {}).get("what") == "starting"}
 
 
 def _next(store: Store, board, limit: int, tried: set) -> str | None:
     """The first task of the queue as it stands now that may start, one not tried already in this pass; None when
     none may. The fixes come first, and while the work-in-progress limit is reached nothing after them may start
     but a task in flight already, one that asked and was answered, which resumes in its own place."""
-    flying = board.in_flight(); full = len(flying) >= limit; auto = None
+    flying = set(board.in_flight()) | _making(board); full = len(flying) >= limit; auto = None
     for tid in board.queue():
         t = board.tasks[tid]; fix = t["origin"] == "review"
         if not fix and full and tid not in flying: continue      # a task that asked resumes in the place it holds
@@ -431,7 +526,10 @@ def dispatch(store: Store) -> list[dict]:
     holds no place in flight. A new task starts only while fewer than the work-in-progress limit are in
     flight; a fix of a task in flight is part of that task's flight. A task autopilot queued starts only while the
     autopilot setting is on and the day's runs have cost less than the day's spend cap. With BOARD_STARTS=off it starts nothing; while another pass runs, this one does nothing.
-    Returns each start tried: {task, lines} for one started, {task, refused} for one refused."""
+    A runner in the background is waited for only until it holds its seat, not while it makes its workspace; a task
+    being made counts as in flight. Returns each start tried: {task, lines} for one started, {task, lines, pending}
+    for one still making its workspace or whose runner has not said it holds a seat by the launch deadline, which ends
+    the pass, and {task, refused} for one refused."""
     mode = os.environ.get("BOARD_STARTS", "unit")
     if mode == "off": return []
     mine = locks.take(locks.DISPATCH, what="starting from the queue")
@@ -439,8 +537,12 @@ def dispatch(store: Store) -> list[dict]:
     try:
         watch(store)                               # a run whose runner is gone holds no place in flight: its task is flagged crashed
         tasks.keep_queue(store)
+        use = usage.state(store)
+        if use["stopped"]:                         # the usage stop holds: nothing starts, and what runs is stopped
+            usage.stop_running(store); return []
+        if use["trial"] and store.one("SELECT 1 AS x FROM runs WHERE kind = 'work' AND ended_at IS NULL"): return []
         seats = int(records.setting(store, "seats")); limit = wip_limit(store); did = []; tried = set()
-        while _seat_free(seats):
+        while _seat_free(seats) and not (use["trial"] and any(d.get("said") for d in did)):   # after the reset, one goes first
             board = tasks.Board(store)             # read afresh each time: a fix filed meanwhile is at the head now, a task started may hold an area
             tid = _next(store, board, limit, tried)
             if tid is None: break
@@ -454,6 +556,16 @@ def dispatch(store: Store) -> list[dict]:
                 did.append({"task": tid, "refused": str(e)}); continue
             if lines[-1].startswith("refused: "):
                 did.append({"task": tid, "refused": lines[-1][9:]}); continue
+            if lines[-1] == UNSEATED:                # its runner has not said it holds a seat: which seats are free is not known now
+                did.append({"task": tid, "lines": lines, "pending": True, "said": "%s's runner has not said within %d seconds that it "
+                            "holds a seat, so it is not known to be making its workspace: board status shows whether it starts" % (tid, LAUNCH_WAIT)})
+                break
+            if not lines[-1].startswith("started"):      # its runner holds its seat and is making its workspace: on to the next seat
+                said = ("%s is making its workspace: it fixes what was sent back on %s" % (tid, t["parent_id"]) if fix else
+                        "%s is making its workspace for autopilot: %s" % (tid, t["title"]) if by == "autopilot" else
+                        "%s is making its workspace, from the queue: %s" % (tid, t["title"]))
+                did.append({"task": tid, "lines": lines, "pending": True, "said": said + ". It has not started yet: board status shows when it does"})
+                continue
             said = ("%s started on its own: it fixes what was sent back on %s" % (tid, t["parent_id"]) if fix else
                     "%s started by autopilot: %s" % (tid, t["title"]) if by == "autopilot" else "%s started from the queue: %s" % (tid, t["title"]))
             did.append({"task": tid, "lines": lines, "said": said})
@@ -463,7 +575,7 @@ def dispatch(store: Store) -> list[dict]:
 
 
 def started(did: list[dict]) -> list[str]:
-    """What a pass started, one line each."""
+    """What a pass started, and what it left making its workspace, one line each."""
     return [d["said"] for d in did if d.get("said")]
 
 
@@ -475,6 +587,9 @@ def request(store: Store, task_id: str, by: str = "george") -> dict:
     tasks.enqueue(store, tid, by)
     did = dispatch(store); mine = next((d for d in did if d["task"] == tid), {})
     out = {"started": [d["said"] for d in did if d.get("said") and d["task"] != tid]}
+    if mine.get("pending"):                        # the pass went on to other seats; this command waits for its own start
+        try: mine["lines"] = confirm(tid)
+        except Refused as e: mine = {"task": tid, "refused": str(e)}
     if mine.get("lines"): return dict(out, lines=mine["lines"])
     view = queue_view(store); order = [q["task"] for q in view]
     if tid not in order: return dict(out, lines=["%s is no longer in the queue: board show %s says where it is" % (tid, tid)])
@@ -489,10 +604,29 @@ def request(store: Store, task_id: str, by: str = "george") -> dict:
     return dict(out, place=order.index(tid) + 1, of=len(order), why=why)
 
 
-def launch(task_id: str, by: str = "george", queued: str | None = None) -> list[str]:
-    """Start a task's runner in the background, as its own systemd unit, so it outlives this terminal. Returns its
-    progress lines, the last of which says it started or why it was refused. Queued names its place in the queue."""
-    note = os.path.join(locks.state_dir("starts"), task_id)
+def _note(task_id: str) -> str: return os.path.join(locks.state_dir("starts"), task_id)
+
+
+def _said(task_id: str) -> list[str]:
+    try:
+        with open(_note(task_id)) as f: return f.read().splitlines()
+    except OSError: return []
+
+
+def _final(lines: list[str]) -> bool: return bool(lines) and lines[-1].startswith(("started", "refused"))
+
+
+LAUNCH_WAIT = 120                                  # the seconds a launch waits for its runner to hold its seat, or be refused
+UNSEATED = "the runner has not said it holds a seat yet"
+
+
+def launch(task_id: str, by: str = "george", queued: str | None = None, wait: float | None = None) -> list[str]:
+    """Start a task's runner in the background, as its own systemd unit, so it outlives this terminal, and wait only
+    until the runner holds its seat or is refused: making the workspace can take minutes, and a pass does not wait for
+    it before it starts the next task. Returns the runner's progress lines: the last says it started, why it was
+    refused, or, while its workspace is made, not yet started (confirm waits for that); UNSEATED alone when the runner
+    has said nothing by the deadline. Queued names its place."""
+    note = _note(task_id)
     try: os.unlink(note)
     except OSError: pass
     unit = "board-run-%s-%d" % (task_id, int(time.time()))
@@ -505,16 +639,31 @@ def launch(task_id: str, by: str = "george", queued: str | None = None) -> list[
     try: p = subprocess.run(cmd, capture_output=True, text=True)
     except OSError as e: raise Refused("systemd-run is not here (%s). Start it in this terminal with --here" % e) from e
     if p.returncode != 0: raise Refused("the runner could not be started in the background: %s" % p.stderr.strip()[-300:])
-    lines, end = [], time.time() + 900             # a new workspace of the whole game can take minutes
+    end = time.time() + (LAUNCH_WAIT if wait is None else wait)     # the runner's first line comes once it holds its locks, or is refused
     while time.time() < end:
-        try:
-            with open(note) as f: lines = f.read().splitlines()
-        except OSError: lines = []
-        if lines and lines[-1].startswith(("started", "refused")): return lines
+        lines = _said(task_id)
+        if lines: return lines
         if subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit]).returncode != 0:
             time.sleep(0.5)                        # it has ended: one last look at what it said
-            with open(note) if os.path.exists(note) else open(os.devnull) as f: lines = f.read().splitlines()
-            if lines and lines[-1].startswith(("started", "refused")): return lines
+            if (lines := _said(task_id)): return lines
             raise Refused("the runner ended before the session started. journalctl --user -u %s shows why" % unit)
         time.sleep(0.3)
-    return lines + ["still making the workspace: board status shows when it starts"]
+    return [UNSEATED]
+
+
+def confirm(task_id: str, wait: float = 900) -> list[str]:
+    """Wait for a background runner launch left making its workspace to start its session or be refused. Returns its
+    progress lines, the last of which says it started; refused, raises Refused."""
+    end = time.time() + wait                       # a new workspace of the whole game can take minutes
+    while time.time() < end:
+        lines = _said(task_id)
+        if not _final(lines) and lines and not locks.live(task_id):
+            time.sleep(0.5); lines = _said(task_id)     # it has ended: one last look at what it said
+            if not _final(lines): raise Refused("the runner of %s ended before the session started. journalctl --user shows why" % task_id)
+        if _final(lines):
+            if lines[-1].startswith("refused: "): raise Refused(lines[-1][9:])
+            return lines
+        time.sleep(0.3)
+    lines = _said(task_id)
+    return lines + (["still making the workspace: board status shows when it starts"] if lines else
+                    ["its runner has not said it holds a seat yet: board status shows whether it starts"])

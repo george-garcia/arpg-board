@@ -46,11 +46,36 @@ board orders <page> copy        # switch a page on; board orders <page> off swit
 board settings day_spend_cap 40 # dollars a day; once the day's runs cost that much it starts nothing till midnight
 board settings day_spend_cap none   # no cap, the default
 board status                    # the queue, and why a task in it is passed over now
+```
+
+The timer is new: copy the units in and reload systemd before you enable it, as an update of the checkout leaves
+the copies in `~/.config/systemd/user/` as they were.
+
+```
+cp service/arpg-board-autopilot.* ~/.config/systemd/user/ && systemctl --user daemon-reload
 systemctl --user enable --now arpg-board-autopilot.timer
 ```
 
+A pass does not wait while a task's workspace is made: it says the task "is making its workspace", goes on to the
+next free seat, and `board status` shows the task running once its session has started.
+
 The day's spend is the cost recorded for every run, of any kind, that ended since midnight by this machine's clock.
 A run in progress counts once it ends, so a pass under the cap can start a task that takes the day over it.
+
+## When usage runs out
+
+The board stops everything at the `usage_stop` setting (99% of any Claude usage window to begin with), and when the
+plan refuses. The page's header shows the usage and the stop; while it holds, Needs you says until when.
+
+- Nothing starts, and every running session is stopped within a minute or two. Each of their tasks shows as Paused for
+  usage, unflagged, and keeps its place in the queue.
+- Two minutes after the window resets, one task starts first; the rest follow once it reports usage under the stop.
+  Each paused task resumes its own conversation where it stopped. Nothing is to be done by hand.
+- To stop sooner, lower `usage_stop` in Settings: what runs is stopped. To go on past it, raise it, or set it to
+  none, when only the plan's own refusal stops the board. A paused task's Resume button starts it now, if the stop no
+  longer holds.
+- The backups: `board status` shows the same, `board settings usage_stop <percent>` changes it, and
+  `board start <task>` resumes a paused task.
 
 ## Reviews and merging
 

@@ -9,7 +9,7 @@ import json, os, re, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from board import batch, landing, locks, records, roster, runlog, runner, tasks, update, workspace
+from board import batch, landing, locks, records, roster, runlog, runner, tasks, update, usage, workspace
 from board.store import Refused, Store
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -120,7 +120,7 @@ def search(store: Store, q: str) -> dict:
     q = " ".join((q or "").split()).lower(); words = q.split()
     if not q: return {"q": q, "hits": [], "total": 0}
     board = tasks.Board(store); found = []
-    body = {r["id"]: (r["body"] or "").lower() for r in store.all("SELECT id, body FROM tasks")}
+    in_body = {w: {r["id"] for r in store.all("SELECT id FROM tasks WHERE LOCATE(%s, LOWER(body)) > 0", w)} for w in set(words)}
     for tid, t in board.tasks.items():
         ids = [tid.lower()] + ([t["source"].lower()] if t["source"] else [])
         title = t["title"].lower(); near = " ".join([title, tid.lower(), (t["source"] or "").lower(), t["owner"].lower()])
@@ -128,7 +128,7 @@ def search(store: Store, q: str) -> dict:
         elif any(i.startswith(q) for i in ids): tier = 1
         elif q in title: tier = 2
         elif all(w in near for w in words): tier = 3
-        elif all(w in near or w in body.get(tid, "") for w in words): tier = 4
+        elif all(w in near or tid in in_body[w] for w in words): tier = 4
         else: continue
         found.append((tier, t["status"] == "closed", title, tid))
     found.sort()
@@ -179,6 +179,10 @@ def needs_you(store: Store, board=None) -> dict:
             items.append({"what": "problem" if k == "problem" else "merge", "task_id": tid, "task_title": t["title"], "stage": stage, "flag": t["flag"],
                           "pr_url": pr_url(store, t)})
     items += [{"what": "board", "why": why} for why in update.status().get("problems") or []]
+    u = usage.view(store)
+    if u["stopped"]:                               # nothing runs until the window resets, or George raises the stop in Settings
+        items.append({"what": "board", "why": "The usage stop holds until %s: %s. Nothing starts and the running sessions were stopped; "
+                      "each paused task resumes its own session then.%s" % (u["until"], u["stopped"], "" if u["refused"] else " Raise usage_stop in Settings to go on now.")})
     try: game = records.path_setting(store, "game_repo")
     except Refused: game = None
     st = batch.state(game) if game else {}
@@ -204,7 +208,7 @@ def status(store: Store) -> dict:
     board = tasks.Board(store)
     return {"seats": st["seats"], "editor": st["editor"], "batch_unity": st["batch_unity"], "batches": batches, "events": events,
             "queue": runner.queue_view(store, board), "in_flight": len(board.in_flight()), "wip_limit": runner.wip_limit(store),
-            "settings": {n: records.setting(store, n) for n in ("seats", "autopilot", "batch", "reviewer")}}
+            "settings": {n: records.setting(store, n) for n in ("seats", "autopilot", "batch", "reviewer")}, "usage": usage.view(store)}
 
 
 def costs(store: Store) -> dict:

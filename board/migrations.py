@@ -61,7 +61,13 @@ MIGRATIONS = [
         "WHERE f.origin = 'review' AND f.status = 'open' AND f.queued_at IS NULL AND f.owner <> 'george' "
         "AND f.parent_id IN (SELECT p.id FROM tasks p WHERE p.status = 'review')",
     ]),
-    (8, "a balance log entry is a record", [
+    (8, "a run can end stopped for usage, and resume its session", [
+        "ALTER TABLE runs ADD COLUMN session VARCHAR(40)",
+        "ALTER TABLE runs DROP CONSTRAINT run_ended_as",
+        "ALTER TABLE runs ADD CONSTRAINT run_ended_as CHECK (ended_as IS NULL OR ended_as IN "
+        "('done', 'split', 'asking', 'badly', 'crashed', 'stopped', 'usage'))",
+    ]),
+    (9, "a balance log entry is a record", [
         "CREATE TABLE IF NOT EXISTS balance_entries (id VARCHAR(12) NOT NULL PRIMARY KEY, code VARCHAR(40) NOT NULL UNIQUE, "
         "slug VARCHAR(80) NOT NULL, title VARCHAR(300) NOT NULL, entry_date DATE NOT NULL, body MEDIUMTEXT NOT NULL, task_id VARCHAR(12), "
         "created_at DATETIME NOT NULL, published_at DATETIME, on_main VARCHAR(40), CONSTRAINT entry_title CHECK (CHAR_LENGTH(TRIM(title)) > 0), "

@@ -1,7 +1,7 @@
 """The board's page: what it shows and what its buttons do. Spec: docs/reference/specs/page.md."""
 import http.client, json, os, threading
 
-from board import page, questions, records, reviews, tasks
+from board import landing, page, questions, records, reviews, tasks
 from tests.support import RunnerCase
 from tests.test_questions import GOOD, TITLE
 
@@ -271,6 +271,17 @@ class InTheBrowser(PageCase):
         tab.uncheck("#showdone"); tab.locator('[data-row="%s"]' % far).wait_for(state="detached")
         self.assertTrue(any(self.inside(tab, '[data-row="%s"]' % t, view) for t in (root, still)))
 
+    def test_a_task_closed_not_done_is_drawn_finished_as_the_fold_counts_it(self):
+        """spec: page 3.7"""
+        root = self.task("A reviewed task"); page_id = tasks.get(self.store, root)["page_id"]
+        tasks.new(self.store, "Still open", "Body.", "qa", parent=root)
+        fix = tasks.new(self.store, "A fix", "Body.", "qa", parent=root); tasks.done(self.store, fix, landing.NOT_DONE + "merged before it was finished.")
+        with self.store.change("test.origin", fix) as (cur, _): cur.execute("UPDATE tasks SET origin = 'review' WHERE id = %s", (fix,))
+        tab = self.open(page_id); self.assertEqual(tab.locator('[data-unfold="%s"]' % root).inner_text(), "+1 finished")
+        tab.check("#showdone"); tab.locator('[data-row="%s"]' % fix).wait_for()
+        self.assertIn("Closed, not done", tab.locator('[data-row="%s"]' % fix).inner_text())
+        self.assertEqual(tab.evaluate("id => linkOf(state.layout.pos[id].n)", fix), "finished")
+
     def test_fit_shows_the_whole_forest_however_wide(self):
         """spec: page 3.1"""
         root = self.task("A wide root"); page_id = tasks.get(self.store, root)["page_id"]
@@ -325,6 +336,43 @@ class InTheBrowser(PageCase):
         self.assertGreaterEqual(tab.evaluate("state.cams[state.arg].s"), 1)
         tab.keyboard.press("Control+k"); tab.keyboard.type("nothing like it"); tab.wait_for_selector("#results .say")
         self.assertIn("No task matches", tab.inner_text("#results"))
+
+    def test_a_search_answer_that_comes_late_never_opens_the_list_over_the_page(self):
+        """spec: page 3.8"""
+        root = self.task("Monsters D3b"); page_id = tasks.get(self.store, root)["page_id"]
+        tasks.new(self.store, "Bake the crypt navmesh", "Body.", "qa", parent=root)
+        tab = self.open(page_id); results = lambda: tab.evaluate("$('#results').hidden")
+        hold = """() => { const f = window.fetch; window.held = [];           // hold the next search's answer
+            window.fetch = (u, o) => { const r = f(u, o); if (!String(u).startsWith("/api/search") || window.fetch.done) return r;
+                window.fetch.done = true; return new Promise(ok => window.held.push(() => ok(r))); }; }"""
+        tab.focus("#search"); tab.evaluate(hold); tab.keyboard.type("crypt")
+        tab.wait_for_function("() => window.held.length === 1")
+        tab.keyboard.press("Tab"); tab.evaluate("window.held[0]()")                          # left the box before it came
+        tab.wait_for_function("() => finder.q === 'crypt'"); self.assertTrue(results())
+        tab.focus("#search"); self.assertFalse(results())                                    # coming back shows it
+        tab.evaluate("window.fetch.done = false"); tab.keyboard.type(" navmesh")
+        tab.wait_for_function("() => window.held.length === 2")
+        tab.click('#results [data-hit="0"]'); tab.wait_for_selector("#drawer.open h1")      # went to a result before it came
+        tab.evaluate("window.held[1]()"); tab.wait_for_timeout(300)
+        self.assertTrue(results()); self.assertEqual((tab.input_value("#search"), tab.evaluate("finder.q")), ("", ""))
+
+    def test_control_k_in_the_search_box_selects_what_is_typed_for_a_new_search(self):
+        """spec: page 3.8"""
+        root = self.task("Monsters D3b"); page_id = tasks.get(self.store, root)["page_id"]
+        tab = self.open(page_id); tab.keyboard.press("Control+k"); tab.keyboard.type("crypt")
+        tab.keyboard.press("Control+k")
+        self.assertEqual(tab.evaluate("[document.activeElement.id, $('#search').selectionStart, $('#search').selectionEnd]"), ["search", 0, 5])
+
+    def test_the_filter_brings_a_single_tasks_match_into_view_with_the_trees(self):
+        """spec: page 3.9"""
+        root = self.task("A wide root"); page_id = tasks.get(self.store, root)["page_id"]
+        kids = [tasks.new(self.store, "Step %d" % i, "Body.", "qa", parent=root) for i in range(30)]
+        tasks.new(self.store, "The tree's crypt", "Body.", "qa", parent=kids[3])
+        lone = tasks.new(self.store, "A single crypt", "Body.", "qa", page=page_id)
+        tab = self.open(page_id, width=1000); card = '[data-row="%s"]' % lone
+        self.assertFalse(self.inside(tab, card, {"x": 0, "y": 0, "width": 1000, "height": 900}))
+        tab.fill("#filter", "crypt"); tab.wait_for_timeout(600)
+        self.assertTrue(self.inside(tab, card, {"x": 0, "y": 0, "width": 1000, "height": 900}))
 
     def test_the_filter_brings_its_matches_into_view_and_says_when_none_does(self):
         """spec: page 3.9"""
