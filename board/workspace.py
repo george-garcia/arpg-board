@@ -2,7 +2,7 @@
 Spec: docs/reference/specs/runner.md, 2 and 5."""
 from __future__ import annotations
 
-import json, os, re, subprocess
+import datetime, json, os, re, subprocess
 
 from board import locks, records
 from board.store import Refused, Store
@@ -220,6 +220,27 @@ def merged_in(repo: str, commit: str | None, merged: str | None) -> bool:
     for into in ([merged] if merged else []) + [MAIN]:
         if subprocess.run(["git", "merge-base", "--is-ancestor", commit, into], cwd=repo, capture_output=True).returncode == 0: return True
     return False
+
+
+def in_merge(repo: str, commit: str | None, merged: str | None) -> bool | None:
+    """Whether a commit is in what a pull request merged, as merged_in, or None when it can't be told: the commit is
+    not known, or it or the merged head is not in the folder's history. False is proof it was left out."""
+    if not commit: return None
+    if merged_in(repo, commit, merged): return True
+    for c in [commit] + ([merged] if merged else []):
+        if subprocess.run(["git", "cat-file", "-e", c + "^{commit}"], cwd=repo, capture_output=True).returncode != 0: return None
+    return False
+
+
+def at(repo: str, branch: str, when) -> str | None:
+    """The commit a local branch pointed at, at a time (a naive UTC datetime), as its reflog says; None when it
+    does not say."""
+    p = subprocess.run(["git", "log", "-g", "--date=unix", "--format=%H %gd", "refs/heads/" + branch], cwd=repo, capture_output=True, text=True)
+    limit = when.replace(tzinfo=datetime.timezone.utc).timestamp()
+    for line in p.stdout.splitlines() if p.returncode == 0 else []:
+        m = re.match(r"([0-9a-f]+) .*@\{(\d+)\}$", line)
+        if m and int(m.group(2)) <= limit: return m.group(1)
+    return None
 
 
 def clashes(repo: str, ours: str, theirs: str) -> list[str]:

@@ -352,6 +352,7 @@ def _apply(store: Store, task: dict, run_id: str, n: int, answer: dict, commit: 
         d["earlier"] = [{"id": e["id"], "state": "resolved" if e["id"] in resolved else "open", "note": (e.get("note") or "").strip()[:600]}
                         for e in answer["earlier"]]                 # as the board took it: a reading past the merge resolves nothing
         if not covered: d["not_merged"] = True
+        out.update(earlier=d["earlier"], not_merged=not covered, commit=commit)    # the comment says what the board took, not what was said
         for f in answer["findings"]:
             cur.execute("INSERT INTO findings (id, run_id, task_id, severity, text) VALUES (%s, %s, %s, %s, %s)",
                         (store.new_id(cur, "f", "findings"), run_id, task["id"], f["severity"], _text(f)))
@@ -359,9 +360,11 @@ def _apply(store: Store, task: dict, run_id: str, n: int, answer: dict, commit: 
         closed = cur.fetchone()["status"] == "closed"
         if closed or merged:                       # merged: nothing goes back on this branch; landing closes it and takes what is open
             if closed:                             # closed while it was read: what it found goes where landing puts a merged task's
-                from board import landing
-                out["follow_up"] = landing._left_open(store, cur, task)
+                from board import landing           # said to have merged only when GitHub says so
+                out["follow_up"] = landing._left_open(store, cur, task, merged=merged)
             cur.execute("UPDATE runs SET ended_at = %s, ended_as = 'done' WHERE id = %s", (now(), run_id))
+            cur.execute("SELECT COUNT(*) AS n FROM findings WHERE task_id = %s AND state = 'open'", (task["id"],))
+            out.update(merged=merged, closed=closed, still_open=cur.fetchone()["n"])
             out["sends_back"] = []; d.update(follow_up=out["follow_up"], fix_task=None, stuck=False, sends_back=[]); d.pop("by", None); d.pop("task", None)
             return out
         cur.execute("SELECT * FROM findings WHERE task_id = %s AND state = 'open' ORDER BY severity, id", (task["id"],))
@@ -388,9 +391,18 @@ def _comment(store: Store, task: dict, out: dict, answer: dict) -> None:
     """Post the review on the pull request, for whoever reads it there. A failure to post changes nothing."""
     lines = ["**Review round %d** (%s)" % (out["round"], records.setting(store, "reviewer")), "", answer["summary"].strip(), ""]
     for f in answer["findings"]: lines.append("- **%s** %s" % (f["severity"], _text(f).replace("\n\n", ": ", 1).replace("\n", " ")))
-    for e in answer["earlier"]: lines.append("- earlier finding %s: %s. %s" % (e["id"], e["state"], e.get("note", "")))
+    said = {e["id"]: e["state"] for e in answer["earlier"]}
+    for e in out.get("earlier", []):
+        past = " The reviewer read it as resolved, at a commit the merge did not take." if e["state"] == "open" and said.get(e["id"]) == "resolved" else ""
+        lines.append("- earlier finding %s: %s.%s %s" % (e["id"], e["state"], past, e["note"]))
+    if out.get("not_merged"):
+        lines += ["", "The commit this review read, %s, is not in what pull request %s merged, so it resolves nothing." % ((out.get("commit") or "(unknown)")[:10], task["pull_request"])]
     if out["fix_task"]: lines += ["", "Sent back as task %s." % out["fix_task"]]
     elif out["stuck"]: lines += ["", "Still not clean after %d rounds. No further fix task is filed; George decides." % out["round"]]
+    elif out.get("follow_up"): lines += ["", "The task was closed with findings still open; they are filed as task %s." % out["follow_up"]]
+    elif out.get("merged") and out.get("still_open"):
+        lines += ["", "This pull request has merged, so nothing goes back on its branch. The findings still open go to one follow-up task as the task closes."]
+    elif out.get("merged") or out.get("closed"): lines += ["", "Nothing is left open."]
     else: lines += ["", "Nothing holds this pull request."]
     try: workspace.git(workspace.repo_of(store, task), "pr", "comment", str(task["pull_request"]), "--body", "\n".join(lines), tool="gh")
     except (workspace.GitFailed, Refused): pass

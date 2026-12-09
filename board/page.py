@@ -29,7 +29,7 @@ def kind(stage: str, flag: str | None = None) -> str:
     """The colour a stage is shown in."""
     if stage.startswith(PROBLEM_STAGES) or (flag or "").startswith(PROBLEM_FLAGS): return "problem"
     if stage == "Done": return "done"
-    if stage == "Closed, not done": return "waiting"
+    if stage in ("Closed, not done", "Closed, not known if done"): return "waiting"
     if stage == "Ready": return "ready"
     if stage.startswith(("Running", "Being reviewed", "Landing")): return "active"
     if stage == "Asking": return "asking"

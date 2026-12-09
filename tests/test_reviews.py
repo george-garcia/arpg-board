@@ -581,6 +581,55 @@ class Landing(ReviewCase):
         self.assertEqual([(f["id"], f["state"], f["fix_task_id"]) for f in self.findings(t)], [(p1, "accepted", follow)])
         self.assertTrue(self.row(fix)["outcome"].startswith(landing.NOT_DONE))
 
+    def legacy_fix(self, t):
+        """A fix pushed and waiting for its review whose run.end, from before the board kept it, names no commit.
+        Returns the fix and the commit it pushed."""
+        self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign")], "earlier": []})
+        fix = reviews.review(self.store, t)["fix_task"]
+        self.run_task(fix, [{"sh": FIX}, {"sh": self.fixed(fix, outcome="The sign is right.")}])
+        e = self.store.one("SELECT id, details FROM events WHERE kind = 'run.end' AND task_id = %s ORDER BY id DESC LIMIT 1", fix)
+        details = json.loads(e["details"]); pushed = details.pop("commit")
+        with self.store.change("test.forget", fix) as (cur, _): cur.execute("UPDATE events SET details = %s WHERE id = %s", (json.dumps(details), e["id"]))
+        self.assertEqual(self.row(fix)["status"], "review")
+        return fix, pushed
+
+    def test_a_fix_whose_commit_was_not_kept_is_found_from_the_branch_s_history_when_its_branch_is_gone(self):
+        """spec: reviews 3.13"""
+        t = self.pushed(); fix, pushed = self.legacy_fix(t)
+        self.pr(t, state="MERGED", headRefOid=pushed)                               # squash-merged with the fix in it
+        sh(self.origin, "git update-ref -d refs/heads/" + self.row(t)["branch"])    # and the branch deleted
+        landing.land(self.store)
+        self.assertEqual((self.row(fix)["status"], self.row(fix)["outcome"]), ("closed", "The sign is right."))
+        self.assertEqual(self.stage(fix), "Done")
+
+    def test_a_fix_whose_commit_can_t_be_told_closes_as_not_known_never_as_not_done(self):
+        """spec: reviews 3.13; line: landing.py UNKNOWN"""
+        t = self.pushed(); fix, pushed = self.legacy_fix(t)
+        self.pr(t, state="MERGED", headRefOid=pushed)
+        branch = self.row(t)["branch"]
+        sh(self.origin, "git update-ref -d refs/heads/" + branch)
+        sh(workspace.repo_of(self.store, self.row(t)), "git reflog expire --expire=now refs/heads/" + branch)   # nothing says what it pushed
+        landing.land(self.store)
+        f = self.row(fix)
+        self.assertEqual(f["status"], "closed"); self.assertTrue(f["outcome"].startswith(landing.UNKNOWN), f["outcome"])
+        self.assertIn("the commit it pushed was not kept and its branch is gone", f["outcome"])
+        self.assertEqual(self.stage(fix), "Closed, not known if done"); self.assertEqual(page.kind(self.stage(fix)), "waiting")
+
+    def test_the_comment_of_a_review_read_past_the_merge_says_what_the_board_took(self):
+        """spec: reviews 2.8, 3.13"""
+        t = self.pushed(); self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign")], "earlier": []})
+        fix = reviews.review(self.store, t)["fix_task"]; p1 = self.findings(t)[0]["id"]
+        merged = sh(os.path.join(self.workspaces, t), "git rev-parse HEAD")
+        self.pr(t, state="MERGED", headRefOid=merged)
+        self.run_task(fix, [{"sh": FIX}, {"sh": self.fixed(fix)}])
+        self.answers({"summary": "s", "findings": [], "earlier": [{"id": p1, "state": "resolved", "note": "ok"}]})
+        reviews.review(self.store, t)
+        said = self.pr(t)["comments"][-1]
+        self.assertIn("- earlier finding %s: open. The reviewer read it as resolved, at a commit the merge did not take." % p1, said)
+        self.assertIn("is not in what pull request 1 merged, so it resolves nothing.", said)
+        self.assertIn("The findings still open go to one follow-up task as the task closes.", said)
+        self.assertNotIn("Nothing holds this pull request.", said); self.assertNotIn(": resolved.", said)
+
     def test_a_finding_resolved_past_the_merge_while_github_was_away_is_open_again_when_the_task_closes(self):
         """spec: reviews 3.13"""
         t = self.pushed(); self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign")], "earlier": []})
@@ -654,6 +703,21 @@ class Landing(ReviewCase):
         self.assertIsNone(out["fix_task"]); self.assertIsNotNone(out["follow_up"])
         self.assertEqual([(f["state"], f["fix_task_id"]) for f in self.findings(t)], [("accepted", out["follow_up"])])
         self.assertEqual(self.store.all("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'review'", t), [])
+
+    def test_a_task_closed_by_hand_while_its_open_pull_request_is_read_is_not_said_to_have_merged(self):
+        """spec: reviews 3.13"""
+        t = self.pushed(); self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign")], "earlier": []})
+        real = reviews.ask
+        def done_meanwhile(*a):
+            tasks.done(self.store, t, "George closed it."); return real(*a)
+        with mock.patch.dict(os.environ, {"BOARD_RUN": "", "BOARD_TASK": ""}), mock.patch.object(reviews, "ask", done_meanwhile):
+            out = reviews.review(self.store, t)
+        self.assertEqual(self.pr(t).get("state", "OPEN"), "OPEN")                     # the fake says OPEN unless told
+        follow = self.row(out["follow_up"])
+        self.assertNotIn("was merged", follow["body"]); self.assertTrue(follow["title"].startswith("Findings left open when this closed: "))
+        self.assertIn("%s was closed while its pull request 1 was in review, and GitHub did not show it merged" % t, follow["body"])
+        self.assertEqual([(f["state"], f["fix_task_id"]) for f in self.findings(t)], [("accepted", follow["id"])])
+        self.assertIn("The task was closed with findings still open; they are filed as task %s." % follow["id"], self.pr(t)["comments"][-1])
 
     def test_a_finding_a_split_off_task_holds_stays_there_when_the_pull_request_merges_and_a_p2_left_open_goes_to_the_follow_up(self):
         """spec: reviews 3.13, 2.16"""
