@@ -38,6 +38,7 @@ Its fix said: {outcome}"""
 EARLIER_FINDING = "- {id} ({severity}): {title}"
 NEXT_RESOLVED = "  The review after it: resolved. {note}"
 NEXT_OPEN = "  The review after it: still open. {note}"
+NOW_HELD = "  Now held by {task}, not by this review."
 FIX_SAID_NOTHING = "(nothing recorded)"
 
 OVER_BUDGET = """\

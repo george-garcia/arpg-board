@@ -114,11 +114,12 @@ def earlier_rounds(store: Store, fix: dict) -> str:
         after = {x["id"]: x for x in (events[i + 1].get("earlier") or [])} if i + 1 < len(events) else {}
         lines = []
         for fid in e.get("sends_back") or []:
-            f = store.one("SELECT id, severity, text FROM findings WHERE id = %s", fid)
+            f = store.one("SELECT id, severity, text, state, fix_task_id FROM findings WHERE id = %s", fid)
             if not f: continue
             lines.append(messages.EARLIER_FINDING.format(id=f["id"], severity=f["severity"], title=f["text"].strip().split("\n")[0]))
             said = after.get(fid)
             if said: lines.append((messages.NEXT_RESOLVED if said["state"] == "resolved" else messages.NEXT_OPEN).format(note=said.get("note", "")).rstrip())
+            if f["state"] == "accepted" and f["fix_task_id"]: lines.append(messages.NOW_HELD.format(task=f["fix_task_id"]))   # a split-off task or a follow-up took it
         out.append(messages.EARLIER_ROUND.format(round=e.get("round"), fix=f_id, findings="\n".join(lines),
                                                  outcome=(made[f_id]["outcome"] or messages.FIX_SAID_NOTHING).strip()))
     return messages.EARLIER_ROUNDS.format(reviewed=fix["parent_id"], rounds="\n\n".join(out)) if out else ""

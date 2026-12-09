@@ -338,7 +338,8 @@ def _apply(store: Store, task: dict, run_id: str, n: int, answer: dict, commit: 
         resolved = [e["id"] for e in answer["earlier"] if e["state"] == "resolved"] if covered else []
         for i in resolved: cur.execute("UPDATE findings SET state = 'fixed' WHERE id = %s AND task_id = %s", (i, task["id"]))
         d["resolved"] = resolved
-        d["earlier"] = [{"id": e["id"], "state": e["state"], "note": (e.get("note") or "").strip()[:600]} for e in answer["earlier"]]
+        d["earlier"] = [{"id": e["id"], "state": "resolved" if e["id"] in resolved else "open", "note": (e.get("note") or "").strip()[:600]}
+                        for e in answer["earlier"]]                 # as the board took it: a reading past the merge resolves nothing
         if not covered: d["not_merged"] = True
         for f in answer["findings"]:
             cur.execute("INSERT INTO findings (id, run_id, task_id, severity, text) VALUES (%s, %s, %s, %s, %s)",
