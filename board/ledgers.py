@@ -164,6 +164,26 @@ def _add(store: Store, ledger: str, kind: str, text: str, t: dict, owner: dict, 
     return name or about
 
 
+def reconcile(store: Store, ledger: str, text: str | None) -> bool:
+    """Bring an imported ledger's rows up to its page on main where main's page is still written by hand and says
+    something else: a batch built before the ledger was records (or any change outside the board) landed after it was
+    imported. The page's rows replace the imported ones, and the tasks' entries keep their order after them. Returns
+    whether it changed anything."""
+    from board import export
+    if not text or not text.strip() or text.startswith(export.LEDGER_HEADER) or not imported(store, ledger): return False
+    with held(store, ledger):
+        rows = store.all("SELECT * FROM ledger_entries WHERE ledger = %s ORDER BY place", ledger)
+        if "".join(r["text"] for r in rows if r["task_id"] is None) == text: return False
+        new = blocks(text); kept = [r for r in rows if r["task_id"] is not None]
+        with store.change("ledger.reimport", ledger=ledger, rows=len(new), was=len(rows) - len(kept)) as (cur, _):
+            cur.execute("DELETE FROM ledger_entries WHERE ledger = %s", (ledger,))
+            cur.executemany("INSERT INTO ledger_entries (ledger, place, name, text, added_at) VALUES (%s, %s, %s, %s, %s)",
+                            [(ledger, i + 1, n, t, now()) for i, (n, t) in enumerate(new)])
+            cur.executemany("INSERT INTO ledger_entries (ledger, place, name, about, kind, text, task_id, added_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                            [(ledger, len(new) + i + 1, r["name"], r["about"], r["kind"], r["text"], r["task_id"], r["added_at"]) for i, r in enumerate(kept)])
+    return True
+
+
 def entries(store: Store, ledger: str, extra: list[str] | None = None) -> list[dict]:
     """A ledger's rows as its page shows them: every imported row, and the entries of tasks that are closed or in
     extra (a batch's own members), in order."""
@@ -173,11 +193,13 @@ def entries(store: Store, ledger: str, extra: list[str] | None = None) -> list[d
 
 
 def pages(store: Store, read, extra: list[str] | None = None) -> dict[str, str]:
-    """Every ledger's page, importing any ledger not yet records from its page as read(path) gives it."""
+    """Every ledger's page, importing any ledger not yet records from its page as read(path) gives it, and bringing
+    one whose page there is still hand-written and has changed since up to it."""
     from board import export
     out = {}
     for ledger, letters in ledgers(store).items():
         ensure(store, ledger, read)
+        reconcile(store, ledger, read(path(ledger)))
         if imported(store, ledger): out[path(ledger)] = export.ledger_page(ledger, letters, entries(store, ledger, extra))
     return out
 

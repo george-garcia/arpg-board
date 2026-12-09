@@ -183,6 +183,22 @@ class InTheGame(LedgerCase):
         did = landing.land(self.store); self.assertIn("started with the ledgers alone", " ".join(did))
         self.assertIn("## Read the fog (`%s`)\n\n| Line | Kind | What |\n|---|---|---|\n| R-%s-1 | bug | Not yet. |\n" % (t, t[2:]), self.batch_page())
 
+    def test_a_hand_written_row_that_lands_after_the_import_is_kept(self):
+        """spec: ledgers 2.5"""
+        t = self.task("Read the fog", owner="technical-art")
+        ledgers.add(self.store, "rendering", "bug", "The fog reads its height.", t)            # imports main's page as it is now
+        later = PAGE.replace("| R-002 | fixed in D1 |\n", "| R-002 | fixed in D1 |\n| R-831 | closed by an older batch |\n")
+        self.on_main(later)                                                                      # a batch built before the import lands
+        tasks.done(self.store, t, "Read; nothing to merge.")
+        did = landing.land(self.store); self.assertIn("started with the ledgers alone", " ".join(did))
+        page = self.batch_page()
+        self.assertIn(later, page)                                                               # the landed row is not written over
+        self.assertIn("| R-%s-1 | bug | The fog reads its height. |" % t[2:], page)
+        self.assertEqual(self.store.all("SELECT name FROM ledger_entries WHERE task_id IS NOT NULL"), [{"name": "R-%s-1" % t[2:]}])
+        self.assertIn("R-831", ledgers.names(self.store, "rendering"))
+        self.landed()
+        self.assertEqual([x for x in landing.land(self.store) if "started" in x], [])           # the board's page is not hand-written: no change
+
     def test_a_pull_request_that_edits_a_ledger_by_hand_is_left_out_and_sent_back(self):
         """spec: ledgers 2.2, 3.2"""
         t = self.task("Add a line by hand", owner="technical-art")
