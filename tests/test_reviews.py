@@ -1,6 +1,6 @@
 """Checks, reviews and landing. Spec: docs/reference/specs/reviews.md. The reviewer and gh are stand-ins
 (tests/fake_codex.py, tests/fake_gh.py)."""
-import json, os, shlex, subprocess
+import json, os, shlex, shutil, subprocess
 from unittest import mock
 
 from board import batch, context, landing, locks, messages, migrations, page, records, reviews, runner, tasks, workspace
@@ -887,6 +887,35 @@ class BoardUpdates(ReviewCase):
         did = self.said(landing.land(self.store))                                                 # mended: it moves, and the problem is gone
         self.assertEqual(did[-1], "restarted %s: it ran %s; it runs %s now" % (PAGE, start[:8], target[:8]))
         self.assertEqual(self.head(), target); self.assertEqual(self.problems(), [])
+
+    def test_a_checkout_git_cannot_read_is_not_moved_migrated_or_restarted_from_and_the_failure_is_shown(self):
+        """spec: reviews 5.2 (f-ymaf, f-bsnz)"""
+        start = self.head(); target = self.george_merges("board/landed.py", V2)
+        real = shutil.which("git"); bin_dir = os.path.join(self.tmp, "gitbin"); os.makedirs(bin_dir)
+        fails = os.path.join(self.tmp, "git.fails")                     # holds the git command that fails, printing only to stderr
+        with open(os.path.join(bin_dir, "git"), "w") as f:
+            f.write('#!/bin/sh\nif [ -f %s ]; then case "$*" in "$(cat %s)"*) echo "fatal: cannot read it" >&2; exit 128;; esac; fi\nexec %s "$@"\n'
+                    % (shlex.quote(fails), shlex.quote(fails), shlex.quote(real)))
+        os.chmod(os.path.join(bin_dir, "git"), 0o755)
+        path = os.environ["PATH"]; os.environ["PATH"] = bin_dir + os.pathsep + path
+        try:
+            for command, said in (("status", "status"), ("rev-list", "rev-list"), ("rev-parse --verify --quiet HEAD", "rev-parse HEAD"),
+                                  ("rev-parse --verify --quiet refs/remotes/origin/main", "rev-parse refs/remotes/origin/main")):
+                with open(fails, "w") as f: f.write(command)
+                why = "the board's own checkout is not brought up to main: git %s failed (fatal: cannot read it)" % said
+                self.assertEqual(self.said(landing.land(self.store)), [why], command)
+                self.assertEqual(self.head(), start); self.assertEqual(self.problems(), [why])
+            with open(fails, "w") as f: f.write("fetch")                 # no origin/main at all: nothing says it has no commits of its own
+            sh(self.game, "git update-ref -d refs/remotes/origin/main")
+            landing.land(self.store); self.assertEqual(self.problems()[-1],
+                             "the board's own checkout is not brought up to main: there is no origin/main to compare it with")
+            self.assertEqual(self.head(), start)
+            self.assertEqual((self.ran_log(), self.restarted(), self.events()), ([], [], []))
+            os.remove(fails)                                            # git reads it again: it moves, and the problem is gone
+            self.assertEqual(self.said(landing.land(self.store))[-1], "restarted %s: it ran %s; it runs %s now" % (PAGE, start[:8], target[:8]))
+            self.assertEqual(self.problems(), [])
+        finally:
+            os.environ["PATH"] = path
 
     def test_a_checkout_moved_off_main_to_newer_code_is_neither_migrated_nor_reported_as_updated(self):
         """spec: reviews 5.2, 5.5 (f-5zzv)"""
