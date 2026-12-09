@@ -116,7 +116,9 @@ def c_show(s, a):
           + ("    repo: the board's" if t["repo"] == "board" else ""))
     why = b.not_ready(i)
     if why and t["status"] != "closed": print("can't start: " + "; ".join(why))
-    if t["status"] != "closed": print("autopilot: " + ("may start it" if b.autopilot_may(i) else "won't start it (standing orders off)"))
+    if t["status"] != "closed": print("autopilot: " + ("may start it" if b.autopilot_may(i) else
+                                                    "may start it with its review's loop (standing orders off)" if t["origin"] == "review" else
+                                                    "won't start it (standing orders off)"))
     if t["source"]: print("came from: " + t["source"])
     if t["origin"] == "split": print("split because: %s\nchecked: %s" % (t["split_why"], t["split_checked"]))
     print("\n" + (t["body"] or "(no body)"))
