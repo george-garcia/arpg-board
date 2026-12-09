@@ -318,8 +318,9 @@ def watch(store: Store) -> list[str]:
     for r in store.all("SELECT r.id, r.task_id, r.declared, t.status FROM runs r JOIN tasks t ON t.id = r.task_id WHERE r.ended_at IS NULL AND r.kind = 'work'"):
         if locks.live(r["task_id"]): continue
         ended = "asking" if r["declared"] == "asking" and r["status"] == "asking" else "crashed"
-        sets = {"status": "open", "flag": "crashed: its session ended with nothing left running it"} if r["status"] == "running" else {}
-        _end(store, r["id"], r["task_id"], ended, None, None, sets)
+        # running, or open again because its question was answered while its session ran: either way the session is gone
+        sets = {"status": "open", "flag": "crashed: its session ended with nothing left running it"} if r["status"] in ("running", "open") else {}
+        _end(store, r["id"], r["task_id"], ended, None, None, sets, was=("running", "open"))
         if sets: crashed.append(r["task_id"])
     return crashed
 
@@ -399,7 +400,8 @@ def _next(store: Store, board, limit: int, tried: set) -> str | None:
 def dispatch(store: Store) -> list[dict]:
     """One pass of the queue, the one place a task is started from it (design document, 5.6). First the queue is
     brought in line with standing orders; then, while a seat is free, the queue's tasks are started in its order, a
-    task whose needs are busy passed over. A new task starts only while fewer than the work-in-progress limit are in
+    task whose needs are busy passed over. A run whose runner is gone is ended first, as board watch ends it, so it
+    holds no place in flight. A new task starts only while fewer than the work-in-progress limit are in
     flight; a fix of a task in flight is part of that task's flight. A task autopilot queued starts only while the
     autopilot setting is on. With BOARD_STARTS=off it starts nothing; while another pass runs, this one does nothing.
     Returns each start tried: {task, lines} for one started, {task, refused} for one refused."""
@@ -408,6 +410,7 @@ def dispatch(store: Store) -> list[dict]:
     mine = locks.take(locks.DISPATCH, what="starting from the queue")
     if mine is None: return []                     # another pass is starting tasks now
     try:
+        watch(store)                               # a run whose runner is gone holds no place in flight: its task is flagged crashed
         tasks.keep_queue(store)
         seats = int(records.setting(store, "seats")); limit = wip_limit(store); did = []; tried = set()
         while _seat_free(seats):

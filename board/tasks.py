@@ -547,11 +547,12 @@ def set_orders(store: Store, target: str, orders: str | None) -> None:
     before = Board(store); on = {i for i in before.tasks if before.autopilot_may(i)}
     with store.change("orders.set", target if table == "tasks" else None, target=target, orders=orders) as (cur, d):
         cur.execute("UPDATE %s SET orders = %%s WHERE id = %%s" % table, (orders, target))
-    after = Board(store)                           # switched off: every task of it waiting leaves, whoever queued it; a fix goes on with its loop
-    off = [i for i in on if not after.autopilot_may(i) and after.tasks[i]["queued_at"] is not None and after.tasks[i]["origin"] != "review"]
-    if off:
+    after = Board(store)                           # switched off: every task of it waiting leaves, whoever queued it, fixes too
+    off = [i for i in on if not after.autopilot_may(i) and after.tasks[i]["queued_at"] is not None]
+    if off:                                        # a fix taken out is kept out, as board unqueue keeps it, until board queue
         with store.change("queue.remove", None, target=target, tasks=off) as (cur, _):
-            cur.execute("UPDATE tasks SET queued_at = NULL, queued_by = NULL WHERE id IN (%s)" % ", ".join(["%s"] * len(off)), off)
+            cur.execute("UPDATE tasks SET queued_at = NULL, queued_by = NULL, kept_out = (origin = 'review') WHERE id IN (%s)"
+                        % ", ".join(["%s"] * len(off)), off)
     keep_queue(store)                              # on: its ready tasks join the queue
 
 

@@ -339,3 +339,34 @@ class WhatTheQueueHoldsStill(QueueCase):
         self.assertEqual(runner.dispatch(self.store), []); self.assertEqual(self.queue(), [])
         self.assertIn("%s started on its own" % fix, self.run_("queue", fix)[1])     # board queue puts it back, and its pass starts it
         self.assertEqual(self.launched, [first, fix, fix, fix])
+
+
+class WhatTheQueueHoldsAfterARunnerDies(QueueCase):
+    def test_a_runner_that_died_through_its_question_holds_no_place_in_flight(self):
+        """spec: runner 8.1, 6.2"""
+        records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "1")
+        a = self.task("Asks"); b = self.task("Waits")
+        self.run_("start", a); q = questions.ask(self.store, a, TITLE, GOOD)
+        self.run_("start", b); self.assertEqual(self.queue(), [b])                # its live runner holds A in flight
+        for l in self.held.pop(a): l.release()                                    # its runner is killed before it ends its run
+        questions.answer(self.store, q, "Stop at the wall.")
+        self.assertEqual(runner.started(runner.dispatch(self.store)), ["%s started from the queue: Waits" % b])   # the timer's pass ends the dead run first
+        t = tasks.get(self.store, a)
+        self.assertEqual((t["status"], t["flag"]), ("open", "crashed: its session ended with nothing left running it"))
+        self.assertEqual(self.store.one("SELECT ended_as FROM runs WHERE task_id = %s", a)["ended_as"], "crashed")
+        self.assertEqual(tasks.Board(self.store).in_flight(), [b])
+
+    def test_a_review_fix_waiting_when_its_pages_orders_are_switched_off_leaves_and_stays_out(self):
+        """spec: runner 8.5"""
+        records.set_setting(self.store, "seats", "1"); records.set_setting(self.store, "wip_limit", "3")
+        records.set_setting(self.store, "autopilot", "on")
+        page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
+        first = self.task("Reviewed", page=page); runner.dispatch(self.store); self.ends(first)
+        seat = locks.take_seat(1, task="t-else"); self.addCleanup(seat.release)
+        fix = self.fix_of(first); self.assertEqual(self.queue(), [fix])           # every seat is taken: it waits
+        tasks.set_orders(self.store, page, "off")
+        self.assertEqual(self.queue(), [])
+        seat.release(); tasks.keep_queue(self.store); self.assertEqual(self.queue(), [])
+        self.assertEqual(runner.dispatch(self.store), []); self.assertEqual(self.launched, [first])
+        self.assertIn("%s started on its own" % fix, self.run_("queue", fix)[1])     # board queue puts it back
+        self.assertEqual(self.launched, [first, fix])

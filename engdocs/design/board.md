@@ -279,7 +279,9 @@ The runner a pass starts claims its task only while the task still holds its pla
 start; a fix is part of its task's flight.
 Autopilot's timer runs it, as do the review that files a fix, the landing pass, `board start` and `board queue`.
 Each pass first brings the queue in line with standing orders: every ready task whose orders are copy or design joins
-it, as autopilot's, as soon as it is ready; switched off, every task of it still waiting leaves, whoever queued it.
+it, as autopilot's, as soon as it is ready; switched off, every task of it still waiting leaves, whoever queued it, and a fix that leaves so stays out as one
+`board unqueue` took out. A pass first ends any run whose runner is gone, as `board watch` does, so a dead runner
+holds no place in flight.
 `board queue <page|task>` is the one-off fling of a page or tree; `board unqueue` takes it back, a review's fix
 included, and a fix it took out stays out until queued again; any other ready fix of a task in review rejoins. A task George owns is never queued. What autopilot queued
 starts only while the autopilot setting is on; `board autopilot off` and the pause setting stop it at once. It also

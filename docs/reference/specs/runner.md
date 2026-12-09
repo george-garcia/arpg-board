@@ -120,8 +120,9 @@ task is decided by the runner, after the session has exited.
 ## 6. Stopping and crashes
 
 - 6.1 `board stop` ends the session. The task is open again, flagged "stopped", and its workspace is kept.
-- 6.2 A running task with no live runner shows as Crashed, and no session outlives its runner. `board watch` sets
-  a crashed task open and flagged, records its run as crashed, and keeps its workspace.
+- 6.2 A running task with no live runner shows as Crashed, and no session outlives its runner. `board watch`, and
+  every pass of the queue, sets a crashed task open and flagged, records its run as crashed, and keeps its
+  workspace; so is a task whose question was answered while its session ran, once its runner is gone.
 
 ## 7. The schema
 
@@ -136,6 +137,7 @@ task is decided by the runner, after the session has exited.
   push`; a task whose work run has not ended is in flight whatever its status, asking or answered, until the run
   ends. While that many are in flight no new task starts, though a seat is free: not from the queue, and not by
   `board start --here`, which is refused; the claim that makes a task running counts them again, one claim at a time.
+  A run whose runner is gone holds no place: every pass ends it first, as `board watch` does (6.2).
   A fix of a task in flight is part of that task's flight and is not held by it.
 - 8.2 The queue is kept in the store. Its order is: the queued fix tasks of tasks in review, oldest first, each
   queued as the review files it; then the other queued tasks, by priority line read as store 4.2 says, then by when
@@ -155,8 +157,8 @@ task is decided by the runner, after the session has exited.
   owned by george is never queued: `board queue` on one is refused.
 - 8.5 A page or tree whose standing orders are copy or design keeps its ready tasks in the queue: each pass, and each
   change of orders, queues as autopilot's every ready one not queued yet, while others still wait. Switching its
-  orders off takes every task of it still waiting out at once, whoever queued it, but for a review's fix, which goes
-  on with its loop; one already running carries on.
+  orders off takes every task of it still waiting out at once, whoever queued it, a review's fix too, which then
+  stays out as one `board unqueue` took out does (8.4); one already running carries on.
 - 8.6 One pass starts tasks from the queue, wherever it runs: `board autopilot` on its timer, the review that files
   a fix, the landing pass, `board start` and `board queue`. A task George queued starts whatever the autopilot
   setting says; one autopilot queued starts only while it is on.
