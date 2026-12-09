@@ -30,6 +30,7 @@ SETTINGS = {
     "editor_checkout":  ("none", "the game checkout the open Unity Editor uses, or none", lambda v: v == "none" or _is_path(v)),
     "copy_page":        ("Docs/Reference/PoE2CopyWork.md", "the copy-work page, inside the game repo", lambda v: _is_inside(v)),
     "design_page":      ("Docs/Reference/PoE2DesignWork.md", "the design-work page, inside the game repo", lambda v: _is_inside(v)),
+    "usage_stop":       ("99", "the share of a Claude usage window, in percent, at which the board stops everything: no session starts and the running ones are stopped, each to resume its own session once the window resets. Or none: only the plan's own refusal stops it", lambda v: v == "none" or (v.isdigit() and 1 <= int(v) <= 100)),
     "task_spend_cap":   ("25", "dollars one session may spend, at list prices", lambda v: _is_number(v) and float(v) > 0),
     "max_turns":        ("400", "turns one session may take", lambda v: v.isdigit() and int(v) >= 5),
     "helper_sessions":  ("4", "helper sessions one session may start", lambda v: v.isdigit() and int(v) <= 20),

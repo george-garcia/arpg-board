@@ -5,7 +5,7 @@ of what is allowed, with everything else refused without asking anyone. Spec: do
 """
 from __future__ import annotations
 
-import os, sys
+import json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -134,13 +134,14 @@ def settings(folder: str, read_folders: list[str], role_commands=(), git_folder:
 
 
 def command(run_id: str, run_dir: str, model: str, effort: str, max_turns: str, spend_cap: str, sandboxed: bool = False,
-            mcp_config: str | None = None) -> list[str]:
-    """Claude Code's command line for a task's session. The first message goes in on standard input.
+            mcp_config: str | None = None, resume: str | None = None) -> list[str]:
+    """Claude Code's command line for a task's session. The first message goes in on standard input. Resuming, it
+    carries on the session named, with the same settings, instead of starting a new one.
 
     A session runs in Claude Code's auto mode, which judges each command as the old board's sessions were judged; with
     the sandbox on it runs in the mode that refuses whatever is not allowed, since the sandbox is then the limit."""
     cmd = [os.environ.get("BOARD_CLAUDE", "claude"), "-p", "--output-format", "stream-json", "--verbose",
-           "--session-id", run_id, "--permission-mode", "dontAsk" if sandboxed else "auto",
+           *(["--resume", resume] if resume else ["--session-id", run_id]), "--permission-mode", "dontAsk" if sandboxed else "auto",
            "--setting-sources", "project",               # the game repo's own settings; never George's personal ones
            "--strict-mcp-config",                        # the repo's own connected programs, and none of his personal services
            *(["--mcp-config", mcp_config] if mcp_config else []),
@@ -148,3 +149,47 @@ def command(run_id: str, run_dir: str, model: str, effort: str, max_turns: str, 
            "--append-system-prompt-file", os.path.join(run_dir, "system-prompt.md"),
            "--max-turns", max_turns, "--max-budget-usd", spend_cap]
     return cmd + ["--model", model, "--effort", effort]
+
+
+def transcript(folder: str, session_id: str) -> str:
+    """Where Claude Code keeps a session's conversation: under its projects folder, by the folder it ran in."""
+    home = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    return os.path.join(home, "projects", re.sub(r"[^A-Za-z0-9]", "-", os.path.abspath(folder)), session_id + ".jsonl")
+
+
+def carried(folder: str, session_id: str, until: int) -> float:
+    """What Claude Code carries into a resumed session's total_cost_usd: the total its conversation last recorded (a
+    cost-state line) before this run's part began at until, or 0. An interrupted run records its total without the
+    request it was in, so this is what Claude Code counts again, not the sum of the earlier runs' costs."""
+    try:
+        with open(transcript(folder, session_id), "rb") as f: head = f.read(until)
+    except OSError: return 0.0
+    for line in reversed(head.decode("utf-8", "replace").splitlines()):
+        if '"cost-state"' not in line: continue
+        try: e = json.loads(line)
+        except ValueError: continue
+        if isinstance(e, dict) and e.get("type") == "cost-state":
+            try: return float(e.get("totalCostUSD") or 0)
+            except (TypeError, ValueError): return 0.0
+    return 0.0
+
+
+def refusal(folder: str, session_id: str, since: int = 0) -> dict | None:
+    """The plan's refusal at the end of a session's conversation, when that is the only place it shows: its
+    rate_limit_info, or {} when it names none. None when the conversation does not end on one. since: where this
+    run's part of the conversation begins, so a resumed run that wrote nothing is not read as the earlier run."""
+    try:
+        with open(transcript(folder, session_id), "rb") as f:
+            f.seek(0, 2); end = f.tell()
+            if end <= since: return None
+            f.seek(max(since, end - 65536)); tail = f.read().decode("utf-8", "replace").splitlines()
+    except OSError: return None
+    for line in reversed(tail[-20:]):
+        try: e = json.loads(line)
+        except ValueError: continue
+        if not isinstance(e, dict): continue
+        limit = (e.get("apiErrorParams") or {}).get("rate_limit_info") or {}
+        if e.get("isApiErrorMessage") and (e.get("apiError") == "usage_limit_reached" or limit.get("status") == "rejected"):
+            return limit                           # a 429 alone is a throttle Claude Code retried, not the plan's refusal
+        if e.get("type") in ("assistant", "user"): return None       # what came before this session's last turn is not its refusal
+    return None

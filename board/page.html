@@ -109,7 +109,7 @@ h1{font-size:20px;font-weight:650;margin:0 0 4px;letter-spacing:.1px}h2{font-siz
 .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
 .md{background:var(--raised);border:1px solid var(--line);border-radius:var(--r);padding:10px 16px;overflow-wrap:anywhere;line-height:1.6}.md p{margin:.5em 0}
 .md code{font:12.5px var(--mono);background:var(--sunk);padding:1px 5px;border-radius:4px}.md ul{margin:.3em 0;padding-left:20px}.md h4{margin:.8em 0 .3em;font-size:14px}
-.why{color:var(--problem);font-size:13px;margin:6px 0;padding-left:20px}
+.why{color:var(--problem);font-size:13px;margin:6px 0;padding-left:20px}#usage.warn{color:var(--problem)}
 table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child>td{border-bottom:0}
 th{color:var(--dim);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;background:var(--raised)}tr:hover>td{background:#ffffff05}
@@ -216,7 +216,10 @@ async function renderChrome() {
   $("#seats").innerHTML = s.seats.map(x => '<span class="dot' + (x.task ? " on" : "") + '" title="seat ' + x.seat + (x.task ? ": " + esc(x.task) : ": free") + '"></span>').join("") + " " + busy + " of " + s.settings.seats + " seats";
   const lk = (n, h) => '<span class="lock' + (h ? " held" : "") + '">' + n + (h ? ": " + esc(h.task || "?") : "") + "</span>";
   $("#locks").innerHTML = lk("Editor", s.editor) + lk("Batch Unity", s.batch_unity) + s.batches.map(b => '<a class="lock held" href="' + esc(b.url || "#") + '" target="_blank" rel="noopener">batch #' + b.pr + " in CI: " + b.members.length + "</a>").join("");
-  $("#switches").innerHTML = "autopilot " + esc(s.settings.autopilot) + " &middot; batches " + esc(s.settings.batch) + " &middot; reviewer " + esc(s.settings.reviewer);
+  const u = s.usage || {windows: []}, used = u.windows.filter(w => w.used !== null).map(w => esc(w.name) + " " + Math.round(w.used * 100) + "%").join(", ");
+  $("#switches").innerHTML = "autopilot " + esc(s.settings.autopilot) + " &middot; batches " + esc(s.settings.batch) + " &middot; reviewer " + esc(s.settings.reviewer) +
+    ' &middot; <span id="usage"' + (u.stopped ? ' class="warn"' : "") + ">usage " + (used || "not read yet") + " &middot; stop " + (u.stop === null ? "none" : u.stop + "%") +
+    (u.stopped ? " &middot; stopped until " + esc(u.until) : u.trial ? " &middot; one session goes first" : "") + "</span>";
   const item = (view, arg, label, badge, hot) => '<a href="#" class="item' + (state.view === view && (state.arg || null) === (arg || null) ? " sel" : "") + '" data-go="' + view + (arg ? ":" + arg : "") + '"><span class="t" title="' + esc(label) + '">' + esc(label) + "</span>" + (badge ? '<span class="badge' + (hot ? " hot" : "") + '">' + badge + "</span>" : "") + "</a>";
   $("#nav").innerHTML = item("needs", null, "Needs you", p.needs_you || "", p.needs_you > 0) + item("running", null, "Running", busy || "") +
     "<h3>Pages</h3>" + p.pages.map(x => item("page", x.id, x.title, x.open + (x.needs_you ? " &middot; " + x.needs_you + "!" : ""), x.needs_you > 0)).join("") +
@@ -620,6 +623,7 @@ async function renderDrawer(force) {
   const roles = state.roster.map(r => "<option" + (r.name === t.owner ? " selected" : "") + ">" + esc(r.name) + "</option>").join("");
   const a = [];
   if (t.stage === "Ready") a.push('<button class="primary" data-cmd="start ' + t.id + '">Start</button>');
+  if (t.stage === "Paused for usage") a.push('<button class="primary" data-cmd="start ' + t.id + '">Resume</button>');
   if (t.status === "running" && t.live) a.push('<button class="danger" data-cmd="stop ' + t.id + '">Stop</button>');
   if (t.flag) a.push('<button data-cmd="unflag ' + t.id + '">Clear the flag</button>');
   else if (t.status === "open" || t.status === "deferred") a.push('<button data-flag="' + t.id + '">Flag...</button>');

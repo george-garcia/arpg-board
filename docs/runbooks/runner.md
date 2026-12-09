@@ -62,6 +62,21 @@ next free seat, and `board status` shows the task running once its session has s
 The day's spend is the cost recorded for every run, of any kind, that ended since midnight by this machine's clock.
 A run in progress counts once it ends, so a pass under the cap can start a task that takes the day over it.
 
+## When usage runs out
+
+The board stops everything at the `usage_stop` setting (99% of any Claude usage window to begin with), and when the
+plan refuses. The page's header shows the usage and the stop; while it holds, Needs you says until when.
+
+- Nothing starts, and every running session is stopped within a minute or two. Each of their tasks shows as Paused for
+  usage, unflagged, and keeps its place in the queue.
+- Two minutes after the window resets, one task starts first; the rest follow once it reports usage under the stop.
+  Each paused task resumes its own conversation where it stopped. Nothing is to be done by hand.
+- To stop sooner, lower `usage_stop` in Settings: what runs is stopped. To go on past it, raise it, or set it to
+  none, when only the plan's own refusal stops the board. A paused task's Resume button starts it now, if the stop no
+  longer holds.
+- The backups: `board status` shows the same, `board settings usage_stop <percent>` changes it, and
+  `board start <task>` resumes a paused task.
+
 ## Reviews and merging
 
 Every pull request a task opens is reviewed by Codex as soon as it is pushed. You do nothing to start it.

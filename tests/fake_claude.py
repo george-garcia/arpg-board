@@ -4,9 +4,18 @@ steps a test gives it (the file named by FAKE_CLAUDE_STEPS), so the runner is te
 
 A step is one of: {"context": N} a reply at that size ({"helper": true} marks it as a helper's);
 {"sh": "..."} a shell command run in the session's folder; {"sleep": S}; {"exit": N} end with no result;
-{"subtype": "..."} the result's subtype (success if not given).
+{"subtype": "..."} the result's subtype (success if not given); {"rate": {...}} a rate_limit_event carrying that
+rate_limit_info; {"refused": {...}} a refusal for usage as Claude Code writes it, in the stream and the conversation,
+carrying that rate_limit_info; {"quiet_refusal": {...}} the same written only to the conversation;
+{"exit_first": N}, as the first step, ends with that code before writing anything;
+{"throttle_note": true} a 429 the conversation ends on that is no refusal; {"result": {...}} more fields of the result; {"cost": N} what
+this run has spent so far. The conversation is kept as Claude Code keeps it (CLAUDE_CONFIG_DIR/projects/<folder>/<session>.jsonl),
+so a session can be resumed: --resume carries on the one named. As Claude Code's, the result's total_cost_usd is this run's
+spend plus the total the conversation carried in (its last cost-state), and the run writes its own cost-state as it ends;
+Ctrl-C (SIGINT) ends it with an error_during_execution result, and its cost-state leaves out what it spent, as an
+interrupted request's is left out.
 """
-import json, os, subprocess, sys, time
+import json, os, re, signal, subprocess, sys, time
 
 if "BOARD_RUN_DIR" not in os.environ:              # not a task's session: a session George opened. Note how, and end
     with open(os.environ["FAKE_ARGV_FILE"], "w") as f: json.dump({"argv": sys.argv[1:], "cwd": os.getcwd()}, f)
@@ -17,19 +26,52 @@ d = os.environ["BOARD_RUN_DIR"]; argv = sys.argv[1:]
 with open(os.path.join(d, "fake.json"), "w") as f:
     json.dump({"argv": argv, "stdin": sys.stdin.read(), "cwd": os.getcwd(), "pid": os.getpid(),
                "env": {k: v for k, v in os.environ.items() if k.startswith(("BOARD_", "ARPG_", "CLAUDE_"))}}, f)
-sid = argv[argv.index("--session-id") + 1]
+if steps and "exit_first" in steps[0]: sys.exit(steps[0]["exit_first"])     # it ends before it writes anything
+sid = argv[argv.index("--resume") + 1] if "--resume" in argv else argv[argv.index("--session-id") + 1]
+home = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+convo = os.path.join(home, "projects", re.sub(r"[^A-Za-z0-9]", "-", os.path.abspath(os.getcwd())), sid + ".jsonl")
+os.makedirs(os.path.dirname(convo), exist_ok=True)
+def keep(e):
+    with open(convo, "a") as f: f.write(json.dumps(e) + "\n")
 def emit(e): print(json.dumps(e), flush=True)
+carried = 0.0
+if os.path.exists(convo):
+    for line in open(convo):
+        e = json.loads(line)
+        if e.get("type") == "cost-state": carried = e["totalCostUSD"]
+def interrupted(signum, frame):
+    keep({"type": "cost-state", "sessionId": sid, "totalCostUSD": carried})
+    emit({"type": "result", "subtype": "error_during_execution", "is_error": True, "session_id": sid, "total_cost_usd": carried + cost})
+    sys.exit(1)
 emit({"type": "system", "subtype": "init", "session_id": sid, "model": "fake"})
-subtype = "success"
+keep({"type": "user", "sessionId": sid, "message": {"role": "user", "content": "first message"}})
+subtype = "success"; extra = {}; cost = 0.42
+signal.signal(signal.SIGINT, interrupted)
 for s in steps:
     if "context" in s:
         emit({"type": "assistant", "parent_tool_use_id": "toolu_helper" if s.get("helper") else None,
               "message": {"content": [{"type": "text", "text": "Working."}], "usage": {"input_tokens": 10, "cache_read_input_tokens": s["context"] - 10}}})
+        keep({"type": "assistant", "sessionId": sid, "message": {"content": [{"type": "text", "text": "Working."}]}})
     if "sh" in s:
         emit({"type": "assistant", "parent_tool_use_id": None, "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": s["sh"]}}]}})
         r = subprocess.run(s["sh"], shell=True, capture_output=True, text=True)
         with open(os.path.join(d, "sh.log"), "a") as f: f.write(json.dumps({"sh": s["sh"], "code": r.returncode, "out": r.stdout + r.stderr}) + "\n")
+    if "rate" in s: emit({"type": "rate_limit_event", "rate_limit_info": s["rate"], "session_id": sid})
+    for k in ("refused", "quiet_refusal"):
+        if k in s:
+            limit = {"type": "assistant", "sessionId": sid, "isApiErrorMessage": True, "error": "rate_limit", "apiErrorStatus": 429,
+                     "apiError": "usage_limit_reached", "apiErrorParams": {"rate_limit_info": s[k]},
+                     "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "You've hit your limit"}]}}
+            keep(limit)
+            if k == "refused":
+                emit({"type": "rate_limit_event", "rate_limit_info": s[k], "session_id": sid})
+                emit(dict(limit, parent_tool_use_id=None))
+    if s.get("throttle_note"):
+        keep({"type": "assistant", "sessionId": sid, "isApiErrorMessage": True, "error": "rate_limit", "apiErrorStatus": 429,
+              "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "API Error: Rate limit reached"}]}})
     if "sleep" in s: time.sleep(s["sleep"])
     if "exit" in s: sys.exit(s["exit"])
-    subtype = s.get("subtype", subtype)
-emit({"type": "result", "subtype": subtype, "session_id": sid, "num_turns": len(steps), "total_cost_usd": 0.42})
+    subtype = s.get("subtype", subtype); extra.update(s.get("result", {})); cost = s.get("cost", cost)
+signal.signal(signal.SIGINT, signal.SIG_IGN)
+keep({"type": "cost-state", "sessionId": sid, "totalCostUSD": carried + cost})
+emit(dict({"type": "result", "subtype": subtype, "session_id": sid, "num_turns": len(steps), "total_cost_usd": carried + cost}, **extra))
