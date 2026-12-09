@@ -85,6 +85,64 @@ class Starting(RunnerCase):
         self.assertIn("autopilot: may start it with its review's loop (standing orders off)", shown)
         self.assertIn("autopilot: won't start it (standing orders off)", TheCommands.run_(self, "show", child)[1])
 
+    def autopilot_inline(self):
+        os.environ["BOARD_STARTS"] = "inline"; records.set_setting(self.store, "autopilot", "on")
+        self.steps([{"sh": DONE}])
+
+    def started(self):
+        return [r["task_id"] for r in self.store.all("SELECT task_id FROM runs WHERE started_by = 'autopilot' ORDER BY id")]
+
+    def test_autopilot_with_orders_off_starts_nothing(self):
+        """spec: runner 1.7"""
+        a = self.task("One"); b = self.task("Two"); tasks.set_priority(self.store, b, 0)
+        self.autopilot_inline()
+        self.assertEqual(runner.autopilot(self.store), [])                       # standing orders off, the default on every page
+        self.assertEqual((self.row(a)["status"], self.row(b)["status"], self.started()), ("open", "open", []))
+        tasks.set_orders(self.store, tasks.get(self.store, a)["page_id"], "copy")
+        records.set_setting(self.store, "autopilot", "off")                       # the switch in settings, off: nothing either
+        self.assertEqual(runner.autopilot(self.store), []); self.assertEqual(self.started(), [])
+        self.assertIn("Autopilot is off", TheCommands.run_(self, "autopilot")[1])
+
+    def test_autopilot_starts_a_switched_on_pages_ready_tasks_in_priority_order(self):
+        """spec: runner 1.7"""
+        page = tasks.new_page(self.store, "Combat")
+        late = self.task("No line", page=page); low = self.task("P3", page=page); top = self.task("P0", page=page)
+        mid = self.task("P1", page=page); flagged = self.task("Flagged", page=page); other = self.task("Off page")
+        tasks.set_priority(self.store, low, 3); tasks.set_priority(self.store, top, 0); tasks.set_priority(self.store, mid, 1)
+        tasks.set_priority(self.store, other, 0); tasks.flag(self.store, flagged, "old wording")
+        editor = self.task("Needs the editor", page=page, needs=("editor",)); tasks.set_priority(self.store, editor, 0)
+        held = locks.take(locks.EDITOR, task="t-else"); self.addCleanup(held.release)          # its resource is not free
+        tasks.set_orders(self.store, page, "copy"); self.autopilot_inline()
+        did = runner.autopilot(self.store)
+        self.assertEqual([d.split()[0] for d in did], [top, mid, low, late])         # in the order it started them
+        self.assertEqual(sorted(self.started()), sorted([top, mid, low, late])); self.assertEqual(did[0], "%s started by autopilot: P0" % top)
+        self.assertEqual([self.row(x)["status"] for x in (flagged, other, editor)], ["open"] * 3)
+        records.set_setting(self.store, "seats", "1")
+        a = self.task("Next", page=page); b = self.task("After", page=page)
+        seat = locks.take_seat(1, task="t-else"); self.addCleanup(seat.release)
+        self.assertEqual(runner.autopilot(self.store), [])                       # no seat free: it waits
+        self.assertEqual((self.row(a)["status"], self.row(b)["status"]), ("open", "open"))
+
+    def test_autopilot_never_starts_a_task_george_owns(self):
+        """spec: runner 1.8"""
+        page = tasks.new_page(self.store, "Combat")
+        mine = self.task("George's own", owner="george", page=page); tasks.set_priority(self.store, mine, 0)
+        tasks.set_orders(self.store, mine, "copy"); tasks.set_orders(self.store, page, "copy")
+        theirs = self.task("An agent's", page=page); tasks.set_priority(self.store, theirs, 4)
+        self.autopilot_inline()
+        runner.autopilot(self.store)
+        self.assertEqual(self.started(), [theirs]); self.assertEqual(self.row(mine)["status"], "open")
+        with self.assertRaises(Refused) as r: runner.preflight(self.store, mine, "autopilot")
+        self.assertIn("autopilot never starts %s: it is George's own to do" % mine, str(r.exception))
+        self.assertEqual(runner.autopilot(self.store), []); self.assertEqual(self.row(mine)["status"], "open")
+
+    def test_autopilot_runs_every_two_minutes_on_a_timer(self):
+        """spec: runner 1.9"""
+        units = os.path.join(ROOT, "service")
+        with open(os.path.join(units, "arpg-board-autopilot.timer")) as f: timer = f.read()
+        with open(os.path.join(units, "arpg-board-autopilot.service")) as f: service = f.read()
+        self.assertIn("\nOnUnitActiveSec=2min\n", timer); self.assertRegex(service, r"\nExecStart=\S*/bin/board autopilot\n")
+
     def test_a_task_has_one_session_at_a_time(self):
         """spec: runner 1.4"""
         t = self.task(); mine = locks.take(locks.task(t), task=t); self.addCleanup(mine.release)

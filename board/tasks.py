@@ -73,6 +73,11 @@ class Board:
         """Whether autopilot may start a task: its standing orders, read up the tree then the page, are copy or design."""
         return self.inherited(task_id, "orders") in ("copy", "design")
 
+    def ready_in_order(self) -> list[str]:
+        """The ready tasks, highest priority first (P0 first, no priority line last), then oldest first."""
+        def line(t): p = self.inherited(t, "priority"); return 9 if p is None else p
+        return sorted((t for t in self.tasks if not self.not_ready(t)), key=lambda t: (line(t), self.tasks[t]["created_at"], t))
+
     def not_ready(self, task_id: str) -> list[str]:
         """Why a task can't start, one reason each. Empty when it is ready."""
         t = self.tasks[task_id]; why = []

@@ -24,6 +24,8 @@ def preflight(store: Store, task_id: str, by: str = "george"):
     if by == "autopilot" and task["origin"] != "review" and not board.autopilot_may(task["id"]):   # a review's fix goes on with its loop
         raise Refused("autopilot may not start %s: its standing orders are off. George can start it, or switch its tree or "
                       "page on with: board orders <task or page> copy" % task["id"])
+    if by == "autopilot" and task["owner"] == "george":                   # George's own work, whatever its orders or priority
+        raise Refused("autopilot never starts %s: it is George's own to do" % task["id"])
     why = board.not_ready(task["id"])
     if why: raise Refused("%s can't start: %s" % (task["id"], "; ".join(why)))
     if records.setting(store, "sandbox") == "on" and session.sandbox_missing():
@@ -315,6 +317,30 @@ def loops(store: Store, only: list[str] | None = None) -> list[str]:
         except Refused: continue
         if said.startswith("refused"): continue
         did.append("%s started on its own: it fixes what was sent back on %s" % (r["id"], r["parent"]))
+    return did
+
+
+def autopilot(store: Store) -> list[str]:
+    """One pass of autopilot (design document, 5.6): while a seat is free, start the highest-priority ready task whose
+    standing orders are copy or design and whose resources are free. It never starts a task George owns, and leaves a
+    review's fix tasks to their loop. It decides nothing else. Off in settings, or with BOARD_STARTS=off, it starts nothing."""
+    mode = os.environ.get("BOARD_STARTS", "unit")
+    if mode == "off" or records.setting(store, "autopilot") != "on": return []
+    board = tasks.Board(store); seats = int(records.setting(store, "seats")); did = []
+    for tid in board.ready_in_order():
+        t = board.tasks[tid]
+        if t["owner"] == "george" or t["origin"] == "review" or not board.autopilot_may(tid): continue
+        if all(locks.holder(locks.seat(n)) is not None for n in range(1, seats + 1)): break
+        if locks.live(tid): continue
+        if t["needs_editor"] and locks.holder(locks.EDITOR) is not None: continue
+        if t["needs_batch_unity"] and locks.holder(locks.BATCH_UNITY) is not None: continue
+        try:
+            preflight(store, tid, "autopilot")     # read afresh: a task started earlier in this pass may now hold an area
+            if mode == "inline": start(store, tid, "autopilot"); said = "started"
+            else: said = launch(tid, "autopilot")[-1]
+        except Refused: continue
+        if said.startswith("refused"): continue
+        did.append("%s started by autopilot: %s" % (tid, t["title"]))
     return did
 
 
