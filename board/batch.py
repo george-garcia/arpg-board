@@ -4,7 +4,9 @@ rebuilt). main only ever moves to a commit CI tested.
 The board merges the reviewed pull requests onto main's latest commit, one merge commit each, with nothing checked
 out; pushes the result as a branch of its own with a pull request, so CI tests it once; and when CI passes moves
 main to exactly that commit. GitHub then shows every member pull request as merged. A member that will not merge is
-left out. A batch that fails is run once more, then split in half until one pull request fails alone.
+left out. A batch that fails is run once more; failing again, main is run through CI alone first, and only when main
+passes is the batch split in half until one pull request fails alone. When main fails alone too, the queue stops and
+says so, and blames no pull request until main changes.
 One batch is in flight in a repo at a time. Spec: docs/reference/specs/reviews.md, section 3.
 """
 from __future__ import annotations
@@ -24,7 +26,8 @@ def _path(repo: str) -> str:
 
 
 def state(repo: str) -> dict:
-    """What the queue remembers for a repo: the batch in flight, halves waiting to be tried, pull requests set aside."""
+    """What the queue remembers for a repo: the batch in flight, halves waiting to be tried, pull requests set aside,
+    and the commit of main CI last found failing by itself (main_red) or passing by itself (main_green)."""
     try:
         with open(_path(repo)) as f: return json.load(f)
     except (OSError, ValueError): return {}
@@ -83,6 +86,9 @@ def step(store: Store, board, repo: str, repo_name: str, waiting: list[dict], pr
         if st.get("batch"):
             did += _look(store, repo, repo_name, st, {t["id"]: t for t in waiting})
             if st.get("batch") or any("landed" in x for x in did): _save(repo, st); return did      # after a landing, the next pass builds
+        main = _head(repo, workspace.MAIN)
+        if st.get("main_red") == main: _save(repo, st); return did         # main fails CI by itself: nothing is built on it
+        st.pop("main_red", None)
         can = ready(store, board, repo_name, waiting, prs, own)
         branch = {t["id"]: t["branch"] for t in waiting}
         st["aside"] = {k: v for k, v in (st.get("aside") or {}).items() if k in branch and _head(repo, "refs/remotes/origin/" + branch[k]) == v}
@@ -205,8 +211,7 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
     from board import landing
     b = st["batch"]; n = str(b["pr"])
     def drop(why):
-        try: workspace.git(repo, "push", "--quiet", "origin", "--delete", b["branch"])
-        except workspace.GitFailed: pass
+        _delete(repo, b["branch"])
         st.pop("batch"); return ["batch %s is dropped and will be built again: %s" % (b["branch"], why)]
     if _head(repo, workspace.MAIN) == b["sha"]:
         st.pop("batch"); return []                                         # it has landed; the pass closes its tasks
@@ -217,6 +222,11 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
     pr = json.loads(workspace.git(repo, "pr", "view", n, "--json", "state,statusCheckRollup", tool="gh"))
     checks = landing.ci(pr.get("statusCheckRollup"), required(store, repo_name))
     if checks == "pending": return []
+    if checks == "green" and b.get("alone"):       # main passes by itself: now the failed batch is to blame
+        _delete(repo, b["branch"]); st.pop("batch"); st["main_green"] = b["base"]
+        a = b["alone"]
+        return (["main passes CI by itself (pull request %s); batch pull request %s is to blame" % (n, a["pr"])]
+                + _blame(store, repo, st, a, a["failed"], waiting))
     if checks == "green":
         try: workspace.git(repo, "push", "--quiet", "origin", "%s:refs/heads/main" % b["sha"])
         except workspace.GitFailed as e: return drop("GitHub would not move main to it (%s)" % str(e)[:120])
@@ -233,17 +243,56 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
         for r in runs:
             try: workspace.git(repo, "run", "rerun", r, "--failed", tool="gh")
             except workspace.GitFailed: pass
-        return ["batch %s failed CI (%s); it is run once more" % (b["branch"], ", ".join(failed))]
+        return ["%s failed CI (%s); it is run once more" % ("main alone, on " + b["branch"] if b.get("alone") else "batch " + b["branch"], ", ".join(failed))]
+    if b.get("alone"):                             # main fails by itself, twice: the queue stops and blames nobody
+        _delete(repo, b["branch"]); st.pop("batch"); st["main_red"] = b["base"]
+        with store.change("batch.main_failed", commit=b["base"][:12], pull_request=b["pr"], checks=failed, members=b["alone"]["members"]): pass
+        return ["main fails CI by itself (%s), twice running, on pull request %s; the batch queue stops and blames no pull request until main changes" % (", ".join(failed), n)]
     out = drop("it failed CI twice (%s)" % ", ".join(failed))
+    if st.get("main_green") != b["base"]:          # before blaming a pull request, CI runs on main alone
+        return out + _alone(store, repo, st, dict(b, failed=failed))
+    return out + _blame(store, repo, st, b, failed, waiting)
+
+
+def _delete(repo: str, branch: str) -> None:
+    try: workspace.git(repo, "push", "--quiet", "origin", "--delete", branch)
+    except workspace.GitFailed: pass
+
+
+def _alone(store: Store, repo: str, st: dict, failed_batch: dict) -> list[str]:
+    """Push main's own tree, as one empty commit on main, with a pull request of its own, so CI runs on main alone.
+    What the failed batch held waits in the run until CI says whether main itself passes."""
+    main = failed_batch["base"]
+    c = subprocess.run(["git", "commit-tree", main + "^{tree}", "-p", main, "-m", "main alone, run through CI by the board's batch queue"],
+                       cwd=repo, capture_output=True, text=True, env=dict(os.environ, **WHO))
+    if c.returncode != 0: raise workspace.GitFailed("git commit-tree: %s" % c.stderr.strip()[-200:])
+    sha = c.stdout.strip()
+    st["made"] = st.get("made", 0) + 1
+    branch = "batch/%s-%d-main" % (time.strftime("%Y%m%dt%H%M%S", time.gmtime()), st["made"])
+    workspace.git(repo, "push", "--quiet", "origin", "%s:refs/heads/%s" % (sha, branch))
+    body = ("The board's batch pull request %s failed CI twice. Before it blames any pull request, CI runs on main as it stands (%s), with nothing merged onto it. "
+            "This pull request is never merged." % (failed_batch["pr"], main[:8]))
+    url = workspace.git(repo, "pr", "create", "--head", branch, "--base", "main", "--title", "main alone, at %s" % main[:8], "--body", body, tool="gh")
+    number = int(re.search(r"/pull/(\d+)", url).group(1))
+    st["batch"] = {"members": [], "heads": {}, "sha": sha, "base": main, "branch": branch, "pr": number, "tries": 1, "since": int(time.time()), "pages": None,
+                   "alone": {k: failed_batch.get(k) for k in ("members", "heads", "pages", "pr", "failed")}}
+    with store.change("batch.main_alone", members=failed_batch["members"], pull_request=number, commit=main[:12]): pass
+    return ["before it blames a pull request, CI runs on main alone (pull request %d)" % number]
+
+
+def _blame(store: Store, repo: str, st: dict, b: dict, failed: list[str], waiting: dict[str, dict]) -> list[str]:
+    """main passes by itself: the batch that failed twice is halved, or its one pull request set aside with a fix task."""
+    n = str(b["pr"])
     if len(b["members"]) > 1:
         half = (len(b["members"]) + 1) // 2
         st["next"] = [b["members"][:half], b["members"][half:]] + (st.get("next") or [])
-        return out + ["its pull requests are tried again in two halves, to find the one that fails"]
+        return ["its pull requests are tried again in two halves, to find the one that fails"]
     if not b["members"]:                           # the pages alone failed: they wait until a rule changes
         st["aside_pages"] = b.get("pages")
-        return out + ["the rules pages alone fail CI; no batch carries them again until a rule changes"]
-    tid = b["members"][0]; t = waiting[tid]
+        return ["the rules pages alone fail CI; no batch carries them again until a rule changes"]
+    tid = b["members"][0]; t = waiting.get(tid)
+    if not t or b["heads"][tid] != _head(repo, "refs/remotes/origin/" + t["branch"]): return []      # closed or changed meanwhile: nothing to blame
     _aside(store, st, t, b["heads"][tid], "CI fails with this change: ",
            "Pull request %s for %s fails CI when it is merged onto main by itself, twice running. The checks that failed: %s. The run is on the board's batch pull request %s.\n\nFind what the change breaks and fix it on the same branch.\n\nDone when those checks pass on the branch merged with main."
            % (t["pull_request"], tid, ", ".join(failed), n), checks=failed)
-    return out + ["%s fails CI by itself; a task to fix it is filed, and it is left out until its branch changes" % tid]
+    return ["%s fails CI by itself; a task to fix it is filed, and it is left out until its branch changes" % tid]

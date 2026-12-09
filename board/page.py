@@ -118,6 +118,10 @@ def needs_you(store: Store, board=None) -> dict:
             items.append({"what": "problem" if k == "problem" else "merge", "task_id": tid, "task_title": t["title"], "stage": stage, "flag": t["flag"],
                           "pr_url": pr_url(store, t)})
     items += [{"what": "board", "why": why} for why in update.status().get("problems") or []]
+    for name in ("game", "board"):                 # main failing CI by itself stops a repo's batch queue until main changes
+        try: red = batch.state(records.path_setting(store, name + "_repo")).get("main_red")
+        except Refused: continue
+        if red: items.append({"what": "board", "why": "main of the %s repo fails CI by itself, at %s; its batch queue lands nothing until main changes" % (name, red[:8])})
     return {"items": items}
 
 

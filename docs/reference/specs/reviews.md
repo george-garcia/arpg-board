@@ -82,9 +82,13 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 - 3.5 One batch is in flight in a repo at a time, of at most the number in settings, highest priority first. A pull
   request that does not merge with what is ahead of it in the batch is left out of it. A branch that conflicts with
   main goes back as a task, whoever started it.
-- 3.7 A batch that fails CI is run once more. Failing again, it is split in half and each half tried, until one pull
-  request fails alone; that one gets a fix task naming the checks that failed, and is left out until its branch
-  changes.
+- 3.7 A batch that fails CI is run once more. Failing again, once main has passed CI by itself (3.14), it is split
+  in half and each half tried, until one pull request fails alone; that one gets a fix task naming the checks that
+  failed, and is left out until its branch changes.
+- 3.14 Before a batch that failed twice is blamed, CI runs on main alone: main's tree, as one empty commit on main,
+  with a pull request of its own that is never merged, run once more if it fails. When main passes, the batch is
+  blamed as at 3.7. When main fails twice too, the queue blames no pull request, says so, its event says so and the
+  page shows it, and it builds no batch until main changes.
 - 3.8 A batch is dropped and built again when main moves under it, or a member's branch changes or closes.
 - 3.9 A batch in the game repo carries one commit the board generates, on top of its merges: what the
   `game_generate` command writes when it is run on the merged result, and the rules pages (`rules.md`, 4.1). The
