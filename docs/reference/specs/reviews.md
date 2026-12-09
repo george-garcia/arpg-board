@@ -34,8 +34,10 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 - 2.3 Each finding is stored with its grade, P0 to P3.
 - 2.4 A first review sends back every open finding at P0, P1 or P2, as one fix task for the round that lists them
   all. The fix task is a child with origin review and the same owner, works on the same branch, and does not wait.
-- 2.5 A later review sends back only open findings at P0 or P1. Findings at P2 still open are filed as one follow-up
-  task and no longer hold the pull request.
+- 2.5 A later review sends back only open findings at P0 or P1. A finding at P2 still open after it stays open on
+  the task: it holds neither the pull request nor the task's stage, every later round is given it, and no follow-up
+  is filed for it while the review is under way. What is still open when the pull request merges goes to the one
+  follow-up of 3.13.
 - 2.6 A finding the reviewer reports resolved is fixed. One it reports still open stays open.
 - 2.7 After the number of rounds in settings, no further fix task is filed, and the task shows its review as stuck.
 - 2.8 Each review is posted on the pull request.
@@ -44,7 +46,7 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   while a fix is.
 - 2.10 A fix task of a task in review joins the queue as it is filed, at its head (runner 8.2), and starts by itself when a seat and
   what it needs are free: at once after the review that filed it, or on a later pass. It is started as by whoever
-  started the task. A follow-up for minor points waits for a start, like other work.
+  started the task. The follow-up a merge files (3.13) waits for a start, like other work.
 - 2.11 The reviewer is given each task the reviewed task split into (origin split): its title, its body and why it
   was split off, and is told that a part of the asked work one of them holds is not a finding. A task that split
   into none is given none.
@@ -63,7 +65,7 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   George writes are not given; a task whose sessions wrote none is given no such section.
 - 2.16 A fix task's session is given, in its first message, each earlier round of the review of the task it fixes
   that sent work back: the findings it sent, what the review after it said of each, resolved or still open and why,
-  the task that now holds one a split-off task or a follow-up took, and what that round's fix said it did. The fix
+  the task that now holds one a split-off task took, and what that round's fix said it did. The fix
   of a first round is given none.
 
 ## 3. Landing
@@ -72,8 +74,8 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   workspaces of closed tasks, however they were closed.
 - 3.13 When a task closes because its pull request merged while findings on it are still open, at any severity,
   one follow-up task is filed under it, owned by the same role, in the same repo, at its priority, listing each of
-  them in full, and each moves to it. The pass says so, and so does its event. A finding a split-off task holds or a
-  follow-up already took stays where it is. A fix task whose work was not finished, or whose pushed commit is not
+  them in full, and each moves to it. The pass says so, and so does its event. A finding a split-off task holds stays
+  where it is. A fix task whose work was not finished, or whose pushed commit is not
   in what merged, closes as not done, and the board shows it as Closed, not done. A task merged while its review
   reads it closes only once that review has recorded what it found; a review that finds its pull request merged
   sends nothing back, and one that finds its task already closed puts what it found in that follow-up. A review
@@ -83,8 +85,8 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 - 3.3 The board lands reviewed pull requests itself, in batches. It merges them onto main's latest commit, one merge
   commit each, with nothing checked out; pushes that as a branch with a pull request of its own, so CI tests it
   once; and when every check the repo requires has passed on that commit, moves main to exactly that commit. A pull
-  request goes into a batch when its last review read its branch as it stands, no finding at P0 to P2 is open and
-  no fix task is unfinished. A commit GitHub lists no checks for yet has not passed. The `batch` setting switches
+  request goes into a batch when its last review read its branch as it stands, no finding is open at a grade its last
+  review sends back (P0 to P2 after a first review, P0 or P1 after a later one, 2.5) and no fix task is unfinished. A commit GitHub lists no checks for yet has not passed. The `batch` setting switches
   this off, and `batch_takes` limits it to what autopilot started.
 - 3.4 A pull request that changes a path only George merges never goes into a batch.
 - 3.5 One batch is in flight in a repo at a time, of at most the number in settings, highest priority first. A pull

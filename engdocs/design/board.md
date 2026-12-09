@@ -145,7 +145,7 @@ The six statuses are all the store holds. The **stage** the board shows is worke
 | Being reviewed | Status review, and a live review session holds its lock |
 | Fixes needed | Status review, and a fix task under it is open |
 | Waiting for CI | Status review, and CI is still running |
-| Waiting for the next batch | Status review, reviewed as it stands, no open P0 to P2 finding |
+| Waiting for the next batch | Status review, reviewed as it stands, no finding open at a grade its last review sends back (a P2 a later review left open does not hold it) |
 | Waiting for your merge | Status review, and it changes a path only George merges (or batches are switched off) |
 | Landing | Status review, and it is in the batch CI is testing |
 | Done | Closed |
@@ -232,8 +232,10 @@ Then it records the run (how it ended, peak context, cost) and frees the seat.
 - Each finding is graded P0 to P3 and stored. The existing severity check carries over.
 - If any P0, P1 or P2 is open, the script files **one fix task for that review round**, listing the findings, as a
   child with origin `review`. A re-review sends back
-  only P0 and P1; P2 still open is filed as one follow-up task. After the number of rounds in settings no more fix
-  tasks are filed and the task shows its review as stuck (`adr/0014`).
+  only P0 and P1. A P2 still open stays open on the task: it does not hold the pull request, every later round reads
+  it again and can resolve it, and what is still open when the pull request merges goes to the one follow-up the
+  merge files (`adr/0025`). After the number of rounds in settings no more fix tasks are filed and the task shows
+  its review as stuck (`adr/0014`).
 - The reviewer grades by the input the people and sessions who use the change would write, and is shown what the
   task split off, which is no finding of it. A fixing session answers each finding by its id: fixed, does not
   apply, or held by a task split off from the one reviewed, which the board's code settles by moving the finding

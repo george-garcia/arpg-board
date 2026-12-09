@@ -38,8 +38,11 @@ class Board:
         self.reviews: dict[str, list] = {}         # each task's reviews so far, as how each ended
         for r in store.all("SELECT task_id, ended_as FROM runs WHERE kind = 'review' AND ended_at IS NOT NULL ORDER BY started_at"):
             self.reviews.setdefault(r["task_id"], []).append(r["ended_as"])
-        self.holding = {f["task_id"]: f["n"] for f in store.all(
-            "SELECT task_id, COUNT(*) AS n FROM findings WHERE state = 'open' AND severity IN ('P0', 'P1', 'P2') GROUP BY task_id")}
+        from board import reviews
+        self.holding: dict[str, int] = {}          # open findings that hold each pull request (reviews.holds): a P2 a later review left open does not
+        for f in store.all("SELECT task_id, severity FROM findings WHERE state = 'open' AND severity IN ('P0', 'P1', 'P2')"):
+            if reviews.holds(f["severity"], len([d for d in self.reviews.get(f["task_id"], []) if d == "done"])):
+                self.holding[f["task_id"]] = self.holding.get(f["task_id"], 0) + 1
         self.children: dict[str, list[str]] = {}
         for t in self.tasks.values():
             if self.shown_under(t): self.children.setdefault(t["parent_id"], []).append(t["id"])

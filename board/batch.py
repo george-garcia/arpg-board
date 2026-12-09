@@ -59,8 +59,8 @@ def _landed(repo: str, branch: str) -> bool:
 
 
 def ready(store: Store, board, repo_name: str, waiting: list[dict], prs: dict[str, dict], own: dict[str, list]) -> list[dict]:
-    """The tasks whose pull request may go into a batch now, highest priority first: reviewed, nothing holding it,
-    no fix unfinished, not being worked or reviewed, and touching nothing only George merges."""
+    """The tasks whose pull request may go into a batch now, highest priority first: reviewed, nothing holding it
+    (reviews.holding: a P2 a later review left open does not), no fix unfinished, not being worked or reviewed, and touching nothing only George merges."""
     takes = records.setting(store, "batch_takes"); out = []
     repo = workspace.repo_of(store, {"repo": repo_name})
     for t in waiting:

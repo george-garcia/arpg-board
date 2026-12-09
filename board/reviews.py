@@ -9,8 +9,7 @@ from board import locks, records, tasks, workspace
 from board.store import Refused, Store, now
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-HOLDS = ("P0", "P1", "P2")                 # an open finding at one of these holds the pull request
-SENDS_BACK = {True: ("P0", "P1", "P2"), False: ("P0", "P1")}      # first review; any later one
+SENDS_BACK = {True: ("P0", "P1", "P2"), False: ("P0", "P1")}      # first review; any later one: what it sends back holds the pull request
 
 # The form the reviewer must answer in. The reviewer's program enforces it, and so does parse() below.
 SCHEMA = {
@@ -169,9 +168,21 @@ def rounds(store: Store, task_id: str) -> int:
     return store.one("SELECT COUNT(*) AS n FROM runs WHERE task_id = %s AND kind = 'review' AND ended_as = 'done'", task_id)["n"]
 
 
-def holding(store: Store, task_id: str) -> list[dict]:
-    """The findings that hold a task's pull request: open, at P0 to P2."""
+def still_open(store: Store, task_id: str) -> list[dict]:
+    """The findings a round is given, to say of each whether it is now resolved: open, at P0 to P2."""
     return store.all("SELECT * FROM findings WHERE task_id = %s AND state = 'open' AND severity IN ('P0', 'P1', 'P2') ORDER BY severity, id", task_id)
+
+
+def holds(severity: str, done: int) -> bool:
+    """Whether an open finding at this grade holds a pull request whose review has completed this many rounds: one
+    at the grades its last review sends back. A P2 still open after a later review stays open and holds nothing."""
+    return severity in SENDS_BACK[done <= 1]
+
+
+def holding(store: Store, task_id: str) -> list[dict]:
+    """The findings that hold a task's pull request: open, at the grades its last review sends back."""
+    done = rounds(store, task_id)
+    return [f for f in still_open(store, task_id) if holds(f["severity"], done)]
 
 
 def checks(store: Store, task_ids: list[str]) -> list[dict]:
@@ -212,7 +223,7 @@ def prompt(store: Store, task: dict, first: bool) -> str:
     recorded = checks(store, [task["id"]] + [f["id"] for f in fixes])
     lines = [CHECK.format(result="passed" if c["exit"] == 0 else CHECK_FAILED.format(exit=c["exit"]), command=c["command"], commit=c["commit"][:8])
              for c in recorded]
-    still = holding(store, task["id"])
+    still = still_open(store, task["id"])
     earlier = ""
     if still:
         answers = "\n".join("- %s" % f["outcome"].strip() for f in fixes if f["outcome"])
@@ -293,7 +304,7 @@ def review(store: Store, task_id: str) -> dict:
     try:
         folder = workspace.review_folder(store, board, task)
         n = rounds(store, task["id"]) + 1; first = n == 1
-        text = prompt(store, task, first); known = {f["id"] for f in holding(store, task["id"])}
+        text = prompt(store, task, first); known = {f["id"] for f in still_open(store, task["id"])}
         lock.say(task=task["id"], what="review", run=run_id, role=reviewer, since=int(time.time()))
         with store.change("review.start", task["id"], run=run_id, reviewer=reviewer, round=n) as (cur, _):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, workspace) VALUES (%s, %s, 'review', %s, %s, %s, %s)",
@@ -355,25 +366,15 @@ def _apply(store: Store, task: dict, run_id: str, n: int, answer: dict, commit: 
             return out
         cur.execute("SELECT * FROM findings WHERE task_id = %s AND state = 'open' ORDER BY severity, id", (task["id"],))
         still = list(cur.fetchall())
-        back = [f for f in still if f["severity"] in SENDS_BACK[first]]
-        later = [] if first else [f for f in still if f["severity"] == "P2"]
+        back = [f for f in still if f["severity"] in SENDS_BACK[first]]    # a P2 a later review leaves open stays open here: the next round reads it again, the merge's follow-up takes it
         def listed(fs): return "\n\n".join("%s (%s). %s" % (f["id"], f["severity"], f["text"]) for f in fs)
-        def child(origin, title, body, wait):
-            t = tasks._insert(store, cur, dict(d, by="review:" + run_id[:8]), title=title[:290], body=body, owner=task["owner"], origin=origin,
-                              parent=task["id"], repo=task["repo"], wait_on_parent=wait,
-                              needs=tasks.needs_of(task) if origin == "review" else [n_ for n_ in tasks.needs_of(task) if n_ in tasks.SHARED])
-            return t
-        if later:                                  # a P2 still open after a fix round does not send the work back again
-            out["follow_up"] = child("found", "Minor points left by the review of: " + task["title"],
-                                     "The review of %s (pull request %s) left these minor points open after its fixes.\n\n%s\n\nDone when each is fixed or shown not to apply."
-                                     % (task["id"], task["pull_request"], listed(later)), True)
-            cur.execute("UPDATE findings SET state = 'accepted', fix_task_id = %%s WHERE id IN (%s)" % ", ".join(["%s"] * len(later)), (out["follow_up"], *[f["id"] for f in later]))
         if back and n >= limit:
             out["stuck"] = True
         elif back:
-            out["fix_task"] = child("review", "Fix review round %d of: %s" % (n, task["title"]),
-                                    "The review of %s (pull request %s, round %d) found these. Fix every one, on the same branch.\n\n%s\n\nDone when each finding is answered by its id: fixed, does not apply (and why), or held by a task split off from %s; and the checks pass."
-                                    % (task["id"], task["pull_request"], n, listed(back), task["id"]), False)
+            out["fix_task"] = tasks._insert(store, cur, dict(d, by="review:" + run_id[:8]), title=("Fix review round %d of: %s" % (n, task["title"]))[:290],
+                                    body="The review of %s (pull request %s, round %d) found these. Fix every one, on the same branch.\n\n%s\n\nDone when each finding is answered by its id: fixed, does not apply (and why), or held by a task split off from %s; and the checks pass."
+                                    % (task["id"], task["pull_request"], n, listed(back), task["id"]),
+                                    owner=task["owner"], origin="review", parent=task["id"], repo=task["repo"], wait_on_parent=False, needs=tasks.needs_of(task))
             cur.execute("UPDATE findings SET fix_task_id = %%s, answer = NULL, answer_note = NULL WHERE id IN (%s)" % ", ".join(["%s"] * len(back)),
                         (out["fix_task"], *[f["id"] for f in back]))
             tasks.queue_fix(store, cur, out["fix_task"], task["started_by"] or "george")
