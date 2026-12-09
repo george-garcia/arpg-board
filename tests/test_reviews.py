@@ -1342,6 +1342,22 @@ class BoardUpdates(ReviewCase):
         self.assertEqual(second, [[]])                                                              # the second said nothing and did nothing
         self.assertEqual(self.events(), [self.moved(start, code), self.migrated(code), self.restart(start, code)])
 
+    def test_a_failed_merge_is_said_even_when_head_then_cannot_be_read(self):
+        """spec: reviews 5.2 (f-drsd)"""
+        from board import update
+        self.george_merges("board/landed.py", V2)
+        real, merged = update._git, []
+        def broken(repo, *args):                                                                    # merge and the HEAD read after it both fail
+            if args[0] == "merge": merged.append(1); return subprocess.CompletedProcess(args, 1, "", "merge broke")
+            if merged and args[0] == "rev-parse" and args[-1] == "HEAD^{commit}": return subprocess.CompletedProcess(args, 128, "", "head broke")
+            return real(repo, *args)
+        update._git = broken
+        try: did = self.said(update.step(self.store))
+        finally: update._git = real
+        self.assertEqual(len(did), 2)
+        self.assertIn("git merge --ff-only failed (merge broke)", did[0]); self.assertIn("head broke", did[1])
+        self.assertEqual((self.events(), self.restarted()), ([], []))                               # nothing migrated or restarted from it
+
     def test_a_fast_forward_does_not_overwrite_an_ignored_local_file(self):
         """spec: reviews 5.2"""
         sh(self.game, "echo local.env > .gitignore && git add .gitignore && git commit -qm ignore && git push -q origin main")
