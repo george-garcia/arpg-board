@@ -305,6 +305,50 @@ class InTheGame(BalanceCase):
         self.assertIn("changes or deletes BL-old-entry.md", fix["body"])
         self.assertEqual(self.on_main("Docs/BalanceLog/BL-old-entry.md") + "\n", old)                    # main is untouched
         self.assertEqual(self.entry("BL-old")["body"], "Twice to once.\n")
+        sh(self.game, "git fetch -q origin && git checkout -q main && git pull -q --ff-only origin main "  # George merges it by hand
+                      "&& git merge -q --no-ff -m 'Merge by hand' origin/%s && git push -q origin main" % tasks.get(self.store, t)["branch"])
+        corrected = "# BL-old: Old (1 Dec 2026)\n\nThrice to once.\n"
+        balance.add(self.store, "Since", BODY, "since")                                                  # a record change waiting: alone would carry it
+        did = landing.land(self.store)
+        self.assertIn("no batch is built for the game while its main's Docs/BalanceLog/ holds files changed or deleted by hand since the board wrote them (BL-old-entry.md)", " ".join(did))
+        self.assertEqual([x for x in did if "started" in x], [])
+        self.assertEqual(self.on_main("Docs/BalanceLog/BL-old-entry.md") + "\n", corrected)              # the correction stands
+        code, out, err = self.board("balance", "import", "--folder", os.path.join(workspace.game_main(self.store), "Docs", "BalanceLog"))
+        self.assertEqual(code, 0, err); self.assertIn("BL-old", out)
+        self.assertEqual(self.entry("BL-old")["body"], "Thrice to once.\n")                            # the entry takes it
+        self.land_alone()
+        self.assertEqual(self.on_main("Docs/BalanceLog/BL-old-entry.md") + "\n", corrected)
+
+    def test_a_file_changed_on_main_and_on_the_board_both_waits_for_george_to_say_which_stands(self):
+        """spec: balance 3.7"""
+        self.begin(); self.land_alone()
+        one = balance.add(self.store, "One", "Twice to once.", "one"); two = balance.add(self.store, "Two", "Ten to five.", "two")
+        self.land_alone()
+        log = os.path.join(self.game, "Docs", "BalanceLog")
+        sh(self.game, "git fetch -q origin && git checkout -q main && git pull -q --ff-only origin main")
+        with open(os.path.join(log, "%s-one.md" % one), "w") as f: f.write("# %s: One (%s)\n\nThrice to once.\n" % (one, balance.day(self.entry(one)["entry_date"])))
+        os.unlink(os.path.join(log, "%s-two.md" % two))
+        sh(self.game, "git add -A && git commit -qm 'by hand' && git push -q origin main")
+        balance.rewrite(self.store, one, body="Four times to once.")                                      # and on the board, after it landed
+        did = landing.land(self.store)
+        self.assertIn("(%s)" % ", ".join(sorted(["%s-one.md" % one, "%s-two.md" % two])), " ".join(did)); self.assertEqual([x for x in did if "started" in x], [])
+        folder = os.path.join(workspace.game_main(self.store), "Docs", "BalanceLog")
+        code, _, err = self.board("balance", "import", "--folder", folder)
+        self.assertEqual(code, 1); self.assertIn("%s changed on the game's main and on the board both" % one, err)
+        self.assertEqual(self.entry(one)["body"], "Four times to once.\n")
+        code, out, err = self.board("balance", "import", "--folder", folder, "--overwrite", one, "--overwrite", two)
+        self.assertEqual(code, 0, err)
+        self.land_alone()                                                                                  # the board's entries stand
+        self.assertIn("Four times to once.", self.on_main("Docs/BalanceLog/%s-one.md" % one))
+        self.assertIn("Ten to five.", self.on_main("Docs/BalanceLog/%s-two.md" % two))
+        sh(self.game, "git pull -q --ff-only origin main")
+        with open(os.path.join(log, "%s-one.md" % one), "w") as f: f.write("# %s: One (%s)\n\nFive times to once.\n" % (one, balance.day(self.entry(one)["entry_date"])))
+        sh(self.game, "git add -A && git commit -qm 'by hand again' && git push -q origin main")
+        balance.rewrite(self.store, one, body="Six times to once.")
+        workspace.game_main(self.store)                                                                    # brought up to main
+        code, out, err = self.board("balance", "import", "--folder", folder, "--take", one)
+        self.assertEqual(code, 0, err); self.assertEqual(self.entry(one)["body"], "Five times to once.\n")   # main's stands
+        self.assertEqual([x for x in landing.land(self.store) if "no batch" in x], [])
 
 
 class Isolated(BalanceCase):

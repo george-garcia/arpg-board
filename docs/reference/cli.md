@@ -349,6 +349,7 @@ Add, rewrite, show or list the balance log's entries: one for each change to a b
 ```
 board balance [-h] [--title TITLE] [--slug SLUG] [--body-file FILE]
                      [--body BODY] [--on DATE] [--task TASK] [--folder FOLDER]
+                     [--take CODE] [--overwrite CODE]
                      {add,rewrite,show,list,import,begin} [code]
 ```
 
@@ -362,6 +363,8 @@ board balance [-h] [--title TITLE] [--slug SLUG] [--body-file FILE]
 | `--on` | the entry's date, as 2026-12-09 (today if not given) |
 | `--task` | outside a session: the task it belongs to |
 | `--folder` | for import: a folder of BL-*.md entry files, such as the game's Docs/BalanceLog |
+| `--take` | for import: where an entry changed on the game's main and on the board both, main's file stands |
+| `--overwrite` | for import: where an entry changed on the game's main and on the board both, or main deleted it, the board's entry stands and the next batch writes it |
 
 ## board settings
 

@@ -243,7 +243,7 @@ def c_balance(s, a):
     if a.action == "import":
         if inside: raise Refused("bringing a folder of entries into the store is George's")
         if not a.folder: raise Refused("which folder? board balance import --folder <the game's Docs/BalanceLog>")
-        print("Imported: " + ", ".join(balance.load_folder(s, a.folder)) + ". The next batch writes Docs/BalanceLog/ from the board's entries."); return
+        print("Imported: " + ", ".join(balance.load_folder(s, a.folder, tuple(a.take or ()), tuple(a.overwrite or ()))) + ". The next batch writes Docs/BalanceLog/ from the board's entries."); return
     if a.action == "begin":
         if inside: raise Refused("beginning the balance log is George's")
         from board import workspace
@@ -539,6 +539,8 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--body-file", metavar="FILE", help="the entry's body, from a file ('-' reads standard input)"); c.add_argument("--body", help="the entry's body, given here")
     c.add_argument("--on", dest="date", help="the entry's date, as 2026-12-09 (today if not given)"); c.add_argument("--task", help="outside a session: the task it belongs to")
     c.add_argument("--folder", help="for import: a folder of BL-*.md entry files, such as the game's Docs/BalanceLog")
+    c.add_argument("--take", action="append", metavar="CODE", help="for import: where an entry changed on the game's main and on the board both, main's file stands")
+    c.add_argument("--overwrite", action="append", metavar="CODE", help="for import: where an entry changed on the game's main and on the board both, or main deleted it, the board's entry stands and the next batch writes it")
     c = cmd("settings", c_settings, "Show the settings, or change one. A role's own model or effort is model.<role> or effort.<role>.")
     c.add_argument("name", nargs="?"); c.add_argument("value", nargs="?")
     cmd("roster", c_roster, "Show the roster of roles and check it.", store=False)

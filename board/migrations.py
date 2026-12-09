@@ -64,7 +64,7 @@ MIGRATIONS = [
     (8, "a balance log entry is a record", [
         "CREATE TABLE IF NOT EXISTS balance_entries (id VARCHAR(12) NOT NULL PRIMARY KEY, code VARCHAR(40) NOT NULL UNIQUE, "
         "slug VARCHAR(80) NOT NULL, title VARCHAR(300) NOT NULL, entry_date DATE NOT NULL, body MEDIUMTEXT NOT NULL, task_id VARCHAR(12), "
-        "created_at DATETIME NOT NULL, published_at DATETIME, CONSTRAINT entry_title CHECK (CHAR_LENGTH(TRIM(title)) > 0), "
+        "created_at DATETIME NOT NULL, published_at DATETIME, on_main VARCHAR(40), CONSTRAINT entry_title CHECK (CHAR_LENGTH(TRIM(title)) > 0), "
         "CONSTRAINT entry_body CHECK (CHAR_LENGTH(TRIM(body)) > 0), CONSTRAINT entry_task FOREIGN KEY (task_id) REFERENCES tasks (id))",
     ]),
 ]

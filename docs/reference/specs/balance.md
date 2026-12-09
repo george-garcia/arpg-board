@@ -30,8 +30,9 @@ The words "must", "must not" and "may" are normative in this page.
   fixes as it reads now, with its record's id (`reviews.md`, 2.15).
 - 2.2 Bringing a folder of entry files into the store is George's. Each comes in as it is written, code, title, date
   and body, so the next batch writes the same file. A file the store already holds by its code and slug is passed
-  over, so a folder can be brought in again for what reached it since; one whose code the store holds under another
-  slug is refused, and so is a folder with nothing new.
+  over when it reads as the board last wrote or brought it in, or as its entry does now, so a folder can be brought in
+  again for what reached it since; one changed since on main alone is a correction, and its entry takes it (3.7). One
+  whose code the store holds under another slug is refused, and so is a folder with nothing new.
 - 2.3 George begins the log empty with `board balance begin` only where the game's main holds no entry file; where it
   holds some, he imports them (2.2).
 
@@ -55,3 +56,9 @@ The words "must", "must not" and "may" are normative in this page.
 - 3.6 Once the board writes `Docs/BalanceLog/` (3.3), a pull request that changes or deletes a file there since its
   merge base with main is left out of its batch and sent back to its owner, so a batch never writes over a hand
   edit; the change is made to the entry on the board instead.
+- 3.7 Once the board writes `Docs/BalanceLog/`, a batch never writes over a file of it that the game's main holds
+  otherwise than the board last wrote or brought it in, and otherwise than its entry reads now: a correction merged
+  by hand, or a file deleted. While main holds one, no batch is built for the game, and the landing pass names it and
+  says how George settles it. Importing the folder again (2.2) takes main's file into its entry; where the entry was
+  rewritten on the board too, or main deleted the file, the import is refused until George says which stands, main's
+  file (`--take`) or the board's entry (`--overwrite`), which the next batch writes.

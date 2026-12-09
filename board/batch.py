@@ -103,6 +103,16 @@ def step(store: Store, board, repo: str, repo_name: str, waiting: list[dict], pr
                        "George brings them in with board balance import --folder %s" % (balance.FOLDER, ", ".join(os.path.basename(p) for p in lost[:4]),
                                                                                      os.path.join(records.path_setting(store, "workspaces"), workspace.GAME_MAIN, balance.FOLDER)))
             _save(repo, st); return did
+        if repo_name == "game":
+            balance.wrote(store, repo, workspace.MAIN, current_only=True)      # main reads as the entries do: the board wrote it
+            hand = balance.diverged(store, repo, workspace.MAIN)
+            if hand:                               # a correction merged by hand: a batch would write over it
+                folder = os.path.join(records.path_setting(store, "workspaces"), workspace.GAME_MAIN, balance.FOLDER)
+                did.append("no batch is built for the game while its main's %s holds files changed or deleted by hand since the board wrote them (%s): "
+                           "a batch would write over them. George brings main's text into its entry with board balance import --folder %s, "
+                           "or, where the entry was rewritten on the board too or main deleted the file, says which stands with --take <code> or --overwrite <code>"
+                           % (balance.FOLDER, ", ".join(hand[:4]), folder))
+                _save(repo, st); return did
         first, pages = alone(store, repo) if repo_name == "game" else (None, [])
         if first and first == st.get("aside_pages"):           # they fail CI alone: a batch of pull requests would carry them
             if can: did.append("no batch of pull requests is built while the pages the board writes from its records (%s) fail CI alone "
@@ -346,6 +356,7 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
         except workspace.GitFailed: pass
         st.pop("batch"); return ["batch %s is dropped and will be built again: %s" % (b["branch"], why)]
     if _head(repo, workspace.MAIN) == b["sha"]:
+        if repo_name == "game": balance.wrote(store, repo, b["sha"])
         st.pop("batch"); return []                                         # it has landed; the pass closes its tasks
     if _head(repo, workspace.MAIN) != b["base"]: return drop("main moved under it")
     for tid, head in b["heads"].items():
@@ -360,6 +371,7 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
         workspace.git(repo, "fetch", "--quiet", "origin", "main")
         if _head(repo, workspace.MAIN) != b["sha"]: return drop("main is not at the tested commit after the push")
         with store.change("batch.landed", members=b["members"], pull_request=b["pr"], commit=b["sha"][:12]): pass
+        if repo_name == "game": balance.wrote(store, repo, b["sha"])          # what main holds of the log now is the board's
         st.pop("batch")
         if b.get("pages"): st.pop("aside_pages", None); st.pop("aside_pages_pr", None)           # the generated pages reached main
         return ["batch %s landed: main is at the commit CI tested, with %s" % (b["branch"], ", ".join(b["members"]) or " and ".join(b.get("wrote") or ["the rules pages"]))]

@@ -2,7 +2,7 @@
 Docs/BalanceLog/ by the batch, never edited by hand. Decision record 0026. Spec: docs/reference/specs/balance.md."""
 from __future__ import annotations
 
-import datetime, os, re
+import datetime, hashlib, os, re
 
 from board import tasks
 from board.store import Refused, Store, now
@@ -171,28 +171,96 @@ def files(store: Store, extra: list[str] | None = None) -> dict[str, str] | None
     return out
 
 
-def load_folder(store: Store, folder: str) -> list[str]:
+def blob(data: str | bytes) -> str:
+    """The git blob id of a file's text, as git hash-object gives it."""
+    data = data.encode("utf-8") if isinstance(data, str) else data
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def _blobs(repo: str, commit: str) -> dict[str, str]:
+    from board import workspace
+    out = {}
+    for line in workspace.git(repo, "ls-tree", commit, "--", FOLDER).splitlines():
+        meta, _, path = line.partition("\t")
+        if meta.split()[1:2] == ["blob"]: out[path] = meta.split()[2]
+    return out
+
+
+def diverged(store: Store, repo: str, commit: str) -> list[str]:
+    """The entry files a commit of the game's main holds otherwise than the board last wrote them there or brought them
+    in (on_main), and otherwise than their entries read now: changed or deleted by a pull request merged by hand. A
+    batch writing the folder would write over them. None until the log is begun."""
+    if not begun(store): return []
+    there = _blobs(repo, commit); out = []
+    for e in store.all("SELECT * FROM balance_entries"):
+        b = there.get(FOLDER + name(e))
+        if (b is None and not e["on_main"]) or b in (e["on_main"], blob(text(e))): continue
+        out.append(name(e))
+    return sorted(out)
+
+
+def wrote(store: Store, repo: str, commit: str, current_only: bool = False) -> None:
+    """Remember, for each entry whose file a commit of main holds, that main holds it so: after a batch the board built
+    lands, every one; otherwise only those that read as their entries do now (current_only), which the board wrote."""
+    if not begun(store): return
+    there = _blobs(repo, commit); seen = []
+    for e in store.all("SELECT id, code, slug, title, entry_date, body, on_main FROM balance_entries"):
+        b = there.get(FOLDER + name(e))
+        if b and b != e["on_main"] and (not current_only or b == blob(text(e))): seen.append((b, e["id"]))
+    if seen:
+        with store.change("balance.on_main", commit=commit[:12], entries=len(seen)) as (cur, d):
+            for b, eid in seen: cur.execute("UPDATE balance_entries SET on_main = %s WHERE id = %s", (b, eid))
+
+
+def load_folder(store: Store, folder: str, take: tuple[str, ...] = (), overwrite: tuple[str, ...] = ()) -> list[str]:
     """Bring the entries the game's Docs/BalanceLog/ holds as files into the store, in one change, each as it is
-    written: its code, title, date and body. A file the store holds already, by its code and slug, is passed over, so
-    the folder can be brought in again for entries that reached it by hand since; one whose code the store holds under
-    another slug is refused. Returns the codes brought in."""
-    found = []
+    written: its code, title, date and body. A file the store holds already, by its code and slug, is passed over when
+    it reads as the board last wrote or brought it in, or as its entry does now; one changed since on main alone is a
+    correction, and its entry takes it. Where the entry was rewritten on the board too, George says which stands: take
+    for main's file, overwrite for the board's entry, which the next batch writes over main's (and writes back, where
+    main deleted it). One whose code the store holds under another slug is refused. Returns the codes brought in or
+    corrected."""
+    found = {}
     for fn in sorted(os.listdir(folder)):
         if not (fn.startswith("BL-") and fn.endswith(".md")): continue
-        with open(os.path.join(folder, fn), encoding="utf-8") as f: head, _, body = f.read().partition("\n\n")
+        with open(os.path.join(folder, fn), "rb") as f: raw = f.read()
+        head, _, body = raw.decode("utf-8").partition("\n\n")
         m = HEADING.match(head.strip())
         if not m or not fn.startswith(m.group(1) + "-"): raise Refused("%s does not start with a heading # BL-<code>: <title> (<date>) that its name begins with" % fn)
-        found.append((m.group(1), _slug(fn[len(m.group(1)) + 1:-3]), m.group(2), datetime.datetime.strptime(m.group(3), "%d %b %Y").date(), body))
-    if not found: raise Refused("%s holds no BL-*.md entry" % folder)
-    held = {e["code"]: name(e) for e in store.all("SELECT code, slug FROM balance_entries")}
-    for code, slug, *_ in found:                   # the board's own files, or those imported before, are passed over
-        if code in held and held[code] != "%s-%s.md" % (code, slug): raise Refused("%s is in the store already, as %s" % (code, held[code]))
-    found = [f for f in found if f[0] not in held]
-    if not found: raise Refused("every entry of %s is in the store already" % folder)
-    with store.change("balance.import", folder=folder, entries=len(found)) as (cur, d):
-        for code, slug, title, on, body in found:
+        found[m.group(1)] = (_slug(fn[len(m.group(1)) + 1:-3]), m.group(2), datetime.datetime.strptime(m.group(3), "%d %b %Y").date(), body, blob(raw))
+    if not found and not overwrite: raise Refused("%s holds no BL-*.md entry" % folder)
+    held = {e["code"]: e for e in store.all("SELECT * FROM balance_entries")}
+    for code in take + overwrite:
+        if code not in held: raise Refused("there is no balance log entry %s" % code)
+    both = set(take) & set(overwrite)
+    if both: raise Refused("%s can't both take main's file and overwrite it" % ", ".join(sorted(both)))
+    for code in take:
+        if code not in found: raise Refused("%s holds no file of %s to take" % (folder, code))
+    new, corrected, kept, unsure = [], [], [], []
+    for code, (slug, title, on, body, b) in found.items():
+        e = held.get(code)
+        if not e: new.append(code); continue
+        if name(e) != "%s-%s.md" % (code, slug): raise Refused("%s is in the store already, as %s" % (code, name(e)))
+        if code in overwrite: kept.append((code, b)); continue
+        if b in (e["on_main"], blob(text(e))): continue                  # the board's own file, or one imported before
+        if code in take or (e["on_main"] and blob(text(e)) == e["on_main"]): corrected.append(code)
+        else: unsure.append(code)
+    kept += [(c, None) for c in overwrite if c not in found]           # deleted on main: the next batch writes it back
+    if unsure:
+        raise Refused("%s changed on the game's main and on the board both since the board last wrote %s. Say which stands: "
+                      "--take <code> for main's file, or --overwrite <code> for the board's entry, which the next batch writes over main's"
+                      % (", ".join(unsure), "them" if len(unsure) > 1 else "it"))
+    if not (new or corrected or kept): raise Refused("every entry of %s is in the store already" % folder)
+    with store.change("balance.import", folder=folder, entries=len(new), corrected=corrected, overwrite=[c for c, _ in kept]) as (cur, d):
+        for code in new:
+            slug, title, on, body, b = found[code]
             _unique(cur, code, slug)
             eid = store.new_id(cur, "b", "balance_entries")
-            cur.execute("INSERT INTO balance_entries (id, code, slug, title, entry_date, body, task_id, created_at, published_at) VALUES (%s, %s, %s, %s, %s, %s, NULL, %s, %s)",
-                        (eid, code, slug, title, on, body.strip() + "\n", now(), now()))
-    return [c for c, *_ in found]
+            cur.execute("INSERT INTO balance_entries (id, code, slug, title, entry_date, body, task_id, created_at, published_at, on_main) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, NULL, %s, %s, %s)", (eid, code, slug, title, on, body.strip() + "\n", now(), now(), b))
+        for code in corrected:
+            slug, title, on, body, b = found[code]
+            cur.execute("UPDATE balance_entries SET title = %s, entry_date = %s, body = %s, on_main = %s WHERE code = %s", (title, on, body.strip() + "\n", b, code))
+        for code, b in kept:
+            cur.execute("UPDATE balance_entries SET on_main = %s WHERE code = %s", (b, code))
+    return new + corrected + [c for c, _ in kept]
