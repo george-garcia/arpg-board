@@ -24,7 +24,7 @@ class Board:
         self.tasks = {t["id"]: t for t in store.all(
             "SELECT id, parent_id, origin, page_id, title, owner, status, flag, needs_editor, needs_batch_unity, areas, work, repo, "
             "orders, priority, started_by, branch, pull_request, queued_at, queued_by, kept_out, source, created_at, "
-            "status = 'closed' AND origin = 'review' AND outcome LIKE %s AS not_done FROM tasks ORDER BY created_at, id", landing.NOT_DONE + "%")}
+            "status = 'closed' AND origin = 'review' AND outcome LIKE %s AS not_done, status = 'closed' AND origin = 'review' AND outcome LIKE %s AS not_known FROM tasks ORDER BY created_at, id", landing.NOT_DONE + "%", landing.UNKNOWN + "%")}
         self.pages = {p["id"]: p for p in store.all("SELECT * FROM pages ORDER BY position, created_at")}
         self.waits: dict[str, list[str]] = {}
         for w in store.all("SELECT task_id, waits_on FROM waits"):
@@ -158,7 +158,8 @@ class Board:
     def stage_of(self, task_id: str) -> str:
         """The stage the board shows, worked out and never stored (design document, section 4.5)."""
         t = self.tasks[task_id]
-        if t["status"] == "closed": return "Closed, not done" if t["not_done"] else "Done"     # a fix a merge closed unfinished
+        if t["status"] == "closed":                # a fix a merge closed unfinished, or without its work being checked
+            return "Closed, not done" if t["not_done"] else "Closed, not known if done" if t["not_known"] else "Done"
         if t["status"] == "asking" or task_id in self.asking: return "Asking"
         if t["status"] == "running": return "Running" if self.live(task_id) else "Crashed"
         if t["status"] == "review": return self._review_stage(t)
