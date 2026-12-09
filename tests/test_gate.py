@@ -13,8 +13,8 @@ SPEC, LINE = "spec" + ":", "line" + ":"                    # split, so the gate 
 
 
 def test_file(*tests: tuple[str, str]) -> str:
-    """A test file whose tests each name lines in their docstrings: (name, marks)."""
-    return "".join('def %s():\n    """%s"""\n\n' % t for t in tests)
+    """A test file whose tests, run by unittest, each name lines in their docstrings: (name, marks)."""
+    return "import unittest\n\nclass T(unittest.TestCase):\n" + "".join('    def %s(self):\n        """%s"""\n\n' % t for t in tests)
 
 
 def tree(files: dict[str, str]) -> str:
@@ -136,6 +136,12 @@ class Gate(unittest.TestCase):
         files["checks/lines.toml"] = '"AGENTS.md 0.1" = "check prose 3.1"\n'
         self.assertEqual(prose_gate.unheld(tree(files)), [])
         self.assertEqual(prose_gate.gate_checks(prose_gate.ROOT), {"3.1", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8", "3.9", "3.10"})
+        files["docs/reference/specs/prose.md"] = prose + "- 3.99 a check stated and never written;\n"      # stated, not implemented
+        files["tests/test_p.py"] = test_file(("test_p", SPEC + " prose 2.1, 3.1, 3.99"))
+        files["checks/lines.toml"] = '"AGENTS.md 0.1" = "check prose 3.99"\n'
+        self.assertEqual(prose_gate.unheld(tree(files)),
+                         ["3.7 checks/lines.toml holds AGENTS.md 0.1 by prose 3.99, which is no check the gate runs (prose section 3)"])
+        self.assertNotIn("3.99", prose_gate.gate_checks(tree(files)))
 
     def test_a_mapping_that_holds_a_line_by_nothing_fails(self):
         """spec: prose 3.7, 2.8"""
@@ -158,11 +164,24 @@ class Gate(unittest.TestCase):
             "3.7 tests/test_a.py:8 names a line in a comment, which holds nothing: 'SPEC sample 1.1'".replace("SPEC", SPEC)])
         bad = tree(spec | {"tests/test_a.py": test_file(("test_x", SPEC + " sample 1.1; " + SPEC + " sample")), "tests/test_b.py": "def test_y(:\n"})
         self.assertEqual(prose_gate.unheld(bad), [
-            "3.7 tests/test_a.py:1 test_x has a malformed mark 'SPEC sample'; write it as 'SPEC prose 2.8, 2.9' or 'LINE messages.py FOOTER'".replace("SPEC", SPEC).replace("LINE", LINE),
+            "3.7 tests/test_a.py:4 test_x has a malformed mark 'SPEC sample'; write it as 'SPEC prose 2.8, 2.9' or 'LINE messages.py FOOTER'".replace("SPEC", SPEC).replace("LINE", LINE),
             "3.7 tests/test_b.py does not parse, so the lines its tests name cannot be read: invalid syntax"])
         self.assertEqual(prose_gate.named_by_tests(bad), {"sample 1.1": ["tests/test_a.py test_x"]})
-        inclass = tree(spec | {"tests/test_a.py": "class T:\n    def test_x(self):\n        \"\"\"%s sample 1.1\"\"\"\n" % SPEC})
+        inclass = tree(spec | {"tests/test_a.py": "class T(Base):\n    def test_x(self):\n        \"\"\"%s sample 1.1\"\"\"\n" % SPEC,
+                               "tests/support.py": "import unittest\nclass Base(unittest.TestCase):\n    pass\n"})
         self.assertEqual(prose_gate.unheld(inclass), [])
+
+    def test_a_mark_on_a_test_unittest_does_not_run_holds_nothing_and_fails(self):
+        """spec: prose 3.7, 2.8"""
+        spec = {"docs/reference/specs/sample.md": "- 1.1 A must hold.\n"}
+        for unrun in ("class T:\n    def test_a(self):\n        \"\"\"%s sample 1.1\"\"\"\n",             # an ordinary class
+                      "def test_a():\n    \"\"\"%s sample 1.1\"\"\"\n",                                     # a bare function
+                      "import unittest\nclass T(unittest.TestCase):\n    def check_a(self):\n        \"\"\"%s sample 1.1\"\"\"\n"):
+            root = tree(spec | {"tests/test_a.py": unrun % SPEC})
+            self.assertEqual(prose_gate.named_by_tests(root), {}, unrun)
+            failures = prose_gate.unheld(root)
+            self.assertEqual(failures[0], "3.5 sample rule 1.1 is named by no test")
+            self.assertRegex(failures[1], r"^3\.7 tests/test_a\.py:\d+ names a line outside a test's docstring")
 
     def test_each_file_of_a_skill_is_a_line(self):
         """spec: prose 3.7, 2.8, 1.2"""
@@ -206,13 +225,35 @@ class Gate(unittest.TestCase):
         files = {"docs/reference/specs/prose.md": homes, "board/messages.py": 'NOTE = "BOARD: the session is over."\n',
                  "board/new_prompt.py": 'def build(task):\n    """The prompt."""\n    return "Read the spec and do it: %s" % task\n',
                  "board/shout.py": 'def build():\n    return "Stop."\n',
+                 "board/fstring.py": 'def build(task):\n    return f"Read {task} now"\n',
+                 "board/joined.py": 'def build(task):\n    return "Read " + task + " now"\n',
+                 "board/table.py": 'PROMPTS = {"start": "Read the task first."}\n',
                  "board/quiet.py": 'Q = "SELECT id FROM tasks"\ndef build(t):\n    return {"hookEventName": "PreToolUse", "x": "%s: %s" % (t, t)}\n',
                  "board/hooks.py": 'from board import messages\ndef deny(why):\n    return {"permissionDecision": "deny", "reason": why}\n'
                                    'def stop():\n    if 0: raise ValueError("no run is going")\n    return deny("Stop now.")\n'}
         self.assertEqual(prose_gate.unhomed(tree(files)), [
+            "3.9 board/fstring.py hands text to an agent and no row of prose section 1 names it, nor the gate as a builder or a command's output",
             "3.9 board/hooks.py:6 writes words inline in stop(); name them in a place section 1 names: 'Stop now.'",
+            "3.9 board/joined.py hands text to an agent and no row of prose section 1 names it, nor the gate as a builder or a command's output",
             "3.9 board/new_prompt.py hands text to an agent and no row of prose section 1 names it, nor the gate as a builder or a command's output",
-            "3.9 board/shout.py hands text to an agent and no row of prose section 1 names it, nor the gate as a builder or a command's output"])
+            "3.9 board/shout.py hands text to an agent and no row of prose section 1 names it, nor the gate as a builder or a command's output",
+            "3.9 board/table.py hands text to an agent and no row of prose section 1 names it, nor the gate as a builder or a command's output"])
+        files = {"docs/reference/specs/prose.md": homes, "board/session.py": 'def build(task):\n    return f"Read {task} now"\n'}
+        self.assertEqual(prose_gate.unhomed(tree(files)), [
+            "3.9 board/session.py:2 writes words inline in build(); name them in a place section 1 names: 'Read {} now'"])
+        files = {"docs/reference/specs/prose.md": homes,                      # the words that go in where an f-string reads {}
+                 "board/session.py": 'def build(task):\n    return f"{task or \'Read the spec first.\'}" + say("Then do it now.")\n'}
+        self.assertEqual(prose_gate.unhomed(tree(files)), [
+            "3.9 board/session.py:2 writes words inline in build(); name them in a place section 1 names: 'Then do it now.'",
+            "3.9 board/session.py:2 writes words inline in build(); name them in a place section 1 names: 'Read the spec first.'"])
+        self.assertEqual(prose_gate.unhomed(tree({"docs/reference/specs/prose.md": homes,
+                                                  "board/new_prompt.py": 'def build(task):\n    return f"{task or \'Read the spec first.\'}"\n'})),
+                         ["3.9 board/new_prompt.py hands text to an agent and no row of prose section 1 names it, nor the gate as a builder or a command's output"])
+        files = {"docs/reference/specs/prose.md": homes,                      # a builder's table of prompts, out of any function
+                 "board/session.py": 'PROMPTS = {"fallback": "Read the spec first."}\nRUN = ("board *", "bash Tools/ci/x.sh *")\n'
+                                     'def build(task):\n    return PROMPTS["fallback"]\n'}
+        self.assertEqual(prose_gate.unhomed(tree(files)), [
+            "3.9 board/session.py:1 writes words outside a function; name them in a place section 1 names: 'Read the spec first.'"])
         for words, are in (("Stop now.", True), ("Stop.", True), ("BOARD: over", True), ("PreToolUse", False), ("%s: %s", False),
                            ("Bash(board --help)", False), ("SELECT id FROM tasks", False), ("- {result}: {command}", False)):
             self.assertEqual(prose_gate.has_words(words), are, words)

@@ -50,7 +50,7 @@ MARK = re.compile(r"\b(?:spec|line):")
 # - one whose words are what a command prints, refuses with, or the page shows: read by George, or by the session
 #   that ran the command, as the command's answer.
 BUILDERS = {"board/context.py": None, "board/hooks.py": None, "board/session.py": None, "board/reviews.py": ("prompt",)}
-COMMAND_OUTPUT = {"board/batch.py", "board/cli.py", "board/landing.py", "board/page.py", "board/records.py", "board/roster.py",
+COMMAND_OUTPUT = {"board/batch.py", "board/cli.py", "board/landing.py", "board/migrations.py", "board/page.py", "board/records.py", "board/roster.py",
                   "board/rulecheck.py", "board/rules.py", "board/runlog.py", "board/runner.py", "board/store.py", "board/tasks.py",
                   "board/tree.py", "board/update.py", "board/workspace.py"}
 
@@ -81,21 +81,76 @@ def has_words(value: str) -> bool:
     """Any words at all, as a builder must not write: two of them, or one ending a sentence ('Stop.'). A key, an
     event's name or a format with no words in it is none."""
     if SQL.match(value) or re.fullmatch(r"[A-Z]\w*\(.*\)", value): return False          # a query, or a permission rule
+    if re.fullmatch(r"[\w./-]+(?: [\w./-]+)* \*", value): return False                    # a shell command's pattern: 'board *'
     bare = re.sub(r"%[-#0 +]*\d*(?:\.\d+)?[sdrfx%]|\{[^{}]*\}", " ", value)
     words = [w for w in bare.split() if re.search(r"[A-Za-z]{2,}", w)]
     return len(words) >= 2 or bool(words and re.search(r"[A-Za-z][.!?]$", bare.strip()))
 
 
-def inline(tree: ast.AST, test=has_words, only=None) -> list[tuple[str, ast.Constant]]:
-    """The string literals written inside the functions of a module that pass test: (function, literal). A
-    function's docstring is not one."""
-    out = []
+class Literal:
+    """A piece of text written in code: a string, an f-string, or strings joined with +, read as one text with {} where
+    a value goes in, so f"Read {task} now" is the words 'Read {} now' and not two words apart."""
+    def __init__(self, node: ast.AST, value: str): self.node, self.value, self.lineno = node, value, node.lineno
+
+
+def literal(node: ast.AST) -> str | None:
+    """The text a node writes, or None if it writes none."""
+    if isinstance(node, ast.Constant): return node.value if isinstance(node.value, str) else None
+    if isinstance(node, ast.JoinedStr):
+        return "".join(v.value if isinstance(v, ast.Constant) else "{}" for v in node.values)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = literal(node.left), literal(node.right)
+        if left is None and right is None: return None
+        return (left if left is not None else "{}") + (right if right is not None else "{}")
+    return None
+
+
+def written(node: ast.AST) -> set[int]:
+    """The nodes whose text literal(node) reads: its strings, and not what goes in where it reads {}. So the words of
+    f"{task or 'Read the spec.'}" or "Read " + say("the spec.") are still read, as a text of their own."""
+    if isinstance(node, ast.Constant): return {id(node)}
+    if isinstance(node, ast.JoinedStr):
+        return {id(node)} | {id(v) for v in node.values} | {m for v in node.values if isinstance(v, ast.FormattedValue)
+                                                            and v.format_spec for m in written(v.format_spec)}
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return {id(node)} | {m for side in (node.left, node.right) if literal(side) is not None for m in written(side)}
+    return set()
+
+
+def literals(root: ast.AST, skip: set[int] = frozenset()) -> list[Literal]:
+    """Every piece of text written under a node, each the largest it is part of, and none of the nodes in skip."""
+    out, inside = [], set(skip)
+    for n in ast.walk(root):                                      # outermost first, so a part is seen after its whole
+        if id(n) in inside: continue
+        text = literal(n)
+        if text is None: continue
+        inside |= written(n)
+        out.append(Literal(n, text))
+    return out
+
+
+def docstrings(tree: ast.AST) -> set[int]:
+    """The nodes of every docstring of a module, its classes and its functions."""
+    out = set()
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and n.body \
+                and isinstance(n.body[0], ast.Expr) and isinstance(n.body[0].value, ast.Constant) and isinstance(n.body[0].value.value, str):
+            out.add(id(n.body[0].value))
+    return out
+
+
+def inline(tree: ast.AST, test=has_words, only=None) -> list[tuple[str, Literal]]:
+    """The text written inside the functions of a module that passes test: (function, text). A docstring is not one."""
+    out, skip = [], docstrings(tree)
     for fn in ast.walk(tree):
         if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) or (only and fn.name not in only): continue
-        skip = {id(n) for n in ast.walk(fn.body[0])} if fn.body and isinstance(fn.body[0], ast.Expr) else set()
-        out += [(fn.name, n) for n in ast.walk(fn) if isinstance(n, ast.Constant) and isinstance(n.value, str)
-                and id(n) not in skip and test(n.value)]
+        out += [(fn.name, t) for t in literals(fn, skip) if test(t.value)]
     return out
+
+
+def has_text(tree: ast.AST) -> bool:
+    """Whether a module writes words anywhere, inside a function or out of one, docstrings aside."""
+    return any(has_words(t.value) for t in literals(tree, docstrings(tree)))
 
 
 def text_constants(root: str) -> dict[str, dict[str, str]]:
@@ -104,20 +159,21 @@ def text_constants(root: str) -> dict[str, dict[str, str]]:
     for path in sorted(glob.glob(os.path.join(root, "board", "*.py"))):
         with open(path, encoding="utf-8") as f: tree = ast.parse(f.read())
         for node in tree.body:
-            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str) \
-                    and has_words(node.value.value):
+            text = literal(node.value) if isinstance(node, ast.Assign) else None
+            if text is not None and has_words(text):
                 for t in node.targets:
-                    if isinstance(t, ast.Name): out.setdefault(os.path.relpath(path, root), {})[t.id] = node.value.value
+                    if isinstance(t, ast.Name): out.setdefault(os.path.relpath(path, root), {})[t.id] = text
     return out
 
 
 def gate_checks(root: str) -> set[str]:
-    """The numbers of the checks the gate runs: the numbered rules of the prose spec's section 3."""
+    """The numbers of the checks the gate runs: each numbered rule of the prose spec's section 3 that CHECKS gives a
+    function. A rule section 3 states and the gate does not implement is no check, and holds nothing."""
     out, on = set(), False
     for line in read(root, "docs/reference/specs/prose.md").splitlines():
         if line.startswith("## "): on = line.startswith("## 3.")
         m = RULE.match(line)
-        if on and m: out.add(m.group(1))
+        if on and m and m.group(1) in CHECKS: out.add(m.group(1))
     return out
 
 
@@ -143,10 +199,14 @@ def unhomed(root: str) -> list[str]:                              # 3.9
         tree = ast.parse(read(root, rel))
         if rel in BUILDERS:
             raised = {id(n) for r in ast.walk(tree) if isinstance(r, ast.Raise) for n in ast.walk(r)}     # a refusal is the command's answer
-            out += ["3.9 %s:%d writes words inline in %s(); name them in a place section 1 names: %r" % (rel, n.lineno, fn, n.value[:60])
-                    for fn, n in inline(tree, only=BUILDERS[rel]) if id(n) not in raised]
+            out += ["3.9 %s:%d writes words inline in %s(); name them in a place section 1 names: %r" % (rel, t.lineno, fn, t.value[:60])
+                    for fn, t in inline(tree, only=BUILDERS[rel]) if id(t.node) not in raised]
+            if rel not in named:                                  # nor out of a function: a table of prompts is words too
+                infn = {id(m) for f in ast.walk(tree) if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)) for m in ast.walk(f)}
+                out += ["3.9 %s:%d writes words outside a function; name them in a place section 1 names: %r" % (rel, t.lineno, t.value[:60])
+                        for t in literals(tree, docstrings(tree) | infn) if has_words(t.value)]
         if rel in named or rel in COMMAND_OUTPUT or (rel in BUILDERS and BUILDERS[rel] is None): continue
-        if rel in constants or inline(tree):
+        if rel in constants or has_text(tree):
             out.append("3.9 %s hands text to an agent and no row of prose section 1 names it, nor the gate as a builder or a command's output" % rel)
     return out
 
@@ -193,22 +253,44 @@ def lines(root: str) -> dict[str, str]:
     return out
 
 
+TEST_CASES = {"TestCase", "IsolatedAsyncioTestCase"}               # unittest's own, by the name a test file uses
+
+
+def base_name(node: ast.expr) -> str:
+    return node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else ""
+
+
+def test_cases(trees: list[ast.Module]) -> set[str]:
+    """The names of the classes under tests/ that unittest runs the test_ methods of: a subclass of TestCase, or of
+    such a class in any file under tests/ (as RunnerCase from tests.support)."""
+    classes = {c.name: [base_name(b) for b in c.bases] for t in trees for c in t.body if isinstance(c, ast.ClassDef)}
+    out = set(TEST_CASES)
+    while True:
+        more = {n for n, bases in classes.items() if n not in out and any(b in out for b in bases)}
+        if not more: return out
+        out |= more
+
+
 def test_marks(root: str) -> tuple[dict[str, list[str]], list[str]]:
     """Each line id the tests name, with the tests that name it, and every mark that is malformed or misplaced. A
-    test names its lines in its own docstring and nowhere else: a test is a function named test_..., in a test file
-    or in a class of one."""
+    test names its lines in its own docstring and nowhere else: a test is what unittest discovers and runs, a method
+    named test... of a class that is a TestCase. A function outside such a class is never run, and holds nothing."""
     out: dict[str, list[str]] = {}; bad: list[str] = []
+    parsed = []
     for path in sorted(glob.glob(os.path.join(root, "tests", "*.py"))):
         rel = os.path.relpath(path, root); src = read(root, rel)
-        try: tree = ast.parse(src)
-        except SyntaxError as e:
-            bad.append("3.7 %s does not parse, so the lines its tests name cannot be read: %s" % (rel, e.msg)); continue
-        tests = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
-        tests += [n for c in tree.body if isinstance(c, ast.ClassDef) for n in c.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        try: parsed.append((rel, src, ast.parse(src)))
+        except SyntaxError as e: parsed.append((rel, src, e))
+    cases = test_cases([t for _, _, t in parsed if isinstance(t, ast.Module)])
+    for rel, src, tree in parsed:
+        if isinstance(tree, SyntaxError):
+            bad.append("3.7 %s does not parse, so the lines its tests name cannot be read: %s" % (rel, tree.msg)); continue
+        tests = [n for c in tree.body if isinstance(c, ast.ClassDef) and c.name in cases
+                 for n in c.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test")]
         docs = set()
         for fn in tests:
             doc = ast.get_docstring(fn, clean=False)
-            if not doc or not fn.name.startswith("test"): continue
+            if not doc: continue
             docs.add(id(fn.body[0].value)); text = " ".join(doc.split())
             for m in MARK.finditer(text):
                 named = NAMED.match(text, m.start())
@@ -325,9 +407,13 @@ def missing_paths(root: str) -> list[str]:                        # 3.10
     return out
 
 
+# Each check of prose section 3 the gate implements, by its number, and the function that runs it.
+CHECKS = {"3.1": task_wording, "3.3": decision_ids, "3.4": agents_md, "3.5": unheld, "3.6": unlisted_docs, "3.7": unheld,
+          "3.8": unenforced_sections, "3.9": unhomed, "3.10": missing_paths}
+
+
 def failures(root: str = ROOT) -> list[str]:
-    return (task_wording(root) + decision_ids(root) + agents_md(root) + unheld(root) + unlisted_docs(root)
-            + unenforced_sections(root) + unhomed(root) + missing_paths(root))
+    return [f for check in dict.fromkeys(CHECKS.values()) for f in check(root)]
 
 
 def main(argv: list[str]) -> int:
