@@ -119,7 +119,7 @@ def earlier_rounds(store: Store, fix: dict) -> str:
             lines.append(messages.EARLIER_FINDING.format(id=f["id"], severity=f["severity"], title=f["text"].strip().split("\n")[0]))
             said = after.get(fid)
             if said: lines.append((messages.NEXT_RESOLVED if said["state"] == "resolved" else messages.NEXT_OPEN).format(note=said.get("note", "")).rstrip())
-            if f["state"] == "accepted" and f["fix_task_id"]: lines.append(messages.NOW_HELD.format(task=f["fix_task_id"]))   # a split-off task or a follow-up took it
+            if f["state"] == "accepted" and f["fix_task_id"]: lines.append(messages.NOW_HELD.format(task=f["fix_task_id"]))   # a split-off task took it (or, in a review before adr/0025, a follow-up)
         out.append(messages.EARLIER_ROUND.format(round=e.get("round"), fix=f_id, findings="\n".join(lines),
                                                  outcome=(made[f_id]["outcome"] or messages.FIX_SAID_NOTHING).strip()))
     return messages.EARLIER_ROUNDS.format(reviewed=fix["parent_id"], rounds="\n\n".join(out)) if out else ""

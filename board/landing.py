@@ -190,8 +190,8 @@ def _close(store: Store, t: dict, repo: str, merged: str | None = None) -> str |
 
 def _left_open(store: Store, cur, t: dict) -> str | None:
     """A task closing on a merge leaves no finding open on it: every one still open, at any severity, goes to one
-    follow-up task under it, as a review's minor points do. One a split-off task holds, or a follow-up already took,
-    is no longer open and stays where it is. Returns the follow-up's id, or None when nothing was open."""
+    follow-up task under it, the P2 findings a later review left open among them. One a split-off task holds is no
+    longer open and stays where it is. Returns the follow-up's id, or None when nothing was open."""
     cur.execute("SELECT * FROM findings WHERE task_id = %s AND state = 'open' ORDER BY severity, id", (t["id"],))
     left = list(cur.fetchall())
     if not left: return None

@@ -71,6 +71,23 @@ class ReviewCase(RunnerCase):
         sent = [f["id"] for f in self.store.all("SELECT id FROM findings WHERE fix_task_id = %s AND state = 'open' ORDER BY id", fix)]
         return "board done --outcome %s" % shlex.quote(outcome) + "".join(" --answer " + shlex.quote("%s %s" % (i, answers.get(i, "fixed"))) for i in sent)
 
+    def later(self, t):
+        """Take a task through a first review (a P1 and a P2) and its fix to a second review that resolves the P1, leaves
+        the P2 open and finds a second P2. Returns the second review's result and the findings' ids by title."""
+        self.answers({"summary": "s", "findings": [finding("P2", "An edge case"), finding("P1", "Wrong sign")], "earlier": []})
+        first = reviews.review(self.store, t); ids = {f["text"].split(" (")[0]: f["id"] for f in self.findings(t)}
+        self.run_task(first["fix_task"], [{"sh": FIX}, {"sh": self.fixed(first["fix_task"], "Sign fixed; the edge case is not worth it.",
+                                                                         **{ids["An edge case"]: "does not apply: the edge case is not worth it"})}])
+        self.answers({"summary": "s", "findings": [finding("P2", "A second edge case")],
+                      "earlier": [{"id": ids["Wrong sign"], "state": "resolved", "note": "fixed"}, {"id": ids["An edge case"], "state": "open", "note": "still there"}]})
+        second = reviews.review(self.store, t)
+        ids.update({f["text"].split(" (")[0]: f["id"] for f in self.findings(t)})
+        return second, ids
+
+    def merged(self, t):
+        """George merges a task's pull request at its branch's head."""
+        self.pr(t, state="MERGED", headRefOid=sh(os.path.join(self.workspaces, t), "git rev-parse HEAD"))
+
     def split_pushed(self, title="Add the stun assertion"):
         """A task whose session did part of the work and split the rest off: (the task, the task split off)."""
         t = self.task(title)
@@ -191,23 +208,41 @@ class Reviews(ReviewCase):
         self.assertEqual(self.fake(done)["cwd"], os.path.join(self.workspaces, t)); self.assertEqual(self.row(fix["id"])["status"], "review")
         self.assertEqual(self.stage(fix["id"]), "Fixed; lands with " + t)
 
-    def test_a_later_review_sends_back_only_p0_and_p1_and_files_what_is_minor_as_one_follow_up(self):
-        """spec: reviews 2.5"""
+    def test_a_later_review_sends_back_only_p0_and_p1_and_leaves_a_p2_open_on_its_task_for_later_rounds(self):
+        """spec: reviews 2.5, 2.2, 2.6"""
         t = self.pushed()
-        self.answers({"summary": "s", "findings": [finding("P2", "An edge case"), finding("P1", "Wrong sign")], "earlier": []})
-        first = reviews.review(self.store, t); ids = {f["severity"]: f["id"] for f in self.findings(t)}
-        self.run_task(first["fix_task"], [{"sh": FIX}, {"sh": self.fixed(first["fix_task"], "Sign fixed; the edge case is not worth it.",
-                                                                         **{ids["P2"]: "does not apply: the edge case is not worth it"})}])
-        self.answers({"summary": "s", "findings": [finding("P2", "A second edge case")],
-                      "earlier": [{"id": ids["P1"], "state": "resolved", "note": "fixed"}, {"id": ids["P2"], "state": "open", "note": "still there"}]})
-        second = reviews.review(self.store, t)
-        self.assertEqual((second["round"], second["fix_task"], second["sends_back"]), (2, None, []))
-        follow = tasks.get(self.store, second["follow_up"])
-        self.assertEqual((follow["origin"], follow["parent_id"], follow["owner"]), ("found", t, "qa"))
-        self.assertIn("An edge case", follow["body"]); self.assertIn("A second edge case", follow["body"])
-        self.assertEqual(tasks.Board(self.store).not_ready(follow["id"]), ["it waits on " + t])
-        self.assertEqual(sorted((f["severity"], f["state"]) for f in self.findings(t)), [("P1", "fixed"), ("P2", "accepted"), ("P2", "accepted")])
+        second, ids = self.later(t)
+        self.assertEqual((second["round"], second["fix_task"], second["follow_up"], second["sends_back"]), (2, None, None, []))
+        self.assertEqual(self.store.all("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'found'", t), [])      # no follow-up while the review is under way
+        self.assertEqual(sorted((f["severity"], f["state"]) for f in self.findings(t)), [("P1", "fixed"), ("P2", "open"), ("P2", "open")])
         self.assertEqual(reviews.holding(self.store, t), []); self.assertEqual(self.stage(t), "Waiting for the next batch")
+        self.answers({"summary": "s", "findings": [],
+                      "earlier": [{"id": ids["An edge case"], "state": "resolved", "note": "gone"}, {"id": ids["A second edge case"], "state": "open", "note": "still"}]})
+        third = reviews.review(self.store, t)
+        given = self.asked()[-1]["prompt"]
+        for title in ("An edge case", "A second edge case"): self.assertIn("- %s (P2): %s" % (ids[title], title), given)     # every later round reads them again
+        self.assertNotIn(ids["Wrong sign"], given)
+        self.assertEqual((third["fix_task"], third["follow_up"]), (None, None))
+        self.assertEqual({f["id"]: f["state"] for f in self.findings(t) if f["severity"] == "P2"}, {ids["An edge case"]: "fixed", ids["A second edge case"]: "open"})
+        self.answers({"summary": "s", "findings": [], "earlier": [{"id": ids["A second edge case"], "state": "resolved", "note": "gone too"}]})
+        reviews.review(self.store, t)
+        self.merged(t)
+        self.assertEqual(landing.land(self.store)[:1], ["%s: pull request 1 is merged; the task is closed" % t])
+        self.assertEqual(self.store.all("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'found'", t), [])      # all resolved: the merge files none
+
+    def test_a_p2_a_later_review_left_open_goes_at_the_merge_to_its_one_follow_up(self):
+        """spec: reviews 2.5, 3.13"""
+        t = self.pushed()
+        second, ids = self.later(t)
+        self.assertIsNone(second["follow_up"])
+        self.merged(t)
+        did = landing.land(self.store)
+        follow = self.store.all("SELECT * FROM tasks WHERE parent_id = %s AND origin = 'found'", t)
+        self.assertEqual(len(follow), 1); follow = follow[0]
+        self.assertIn("%s: findings were still open when pull request 1 merged; they are filed as %s" % (t, follow["id"]), did)
+        self.assertIn("An edge case", follow["body"]); self.assertIn("A second edge case", follow["body"]); self.assertNotIn("Wrong sign", follow["body"])
+        self.assertEqual({f["id"]: (f["state"], f["fix_task_id"]) for f in self.findings(t) if f["severity"] == "P2"},
+                         {ids["An edge case"]: ("accepted", follow["id"]), ids["A second edge case"]: ("accepted", follow["id"])})
 
     def test_a_finding_the_reviewer_reports_resolved_is_fixed_and_one_still_open_goes_back_again(self):
         """spec: reviews 2.6"""
@@ -441,7 +476,7 @@ class Answers(ReviewCase):
 
 
 class Loops(ReviewCase):
-    def test_a_fix_task_starts_on_its_own_while_a_seat_is_free_and_a_follow_up_does_not(self):
+    def test_a_fix_task_starts_on_its_own_while_a_seat_is_free_and_the_follow_up_of_a_merge_does_not(self):
         """spec: reviews 2.10"""
         os.environ["BOARD_STARTS"] = "inline"
         try:
@@ -456,12 +491,14 @@ class Loops(ReviewCase):
             run = self.store.one("SELECT started_by FROM runs WHERE task_id = %s", fix)
             self.assertEqual((self.row(fix)["status"], run["started_by"]), ("review", "autopilot"))     # as by whoever started the task
             self.answers({"summary": "s", "findings": [], "earlier": [{"id": self.findings(t)[0]["id"], "state": "open"}]})
-            follow = reviews.review(self.store, t)["follow_up"]                               # round 2: the P2 left becomes a follow-up
-            self.assertIsNotNone(follow); self.assertEqual(runner.started(runner.dispatch(self.store)), [])
+            self.assertIsNone(reviews.review(self.store, t)["follow_up"])                      # round 2: the P2 left stays open on the task
             records.set_setting(self.store, "seats", "3"); os.environ["BOARD_STARTS"] = "off"
             self.answers({"summary": "s", "findings": [finding("P1", "A crash")], "earlier": []})
             again = reviews.review(self.store, t)["fix_task"]
             self.assertEqual(runner.started(runner.dispatch(self.store)), []); self.assertEqual(self.row(again)["status"], "open")    # switched off: nothing starts
+            os.environ["BOARD_STARTS"] = "inline"; self.pr(t, state="MERGED"); landing.land(self.store)
+            follow = self.store.one("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'found'", t)["id"]   # the merge's follow-up takes the P2 left
+            self.assertEqual(runner.started(runner.dispatch(self.store)), []); self.assertEqual(self.row(follow)["status"], "open")   # it waits for a start
         finally:
             os.environ["BOARD_STARTS"] = "off"
 
@@ -618,8 +655,8 @@ class Landing(ReviewCase):
         self.assertEqual([(f["state"], f["fix_task_id"]) for f in self.findings(t)], [("accepted", out["follow_up"])])
         self.assertEqual(self.store.all("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'review'", t), [])
 
-    def test_findings_a_split_off_task_or_a_follow_up_holds_stay_there_when_the_pull_request_merges(self):
-        """spec: reviews 3.13"""
+    def test_a_finding_a_split_off_task_holds_stays_there_when_the_pull_request_merges_and_a_p2_left_open_goes_to_the_follow_up(self):
+        """spec: reviews 3.13, 2.16"""
         t, child = self.split_pushed()
         self.answers({"summary": "s", "findings": [finding("P1", "The knockback is not asserted"), finding("P2", "An edge case")], "earlier": []})
         fix = reviews.review(self.store, t)["fix_task"]
@@ -627,14 +664,13 @@ class Landing(ReviewCase):
         self.run_task(fix, [{"sh": FIX}, {"sh": self.fixed(fix, **{held: "held by " + child})}])
         edge = [f["id"] for f in self.findings(t) if "edge" in f["text"]][0]
         self.answers({"summary": "s", "findings": [], "earlier": [{"id": edge, "state": "open", "note": "still there"}]})
-        minor = reviews.review(self.store, t)["follow_up"]
-        self.assertIsNotNone(minor)
-        before = {f["id"]: (f["state"], f["fix_task_id"]) for f in self.findings(t)}
-        self.assertEqual(before, {held: ("accepted", child), edge: ("accepted", minor)})
+        self.assertIsNone(reviews.review(self.store, t)["follow_up"])
+        self.assertEqual({f["id"]: (f["state"], f["fix_task_id"]) for f in self.findings(t)}, {held: ("accepted", child), edge: ("open", fix)})
         self.pr(t, state="MERGED")
-        self.assertEqual(landing.land(self.store)[0], "%s: pull request 1 is merged; the task is closed" % t)
-        self.assertEqual({f["id"]: (f["state"], f["fix_task_id"]) for f in self.findings(t)}, before)
-        self.assertEqual([r["id"] for r in self.store.all("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'found'", t)], [minor])
+        landing.land(self.store)
+        follow = [r["id"] for r in self.store.all("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'found'", t)]
+        self.assertEqual(len(follow), 1)
+        self.assertEqual({f["id"]: (f["state"], f["fix_task_id"]) for f in self.findings(t)}, {held: ("accepted", child), edge: ("accepted", follow[0])})
 
     def test_a_pull_request_merged_with_no_finding_open_files_nothing(self):
         """spec: reviews 3.13"""
@@ -677,6 +713,16 @@ class Landing(ReviewCase):
         records.set_setting(self.store, "batch", "off")                                         # switched off, the board lands nothing
         e = self.reviewed("Fifth", file="e.txt"); self.assertEqual([x for x in landing.land(self.store) if "batch" in x], [])
         self.assertEqual(self.stage(e), "Waiting for your merge")
+
+    def test_a_batch_takes_a_pull_request_with_a_p2_a_later_review_left_open_and_its_stage_is_not_held(self):
+        """spec: reviews 3.3, 2.5, 4.1"""
+        t = self.pushed()
+        self.later(t)
+        self.assertEqual(len([f for f in self.findings(t) if f["severity"] == "P2" and f["state"] == "open"]), 2)
+        self.assertEqual(self.stage(t), "Waiting for the next batch")
+        did = landing.land(self.store); branch = self.batch_pr()["branch"]
+        self.assertEqual(did, ["batch %s started with %s (pull request 2); CI tests it once" % (branch, t)])
+        self.assertEqual(self.stage(t), "Landing: in a batch CI is testing")
 
     def test_changes_to_the_paths_only_george_merges_never_go_into_a_batch(self):
         """spec: reviews 3.4"""
