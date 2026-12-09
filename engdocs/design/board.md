@@ -150,6 +150,7 @@ The six statuses are all the store holds. The **stage** the board shows is worke
 | Landing | Status review, and it is in the batch CI is testing |
 | Done | Closed |
 | Closed, not done | A fix task closed because its task's pull request merged before the fix was finished, or without the commit it pushed |
+| Closed, not known if done | A fix task closed because its task's pull request merged, when whether the merge took the commit it pushed can't be told |
 
 **Every in-between stage has a live owner.** Running needs a session, being reviewed needs a review session,
 landing needs the landing script. Each owner holds a file lock for the task, which the kernel releases when the

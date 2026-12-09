@@ -29,7 +29,7 @@ def kind(stage: str, flag: str | None = None) -> str:
     """The colour a stage is shown in."""
     if stage.startswith(PROBLEM_STAGES) or (flag or "").startswith(PROBLEM_FLAGS): return "problem"
     if stage == "Done": return "done"
-    if stage == "Closed, not done": return "waiting"
+    if stage in ("Closed, not done", "Closed, not known if done"): return "waiting"
     if stage == "Ready": return "ready"
     if stage.startswith(("Running", "Being reviewed", "Landing")): return "active"
     if stage == "Asking": return "asking"
@@ -120,7 +120,7 @@ def search(store: Store, q: str) -> dict:
     q = " ".join((q or "").split()).lower(); words = q.split()
     if not q: return {"q": q, "hits": [], "total": 0}
     board = tasks.Board(store); found = []
-    body = {r["id"]: (r["body"] or "").lower() for r in store.all("SELECT id, body FROM tasks")}
+    in_body = {w: {r["id"] for r in store.all("SELECT id FROM tasks WHERE LOCATE(%s, LOWER(body)) > 0", w)} for w in set(words)}
     for tid, t in board.tasks.items():
         ids = [tid.lower()] + ([t["source"].lower()] if t["source"] else [])
         title = t["title"].lower(); near = " ".join([title, tid.lower(), (t["source"] or "").lower(), t["owner"].lower()])
@@ -128,7 +128,7 @@ def search(store: Store, q: str) -> dict:
         elif any(i.startswith(q) for i in ids): tier = 1
         elif q in title: tier = 2
         elif all(w in near for w in words): tier = 3
-        elif all(w in near or w in body.get(tid, "") for w in words): tier = 4
+        elif all(w in near or tid in in_body[w] for w in words): tier = 4
         else: continue
         found.append((tier, t["status"] == "closed", title, tid))
     found.sort()

@@ -247,9 +247,10 @@ function wholeScale() {       // the scale that shows the whole forest in the ca
   const cv = $("#canvas"), L = state.layout; if (!cv || !L) return 1;
   return Math.min(1, cv.clientWidth / L.w, cv.clientHeight / L.h);
 }
-// The look of a connector says the child's stage: finished, ready, running or in review, or waiting.
+// The look of a connector says the child's stage: finished, ready, running or in review, or waiting. A closed task is
+// finished however it closed, as the fold counts it, so a fix closed not done is never drawn as waiting.
 const LINK = {done: "finished", ready: "ready", active: "running", review: "running", you: "running", attention: "running"};
-const linkOf = n => LINK[n.kind] || "waiting";
+const linkOf = n => n.status === "closed" ? "finished" : LINK[n.kind] || "waiting";
 
 /* A layout unit is one card, or a split's steps as one chain: a step's split child continues the chain on its row,
    as the steps sit together. Its children are every member's other children, each hung from the member it is under. */
@@ -455,7 +456,7 @@ function applyFilter(move) {
     if (move === "frame") { state.at = -1; if (!frame(list.filter(x => x.p).map(x => x.p))) state.at = 0; }
     else state.at = ((state.at < 0 ? (move > 0 ? -1 : 0) : state.at) + move + list.length) % list.length;
     if (state.at >= 0) showCard(list[state.at].el, READABLE);
-    else if (!list[0].p) list[0].el.scrollIntoView({block: "nearest"});
+    else { const single = list.find(x => !x.p); if (single) single.el.scrollIntoView({block: "nearest"}); }   // framed the trees: the single tasks' first match too
   }
   if (state.at >= 0 && list[state.at]) list[state.at].el.classList.add("at");
   const c = $("#hits"); if (!c) return;
@@ -502,7 +503,7 @@ async function runSearch() {
   let d; try { d = await get("/api/search?q=" + encodeURIComponent(q)); } catch (e) { d = {error: e.message}; }
   if (seq !== finder.seq) return;                     // something later has been typed
   Object.assign(finder, {q: q, hits: d.hits || [], total: d.total || 0, at: 0, error: d.error || null});
-  drawResults(); openResults(true);
+  drawResults(); openResults(document.activeElement === $("#search"));    // an answer that comes after the box was left waits for its focus
 }
 function drawResults() {
   const r = $("#results"), f = finder;
@@ -517,6 +518,7 @@ function drawResults() {
 }
 function openHit(i) {
   const h = finder.hits[i]; if (!h) return;
+  clearTimeout(finder.timer); finder.timer = null; finder.seq++;          // an answer still on its way is dropped
   const box = $("#search"); box.value = ""; finder.hits = []; finder.q = ""; openResults(false); box.blur();
   h.reveal.forEach(x => state.unfold.add(x));
   state.filter = ""; state.at = -1; state.focus = h.id; state.drawerLog = null;
@@ -784,8 +786,8 @@ $("#search").addEventListener("focus", () => { if (finder.q) openResults(true); 
 $("#search").addEventListener("blur", () => openResults(false));
 document.addEventListener("keydown", e => {
   const ae = document.activeElement;
-  if (ae && ae.id === "search") return searchKey(e);
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("#search").focus(); $("#search").select(); return; }
+  if (ae && ae.id === "search") return searchKey(e);
   if (ae && ae.id === "filter" && e.key === "Enter") { e.preventDefault(); clearTimeout(framing); return applyFilter(e.shiftKey ? -1 : 1); }
   if (ae && ae.id === "filter" && e.key === "Escape" && ae.value) { ae.value = ""; state.filter = ""; state.at = -1; return applyFilter(); }
   if (e.key === "Escape" && state.task) { state.drawerLog = null; go(state.view, state.arg, null); }

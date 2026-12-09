@@ -164,13 +164,13 @@ def _fast_forward(store: Store, repo: str, head: str, target: str, problems: lis
     """Move the checkout to main. Returns what it did and the commit it is on now: None when git cannot say, and
     then nothing is migrated or restarted from it."""
     m = _git(repo, "merge", "--ff-only", "--no-overwrite-ignore", "--quiet", target)
+    if m.returncode != 0:                          # said before HEAD is read, so a failed read does not hide it
+        problems.append("the board's own checkout is not brought up to main: git merge --ff-only failed (%s)" % (m.stderr or m.stdout).strip()[-160:])
     try: now = _head(repo)
     except CheckFailed as e:
         problems.append("the board's own checkout is not brought up to main: " + str(e)); return [], None
     if now != head:
         with store.change("board.moved", **{"from": head[:12], "to": now[:12]}): pass
-    if m.returncode != 0:
-        problems.append("the board's own checkout is not brought up to main: git merge --ff-only failed (%s)" % (m.stderr or m.stdout).strip()[-160:])
     return (["the board's own checkout moved from %s to %s" % (head[:8], now[:8])] if now != head else []), now
 
 

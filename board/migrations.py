@@ -56,8 +56,10 @@ MIGRATIONS = [
         "ALTER TABLE tasks ADD CONSTRAINT task_queued_by CHECK ((queued_at IS NULL AND queued_by IS NULL) OR "
         "(queued_at IS NOT NULL AND queued_by IN ('george', 'autopilot')))",
         # the open fixes of tasks in review are in the queue already, at its head, as whoever started the task they fix
-        "UPDATE tasks f JOIN tasks p ON p.id = f.parent_id SET f.queued_at = f.created_at, f.queued_by = COALESCE(p.started_by, 'george') "
-        "WHERE f.origin = 'review' AND f.status = 'open' AND p.status = 'review' AND f.queued_at IS NULL AND f.owner <> 'george'",
+        # (subqueries, not UPDATE ... JOIN: Dolt fails a join update of tasks on a check constraint the row meets)
+        "UPDATE tasks f SET f.queued_at = f.created_at, f.queued_by = COALESCE((SELECT p.started_by FROM tasks p WHERE p.id = f.parent_id), 'george') "
+        "WHERE f.origin = 'review' AND f.status = 'open' AND f.queued_at IS NULL AND f.owner <> 'george' "
+        "AND f.parent_id IN (SELECT p.id FROM tasks p WHERE p.status = 'review')",
     ]),
     (8, "a run can end stopped for usage, and resume its session", [
         "ALTER TABLE runs ADD COLUMN session VARCHAR(40)",

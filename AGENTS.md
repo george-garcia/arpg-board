@@ -18,7 +18,7 @@
 | 1.7 | `checks/lines.toml` | The lines of agent-facing prose held by a check of the gate or by George's judgement, not by a test |
 | 1.8 | `roster.toml`, `skills/` | The roles (and any board commands a role's sessions are given), and each built role's craft skill |
 | 1.9 | `service/` | The systemd units: the store, its push to GitHub, the landing pass, the page |
-| 1.10 | `tests/` | One throwaway Dolt server per run, a fresh database per test. `fake_claude.py`, `fake_codex.py`, `fake_agy.py` and `fake_gh.py` stand in for Claude Code, the reviewers and gh |
+| 1.10 | `tests/` | One throwaway Dolt server per run, a fresh database per test. `fake_claude.py`, `fake_codex.py`, `fake_agy.py`, `fake_gh.py` and `fake_systemd.py` stand in for Claude Code, the reviewers, gh and systemd |
 | 1.11 | `migration/` | Exports from the retired boards and the pages built from them |
 | 1.12 | `spikes/` | Throwaway experiments from Phase 0 |
 | 1.13 | `.github/workflows/board-tests.yml` | CI: the check "board tests": the unit tests and the prose gate on every pull request into main and every batch branch, with dolt pinned |
