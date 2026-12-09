@@ -111,11 +111,11 @@ def _claim(store: Store, task: dict, run: dict, role_name: str, folder: str, bra
     with store.change("run.start", task["id"], run=run_id, role=role_name, by=by, folder=folder) as (cur, _):
         cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, workspace) VALUES (%s, %s, 'work', %s, %s, %s, %s)",
                     (run_id, task["id"], role_name, by, now(), folder))
-        now_board = tasks.Board(_Reading(cur))     # the board as this claim's own transaction sees it
+        now_board = tasks.Board(tasks._Reading(cur))     # the board as this claim's own transaction sees it
         why = now_board.not_ready(task["id"])      # flagged, asked about or made to wait while its workspace was made: it does not start
         if why: raise Refused("%s can't start: %s" % (task["id"], "; ".join(why)))
         if by == "autopilot" and task["origin"] != "review":      # switched off while the workspace was made: it starts nothing
-            why = autopilot_stopped(_Reading(cur))         # switched off, or the day's cap reached, meanwhile
+            why = autopilot_stopped(tasks._Reading(cur))         # switched off, or the day's cap reached, meanwhile
             if why: raise Refused("autopilot may not start %s: %s while its workspace was made" % (task["id"], why))
             if not now_board.autopilot_may(task["id"]):     # its orders switched off meanwhile: it does not start
                 raise Refused("autopilot may not start %s: its standing orders were switched off while its workspace was made" % task["id"])
@@ -127,15 +127,6 @@ def _claim(store: Store, task: dict, run: dict, role_name: str, folder: str, bra
                     "WHERE id = %s AND status = 'open' AND owner = %s",
                     (by, branch, task["id"], task["owner"]))      # the owner its role was worked out from: reassigned meanwhile, it does not start
         if cur.rowcount != 1: raise Refused("%s changed while its workspace was being made: it is no longer open, or no longer %s's" % (task["id"], task["owner"]))
-
-
-class _Reading:
-    """Reads through a transaction's own cursor, so a Board built on it sees what the transaction sees."""
-    def __init__(self, cur): self.cur = cur
-    def all(self, sql, *args) -> list[dict]:
-        self.cur.execute(sql, args); return list(self.cur.fetchall())
-    def one(self, sql, *args) -> dict | None:
-        self.cur.execute(sql, args); return self.cur.fetchone()
 
 
 def _usage(run: dict, context_now: int) -> None:

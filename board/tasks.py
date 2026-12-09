@@ -556,16 +556,25 @@ def set_orders(store: Store, target: str, orders: str | None) -> None:
     table, _ = _target(store, target)
     if orders is None and table == "pages": orders = "off"
     if orders is not None and orders not in ("off", "copy", "design"): raise Refused("standing orders are off, copy or design")
-    before = Board(store); on = {i for i in before.tasks if before.autopilot_may(i)}
     with store.change("orders.set", target if table == "tasks" else None, target=target, orders=orders) as (cur, d):
+        before = Board(_Reading(cur)); on = {i for i in before.tasks if before.autopilot_may(i)}
         cur.execute("UPDATE %s SET orders = %%s WHERE id = %%s" % table, (orders, target))
-    after = Board(store)                           # switched off: every task of it waiting leaves, whoever queued it, fixes too
-    off = [i for i in on if not after.autopilot_may(i) and after.tasks[i]["queued_at"] is not None]
-    if off:                                        # a fix taken out is kept out, as board unqueue keeps it, until board queue
-        with store.change("queue.remove", None, target=target, tasks=off) as (cur, _):
+        after = Board(_Reading(cur))               # switched off: every task of it waiting leaves, whoever queued it, fixes too,
+        off = [i for i in on if not after.autopilot_may(i) and after.tasks[i]["queued_at"] is not None]
+        if off:                                    # in the same commit, so no claim finds it still queued under orders off;
+            d["unqueued"] = off                    # a fix taken out is kept out, as board unqueue keeps it, until board queue
             cur.execute("UPDATE tasks SET queued_at = NULL, queued_by = NULL, kept_out = (origin = 'review') WHERE id IN (%s)"
                         % ", ".join(["%s"] * len(off)), off)
     keep_queue(store)                              # on: its ready tasks join the queue
+
+
+class _Reading:
+    """Reads through a transaction's own cursor, so a Board built on it sees what the transaction sees."""
+    def __init__(self, cur): self.cur = cur
+    def all(self, sql, *args) -> list[dict]:
+        self.cur.execute(sql, args); return list(self.cur.fetchall())
+    def one(self, sql, *args) -> dict | None:
+        self.cur.execute(sql, args); return self.cur.fetchone()
 
 
 def _stamps(n: int) -> list:

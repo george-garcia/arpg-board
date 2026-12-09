@@ -212,6 +212,23 @@ class WhatTheQueueHolds(QueueCase):
         seat.release(); self.assertEqual(runner.dispatch(self.store), []); self.assertEqual(self.launched, [])
         self.run_("start", a); self.assertEqual(self.launched, [a])               # queued again after the switch, it starts
 
+    def test_a_claim_under_way_when_a_pages_orders_go_off_is_refused(self):
+        """spec: runner 8.5"""
+        records.set_setting(self.store, "seats", "1"); seat = locks.take_seat(1, task="t-else")
+        page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
+        t = self.task("Queued by George", page=page); self.run_("queue", t); seat.release()
+        self.assertEqual((self.queue(), tasks.get(self.store, t)["queued_by"]), ([t], "george"))
+        os.environ["BOARD_STARTS"] = "inline"     # the runner itself: it has read the task's place in the queue already
+        from board import workspace
+        real = workspace.prepare
+        def prepare(store, board, task):           # the orders go off while it makes the workspace, before its claim
+            out = real(store, board, task); tasks.set_orders(store, page, "off"); return out
+        workspace.prepare = prepare; self.addCleanup(setattr, workspace, "prepare", real)
+        did = runner.dispatch(self.store)
+        self.assertEqual(did, [{"task": t, "refused": "%s was taken out of the queue while its workspace was made: it does not start" % t}])
+        self.assertEqual((self.queue(), tasks.get(self.store, t)["status"]), ([], "open")); self.assertFalse(locks.live(t))
+        self.assertEqual(self.store.one("SELECT COUNT(*) AS n FROM runs WHERE task_id = %s", t)["n"], 0)
+
     def test_a_task_taken_out_of_the_queue_while_its_workspace_is_made_does_not_start(self):
         """spec: runner 8.3, 8.4"""
         records.set_setting(self.store, "seats", "1"); seat = locks.take_seat(1, task="t-else")
