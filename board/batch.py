@@ -5,7 +5,7 @@ The board merges the reviewed pull requests onto main's latest commit, one merge
 out; pushes the result as a branch of its own with a pull request, so CI tests it once; and when CI passes moves
 main to exactly that commit. GitHub then shows every member pull request as merged. A member that will not merge is
 left out. A batch that fails is run once more (its failed workflow runs rerun once they have finished, and only the finished rerun counts); failing again, main is run through CI alone first, and only when main
-passes (every check that failed the batch has passed on it) is the batch split in half until one pull request fails
+passes (every check that failed the batch has succeeded on it; one skipped there gives the batch up) is the batch split in half until one pull request fails
 alone. When main fails alone too, twice, the queue stops and says so, and blames no pull request until main changes.
 A run of main alone that is closed or cannot be rerun is pushed again, a few times, before the batch is given up.
 One batch is in flight in a repo at a time. Spec: docs/reference/specs/reviews.md, section 3.
@@ -242,9 +242,15 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
     checks = landing.ci(rollup, need)
     if checks == "pending": return []
     if checks == "green" and b.get("alone") and len(rollup) < max(1, b["alone"].get("checks") or 0): return []   # CI not all scheduled yet: no evidence main passes
-    if checks == "green" and b.get("alone"):       # main passes by itself: now the failed batch is to blame
-        _delete(repo, b["branch"]); st.pop("batch")
+    if checks == "green" and b.get("alone"):
         a = b["alone"]
+        unrun = sorted({c.get("name") or c.get("context") for c in rollup if (c.get("name") or c.get("context")) in a["failed"]
+                        and (c.get("conclusion") or c.get("state") or "").upper() != "SUCCESS"})
+        _delete(repo, b["branch"]); st.pop("batch")
+        if unrun:                                  # skipped or neutral on main: no evidence main passes, and running it again would skip it again
+            return ["main alone, on %s, did not run %s, which failed batch pull request %s; nobody is blamed, that batch is given up and its pull requests go back to the queue"
+                    % (b["branch"], ", ".join(unrun), a["pr"])]
+        # main passes by itself: now the failed batch is to blame
         return (["main passes CI by itself (pull request %s); batch pull request %s is to blame" % (n, a["pr"])]
                 + _blame(store, repo, st, a, a["failed"], waiting))
     if checks == "green":

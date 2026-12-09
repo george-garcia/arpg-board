@@ -769,6 +769,21 @@ class Landing(ReviewCase):
         self.batch_pr(statusCheckRollup=GREEN)
         self.assertIn("main passes CI by itself (pull request 4); batch pull request 3 is to blame", landing.land(self.store))
 
+    def test_a_check_that_failed_the_batch_and_is_skipped_on_main_alone_blames_nobody(self):
+        """spec: reviews 3.14"""
+        records.set_setting(self.store, "game_checks", UNITY)                                     # Unity required, and it failed the batch
+        a = self.reviewed("First", file="a.txt"); b = self.reviewed("Second", file="b.txt")
+        landing.land(self.store); self.batch_pr(statusCheckRollup=RED); landing.land(self.store); self.fails_again()
+        self.assertIn("before it blames a pull request, CI runs on main alone (pull request 4)", landing.land(self.store))
+        probe = self.batch_pr()["branch"]
+        self.batch_pr(statusCheckRollup=[GREEN[0], {"name": UNITY, "conclusion": "SKIPPED"}])    # a full rollup, the failing suite never ran
+        did = landing.land(self.store)
+        self.assertEqual(did[0], "main alone, on %s, did not run %s, which failed batch pull request 3; nobody is blamed, "
+                                 "that batch is given up and its pull requests go back to the queue" % (probe, UNITY))
+        self.assertEqual(self.store.all("SELECT id FROM tasks WHERE parent_id IN (%s, %s)", a, b), [])
+        self.assertEqual(batch.state(self.game).get("next"), None); self.assertEqual(batch.state(self.game).get("main_red"), None)
+        self.assertIn("started with %s, %s" % (a, b), " ".join(did))                               # the queue goes on, the batch whole
+
     def test_only_a_failed_workflow_is_run_once_more_and_only_once_it_has_finished(self):
         """spec: reviews 3.7"""
         a = self.reviewed("First", file="a.txt")

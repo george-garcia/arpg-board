@@ -92,7 +92,8 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 - 3.14 Before each batch that failed twice is blamed, CI runs on main alone, even when main passed alone on the
   same commit for another batch: main's tree, as one empty commit on main,
   with a pull request of its own that is never merged, run once more if it fails. main passes only once every check
-  that failed the batch has passed on it, whatever the repo requires, and its rollup holds at least as many checks
+  that failed the batch has succeeded on it, whatever the repo requires (one skipped or neutral there gives the
+  batch up, blaming nobody), and its rollup holds at least as many checks
   as the failed batch's did; an empty rollup never passes. Dropped for any reason but main moving (a refused rerun,
   its pull request closed), main is pushed alone again, a fresh run of CI; dropped three times for one batch, that
   batch is given up and its pull requests go back to the queue. When main passes, the batch is
