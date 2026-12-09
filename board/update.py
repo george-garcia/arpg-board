@@ -14,8 +14,8 @@ Each action taken is one event, written after it, naming what was seen before an
 leaves the next to find what is still owed. A failed fetch stops none of the local steps.
 
 It changes nothing in a checkout that is not on main, has uncommitted changes or untracked files or has commits of
-its own. What a pass saw wrong, it writes as the update's status, which the page shows as problems and the next pass
-reads only to say each problem once; no step is decided by it. Spec: docs/reference/specs/reviews.md, section 5."""
+its own, nor in one where git fails to say which. What a pass saw wrong, it writes as the update's status, which the
+page shows as problems and the next pass reads only to say each problem once; no step is decided by it. Spec: docs/reference/specs/reviews.md, section 5."""
 from __future__ import annotations
 
 import json, os, subprocess, time
@@ -65,15 +65,28 @@ def _git(repo: str, *args: str) -> subprocess.CompletedProcess:
 def _head(repo: str) -> str: return _git(repo, "rev-parse", "HEAD").stdout.strip()
 
 
+class CheckFailed(Exception):
+    """A git command that says what the checkout is did not succeed, so what it printed says nothing."""
+
+
+def _check(repo: str, *args: str, ok: tuple = (0,)) -> str:
+    r = _git(repo, *args)
+    if r.returncode not in ok:
+        raise CheckFailed("git %s failed (%s)" % (args[0], (r.stderr or r.stdout).strip()[-160:] or "exit %d" % r.returncode))
+    return r.stdout
+
+
 def held_by(repo: str, head: str, target: str) -> str | None:
-    """Why the checkout is not plainly on main, so that nothing may move, migrate or restart from it; None when it is."""
-    branch = _git(repo, "symbolic-ref", "--quiet", "--short", "HEAD").stdout.strip()
+    """Why the checkout is not plainly on main, so that nothing may move, migrate or restart from it; None when it is.
+    Raises CheckFailed when git cannot say: an unread checkout is not a clean one."""
+    if not head: _check(repo, "rev-parse", "HEAD")
+    branch = _check(repo, "symbolic-ref", "--quiet", "--short", "HEAD", ok=(0, 1)).strip()    # 1: a detached HEAD
     if branch != "main": return "it is on %s, not main" % (branch or "no branch (a detached HEAD)")
-    changed = _git(repo, "status", "--porcelain", "--untracked-files=all").stdout.splitlines()
+    changed = _check(repo, "status", "--porcelain", "--untracked-files=all").splitlines()
     if changed: return "it has uncommitted changes or untracked files (%s)" % ", ".join(l[3:] for l in changed[:4])
     if target:
-        own = _git(repo, "rev-list", "--count", target + ".." + head).stdout.strip()
-        if own and own != "0": return "it has %s commit(s) of its own that are not on main" % own
+        own = _check(repo, "rev-list", "--count", target + ".." + head).strip()
+        if own != "0": return "it has %s commit(s) of its own that are not on main" % (own or "an unknown number of")
     return None
 
 
@@ -110,9 +123,10 @@ def _step(store: Store, repo: str) -> list[str]:
     except workspace.GitFailed as e: problems.append("git fetch failed in the board's own checkout (%s)" % str(e)[:160])
     head = _head(repo)
     target = _git(repo, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main").stdout.strip()
-    why = held_by(repo, head, target)
-    if why:                                        # George's checkout: nothing moves, migrates or restarts from it
-        if target and head != target: problems.append("the board's own checkout is not brought up to main: " + why)
+    try: why, failed = held_by(repo, head, target), False
+    except CheckFailed as e: why, failed = str(e), True
+    if why:                                        # George's checkout, or one git cannot read: nothing moves, migrates or restarts from it
+        if failed or (target and head != target): problems.append("the board's own checkout is not brought up to main: " + why)
     else:
         _unwritten_move(store, repo, head)         # what a cut-off pass did is logged before anything moves on from it
         _unwritten_migration(store, head)

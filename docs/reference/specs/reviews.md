@@ -102,7 +102,8 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   fast-forwards the board's checkout (the `board_repo` setting, the one its services run from) to it, runs
   `board migrate` from the checkout's own code and restarts the page if it runs older code.
 - 5.2 A checkout that is not on main, has uncommitted changes or untracked files, or has commits of its own is left
-  as it is, and nothing is migrated or restarted from it; a fast-forward never overwrites an ignored file. The reason
+  as it is, and nothing is migrated or restarted from it; so is one where a git command that would say so fails, and
+  its failure is the reason. A fast-forward never overwrites an ignored file. The reason
   is said once by the pass, and shown among the problems on the page until the checkout can move or has caught up.
 - 5.3 While a session, a review or a `board talk` is running, whatever its task's status, the checkout waits, so a
   running session keeps the code it started with; and none of them starts while the checkout is being updated. The
