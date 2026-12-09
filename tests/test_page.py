@@ -1,7 +1,7 @@
 """The board's page: what it shows and what its buttons do. Spec: docs/reference/specs/page.md."""
 import http.client, json, os, threading
 
-from board import page, questions, records, reviews, tasks
+from board import landing, page, questions, records, reviews, tasks
 from tests.support import RunnerCase
 from tests.test_questions import GOOD, TITLE
 
@@ -270,6 +270,17 @@ class InTheBrowser(PageCase):
         self.assertTrue(self.inside(tab, '[data-row="%s"]' % far, view))
         tab.uncheck("#showdone"); tab.locator('[data-row="%s"]' % far).wait_for(state="detached")
         self.assertTrue(any(self.inside(tab, '[data-row="%s"]' % t, view) for t in (root, still)))
+
+    def test_a_task_closed_not_done_is_drawn_finished_as_the_fold_counts_it(self):
+        """spec: page 3.7"""
+        root = self.task("A reviewed task"); page_id = tasks.get(self.store, root)["page_id"]
+        tasks.new(self.store, "Still open", "Body.", "qa", parent=root)
+        fix = tasks.new(self.store, "A fix", "Body.", "qa", parent=root); tasks.done(self.store, fix, landing.NOT_DONE + "merged before it was finished.")
+        with self.store.change("test.origin", fix) as (cur, _): cur.execute("UPDATE tasks SET origin = 'review' WHERE id = %s", (fix,))
+        tab = self.open(page_id); self.assertEqual(tab.locator('[data-unfold="%s"]' % root).inner_text(), "+1 finished")
+        tab.check("#showdone"); tab.locator('[data-row="%s"]' % fix).wait_for()
+        self.assertIn("Closed, not done", tab.locator('[data-row="%s"]' % fix).inner_text())
+        self.assertEqual(tab.evaluate("id => linkOf(state.layout.pos[id].n)", fix), "finished")
 
     def test_fit_shows_the_whole_forest_however_wide(self):
         """spec: page 3.1"""

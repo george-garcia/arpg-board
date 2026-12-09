@@ -244,9 +244,10 @@ function wholeScale() {       // the scale that shows the whole forest in the ca
   const cv = $("#canvas"), L = state.layout; if (!cv || !L) return 1;
   return Math.min(1, cv.clientWidth / L.w, cv.clientHeight / L.h);
 }
-// The look of a connector says the child's stage: finished, ready, running or in review, or waiting.
+// The look of a connector says the child's stage: finished, ready, running or in review, or waiting. A closed task is
+// finished however it closed, as the fold counts it, so a fix closed not done is never drawn as waiting.
 const LINK = {done: "finished", ready: "ready", active: "running", review: "running", you: "running", attention: "running"};
-const linkOf = n => LINK[n.kind] || "waiting";
+const linkOf = n => n.status === "closed" ? "finished" : LINK[n.kind] || "waiting";
 
 /* A layout unit is one card, or a split's steps as one chain: a step's split child continues the chain on its row,
    as the steps sit together. Its children are every member's other children, each hung from the member it is under. */
