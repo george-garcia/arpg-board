@@ -65,7 +65,7 @@ h1{font-size:20px;font-weight:650;margin:0 0 4px;letter-spacing:.1px}h2{font-siz
 .ln.l-waiting{stroke:#8b877f;stroke-width:1.6}
 .ln.wait{stroke:var(--text);stroke-width:1.6;stroke-dasharray:3 4;opacity:.85}
 @keyframes flow{to{stroke-dashoffset:-12}}@media (prefers-reduced-motion:reduce){.ln.l-running{animation:none}}
-.node,.single{position:absolute;width:236px;height:116px;display:flex;flex-direction:column;gap:5px;padding:9px 11px 8px;background:var(--raised);border:1px solid var(--line);
+.node,.single{position:absolute;width:236px;min-height:116px;display:flex;flex-direction:column;gap:5px;padding:9px 11px 8px;background:var(--raised);border:1px solid var(--line);
   border-top:3px solid var(--c);border-radius:var(--r);box-shadow:var(--shadow);cursor:pointer;transition:opacity .15s,border-color .15s}
 .single{position:relative}
 .node:hover,.single:hover{border-color:var(--line2);border-top-color:var(--c)}
@@ -73,10 +73,10 @@ h1{font-size:20px;font-weight:650;margin:0 0 4px;letter-spacing:.1px}h2{font-siz
 .node .n1,.single .n1{display:flex;align-items:center;gap:6px;min-width:0}.n1 .pill{min-width:0;flex:0 1 auto}
 .n1 .id{font:12px var(--mono);color:var(--dim);margin-left:auto;flex:none}
 .node .title,.single .title{flex:none;max-height:2.7em;font-size:13.5px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.node .n3,.single .n3{margin-top:auto;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);min-width:0;white-space:nowrap}
-.n3 .needs{overflow:hidden;text-overflow:ellipsis}.n3 .fold{margin-left:auto;font-size:12px;padding:0 8px;border-radius:999px;background:var(--surface);color:var(--text)}
+.node .n3,.single .n3{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:12px;color:var(--dim);min-width:0}
+.n3 .owner{white-space:nowrap}.n3 .needs{min-width:0;overflow-wrap:anywhere}.n3 .fold{margin-left:auto;white-space:nowrap;font-size:12px;padding:0 8px;border-radius:999px;background:var(--surface);color:var(--text)}
 .k-done .title,.k-done .n3{color:var(--done)}
-.node.fade,.single.fade{opacity:.22}.node.hit,.single.hit{box-shadow:0 0 0 2px var(--asking),var(--shadow)}
+.node.fade,.single.fade{background:var(--surface);border-color:var(--line);border-top-color:var(--line);border-style:dashed;box-shadow:none}.node.hit,.single.hit{box-shadow:0 0 0 2px var(--asking),var(--shadow)}
 .node.waits-on,.single.waits-on,.node.waited-by,.single.waited-by{outline:2px dashed var(--text);outline-offset:3px}
 .wmark{position:absolute;top:-11px;right:10px;font-size:11px;padding:0 7px;border-radius:999px;background:var(--text);color:var(--bg);font-weight:600}
 .viewtools{position:absolute;right:12px;top:12px;display:flex;gap:6px}.viewtools button{background:var(--surface);min-width:34px}
@@ -218,6 +218,10 @@ async function viewNeeds() {
 /* ---- a page's trees, drawn as tree graphs ---- */
 const CARD_W = 236, CARD_H = 116, CHAIN_GAP = 44, SIB_GAP = 26, TREE_GAP = 72, ROW_H = CARD_H + 72, MARGIN = 48;
 const READABLE = 0.75, ZOOM_MIN = 0.2, ZOOM_MAX = 2;
+function wholeScale() {       // the scale that shows the whole forest in the canvas, however wide it is
+  const cv = $("#canvas"), L = state.layout; if (!cv || !L) return 1;
+  return Math.min(1, cv.clientWidth / L.w, cv.clientHeight / L.h);
+}
 // The look of a connector says the child's stage: finished, ready, running or in review, or waiting.
 const LINK = {done: "finished", ready: "ready", active: "running", review: "running", you: "running", attention: "running"};
 const linkOf = n => LINK[n.kind] || "waiting";
@@ -307,11 +311,11 @@ function card(n, cls, style) {
   const mark = state.marks[n.id];
   const fold = n.finished ? '<button class="fold" data-unfold="' + esc(n.id) + '" title="Show the finished work folded here">+' + n.finished + " finished</button>"
     : (!state.showDone && state.unfold.has(n.id) ? '<button class="fold" data-refold="' + esc(n.id) + '" title="Fold its finished work again">fold finished</button>' : "");
-  return '<div class="' + cls + " k-" + n.kind + (state.task === n.id ? " sel" : "") + (mark ? " " + mark : "") + '" tabindex="0" role="treeitem" aria-label="' + esc(n.id + " " + n.title + ", " + n.stage) + '" data-row="' + esc(n.id) + '"' + (style ? ' style="' + style + '"' : "") + ">" +
+  return '<div class="' + cls + " k-" + n.kind + (state.task === n.id ? " sel" : "") + (mark ? " " + mark : "") + '" tabindex="0" role="treeitem" aria-label="' + esc(n.id + " " + n.title + ", " + n.stage + (n.needs.length ? ", needs " + n.needs.join(", ") : "")) + '" data-row="' + esc(n.id) + '"' + (style ? ' style="' + style + '"' : "") + ">" +
     (mark ? '<span class="wmark">' + (mark === "waits-on" ? "it waits on this" : "waits on it") + "</span>" : "") +
     '<div class="n1">' + pill(n.stage, n.kind) + prio(n.priority, n.own_priority) + '<span class="id">' + esc(n.id) + "</span></div>" +
     '<div class="title" title="' + esc(n.title) + '">' + esc(n.title) + "</div>" +
-    '<div class="n3"><span class="owner">' + esc(n.owner) + "</span>" + (n.needs.length ? '<span class="needs" title="needs">needs ' + esc(n.needs.join(", ")) + "</span>" : "") + fold + "</div></div>";
+    '<div class="n3"><span class="owner">' + esc(n.owner) + "</span>" + (n.needs.length ? '<span class="needs">needs ' + esc(n.needs.join(", ")) + "</span>" : "") + fold + "</div></div>";
 }
 const LEGEND = [["finished", "finished"], ["ready", "ready"], ["running", "running or in review"], ["waiting", "waiting"]];
 function graph(roots) {
@@ -343,16 +347,16 @@ function camera() {
 }
 function zoomAt(s, cx, cy) {
   const c = state.cams[state.arg]; if (!c) return;
-  s = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, s));
+  s = Math.min(ZOOM_MAX, Math.max(Math.min(ZOOM_MIN, wholeScale()), s));
   c.x = cx - (cx - c.x) * s / c.s; c.y = cy - (cy - c.y) * s / c.s; c.s = s; camera();
 }
-/* The first view: the whole forest when it fits at a readable size; otherwise readable, centred on the first task
-   George can act on, so a big page never opens as a blur. */
+/* Fit shows the whole forest, at whatever scale that takes. The first view is the whole forest when it fits at a
+   readable size; otherwise readable, centred on the first task George can act on, so a big page never opens as a blur. */
 const ACT = ["you", "problem", "asking", "attention", "ready", "active", "review", "waiting"];
 function fit(whole) {
   const cv = $("#canvas"), L = state.layout; if (!cv || !L) return;
-  const vw = cv.clientWidth, vh = cv.clientHeight, all = Math.min(1, vw / L.w, vh / L.h);
-  const s = whole ? Math.max(ZOOM_MIN, all) : Math.max(READABLE, all);
+  const vw = cv.clientWidth, vh = cv.clientHeight, all = wholeScale();
+  const s = whole ? all : Math.max(READABLE, all);
   const c = {s: s, x: (vw - L.w * s) / 2, y: Math.max(0, (vh - L.h * s) / 2)};
   if (s > all) {
     const ps = Object.values(L.pos).sort((a, b) => ((ACT.indexOf(a.n.kind) + 9) % 9) - ((ACT.indexOf(b.n.kind) + 9) % 9) || a.y - b.y || a.x - b.x);
@@ -535,7 +539,7 @@ let refreshing = false;
 async function refresh(force) {
   if (refreshing) return; refreshing = true;
   try {
-    try { await renderChrome(); } catch (e) { $("#main").innerHTML = "<p class='why'>The board is not reachable: " + esc(e.message) + "</p>"; return; }
+    try { await renderChrome(); } catch (e) { $("#main").innerHTML = "<p class='why'>The board is not reachable: " + esc(e.message) + "</p>"; state.lastMain = ""; return; }
     const m = $("#main"), ae = document.activeElement;
     const typing = m.contains(ae) && /TEXTAREA|INPUT|SELECT/.test(ae.tagName) && ae.id !== "filter";
     if ((force || !typing) && !state.drag) {

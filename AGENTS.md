@@ -25,7 +25,8 @@
 
 ## 2. Build and test
 
-- 2.1 Once: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt`
+- 2.1 Once: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python -m playwright install chromium`
+  (the page's tests drive it in headless Chromium)
 - 2.2 The tests, which need `dolt` on the PATH: `.venv/bin/python -m unittest discover -s tests -t .`
 - 2.3 The prose gate, which the tests run too: `python3 checks/prose_gate.py`; with `--lines` it lists every line
   of agent-facing prose and what holds it.

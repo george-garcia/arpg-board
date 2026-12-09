@@ -62,12 +62,13 @@ def _node(board, tid: str) -> dict:
             "all_done": t["status"] == "closed" and all(c["all_done"] for c in children)}
 
 
-def _fold(n: dict, shown) -> dict:
+def _fold(n: dict, shown, whole: bool = False) -> dict:
     """Finished work folds into its parent: a child whose whole subtree is closed is left out and counted in its
-    parent's "finished", unless all finished work is shown or this parent's fold was opened."""
-    opened = shown is True or n["id"] in shown
+    parent's "finished", unless all finished work is shown or this parent's fold was opened. Opening a fold shows
+    every task it counted, so each finished subtree it held is shown whole."""
+    opened = whole or shown is True or n["id"] in shown
     n["finished"] = 0 if opened else sum(c["size"] for c in n["children"] if c["all_done"])
-    n["children"] = [_fold(c, shown) for c in n["children"] if opened or not c["all_done"]]
+    n["children"] = [_fold(c, shown, opened and c["all_done"]) for c in n["children"] if opened or not c["all_done"]]
     return n
 
 
@@ -93,7 +94,7 @@ def tree(store: Store, page_id: str, finished: bool = False, unfold=()) -> dict:
     hidden = [] if opened else [r for r in roots if r["all_done"]]
     keep = [r for r in roots if opened or not r["all_done"]]
     return {"page": {"id": p["id"], "title": p["title"], "orders": p["orders"], "priority": p["priority"], "description": p["description"]},
-            "roots": [_fold(r, shown) for r in keep], "finished": {"trees": len(hidden), "tasks": sum(r["size"] for r in hidden)}}
+            "roots": [_fold(r, shown, opened and r["all_done"]) for r in keep], "finished": {"trees": len(hidden), "tasks": sum(r["size"] for r in hidden)}}
 
 
 def task(store: Store, tid: str) -> dict:
