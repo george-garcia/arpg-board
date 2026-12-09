@@ -62,6 +62,15 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 
 - 3.1 When a task's pull request has merged, the task and its fix tasks are closed. Every pass removes the
   workspaces of closed tasks, however they were closed.
+- 3.13 When a task closes because its pull request merged while findings on it are still open, at any severity,
+  one follow-up task is filed under it, owned by the same role, in the same repo, at its priority, listing each of
+  them in full, and each moves to it. The pass says so, and so does its event. A finding a split-off task holds or a
+  follow-up already took stays where it is. A fix task whose work was not finished, or whose pushed commit is not
+  in what merged, closes as not done, and the board shows it as Closed, not done. A task merged while its review
+  reads it closes only once that review has recorded what it found; a review that finds its pull request merged
+  sends nothing back, and one that finds its task already closed puts what it found in that follow-up. A review
+  resolves a finding only by reading a commit that is in what merged; a finding resolved by one that is not is open
+  again when the task closes, and goes to the follow-up.
 - 3.2 When a task's pull request is closed without merging, the task is open again and flagged.
 - 3.3 The board lands reviewed pull requests itself, in batches. It merges them onto main's latest commit, one merge
   commit each, with nothing checked out; pushes that as a branch with a pull request of its own, so CI tests it

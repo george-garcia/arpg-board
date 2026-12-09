@@ -146,6 +146,16 @@ def commits(folder: str) -> int:
     return int(git(folder, "rev-list", "--count", MAIN + "..HEAD"))
 
 
+def merged_in(repo: str, commit: str | None, merged: str | None) -> bool:
+    """Whether a commit is in what a pull request merged: its head, an ancestor of that head, or already in main.
+    A commit not known, or not in the folder's history, is not in it."""
+    if not commit: return False
+    if commit == merged: return True
+    for into in ([merged] if merged else []) + [MAIN]:
+        if subprocess.run(["git", "merge-base", "--is-ancestor", commit, into], cwd=repo, capture_output=True).returncode == 0: return True
+    return False
+
+
 def clashes(repo: str, ours: str, theirs: str) -> list[str]:
     """The files two commits both changed in ways git can't merge. Empty when they merge. Nothing is checked out."""
     p = subprocess.run(["git", "merge-tree", "--write-tree", "--name-only", "--no-messages", ours, theirs], cwd=repo, capture_output=True, text=True)

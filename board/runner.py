@@ -179,8 +179,9 @@ def finish(store: Store, run: dict, seen: dict) -> dict:
             task["outcome"] = sets["outcome"] = "Split: %s The rest is %s." % (child["split_why"].rstrip(".") + ".", child["id"])
         try:
             if workspace.commits(run["folder"]):
+                head = workspace.git(run["folder"], "rev-parse", "HEAD")                  # what it pushes
                 out["pull_request"] = sets["pull_request"] = _publish(store, task, run["folder"], run["branch"])
-                sets["status"] = "review"
+                sets["status"] = "review"; out["commit"] = head
             else:
                 sets.update(status="closed", closed_at=now())
         except workspace.GitFailed as e:
@@ -191,14 +192,15 @@ def finish(store: Store, run: dict, seen: dict) -> dict:
         out["ended"] = "badly"; sets = {"status": "open", "flag": "ended badly: %s" % _why_badly(seen)}
     if sets.get("flag"): out["flag"] = sets["flag"]
     was = ("running", "open") if out["ended"] in ("done", "split") else ("running",)    # an answer mid-session leaves it open
-    _end(store, run["id"], task["id"], out["ended"], seen["peak"], cost, sets, was)
+    _end(store, run["id"], task["id"], out["ended"], seen["peak"], cost, sets, was, commit=out.get("commit"))
     if sets.get("status") == "review" or (task["origin"] == "review" and sets.get("status") == "closed"):
         out["review"] = workspace.branch_task(tasks.Board(store), task["id"])["id"]       # pushed work, or a fix round ended: review it
     return out
 
 
-def _end(store: Store, run_id: str, task_id: str, ended: str, peak, cost, sets: dict, was=("running",)) -> None:
+def _end(store: Store, run_id: str, task_id: str, ended: str, peak, cost, sets: dict, was=("running",), commit: str | None = None) -> None:
     said = {k: v for k, v in sets.items() if k in ("flag", "pull_request")}
+    if commit: said["commit"] = commit             # the commit it pushed: landing asks whether a merge took it
     with store.change("run.end", task_id, run=run_id, ended=ended, **said) as (cur, _):
         cur.execute("UPDATE runs SET ended_at = %s, ended_as = %s, context_peak = %s, cost_usd = %s WHERE id = %s", (now(), ended, peak or None, cost, run_id))
         if sets:                                   # only a task still running is ours to move: George may have closed it by hand
