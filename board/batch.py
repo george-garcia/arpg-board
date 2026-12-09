@@ -16,6 +16,9 @@ from board.store import Refused, Store
 
 GENERATED = "generate"                             # the folder, among the workspaces, of the game checkout the generators run in
 GENERATE_MINUTES = 90                              # the first run in a fresh checkout imports the whole Unity project
+FAILED = ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "STARTUP_FAILURE", "ACTION_REQUIRED")     # a check's ends that fail it
+LOG_LINES = 40                                     # lines kept from the end of each failing job's log, for its fix task
+LOG_CHARS = 6000                                   # and at most this much of the logs in all
 WHO = {"GIT_AUTHOR_NAME": "arpg-board", "GIT_AUTHOR_EMAIL": "board@arpg-board", "GIT_COMMITTER_NAME": "arpg-board", "GIT_COMMITTER_EMAIL": "board@arpg-board"}
 
 
@@ -129,12 +132,52 @@ def generate(store: Store, repo: str, base: str) -> tuple[str, str | None]:
         lock.release()
 
 
-def _aside(store: Store, st: dict, t: dict, head: str, title: str, body: str, **details) -> None:
-    """Set one pull request aside until its branch changes, and file its owner a task to fix it."""
+def failing_output(repo: str, rollup: list[dict]) -> str:
+    """The end of each failing job's log. A session can't reach GitHub, so its fix task carries what the checks said."""
+    parts = []
+    for c in rollup or []:
+        if (c.get("conclusion") or c.get("state") or "").upper() not in FAILED: continue
+        name = c.get("name") or c.get("context") or "a check"
+        job = re.search(r"/actions/runs/(\d+)/job/(\d+)", c.get("detailsUrl") or "")
+        if not job:
+            parts.append("%s: it has no job log to read" % name); continue
+        try: log = workspace.git(repo, "run", "view", job.group(1), "--job", job.group(2), "--log-failed", tool="gh")
+        except workspace.GitFailed as e:
+            parts.append("%s: its log could not be read (%s)" % (name, str(e)[:200])); continue
+        lines = log.splitlines()[-LOG_LINES:]
+        parts.append("%s, the last %d lines of its log:\n\n```\n%s\n```" % (name, len(lines), "\n".join(lines)[-LOG_CHARS:]))
+    return "\n\n".join(parts)[-LOG_CHARS:]
+
+
+def sent_back(store: Store, task_id: str) -> int:
+    """How many fix tasks a pull request has been sent for failing CI, on its own or in a batch."""
+    return store.one("SELECT COUNT(*) AS n FROM events WHERE task_id = %s AND kind IN ('batch.failed', 'ci.failed') AND details NOT LIKE %s",
+                     task_id, '%"gave_up": true%')["n"]
+
+
+def send_back(store: Store, t: dict, kind: str, title: str, body: str, **details) -> str | None:
+    """File a task's owner a fix task for failing CI, up to the ci_fixes setting. Past it none is filed: the pull
+    request waits for George. Returns the fix task, or None."""
+    full = sent_back(store, t["id"]) >= int(records.setting(store, "ci_fixes"))
+    with store.change(kind, t["id"], **details) as (cur, d):
+        if full:
+            d["gave_up"] = True; return None
+        return tasks._insert(store, cur, dict(d, by="land"), title=(title + t["title"])[:290], owner=t["owner"], origin="review",
+                             parent=t["id"], repo=t["repo"], needs=tasks.needs_of(t), body=body)
+
+
+def _aside(store: Store, st: dict, t: dict, head: str, title: str, body: str, **details) -> str | None:
+    """Set one pull request aside until its branch changes, and send it back to its owner as a fix task."""
     st.setdefault("aside", {})[t["id"]] = head
-    with store.change("batch.failed", t["id"], **details) as (cur, d):
-        tasks._insert(store, cur, dict(d, by="land"), title=(title + t["title"])[:290], owner=t["owner"], origin="review", parent=t["id"], repo=t["repo"],
-                      needs=tasks.needs_of(t), body=body)
+    return send_back(store, t, "batch.failed", title, body, **details)
+
+
+def set_aside(store: Store, t: dict) -> bool:
+    """Is this task's pull request set aside from batches, its branch unchanged since?"""
+    try: repo = workspace.repo_of(store, t)
+    except Refused: return False
+    head = (state(repo).get("aside") or {}).get(t["id"])
+    return bool(head) and head == _head(repo, "refs/remotes/origin/" + (t["branch"] or ""))
 
 
 def _build(store: Store, repo: str, repo_name: str, st: dict, want: list[dict], half: bool = False) -> list[str]:
@@ -167,10 +210,11 @@ def _build(store: Store, repo: str, repo_name: str, st: dict, want: list[dict], 
                     st["next"] = [members[:cut], members[cut:]] + (st.get("next") or [])
                     return did + ["the generators fail on a batch of %s (%s); its pull requests are tried again in two halves, to find the one that fails" % (", ".join(members), got[:200])]
                 t = next(x for x in want if x["id"] == members[0])
-                _aside(store, st, t, heads[t["id"]], "The batch's generators fail with this change: ",
+                fix = _aside(store, st, t, heads[t["id"]], "The batch's generators fail with this change: ",
                        "When pull request %s for %s is merged onto main by itself, the command the board's batch runs before CI (%s) fails:\n\n%s\n\n"
                        "Find what the change breaks and fix it on the same branch.\n\nDone when that command passes on the branch merged with main."
                        % (t["pull_request"], t["id"], records.setting(store, "game_generate"), got), why=got[:300])
+                if not fix: return did + ["%s makes the generators fail by itself, again; it has been sent back %s times, so it waits for George" % (t["id"], records.setting(store, "ci_fixes"))]
                 return did + ["%s makes the generators fail by itself; a task to fix it is filed, and it is left out until its branch changes" % t["id"]]
             if how == "tree": tree = got; generated = tree != base
         final = export.tree_with(repo, tree, export.pages(store, members))
@@ -224,9 +268,10 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
         if _head(repo, workspace.MAIN) != b["sha"]: return drop("main is not at the tested commit after the push")
         with store.change("batch.landed", members=b["members"], pull_request=b["pr"], commit=b["sha"][:12]): pass
         st.pop("batch")
+        if b.get("pages"): st.pop("aside_pages", None); st.pop("aside_pages_pr", None)           # the rules pages reached main
         return ["batch %s landed: main is at the commit CI tested, with %s" % (b["branch"], ", ".join(b["members"]) or "the rules pages")]
     failed = sorted({c.get("name") or c.get("context") or "a check" for c in pr.get("statusCheckRollup") or []
-                     if (c.get("conclusion") or c.get("state") or "").upper() in ("FAILURE", "ERROR", "TIMED_OUT", "CANCELLED", "STARTUP_FAILURE", "ACTION_REQUIRED")})
+                     if (c.get("conclusion") or c.get("state") or "").upper() in FAILED})
     if b["tries"] == 1:                            # once more, so a test that depends on its order or its machine blames nobody
         b["tries"] = 2
         runs = sorted({m.group(1) for c in pr.get("statusCheckRollup") or [] for m in [re.search(r"/actions/runs/(\d+)", c.get("detailsUrl") or "")] if m})
@@ -240,10 +285,11 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
         st["next"] = [b["members"][:half], b["members"][half:]] + (st.get("next") or [])
         return out + ["its pull requests are tried again in two halves, to find the one that fails"]
     if not b["members"]:                           # the pages alone failed: they wait until a rule changes
-        st["aside_pages"] = b.get("pages")
+        st["aside_pages"] = b.get("pages"); st["aside_pages_pr"] = b["pr"]
         return out + ["the rules pages alone fail CI; no batch carries them again until a rule changes"]
     tid = b["members"][0]; t = waiting[tid]
-    _aside(store, st, t, b["heads"][tid], "CI fails with this change: ",
-           "Pull request %s for %s fails CI when it is merged onto main by itself, twice running. The checks that failed: %s. The run is on the board's batch pull request %s.\n\nFind what the change breaks and fix it on the same branch.\n\nDone when those checks pass on the branch merged with main."
-           % (t["pull_request"], tid, ", ".join(failed), n), checks=failed)
+    fix = _aside(store, st, t, b["heads"][tid], "CI fails with this change: ",
+                 "Pull request %s for %s fails CI when it is merged onto main by itself, twice running. The checks that failed: %s. The run is on the board's batch pull request %s.\n\n%s\n\nFind what the change breaks and fix it on the same branch.\n\nDone when those checks pass on the branch merged with main."
+                 % (t["pull_request"], tid, ", ".join(failed), n, failing_output(repo, pr.get("statusCheckRollup"))), checks=failed)
+    if not fix: return out + ["%s fails CI by itself, again; it has been sent back %s times, so it waits for George" % (tid, records.setting(store, "ci_fixes"))]
     return out + ["%s fails CI by itself; a task to fix it is filed, and it is left out until its branch changes" % tid]

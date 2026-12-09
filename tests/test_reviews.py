@@ -694,11 +694,53 @@ class Landing(ReviewCase):
         self.assertIn("%s fails CI by itself; a task to fix it is filed, and it is left out until its branch changes" % b, did)
         fix = self.store.one("SELECT id, title, body FROM tasks WHERE parent_id = %s", b)
         self.assertEqual(fix["title"], "CI fails with this change: Second"); self.assertIn(UNITY, fix["body"])
+        self.assertIn("%s, the last 1 lines of its log:\n\n```\nthe log of job 1\n```" % UNITY, fix["body"])      # what the session can't read itself
         self.assertEqual([x for x in landing.land(self.store) if "started" in x], [])              # set aside: no batch is built for it
         self.assertEqual((self.row(a)["status"], self.row(b)["status"], self.stage(b)), ("closed", "review", "Fixes needed"))
         self.run_task(fix["id"], [{"sh": "echo fixed >> b.txt && git add -A && git commit -qm fix && board check -- test -f b.txt"}, {"sh": "board done --outcome Fixed."}])
         self.answers(CLEAN); reviews.review(self.store, b)
         self.assertIn("started with %s" % b, " ".join(landing.land(self.store)))                 # its branch changed: it is tried again
+
+    def test_a_pull_request_whose_own_checks_fail_goes_back_to_its_owner_once_for_each_commit(self):
+        """spec: reviews 3.15"""
+        t = self.reviewed("First", file="a.txt"); self.pr(t, statusCheckRollup=RED)
+        did = landing.land(self.store)
+        self.assertIn("%s: CI fails on pull request %s (%s); a task to fix it is filed" % (t, self.row(t)["pull_request"], UNITY), did)
+        self.assertFalse(any("started" in x for x in did))                                      # a pull request whose checks fail is not batched
+        fix = self.store.one("SELECT id, title, body FROM tasks WHERE parent_id = %s AND origin = 'review'", t)
+        self.assertEqual(fix["title"], "CI fails on this pull request: First"); self.assertIn("the log of job 1", fix["body"])
+        self.assertEqual(self.stage(t), "Fixes needed")
+        landing.land(self.store)
+        self.assertEqual(self.store.one("SELECT COUNT(*) AS n FROM tasks WHERE parent_id = %s", t)["n"], 1)      # once: its fix is under way
+        self.run_task(fix["id"], [{"sh": "echo fixed >> a.txt && git add -A && git commit -qm fix && board check -- test -f a.txt"}, {"sh": "board done --outcome Fixed."}])
+        self.answers(CLEAN); reviews.review(self.store, t); self.pr(t, statusCheckRollup=GREEN)
+        self.assertIn("started with %s" % t, " ".join(landing.land(self.store)))                # its checks pass: it is batched
+
+    def test_a_pull_request_is_sent_back_for_failing_ci_only_so_often_then_it_waits_for_george(self):
+        """spec: reviews 3.16"""
+        t = self.reviewed("First", file="a.txt")
+        for n in range(2):                                                                       # ci_fixes is 2
+            self.pr(t, statusCheckRollup=RED); self.assertIn("a task to fix it is filed", " ".join(landing.land(self.store)))
+            fix = self.store.one("SELECT id FROM tasks WHERE parent_id = %s AND status = 'open'", t)["id"]
+            self.run_task(fix, [{"sh": "echo %d >> a.txt && git add -A && git commit -qm fix && board check -- test -f a.txt" % n}, {"sh": "board done --outcome Fixed."}])
+            self.answers(CLEAN); reviews.review(self.store, t)
+        self.pr(t, statusCheckRollup=RED)
+        self.assertIn("%s: CI fails on pull request %s again; it has been sent back 2 times, so it waits for George" % (t, self.row(t)["pull_request"]), landing.land(self.store))
+        self.assertEqual(landing.land(self.store), [])                                          # given up on once, not again
+        self.assertEqual(self.stage(t), "CI failed")
+        self.assertIn(("problem", t), [(i["what"], i.get("task_id")) for i in page.needs_you(self.store)["items"]])
+        b = self.reviewed("Second", file="b.txt")                                                # alone in a batch: its fix changes nothing
+        landing.land(self.store); self.batch_pr(statusCheckRollup=RED); landing.land(self.store); landing.land(self.store)
+        fix = self.store.one("SELECT id FROM tasks WHERE parent_id = %s AND status = 'open'", b)["id"]
+        self.run_task(fix, [{"sh": "board check -- test -f b.txt"}, {"sh": "board done --outcome 'It passes here; nothing to change.'"}])
+        self.answers(CLEAN); reviews.review(self.store, b)
+        self.assertEqual(self.stage(b), "CI failed in a batch")
+        self.assertIn(("problem", b), [(i["what"], i.get("task_id")) for i in page.needs_you(self.store)["items"]])
+        from board import rules
+        rules.add(self.store, "Copy PoE2 first.", why="George.")                                # the rules pages alone fail CI
+        self.assertIn("the rules pages alone", " ".join(landing.land(self.store)))
+        self.batch_pr(statusCheckRollup=RED); landing.land(self.store); landing.land(self.store)
+        self.assertIn("The rules pages fail CI on their own", " ".join(i.get("why", "") for i in page.needs_you(self.store)["items"]))
 
     def test_a_batch_carries_what_the_games_generators_write_with_the_rules_pages_in_one_commit(self):
         """spec: reviews 3.9"""
