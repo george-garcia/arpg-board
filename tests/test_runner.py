@@ -1,6 +1,7 @@
 """The runner: starting, workspaces, what a session is given, what it may do, and what happens after it exits.
 Spec: docs/reference/specs/runner.md. Claude Code and gh are stand-ins (tests/fake_claude.py, tests/fake_gh.py)."""
 import json, os, shlex, signal, subprocess, sys, time
+from unittest import mock
 
 from board import cli, hooks, locks, messages, migrations, questions, records, roster, runner, tasks, workspace
 from board.store import Refused
@@ -321,10 +322,31 @@ class Workspaces(RunnerCase):
         self.assertEqual(sh(os.path.join(self.tmp, "board-origin.git"), "git log --format=%s -1 task/" + t), "work")
         self.assertEqual(sh(self.origin, "git branch --format='%(refname:short)'"), "main")          # nothing reached the game's repo
         d = os.path.join(os.environ["BOARD_STATE"], "runs", out["run"])
-        with open(os.path.join(d, "settings.json")) as f: self.assertIn(self.game, json.load(f)["permissions"]["additionalDirectories"])
+        with open(os.path.join(d, "settings.json")) as f: reads = json.load(f)["permissions"]["additionalDirectories"]
+        self.assertIn(os.path.join(self.workspaces, "game-main"), reads); self.assertNotIn(self.game, reads)     # the board's copy, not George's
         with open(os.path.join(d, "system-prompt.md")) as f: self.assertIn("Copy PoE2 exactly.", f.read())   # the work page, read from the game
         with self.store.change("test") as (cur, _): cur.execute("UPDATE tasks SET status = 'closed' WHERE id = %s", (t,))
         self.assertEqual(workspace.tidy(self.store)[0], [folder]); self.assertFalse(os.path.exists(folder))
+
+    def test_the_boards_copy_of_the_game_follows_main_and_georges_checkout_never_moves(self):
+        """spec: runner 2.8"""
+        from board import landing
+        mine = sh(self.game, "git rev-parse HEAD")
+        landing.land(self.store)                                                      # a pass makes the copy
+        copy = os.path.join(self.workspaces, "game-main")
+        with open(os.path.join(os.environ["BOARD_STATE"], "game-main")) as f: self.assertEqual(f.read().strip(), copy)
+        other = os.path.join(self.tmp, "other")                                       # main moves on GitHub
+        sh(self.tmp, "git clone -q %s other" % self.origin)
+        sh(other, "echo new > Docs/New.md && git add -A && git commit -qm moved && git push -q origin main")
+        landing.land(self.store)                                                      # and the next pass follows it
+        self.assertEqual(sh(copy, "git rev-parse HEAD"), sh(other, "git rev-parse HEAD")); self.assertTrue(os.path.exists(os.path.join(copy, "Docs", "New.md")))
+        self.assertEqual(sh(self.game, "git rev-parse HEAD"), mine); self.assertFalse(os.path.exists(os.path.join(self.game, "Docs", "New.md")))
+        reader = locks.share(locks.GAME_MAIN)                                         # a hook reading it holds the copy still
+        try:
+            with mock.patch.object(workspace, "GAME_MAIN_WAIT", 0.3), self.assertRaises(Refused): workspace.game_main(self.store)
+        finally:
+            reader.release()
+        self.assertEqual(workspace.tidy(self.store), ([], []))                        # tidy leaves it, and says nothing of it
 
     def test_tidy_removes_a_closed_tasks_workspace_and_keeps_only_commits_that_are_not_on_github(self):
         """spec: runner 2.4"""
@@ -825,7 +847,10 @@ open(%r, "w").write(said)
     def test_as_opens_a_session_of_georges_own_with_a_roles_skill_and_no_task(self):
         """line: roster.toml game-design"""
         os.environ["FAKE_ARGV_FILE"] = os.path.join(self.tmp, "argv.json")
-        self.assertEqual(self.run_("as", "game-design", "--work", "copy")[0], 0)
+        board = os.path.join(self.tmp, "boardrepo"); os.makedirs(board); records.set_setting(self.store, "board_repo", board)
+        self.assertEqual(self.run_("as", "game-design")[0], 0)
+        with open(os.environ["FAKE_ARGV_FILE"]) as f: self.assertEqual(json.load(f)["cwd"], board)      # the board's checkout, unless asked
+        self.assertEqual(self.run_("as", "game-design", "--in", "game", "--work", "copy")[0], 0)
         with open(os.environ["FAKE_ARGV_FILE"]) as f: seen = json.load(f)
         self.assertEqual(seen["cwd"], self.game); self.assertNotIn("-p", seen["argv"]); self.assertNotIn("--permission-mode", seen["argv"])
         with open(seen["argv"][seen["argv"].index("--append-system-prompt-file") + 1]) as f: prompt = f.read()

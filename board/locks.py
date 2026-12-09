@@ -43,6 +43,15 @@ def take(name: str, **note) -> Lock | None:
     return None
 
 
+def hold(name: str, wait: float, **note) -> Lock | None:
+    """Take a lock alone, waiting up to wait seconds while others hold it, shared or alone. None when it is still held."""
+    end = time.monotonic() + wait
+    while True:
+        lock = take(name, **note)
+        if lock or time.monotonic() >= end: return lock
+        time.sleep(0.2)
+
+
 def share(name: str, wait: float = 0) -> Lock | None:
     """Take a lock shared with others who share it, waiting up to wait seconds while one holds it alone. None when
     it is still held alone. A shared holder writes no note: there may be many."""
@@ -74,6 +83,7 @@ def holder(name: str) -> dict | None:
 def task(task_id: str) -> str: return "task-" + task_id
 def seat(n: int) -> str: return "seat-%d" % n
 EDITOR, BATCH_UNITY = "editor", "batch-unity"
+GAME_MAIN = "game-main"     # the board's copy of the game: moved holding it alone, read by the prose hooks sharing it
 # The board's own checkout: every session and review shares it for as long as it runs, and the update of the checkout
 # (board/update.py) holds it alone, so the code never moves under one and none starts while it moves.
 CODE, CODE_WAIT = "board-code", 120         # the seconds a start or a review waits while the checkout moves

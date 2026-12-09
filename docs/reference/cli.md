@@ -190,12 +190,12 @@ board repo [-h] task {game,board}
 Open an ordinary session of your own as a role: its skill is in context and no task is attached.
 
 ```
-board as [-h] [--in {game,board,here}] [--work {copy,design}] role
+board as [-h] [--in {board,game,here}] [--work {copy,design}] role
 ```
 
 | Argument | What it is |
 |---|---|
-| `--in` | the folder it opens in: the game's checkout (the usual one), the board's, or this one |
+| `--in` | the folder it opens in: the board's checkout (the usual one), the game's, or this one |
 | `--work` | also give it the copy-work or design-work page |
 
 ## board owner

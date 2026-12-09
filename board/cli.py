@@ -217,7 +217,7 @@ def c_rules(s, a):
     from board import rules
     if a.check:
         from board import records, rulecheck
-        problems = rulecheck.check(s, records.path_setting(s, "game_repo"))
+        problems = rulecheck.check(s, workspace.game_main(s))
         print("\n".join(problems) if problems else "Every rule enforced by a test names one that exists, and every test names a rule in force.")
         if problems: raise SystemExit(1)
         return
@@ -447,7 +447,7 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("task"); body(c); c.add_argument("--title", help="a new title as well")
     c = cmd("repo", c_repo, "Set which repo a task's sessions work in: the game's, or the board's own."); c.add_argument("task"); c.add_argument("value", choices=["game", "board"])
     c = cmd("as", c_as, "Open an ordinary session of your own as a role: its skill is in context and no task is attached.", store=True)
-    c.add_argument("role"); c.add_argument("--in", dest="where", choices=["game", "board", "here"], default="game", help="the folder it opens in: the game's checkout (the usual one), the board's, or this one")
+    c.add_argument("role"); c.add_argument("--in", dest="where", choices=["board", "game", "here"], default="board", help="the folder it opens in: the board's checkout (the usual one), the game's, or this one")
     c.add_argument("--work", choices=["copy", "design"], help="also give it the copy-work or design-work page")
     c = cmd("owner", c_owner, "Give a task to another role."); c.add_argument("task"); c.add_argument("role")
     c = cmd("orders", c_orders, "Set standing orders on a page or a task's tree."); c.add_argument("target", help="a page or a task")

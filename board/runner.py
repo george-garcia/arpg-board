@@ -74,7 +74,7 @@ def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder
     earlier = workspace.commits(folder)
     _write(os.path.join(d, "system-prompt.md"), context.system_prompt(store, board, task, role, folder))
     _write(os.path.join(d, "first-message.md"), context.first_message(store, board, task, role_name, earlier, branch))
-    reads = [records.path_setting(store, "game_repo")] if task["repo"] == "board" else []      # a board task may read the game
+    reads = [workspace.game_main(store)] if task["repo"] == "board" else []      # a board task may read the game, at main
     reads.append(os.path.join(ROOT, "skills"))     # every role may read every skill: each one's first section says what it covers
     git_folder = workspace.git(folder, "rev-parse", "--path-format=absolute", "--git-common-dir") if records.setting(store, "sandbox") == "on" else None
     _write(os.path.join(d, "settings.json"), json.dumps(session.settings(

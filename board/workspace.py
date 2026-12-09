@@ -8,6 +8,8 @@ from board import locks, records
 from board.store import Refused, Store
 
 MAIN = "origin/main"
+GAME_MAIN = "game-main"     # the folder, among the workspaces, of the board's own copy of the game at main
+GAME_MAIN_WAIT = 120        # the seconds it waits for the hooks reading it to finish before it moves
 
 
 class GitFailed(Exception):
@@ -39,6 +41,34 @@ def repo_of(store: Store, task: dict) -> str:
     if not os.path.isdir(os.path.join(repo, ".git")):
         raise Refused("the %s setting names %s, which is not a git checkout" % (name, repo))
     return repo
+
+
+def game_main(store: Store) -> str:
+    """The board's own copy of the game, at main as GitHub has it: what a task in the board's repo reads of the game,
+    what the rule check reads, and where the board's prose hooks run the game's. It is made from the game's checkout
+    the first time and brought up to main each time it is asked for; George's own checkout is read for nothing and
+    never moved. It is moved only holding its lock alone, and the hooks share that lock while they read it, so a
+    check never reads it half moved. When GitHub can't be reached it stays where it was. Its folder is written down
+    on this machine, for the hooks to find."""
+    repo = records.path_setting(store, "game_repo")
+    folder = os.path.join(records.path_setting(store, "workspaces"), GAME_MAIN)
+    lock = locks.hold(locks.GAME_MAIN, GAME_MAIN_WAIT, what="bringing the board's copy of the game up to main")
+    if not lock: raise Refused("the board's copy of the game is being read by a check that has not finished; try again in a minute")
+    try:
+        try: git(repo, "fetch", "--quiet", "origin", "main")
+        except GitFailed: pass                             # GitHub is away: the copy stays where it was
+        if not os.path.exists(os.path.join(folder, ".git")):
+            os.makedirs(os.path.dirname(folder), exist_ok=True)
+            git(repo, "worktree", "prune")
+            git(repo, "worktree", "add", "--quiet", "--detach", folder, MAIN)
+        elif git(folder, "rev-parse", "HEAD") != git(folder, "rev-parse", MAIN):
+            git(folder, "checkout", "--quiet", "--force", "--detach", MAIN)
+        with open(os.path.join(locks.state_dir(), GAME_MAIN), "w") as f: f.write(folder + "\n")
+    except GitFailed as e:
+        raise Refused("the board's copy of the game could not be brought up to main: %s" % e) from e
+    finally:
+        lock.release()
+    return folder
 
 
 def prepare(store: Store, board, task: dict) -> tuple[str, str]:
@@ -201,7 +231,7 @@ def tidy(store: Store, dry_run: bool = False) -> tuple[list[str], list[tuple[str
     removed, kept, asked = [], [], set()
     for name in sorted(os.listdir(root)) if os.path.isdir(root) else []:
         folder = os.path.join(root, name)
-        if not os.path.isdir(folder): continue
+        if not os.path.isdir(folder) or name == GAME_MAIN: continue      # the board's copy of the game stays
         reviewing = name.endswith("-review")
         task = store.one("SELECT id, status, pull_request, repo FROM tasks WHERE id = %s", name[:-7] if reviewing else name)
         try:
