@@ -354,6 +354,30 @@ board rules [-h] [--for ROLE] [--area AREA] [--proposed] [--check]
 | `--proposed` | the proposals waiting to come into force |
 | `--check` | check the rules against the game repo's tests |
 
+## board balance
+
+Add, rewrite, show or list the balance log's entries: one for each change to a balance number or a maths page. An entry belongs to its task, and the batch that carries the task writes it into the game's Docs/BalanceLog/; George's own go in the next batch. The board writes the folder once George has imported the game's own entries (import), or begun the log empty where the game has none (begin).
+
+```
+board balance [-h] [--title TITLE] [--slug SLUG] [--body-file FILE]
+                     [--body BODY] [--on DATE] [--task TASK] [--folder FOLDER]
+                     [--take CODE] [--overwrite CODE]
+                     {add,rewrite,show,list,import,begin} [code]
+```
+
+| Argument | What it is |
+|---|---|
+| `code` | the entry, as BL-<task>, for rewrite and show |
+| `--title` | what changed, in one line |
+| `--slug` | a few lower-case words joined by hyphens, for the entry's file name |
+| `--body-file` | the entry's body, from a file ('-' reads standard input) |
+| `--body` | the entry's body, given here |
+| `--on` | the entry's date, as 2026-12-09 (today if not given) |
+| `--task` | outside a session: the task it belongs to |
+| `--folder` | for import: a folder of BL-*.md entry files, such as the game's Docs/BalanceLog |
+| `--take` | for import: where an entry changed on the game's main and on the board both, main's file stands |
+| `--overwrite` | for import: where an entry changed on the game's main and on the board both, or main deleted it, the board's entry stands and the next batch writes it |
+
 ## board ledger
 
 Add an entry to a PoE2 ledger, for a task. The board names it and writes it into the ledger's page in the game when the task lands; no task edits a ledger's page.
