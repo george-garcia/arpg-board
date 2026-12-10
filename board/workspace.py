@@ -194,9 +194,14 @@ def prepare(store: Store, board, task: dict) -> tuple[str, str]:
                 raise Refused("the editor_checkout setting names %s, which is not a git checkout" % folder)
             leave(store, folder)                   # whatever a dead runner left is saved under its own task first
             git(folder, "fetch", "--quiet", "origin", "main")
-            if _has_branch(folder, branch): git(folder, "checkout", "--quiet", branch)
-            else: git(folder, "checkout", "--quiet", "-b", branch, MAIN)
-            unpark(folder, owner["id"])
+            try:
+                if _has_branch(folder, branch): git(folder, "checkout", "--quiet", branch)
+                else: git(folder, "checkout", "--quiet", "-b", branch, MAIN)
+                unpark(folder, owner["id"])
+            except GitFailed:                      # half made: cleared again, what it put back saved under its task
+                try: leave(store, folder, owner["id"])
+                except GitFailed: pass
+                raise
             return folder, branch
         folder = os.path.join(records.path_setting(store, "workspaces"), owner["id"])
         if os.path.exists(os.path.join(folder, ".git")):
@@ -214,15 +219,16 @@ def prepare(store: Store, board, task: dict) -> tuple[str, str]:
 PARKED = "refs/board/parked/"
 
 
-def leave(store: Store, folder: str) -> str | None:
+def leave(store: Store, folder: str, task_id: str | None = None) -> str | None:
     """Clear the editor's folder for the next task: save whatever is uncommitted under the task whose branch the
-    folder is on, reset the folder, and take it off that branch. Nothing is deleted; files git ignores (Unity's
-    Library) stay where they are. Returns the name the work was saved under, or None when there was none."""
+    folder is on (task_id when no task has recorded that branch yet, as before a task's first claim), reset the
+    folder, and take it off that branch. Nothing is deleted; files git ignores (Unity's Library) stay where they are.
+    Returns the name the work was saved under, or None when there was none."""
     branch = git(folder, "rev-parse", "--abbrev-ref", "HEAD")
     saved = None
     if dirty(folder):
         task = store.one("SELECT id FROM tasks WHERE branch = %s AND origin <> 'review' ORDER BY created_at LIMIT 1", branch)
-        saved = task["id"] if task else "unknown-" + git(folder, "rev-parse", "--short", "HEAD") + "-" + str(os.getpid())
+        saved = task["id"] if task else task_id if task_id else "unknown-" + git(folder, "rev-parse", "--short", "HEAD") + "-" + str(os.getpid())
         git(folder, "add", "-A")
         tree = git(folder, "write-tree")
         parents = ["-p", "HEAD"]
