@@ -39,6 +39,12 @@ def c_needs(s, a):
     t = tasks.get(s, a.task); print("%s now needs %s." % (t["id"], ", ".join(tasks.needs_of(t)) or "nothing"))
 
 def c_as(s, a):
+    code = locks.share(locks.CODE, locks.CODE_WAIT)    # as board talk does: the checkout does not move under the session
+    if not code: raise Refused("the board's own checkout is being brought up to main; try again in a minute")
+    try: _as(s, a, code)                               # held from the roster's read through Claude's exit
+    finally: code.release()
+
+def _as(s, a, code):
     roles = roster.load(); roster.check_owner(a.role, roles); r = roles[a.role]
     if not r.get("identity"): raise Refused("%s has no agent here yet (on the roster it is '%s')" % (a.role, r["status"]))
     folder = os.getcwd() if a.where == "here" else records.path_setting(s, a.where + "_repo")
@@ -47,7 +53,8 @@ def c_as(s, a):
     with open(prompt, "w") as f: f.write("\n\n".join(parts) + "\n")
     env = {k: v for k, v in os.environ.items() if k not in ("BOARD_RUN", "BOARD_TASK", "BOARD_RUN_DIR")}
     subprocess.call([os.environ.get("BOARD_CLAUDE", "claude"), "--append-system-prompt-file", prompt,
-                     "--settings", json.dumps({"permissions": {"additionalDirectories": context.skill_folders(r)}})], cwd=folder, env=env)
+                     "--settings", json.dumps({"permissions": {"additionalDirectories": context.skill_folders(r)}})], cwd=folder, env=env,
+                    pass_fds=(code.fd,))    # Claude holds the shared lock too, until it exits, however the command ends
 
 def c_new(s, a):
     t = tasks.new(s, a.title, _body(a), a.owner, page=a.page, parent=a.parent, work=a.work, needs=a.needs or (), repo=a.repo)
