@@ -401,6 +401,31 @@ class Answers(ReviewCase):
         self.assertIn(reviews.HELD.format(reviewed=t, list=context.finding_list(taken)), reviews.prompt(self.store, mine, True))
         self.assertNotIn("## Findings this task took over", reviews.prompt(self.store, tasks.get(self.store, t), True))
 
+    def test_a_fixing_session_stopped_after_it_answered_changes_no_finding_and_its_retry_answers_each_again(self):
+        """spec: reviews 2.17"""
+        import sys, time
+        t, child = self.split_pushed()
+        self.answers({"summary": "s", "findings": [finding("P1", "The knockback is not asserted"), finding("P1", "Wrong sign")], "earlier": []})
+        fix = reviews.review(self.store, t)["fix_task"]
+        held = [f["id"] for f in self.findings(t) if "knockback" in f["text"]][0]
+        before = {f["id"]: (f["state"], f["fix_task_id"], f["answer"]) for f in self.findings(t)}
+        self.steps([{"sh": FIX}, {"sh": self.fixed(fix, **{held: "held by " + child})}, {"sleep": 60}])
+        p = subprocess.Popen([sys.executable, "-m", "board.cli", "start", fix, "--here"], cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(p.wait); self.addCleanup(p.kill)
+        end = time.time() + 30                                                        # wait until it has declared done, answers and all
+        while not self.store.one("SELECT 1 AS x FROM runs WHERE task_id = %s AND declared = 'done' AND answers IS NOT NULL", fix):
+            self.assertLess(time.time(), end, "the session never declared done"); time.sleep(0.1)
+        runner.stop(self.store, fix); p.wait(10)
+        self.assertEqual(self.row(fix)["status"], "open")
+        self.assertEqual({f["id"]: (f["state"], f["fix_task_id"], f["answer"]) for f in self.findings(t)}, before)    # nothing moved, nothing answered
+        self.assertEqual(sorted(h["id"] for h in reviews.holding(self.store, t)), sorted(before))
+        tasks.flag(self.store, fix, None)                                             # George clears the stop and starts it again
+        out = self.run_task(fix, [{"sh": self.fixed(fix, **{held: "held by " + child})}])     # the retry is sent, and answers, both again
+        self.assertEqual(out["ended"], "done"); self.assertIn(held, self.shell_log(out)[0]["sh"])
+        f = {f["id"]: f for f in self.findings(t)}
+        self.assertEqual((f[held]["state"], f[held]["fix_task_id"], f[held]["answer"]), ("accepted", child, "held"))
+
     def test_the_reviewer_reads_each_answer_beside_its_finding_and_judges_it(self):
         """spec: reviews 2.14, 2.6; line: reviews.py ANSWER_FIXED, ANSWER_NOT, NO_ANSWER"""
         t = self.pushed()

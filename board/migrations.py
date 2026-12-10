@@ -74,6 +74,9 @@ MIGRATIONS = [
         "CONSTRAINT entry_new CHECK (task_id IS NULL OR (kind IS NOT NULL AND ((name IS NULL AND about IS NOT NULL) OR (name IS NOT NULL AND about IS NULL)))), "
         "CONSTRAINT entry_task FOREIGN KEY (task_id) REFERENCES tasks (id))",
     ]),
+    (10, "a fixing session's answers wait on its run until the runner accepts its ending", [
+        "ALTER TABLE runs ADD COLUMN answers MEDIUMTEXT",
+    ]),
 ]
 CURRENT = MIGRATIONS[-1][0]
 

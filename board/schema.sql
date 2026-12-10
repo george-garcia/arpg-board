@@ -97,6 +97,7 @@ CREATE TABLE runs (
   started_at   DATETIME     NOT NULL,
   ended_at     DATETIME,
   declared     VARCHAR(8),
+  answers      MEDIUMTEXT,
   ended_as     VARCHAR(8),
   context_peak INT,
   cost_usd     DECIMAL(10, 4),
@@ -195,4 +196,4 @@ CREATE TABLE events (
 );
 
 -- The number of this schema. board/migrations.py brings an older store up to it.
-INSERT INTO settings (name, value, changed_at) VALUES ('schema', '9', NOW());
+INSERT INTO settings (name, value, changed_at) VALUES ('schema', '10', NOW());
