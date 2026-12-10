@@ -162,10 +162,13 @@ def closed_unmerged(cur, task_id: str) -> None:
     cur.execute("SELECT status, pull_request FROM tasks WHERE id = %s", (task_id,))
     t = cur.fetchone()
     if not t or t["status"] != "closed": return
+    cur.execute("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'review' AND status <> 'closed'", (task_id,))
+    fixes = [r["id"] for r in cur.fetchall()]
     cur.execute("UPDATE tasks SET status = 'closed', closed_at = %s, flag = NULL, outcome = %s "
                 "WHERE parent_id = %s AND origin = 'review' AND status <> 'closed'",
                 (now(), NOT_DONE + "%s was closed without %s, so this fix's work will not land." % (
                     task_id, "its pull request, %s, being merged" % t["pull_request"] if t["pull_request"] else "a merge"), task_id))
+    rulebook.dropped(None, cur, fixes)             # nor will the rules it proposed
 
 
 def _close(store: Store, t: dict, repo: str, merged: str | None = None) -> str | None:
@@ -204,9 +207,12 @@ def _close(store: Store, t: dict, repo: str, merged: str | None = None) -> str |
                     "WHERE parent_id = %s AND origin = 'review' AND status <> 'closed'",
                     (now(), "Its pull request, %s, was merged." % t["pull_request"], t["id"]))
         from board import balance
-        balance.landed(cur, t["id"], balance.fixes_in(cur, repo, t, merged))      # its balance log entries, and those of the fixes the merge took
-        cur.execute("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'review'", (t["id"],))
-        d["rules"] = rulebook.landed(store, cur, [t["id"]] + [r["id"] for r in cur.fetchall()])
+        took = balance.fixes_in(cur, repo, t, merged)     # the fixes the merge took: their entries and rules are main's now
+        balance.landed(cur, t["id"], took)
+        d["rules"] = rulebook.landed(store, cur, [t["id"]] + took)
+        cur.execute("SELECT id FROM tasks WHERE parent_id = %%s AND origin = 'review' AND outcome LIKE %%s%s" % (
+                    " AND id NOT IN (%s)" % ", ".join(["%s"] * len(took)) if took else ""), (t["id"], NOT_DONE + "%", *took))
+        rulebook.dropped(store, cur, [r["id"] for r in cur.fetchall()])    # a fix whose work was left out: its rules never land
         if follow: d["follow_up"] = follow
     return follow
 

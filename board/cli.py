@@ -233,7 +233,7 @@ def c_rule(s, a):
         return
     if a.action == "refuse":
         if not a.id: raise Refused("which proposal? board rule refuse <rule>")
-        rules.refuse(s, a.id); print("Refused.")
+        still = rules.refuse(s, a.id); print("Refused." + (" " + still + "." if still else ""))
         return
     if not a.id: raise Refused("which rule? board rule retire <rule>")
     rules.retire(s, a.id, task); print("Retired.")

@@ -27,26 +27,36 @@ The words "must", "must not" and "may" are normative in this page.
   and the change names its task.
 - 2.3 George accepts one proposal, in its words or reworded in his own, or every proposal of a task; or he refuses
   one, and it is dropped. An accepted proposal whose task has closed is in force at once; one whose task is still
-  open comes into force when its task lands.
+  open comes into force when its task lands. Refusing a proposal enforced by a test of a task still open says that
+  its branch must take the test's marker out.
 - 2.4 A retired rule is no longer in force and can't be retired twice. Every version of a rule is kept.
 
 ## 3. When a task lands
 
-- 3.1 When a task's pull request lands, the proposals of it and its fix tasks that George has accepted come into
-  force. The rest stay proposals, waiting for him.
+- 3.1 When a task's pull request lands, the proposals George has accepted of it and of the review fixes whose work
+  the merge took come into force. The rest stay proposals, waiting for him; those of a fix whose work the merge left
+  out, or that closed as not done, are dropped.
 - 3.2 When it is closed without merging, its proposals are dropped.
-- 3.3 A task that ends with nothing to merge leaves its proposals for George.
+- 3.3 A task that ends with nothing to merge leaves its proposals for George. Those he accepted while it was open
+  come into force as it closes, as an accepted proposal of a closed task does (6.2); one that may not yet waits for
+  him again.
 
 ## 4. In the game
 
 - 4.1 A batch for the game repo carries one generated commit (`reviews.md`, 3.9). In it is a page per area under
-  `Docs/Rules/`, from the rules in force and the batch's own proposals that George has accepted. A proposal he has not
-  accepted is on no page. Proposals stay proposals until their task lands.
+  `Docs/Rules/`, from the rules in force and the proposals George has accepted of the batch's members and of the
+  review fixes whose work the heads it merges hold, the same tasks its landing brings into force. A proposal he has
+  not accepted is on no page.
 - 4.2 When the rules in force change, a batch carries the pages alone, ahead of any pull request waiting
   (`reviews.md`, 3.17). A page for an area with no
   rule left is removed.
-- 4.3 A pull request whose task proposed a rule enforced by a test is left out of a batch while George has not
-  accepted the rule: the test names a rule on no page.
+- 4.3 A pull request is left out of a batch while a test marker it adds names a rule its batch's pages would not
+  carry. While the rule is a proposal of its task, or of a fix whose work it carries, that George has not accepted, it
+  waits for him. Any other (one he refused) sets it aside until its branch changes, and its owner is sent a task to
+  take the marker out.
+- 4.4 A batch moves the game's main only while its rules pages are those the rule records give now; otherwise it is
+  dropped and built again. The accepted proposals it carries come into force as main moves to it. George's accept
+  or refuse waits while a batch checks its pages and moves main.
 
 ## 5. Sessions and reviews
 
