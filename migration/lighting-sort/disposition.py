@@ -13,12 +13,15 @@ when a record names a row that isn't a rule row of the sort. --apply refuses bef
 the proposals, when that task is not one board show finds or is closed (it is resolved to its own id first), or, inside a
 board session, when it is named another task than the session's (board rule propose would give them to the session's).
 It makes the proposals before it adds a record, stops at the first board command that fails, and succeeds only when
-every record and proposal reads back from the board as written.
+every record and proposal reads back from the board as written. A rule counts as there, before a write and after, only
+when board rule show gives every field the import supplies: its line, status, task, section and why. A record that differs
+is added again, which retires the one in force under its code; a proposal that differs refuses the import before any write.
 
 --finished checks what t-b3t7's "Done when" asks beyond the placing, which its split left to t-4nu5 (review round 4,
-f-7a6k): that the skill cites every record by its code, as it will once each rule statement is replaced by its record
-or pointer, and that the game's main carries Docs/Rules/lighting.md with every record on it, as the first real batch
-writes it. It prints what is left and fails until both hold, so neither the task nor its split is finished before.
+f-7a6k): that the skill cites every record by its code in a skill file one of the record's rows came from, as it will
+once each rule statement is replaced by its record or pointer, and that the game's main carries Docs/Rules/lighting.md
+with every record on it once, in its section, with the text, why and enforcement the board's export writes from
+records.py. It prints what is left and fails until both hold, so neither the task nor its split is finished before.
 Taking the copies out of the skill, and citing each pointer's page in their place, is judged in review.
 """
 from __future__ import annotations
@@ -191,16 +194,40 @@ def _how(e: str | None) -> str:
     return ("test %s" if kind == "test" else "zone check %s") % name
 
 
-def expected(task: str) -> tuple[list[str], list[str]]:
-    """The lines board rules --area lighting and board rules --proposed show for each record and proposal, less the id."""
-    recs = ["%s. %s  [%s; enforced by %s]" % (code, text, R.L, _how(e)) for code, _s, text, _w, e, _r in R.RECORDS]
-    props = ["%s  [%s; enforced by not yet named]  (proposed by %s)" % (text, area, task) for area, text, _w, _r in R.PROPOSALS]
+def expected(task: str) -> tuple[list[dict], list[dict]]:
+    """What board rule show must give for each record and proposal: its line in board rules --area lighting or board
+    rules --proposed, less the id, and the stored fields that line leaves out (its status, task, section and why)."""
+    recs = [dict(label="%s. %s  [%s; enforced by %s]" % (code, text, R.L, _how(e)), status="in force", section=section or None,
+                 why=why.strip(), replaces=None) for code, section, text, why, e, _r in R.RECORDS]
+    props = [dict(label="%s  [%s; enforced by not yet named]" % (text, area), status="proposed", task=task, section=None,
+                  why=why.strip(), replaces=None) for area, text, why, _r in R.PROPOSALS]
     return recs, props
 
 
-def _listed(out: str) -> set[str]:
-    """board rules output, each rule's line without its leading id."""
-    return {line.strip().split("  ", 1)[1] for line in out.splitlines() if line.startswith("    r-") or line.startswith("r-")}
+def _listed(out: str) -> dict[str, list[str]]:
+    """board rules output: the ids of the rules on each line, by the line without its id."""
+    by: dict[str, list[str]] = collections.defaultdict(list)
+    for line in out.splitlines():
+        if line.startswith("    r-") or line.startswith("r-"):
+            rid, label = line.strip().split("  ", 1)
+            by[re.sub(r"  \(proposed by [^)]*\)$", "", label)].append(rid)
+    return by
+
+
+HISTORY = re.compile(r"^  \d{4}-\d\d-\d\d")
+
+
+def _shown(out: str) -> dict:
+    """board rule show's fields: the line board rules gives, the status, the task, what it replaces, the section, the why."""
+    ls = out.splitlines()
+    w = next((i for i, l in enumerate(ls) if l.startswith("why: ")), None)
+    if len(ls) < 3 or w is None: return {}
+    bits = ls[1].partition("  status ")[2].split("; ")
+    end = next((i for i in range(w + 1, len(ls)) if HISTORY.match(ls[i])), len(ls))
+    return dict(label=ls[0], status=bits[0], task=next((b[3:] for b in bits[1:] if b.startswith("by ")), None),
+                replaces=next((b[9:] for b in bits[1:] if b.startswith("replaces ")), None),
+                section=next((l[9:] for l in ls[2:w] if l.startswith("section: ")), None),
+                why="\n".join(ls[w:end])[5:].strip())
 
 
 class Failed(Exception):
@@ -244,21 +271,40 @@ def apply(task: str | None, board: list[str] | None = None, run=None, say=print)
         if code != 0: raise Failed("board %s failed (exit %d): %s" % (" ".join(args[:2]), code, out[-400:]))
         return out
 
+    def stored(want: dict, ids: list[str]) -> tuple[list[str], list[str]]:
+        """Of the rules listed with want's line, those whose stored fields are want's, and how each other differs."""
+        good, off = [], []
+        for rid in ids:
+            got = _shown(call("rule", "show", rid)); diff = [k for k in want if got.get(k) != want[k]]
+            if diff: off.append("%s (%s)" % (rid, ", ".join(diff)))
+            else: good.append(rid)
+        return good, off
+
     task = receiver(task, call)
     recs, props = expected(task)
     have = _listed(call("rules", "--area", R.L)); proposed = _listed(call("rules", "--proposed"))
-    done = collections.Counter()
-    for (area, text, why, _rows), line in zip(R.PROPOSALS, props):
-        if line in proposed: done["proposal kept"] += 1; continue
-        call("rule", "propose", "--area", area, "--text", text, "--why", why, "--from", task); done["proposal made"] += 1
-    for (code, section, text, why, e, _rows), line in zip(R.RECORDS, recs):
-        if line in have: done["record kept"] += 1; continue
+    todo, stale, done = [], [], collections.Counter()
+    for (area, text, why, _rows), want in zip(R.PROPOSALS, props):
+        good, off = stored(want, proposed.get(want["label"], []))
+        stale += ["proposal %s: %s" % (o, text[:80]) for o in off]
+        if good: done["proposal kept"] += 1
+        else: todo.append(["rule", "propose", "--area", area, "--text", text, "--why", why, "--from", task])
+    if stale:
+        raise Failed("%d proposals already made differ from records.py in what board rule show gives (nothing is written; "
+                     "another proposal would sit beside the stale one, not replace it): %s" % (len(stale), "; ".join(stale[:3])))
+    for args in todo: call(*args); done["proposal made"] += 1
+    for (code, section, text, why, e, _rows), want in zip(R.RECORDS, recs):
+        good, off = stored(want, have.get(want["label"], []))
+        if good and not off: done["record kept"] += 1; continue
         args = ["rule", "add", "--area", R.L, "--code", code, "--section", section, "--text", text, "--why", why]
         if e: args += ["--enforced", e]
-        call(*args); done["record added"] += 1
+        call(*args); done["record replaced" if off else "record added"] += 1     # an add retires the rule in force under its code
     have = _listed(call("rules", "--area", R.L)); proposed = _listed(call("rules", "--proposed"))
-    missing = [l for l in recs if l not in have] + [l for l in props if l not in proposed]
-    if missing: raise Failed("%d rules don't read back as written, the first: %s" % (len(missing), missing[0][:200]))
+    missing = []
+    for want, listed in [(w, have) for w in recs] + [(w, proposed) for w in props]:
+        ids = listed.get(want["label"], []); good, off = stored(want, ids)
+        if not good or off: missing.append(want["label"][:160] + (": " + "; ".join(off) if off else ""))
+    if missing: raise Failed("%d rules don't read back as written, the first: %s" % (len(missing), missing[0][:300]))
     say("; ".join("%d %s" % (n, k) for k, n in sorted(done.items())))
     return dict(done)
 
@@ -267,25 +313,57 @@ SKILL = os.path.join(os.path.dirname(os.path.dirname(HERE)), "skills", "lighting
 PAGE = "Docs/Rules/lighting.md"
 
 
+def entry(code: str, section: str, text: str, why: str, e: str | None) -> tuple[str | None, str]:
+    """A record as the board's export writes it on its area's page (board/export.py page): its section, and its block."""
+    kind, _, name = (e or "").partition(":")
+    if not e: how = "not yet named"
+    elif e == R.J: how = "judged in review"
+    else: how = ("test `%s`" if kind == "test" else "zone check `%s`") % name
+    return section or None, "**%s.** %s\n\nWhy: %s  \nEnforced by: %s." % (code, text.strip(), why.strip(), how)
+
+
+def entries(page: str) -> dict[str, list[tuple[str | None, str]]]:
+    """Each rule on a rules page, by its code: the section it sits in and its block, every time the code is there."""
+    out: dict[str, list] = collections.defaultdict(list); section = None; at = None
+    for line in page.splitlines():
+        if line.startswith("## ") or line.startswith("**"): at = None
+        if line.startswith("## "): section = line[3:].strip()
+        m = re.match(r"\*\*(\S+?)\.\*\* ", line)
+        if m: at = [line]; out[m.group(1)].append((section, at))
+        elif at is not None: at.append(line)
+    return {c: [(sec, "\n".join(ls).rstrip()) for sec, ls in v] for c, v in out.items()}
+
+
 def finished(skill: str = SKILL, game: str = "~/dev/ARPG", main_ref: str = "origin/main") -> list[str]:
-    """What is left of t-b3t7's "Done when" once every row is placed: the records the skill does not cite by code, and the
-    records the game's main has no rules page for. Empty when the task is finished."""
-    text = []
-    for d, _dirs, files in os.walk(skill):
-        for f in sorted(files):
+    """What is left of t-b3t7's "Done when" once every row is placed: the records the skill does not cite by code in a file
+    one of its rows came from (in any file, once none of those is left), and the records the game's main does not carry on
+    its rules page exactly as the board's export writes them, in their section. Empty when the task is finished."""
+    files = {}
+    for d, _dirs, names in os.walk(skill):
+        for f in sorted(names):
             if f.endswith((".md", ".json", ".env")):
-                with open(os.path.join(d, f), encoding="utf-8") as fh: text.append(fh.read())
-    text = "\n".join(text); codes = [c for c, *_ in R.RECORDS]
-    uncited = [c for c in codes if not re.search(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % re.escape(c), text)]
+                with open(os.path.join(d, f), encoding="utf-8") as fh: files[os.path.relpath(os.path.join(d, f), skill)] = fh.read()
+    rows = rule_rows(); codes = [c for c, *_ in R.RECORDS]; uncited = []
+    for code, *_x, rs in R.RECORDS:
+        own = [files[p] for p in sorted({rows[r]["part"] for r in rs if r in rows}) if p in files] or list(files.values())
+        if not any(re.search(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % re.escape(code), t) for t in own): uncited.append(code)
     left = []
     if uncited:
-        left.append("the skill cites %d of %d records by code; not yet: %s" % (len(codes) - len(uncited), len(codes), ", ".join(uncited[:12]) + (", ..." if len(uncited) > 12 else "")))
+        left.append("the skill cites %d of %d records by code where their rows were; not yet: %s" % (len(codes) - len(uncited), len(codes), ", ".join(uncited[:12]) + (", ..." if len(uncited) > 12 else "")))
     p = subprocess.run(["git", "-C", os.path.expanduser(game), "show", "%s:%s" % (main_ref, PAGE)], capture_output=True, text=True)
     if p.returncode != 0:
         left.append("the game's %s has no %s: the first real batch has not landed it" % (main_ref, PAGE))
     else:
-        off = [c for c in codes if "**%s.**" % c not in p.stdout]
+        on = entries(p.stdout)
+        off = [c for c in codes if c not in on]
         if off: left.append("the game's %s lacks %d of %d records, the first: %s" % (PAGE, len(off), len(codes), off[0]))
+        wrong = [c for c, *x in R.RECORDS if c in on and on[c] != [entry(c, *x[:4])]]
+        if wrong:
+            c = wrong[0]; got = on[c]; want = entry(c, *next(x for x in R.RECORDS if x[0] == c)[1:5])
+            why = ("is there %d times" % len(got) if len(got) > 1 else "sits in section %r, not %r" % (got[0][0], want[0]) if got[0][0] != want[0]
+                   else "reads %r, not %r" % (got[0][1][:160], want[1][:160]))
+            left.append("the game's %s holds %d of %d records not as records.py writes them (text, why, enforcement or section); "
+                        "the first, %s, %s" % (PAGE, len(wrong), len(codes), c, why))
     return left
 
 

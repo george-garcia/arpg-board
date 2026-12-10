@@ -23,6 +23,46 @@ D = load()
 R = D.R
 
 
+def game_with(case: unittest.TestCase, page: str | None) -> str:
+    """A throwaway game repo whose origin/main carries this lighting page, or none."""
+    d = tempfile.mkdtemp(prefix="game-"); case.addCleanup(lambda: subprocess.run(["rm", "-rf", d]))
+    git = lambda *a: subprocess.run(["git", "-C", d, *a], check=True, capture_output=True)
+    git("init", "-q"); git("config", "user.email", "t@t"); git("config", "user.name", "t")
+    if page is not None:
+        os.makedirs(os.path.join(d, "Docs", "Rules"))
+        with open(os.path.join(d, D.PAGE), "w", encoding="utf-8") as f: f.write(page)
+        git("add", "-A")
+    git("commit", "-q", "--allow-empty", "-m", "main"); git("update-ref", "refs/remotes/origin/main", "HEAD")
+    return d
+
+
+def skill_with(case: unittest.TestCase, files: dict[str, str]) -> str:
+    d = tempfile.mkdtemp(prefix="skill-"); case.addCleanup(lambda: subprocess.run(["rm", "-rf", d]))
+    for name, text in files.items():
+        os.makedirs(os.path.dirname(os.path.join(d, name)), exist_ok=True)
+        with open(os.path.join(d, name), "w", encoding="utf-8") as f: f.write(text)
+    return d
+
+
+def cited_where_their_rows_were() -> dict[str, str]:
+    """A skill whose every record is cited in the file its first row came from."""
+    rows = D.rule_rows(); files: dict[str, str] = {}
+    for code, *_x, rs in R.RECORDS:
+        part = rows[rs[0]]["part"]; files[part] = files.get(part, "") + "(%s)\n" % code
+    return files
+
+
+def exported(records=None) -> str:
+    """The lighting page the board's export writes from these records (records.py's when not given)."""
+    rs = []
+    for i, (code, section, text, why, e, _r) in enumerate(records or R.RECORDS):
+        kind, _, name = (e or "").partition(":")
+        rs.append(dict(id="r-%d" % i, area=R.L, code=code, section=section, text=text, why=why, decision_id=None,
+                       enforced_kind=kind or None, enforced_name=name or None))
+    rs.sort(key=lambda r: (r["section"] or "", r["code"]))
+    return export.page(R.L, rs)
+
+
 class TheSortIsReconciled(StoreCase):
     def test_every_row_of_the_sort_is_parsed_and_every_rule_row_placed(self):
         rows, where, bad = D.place()
@@ -107,15 +147,7 @@ class TheTaskIsFinishedOnlyWhenTheSkillAndTheGameAreChanged(unittest.TestCase):
     cites every record and the game's main carries the lighting page."""
 
     def game(self, page: str | None) -> str:
-        d = tempfile.mkdtemp(prefix="game-"); self.addCleanup(lambda: subprocess.run(["rm", "-rf", d]))
-        git = lambda *a: subprocess.run(["git", "-C", d, *a], check=True, capture_output=True)
-        git("init", "-q"); git("config", "user.email", "t@t"); git("config", "user.name", "t")
-        if page is not None:
-            os.makedirs(os.path.join(d, "Docs", "Rules"))
-            with open(os.path.join(d, D.PAGE), "w", encoding="utf-8") as f: f.write(page)
-            git("add", "-A")
-        git("commit", "-q", "--allow-empty", "-m", "main"); git("update-ref", "refs/remotes/origin/main", "HEAD")
-        return d
+        return game_with(self, page)
 
     def test_it_is_not_finished_today_and_is_once_both_hold(self):
         left = D.finished(game=self.game(None))
@@ -124,12 +156,44 @@ class TheTaskIsFinishedOnlyWhenTheSkillAndTheGameAreChanged(unittest.TestCase):
         self.assertIn("has no Docs/Rules/lighting.md", left[1])
         with contextlib.redirect_stdout(io.StringIO()) as out: self.assertEqual(D.main(["--finished", "--game", self.game(None)]), 1)
         self.assertIn("not finished:", out.getvalue()); self.assertNotIn("ok:", out.getvalue())
-        skill = tempfile.mkdtemp(prefix="skill-"); self.addCleanup(lambda: subprocess.run(["rm", "-rf", skill]))
-        with open(os.path.join(skill, "SKILL.md"), "w", encoding="utf-8") as f: f.write(" ".join("(%s)" % c for c, *_ in R.RECORDS))
-        page = "".join("**%s.** %s\n" % (c, t) for c, _s, t, *_ in R.RECORDS)
+        skill = skill_with(self, cited_where_their_rows_were())
+        page = exported()
         self.assertEqual(D.finished(skill=skill, game=self.game(page)), [])
         short = D.finished(skill=skill, game=self.game(page.replace("**ME10.**", "**ME10**")))
         self.assertEqual(short, ["the game's Docs/Rules/lighting.md lacks 1 of %d records, the first: ME10" % len(R.RECORDS)])
+
+    def test_placeholder_rules_on_the_page_or_codes_heaped_on_the_skill_are_not_finished(self):
+        """f-dj4r: every code appended to the unchanged skill, and a page holding every bold marker followed by placeholder
+        text, returned success. The page is compared with the export of records.py, the skill's citations with where each
+        record's rows were."""
+        heaped = {}
+        for d, _dirs, names in os.walk(D.SKILL):
+            for f in names:
+                with open(os.path.join(d, f), encoding="utf-8") as fh: heaped[os.path.relpath(os.path.join(d, f), D.SKILL)] = fh.read()
+        heaped["SKILL.md"] += " ".join("(%s)" % c for c, *_ in R.RECORDS)
+        rows = D.rule_rows(); first = next(c for c, *_x, rs in R.RECORDS if all(rows[r]["part"] != "SKILL.md" for r in rs))
+        left = D.finished(skill=skill_with(self, heaped), game=self.game(exported()))
+        self.assertEqual(len(left), 1); self.assertIn("by code where their rows were; not yet: %s," % first, left[0])
+        skill = skill_with(self, cited_where_their_rows_were())
+        placeholder = "".join("**%s.** TODO\n\n" % c for c, *_ in R.RECORDS)
+        left = D.finished(skill=skill, game=self.game(placeholder))
+        self.assertEqual(len(left), 1)
+        self.assertTrue(left[0].startswith("the game's Docs/Rules/lighting.md holds %d of %d records not as records.py writes them" % (len(R.RECORDS), len(R.RECORDS))), left[0])
+        code, section, text, why, e, rows = next(x for x in R.RECORDS if x[4] and x[4].startswith("zone:"))
+        changed = {
+            "text": (code, section, text + " Mostly.", why, e, rows),
+            "why": (code, section, text, why + " And more.", e, rows),
+            "enforcement": (code, section, text, why, R.J, rows),
+            "section": (code, R.MEASURE if section != R.MEASURE else R.LOOK, text, why, e, rows),
+        }
+        for what, record in changed.items():
+            page = exported([record if x[0] == code else x for x in R.RECORDS])
+            left = D.finished(skill=skill, game=self.game(page))
+            self.assertEqual(len(left), 1, what); self.assertIn("holds 1 of %d records not as records.py writes them" % len(R.RECORDS), left[0])
+            self.assertIn("the first, %s, " % code, left[0])
+        twice = exported() + "\n" + exported([x for x in R.RECORDS if x[0] == code]).split("\n## ", 1)[1].split("\n", 1)[1]
+        left = D.finished(skill=skill, game=self.game(twice))
+        self.assertEqual(len(left), 1); self.assertIn("%s, is there 2 times" % code, left[0])
 
 
 class TheImport(StoreCase):
@@ -165,10 +229,54 @@ class TheImport(StoreCase):
         self.assertEqual(page.count("Enforced by: judged in review."), sum(1 for x in R.RECORDS if x[4] == R.J))
         landed = export.pages(self.store, extra=[self.task])                        # what the batch writes once the task lands
         for area, text, _w, _r in R.PROPOSALS: self.assertIn(text, landed["Docs/Rules/%s.md" % area])
+        game = game_with(self, page)                                                # the page passes --finished's comparison
+        self.assertEqual(D.finished(skill=skill_with(self, cited_where_their_rows_were()), game=game), [])
         self.calls.clear()
         self.assertEqual(D.apply(self.task, run=self.run_board, say=said.append),
                          {"record kept": len(R.RECORDS), "proposal kept": len(R.PROPOSALS)})
-        self.assertEqual([c[0] for c in self.calls], ["show"] + ["rules"] * 4)      # a second run writes nothing
+        self.assertEqual([c for c in self.calls if c[0] != "show" and c != ["rule", "show"]], [["rules", "--area"], ["rules", "--proposed"]] * 2)
+        self.assertEqual(self.calls.count(["rule", "show"]), 2 * (len(R.RECORDS) + len(R.PROPOSALS)))   # a second run writes nothing
+
+    def test_a_retry_checks_the_stored_evidence_and_section_not_only_the_line(self):
+        """f-9xfe, f-kr7j, f-dsyw: the line board rules shows leaves out the why and the section, so an entry whose line
+        matches but whose why or section is stale was kept and reported read back. A stale record is added again; a stale
+        proposal refuses the import before it writes."""
+        D.apply(self.task, run=self.run_board, say=lambda _: None)
+        why_of, section_of = R.RECORDS[0][0], R.RECORDS[1][0]
+        with self.store.change("test") as (cur, _):
+            cur.execute("UPDATE rules SET why = 'stale evidence' WHERE code = %s AND status = 'in force'", (why_of,))
+            cur.execute("UPDATE rules SET section = %s WHERE code = %s AND status = 'in force'", (R.GRADE, section_of))
+        stale = {c: rules.get(self.store, c)["id"] for c in (why_of, section_of)}
+        self.assertEqual(D.apply(self.task, run=self.run_board, say=lambda _: None),
+                         {"record kept": len(R.RECORDS) - 2, "record replaced": 2, "proposal kept": len(R.PROPOSALS)})
+        for code, rid in stale.items():
+            self.assertEqual(rules.get(self.store, rid)["status"], "retired")
+            now = rules.get(self.store, code); x = next(x for x in R.RECORDS if x[0] == code)
+            self.assertEqual((now["section"], now["why"]), (x[1], x[3].strip()))
+        self.assertEqual(len(rules.in_force(self.store, area=R.L)), len(R.RECORDS))
+        prop = rules.proposals(self.store, [self.task])[0]
+        with self.store.change("test") as (cur, _):
+            cur.execute("UPDATE rules SET why = 'stale evidence' WHERE id = %s", (prop["id"],))
+        self.calls.clear()
+        with self.assertRaises(D.Failed) as e: D.apply(self.task, run=self.run_board)
+        self.assertIn("1 proposals already made differ", str(e.exception)); self.assertIn(prop["id"] + " (why)", str(e.exception))
+        self.assertEqual([c for c in self.calls if c[:2] in (["rule", "add"], ["rule", "propose"])], [])
+        self.assertEqual(len(rules.proposals(self.store, [self.task])), len(R.PROPOSALS))
+
+    def test_readback_fails_when_what_lands_differs_in_a_field_the_line_leaves_out(self):
+        """f-9xfe: matching lines with different evidence and sections were reported as all kept and read back."""
+        def stale(args):
+            args = list(args)
+            if args[1:3] == ["rule", "add"] and args[args.index("--code") + 1] == R.RECORDS[5][0]:
+                args[args.index("--section") + 1] = R.GRADE if R.RECORDS[5][1] != R.GRADE else R.LOOK
+            if args[1:3] == ["rule", "propose"] and args[args.index("--text") + 1] == R.PROPOSALS[2][1]:
+                args[args.index("--why") + 1] = "other evidence"
+            return self.run_board(args)
+        with self.assertRaises(D.Failed) as e: D.apply(self.task, run=stale)
+        self.assertIn("2 rules don't read back as written, the first: %s. " % R.RECORDS[5][0], str(e.exception))
+        self.assertIn("(section)", str(e.exception))
+        with contextlib.redirect_stdout(io.StringIO()) as out: self.assertEqual(D.main(["--apply", "--from", self.task], run=self.run_board), 1)
+        self.assertIn("proposals already made differ", out.getvalue()); self.assertNotIn("ok:", out.getvalue())
 
     def test_it_refuses_without_a_task_and_stops_at_a_failed_command(self):
         os.environ.pop("BOARD_TASK", None)
