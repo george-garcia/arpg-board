@@ -62,7 +62,7 @@ class Commands(StoreCase):
         q = out.split()[0]; self.assertEqual(code, 0)
         _, out, _ = self.run_("questions"); self.assertIn(TITLE, out)
         with mock.patch.dict(os.environ, BOARD_STARTS="off"): code, out, _ = self.run_("answer", q, "--text", "Stop at the wall.")
-        self.assertIn("Answered. %s is back in the queue, at its head after any review fixes: 1 of 1." % t, out)
+        self.assertIn("Answered. %s is now: Ready. It is not queued: start it, or queue it, when you want it to go on." % t, out)   # no mark, orders off
         _, out, _ = self.run_("show", t); self.assertIn("George's answer: Stop at the wall.", out)
         _, out, _ = self.run_("ask", "--rules"); self.assertIn("The problem.", out)
 

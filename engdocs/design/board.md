@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted by George, 7 Dec 2026 |
 | Date | 2026-12-07 |
-| Decisions behind it | `adr/0001` to `adr/0023` |
+| Decisions behind it | `adr/0001` to `adr/0030` |
 
 Section 11 lists what George decided. `adr/0009` records what building the runner settled.
 
@@ -61,7 +61,7 @@ the history shows who changed what. A timer pushes it to GitHub.
 
 | Record | What it is | Main fields |
 |---|---|---|
-| **task** | One piece of work for one session | id, parent, origin, page, title, body, owner, status, flag, needs, repo (the game's, or the board's own), orders, priority, started by, queued at and by, outcome, branch, pull request |
+| **task** | One piece of work for one session | id, parent, origin, page, title, body, owner, status, flag, needs, repo (the game's, or the board's own), orders, priority, started by, queued at (George's mark), outcome, branch, pull request |
 | **wait** | "This task can't start until that one is closed" | task, waits on |
 | **question** | A question to George, tied to a task | id, task, title, body, state, answer, asked at, answered at |
 | **page** | A named group of trees | id, title, orders, priority, position |
@@ -101,10 +101,11 @@ graph TD
 Standing orders and priority are read **up the tree, then the page**: the task's own value if set, otherwise its
 nearest ancestor's, otherwise its page's, otherwise none.
 
-- **Standing orders**: off, copy or design. Decides which PoE2 work page goes into context, and whether autopilot
-  may start the task.
-- **Priority line**: P0 (first) to P4. Autopilot picks among ready tasks in this order. Priority never makes a
-  task ready.
+- **Standing orders**: off, run, copy or design. Anything but off lets the tree's tasks start by themselves once ready
+  (5.6). Copy and design also decide which PoE2 work page goes into context; run is for work that is neither, such as
+  the board's own engineering.
+- **Priority line**: P0 (first) to P4. The queue is ordered by it within each kind of start (5.6). Priority never
+  makes a task ready.
 
 ### 4.4 Status
 
@@ -266,8 +267,9 @@ Then it records the run (how it ended, peak context, cost) and frees the seat.
 2. The task, or a child holding only the part that waits, becomes asking. The session ends and frees its seat.
 3. Discord alerts George with the whole question.
 4. George answers on the board. `board answer` stores the answer on the question and sets the task back to open.
-   The task goes back to the queue at its head, after a review's fixes, as whoever started it, and the command runs
-   a pass (`adr/0027`).
+   The task goes back to the queue at its head, after a review's fixes, only while George's mark is on it or its
+   standing orders are on; one he started by hand with no mark waits for him. The command runs a pass (`adr/0027`,
+   `adr/0030`).
 5. The task's next session gets the question and answer in its first message.
 
 For a conversation, `board talk <task>` opens an ordinary interactive session as the task's role, with the task
@@ -275,30 +277,44 @@ and its open question in context.
 
 ### 5.6 The queue and autopilot
 
-Two limits, kept apart (`adr/0023`). Seats limit the sessions running at once; a review holds none. The
+Standing orders, the queue and autopilot are three features, each doing one job, with one ordering worked out live in
+every pass (`adr/0030`, which replaced `adr/0023`'s queue):
+
+- **Standing orders** say where work runs by itself: off, run, copy or design, on a page or a tree (4.3). Anything but
+  off lets the scope's tasks start by themselves as soon as they are ready, tasks that become ready later included.
+- **The queue** is George's picks: a mark on a task (`board queue`, or `board start` on a full board), ready or not.
+  A marked task waits and starts once it is ready. The mark stays until the task closes or George takes it off, and a
+  split's rest and a review's fix carry it. Nothing else writes into it.
+- **Autopilot** is the run switch and the spend guard for what standing orders start: the autopilot setting and the
+  day's spend cap (`day_spend_cap`, in dollars, against the cost recorded for the runs that ended since midnight;
+  none, the default, sets no cap). George's picks and review fixes start whatever it says. The usage stop halts
+  everything (5.6a).
+
+Two limits, kept apart. Seats limit the sessions running at once; a review holds none. The
 work-in-progress limit, a setting that is the number of seats unless George sets one, caps the tasks in flight:
 running or in review, through fixes, batch and landing, or waiting for its push; a task whose session has not yet
 ended counts however its status has moved. Two waits on George hold no place (`adr/0027`): a task whose session asked
 and exited, and a pull request waiting only for his merge; a fix sent back to the second makes it count again. The limit holds every start, in the
-queue or in a terminal. A task waits for both in **one queue**, kept in the store. Its order: the fix tasks of tasks
-in flight, queued as each review files them, oldest first; then the tasks George answered, by when he answered; then
-the other queued tasks by priority line, then by when they were queued. A queued task whose needs are busy, an area among them, is passed over, and the next one starts.
-The runner a pass starts claims its task only while the task still holds its place in the queue.
+queue or in a terminal, but one: a P0 may start over it while a seat is free and no other P0 is over it.
 
-**One pass** starts tasks from it, while a seat is free and the limit allows, reading the queue afresh before each
-start; a fix is part of its task's flight.
-Autopilot's timer runs it, as do the review that files a fix, the landing pass, `board start` and `board queue`.
-Each pass first brings the queue in line with standing orders: every ready task whose orders are copy or design joins
-it, as autopilot's, as soon as it is ready; switched off, every task of it still waiting leaves, whoever queued it, and a fix that leaves so stays out as one
-`board unqueue` took out. A pass first ends any run whose runner is gone, as `board watch` does, so a dead runner
-holds no place in flight. It ends a run only while it holds the run's task lock, and as the store has it then, so a
-runner that ended its run normally meanwhile is left as it ended it.
-`board queue <page|task>` is the one-off fling of a page or tree; `board unqueue` takes it back, a review's fix
-included, and a fix it took out stays out until queued again; any other ready fix of a task in review rejoins. A task George owns is never queued. What autopilot queued
-starts only while the autopilot setting is on; `board autopilot off` sets it off and stops it at once, and `board
-autopilot on` sets it on again. The pause setting is no setting of its own: it is the autopilot setting. It also
-stops when the day's spend cap is reached: the setting `day_spend_cap`, in dollars, against the cost recorded for
-the runs that ended since midnight; none, the default, sets no cap.
+**The queue is worked out live**, never stored as a list (`Board.queue`): the fixes of tasks in review; the tasks
+George marked; the tasks whose session was stopped for usage, as whoever started them; and the ready tasks under
+standing orders that are not off. Its order: the fixes, oldest first; then the tasks answered, by when the answer
+came; then by priority line, George's picks before what standing orders start within a line, then the oldest. A task
+that asked and was answered goes back only through the queue or standing orders: one George started by hand with no
+mark waits for him. A task whose needs are busy, an area among them, is passed over, and the next one starts. The
+runner a pass starts claims a task George marked only while the mark is still on it, and one standing orders started
+only while they are still on.
+
+**One pass** starts tasks from it, while a seat is free and the limit allows, working the queue out afresh before
+each start; a fix is part of its task's flight. Autopilot's timer runs it, as do the review that files a fix, the
+landing pass, `board start`, `board queue`, `board orders` and `board answer`. A pass first ends any run whose
+runner is gone, as `board watch` does, so a dead runner holds no place in flight. It ends a run only while it holds
+the run's task lock, and as the store has it then, so a runner that ended its run normally meanwhile is left as it
+ended it. `board unqueue` takes George's marks off; a review's fix goes on with its loop, and a flag holds one. A task
+George owns is never queued. `board autopilot off` sets the autopilot setting off and stops what standing orders
+start at once, and `board autopilot on` sets it on again. The pause setting is no setting of its own: it is the
+autopilot setting.
 
 ### 5.6a The usage stop
 

@@ -309,11 +309,11 @@ class Starting(RunnerCase):
             cur.execute("UPDATE tasks SET status = 'review', started_by = 'autopilot' WHERE id = %s", (parent,))
             cur.execute("INSERT INTO tasks (id, parent_id, origin, title, body, owner, created_by, created_at) "
                         "VALUES ('t-fixx', %s, 'review', 'Fix review round 1', 'Body.', 'qa', 'test', NOW())", (parent,))
-            tasks.queue_fix(self.store, cur, "t-fixx", "autopilot")     # as a review files it: it starts as autopilot, who started its task
+            tasks.inherit_mark(cur, "t-fixx", parent)     # as a review files it: it starts as autopilot, who started its task
         self.autopilot_inline(); records.set_setting(self.store, "day_spend_cap", "0.80"); self.cost(parent, 1)
         self.assertIsNotNone(runner.autopilot_stopped(self.store))
-        tasks.keep_queue(self.store)
-        self.assertEqual({tasks.get(self.store, t)["queued_by"] for t in (auto, mine)}, {"autopilot", "george"})
+        b = tasks.Board(self.store)
+        self.assertEqual([(b.queued_as(t), b.starts_as(t)) for t in ("t-fixx", auto, mine)], [("fix", "autopilot"), ("orders", "autopilot"), ("george", "george")])
         did = runner.started(runner.dispatch(self.store))
         self.assertEqual(sorted(d.split()[0] for d in did), sorted(["t-fixx", mine]))
         self.assertEqual(self.started(), ["t-fixx"])                     # the fix ran as autopilot, and was not held for it
@@ -1172,8 +1172,7 @@ class TheSchema(RunnerCase):
         cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_repo"); cur.execute("ALTER TABLE tasks DROP COLUMN repo"); cur.execute("ALTER TABLE tasks DROP COLUMN areas")
         cur.execute("ALTER TABLE findings DROP CONSTRAINT finding_answer"); cur.execute("ALTER TABLE findings DROP CONSTRAINT answer_says_why")
         cur.execute("ALTER TABLE findings DROP COLUMN answer"); cur.execute("ALTER TABLE findings DROP COLUMN answer_note")
-        cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_queued_by")
-        for col in ("queued_at", "queued_by", "kept_out"): cur.execute("ALTER TABLE tasks DROP COLUMN " + col)
+        cur.execute("ALTER TABLE tasks DROP COLUMN queued_at")
         cur.execute("ALTER TABLE runs DROP COLUMN session"); cur.execute("ALTER TABLE runs DROP COLUMN answers")
         cur.execute("DROP TABLE balance_entries"); cur.execute("DROP TABLE rules")      # the rules table as Phase 1 made it
         cur.execute("CREATE TABLE rules (id VARCHAR(12) NOT NULL PRIMARY KEY, text MEDIUMTEXT NOT NULL, decision_id VARCHAR(12) NOT NULL, applies_to VARCHAR(40) NOT NULL DEFAULT 'all', "
@@ -1184,7 +1183,7 @@ class TheSchema(RunnerCase):
         cur.execute("DROP TABLE ledger_entries")                              # no ledger was records before schema 9
         cur.execute("DELETE FROM settings WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 1)
-        self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), list(range(2, 15))); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         t = self.task("Tidy a skill", repo="board"); self.assertEqual(self.row(t)["repo"], "board")
         from board import balance
         self.assertEqual(balance.add(self.store, "Bosses hit harder", "x", "bosses", t), "BL-" + t[2:])
@@ -1207,10 +1206,10 @@ class TheSchema(RunnerCase):
         for rid, t, kind in (("a", root, "work"), ("b", rest, "work"), ("c", fix, "work"), ("d", root, "review")):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at) VALUES (%s, %s, %s, 'qa', 'george', NOW())", (rid, t, kind))
         cur.execute("UPDATE settings SET value = '11' WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
-        self.assertEqual(migrations.migrate(self.store), [12, 13])
+        self.assertEqual(migrations.migrate(self.store), [12, 13, 14])
         self.assertEqual({r["id"]: r["task_kind"] for r in self.store.all("SELECT id, task_kind FROM runs")}, {"a": "new", "b": "rest", "c": "fix", "d": None})
 
-    def test_migration_7_adds_the_queue_to_a_schema_6_store_and_puts_a_review_fix_in_it(self):
+    def test_migrations_7_and_14_bring_a_schema_6_store_to_the_queue_as_georges_marks_only(self):
         """spec: runner 7.1"""
         parent = self.task("Reviewed work"); other = self.task("Still open")
         with self.store.change("test") as (cur, _):
@@ -1219,25 +1218,40 @@ class TheSchema(RunnerCase):
                 cur.execute("INSERT INTO tasks (id, parent_id, origin, title, body, owner, created_by, created_at) "
                             "VALUES (%s, %s, 'review', 'Fix it', 'The finding.', %s, 'review', '2026-12-01 10:00:00')", (fid, under, owner))
         cur = self.store.conn.cursor()                                         # make it the store as schema 6 left it
-        cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_queued_by")
-        for col in ("queued_at", "queued_by", "kept_out"): cur.execute("ALTER TABLE tasks DROP COLUMN " + col)
+        cur.execute("ALTER TABLE tasks DROP COLUMN queued_at")
         cur.execute("DROP TABLE balance_entries"); cur.execute("DROP TABLE ledger_entries")
         cur.execute("ALTER TABLE runs DROP COLUMN session"); cur.execute("ALTER TABLE runs DROP CONSTRAINT run_ended_as")      # and before migration 8
         cur.execute("ALTER TABLE runs DROP COLUMN answers")                                                                     # and 11
         cur.execute("ALTER TABLE runs ADD CONSTRAINT run_ended_as CHECK (ended_as IS NULL OR ended_as IN ('done', 'split', 'asking', 'badly', 'crashed', 'stopped'))")
         cur.execute("UPDATE settings SET value = '6' WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 6)
-        self.assertEqual(migrations.migrate(self.store), [7, 8, 9, 10, 11, 12, 13]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
-        col = self.store.one("SELECT column_default AS d, is_nullable AS n FROM information_schema.columns "
-                             "WHERE table_schema = DATABASE() AND table_name = 'tasks' AND column_name = 'kept_out'")
-        self.assertEqual(col["n"], "NO"); self.assertIn(str(col["d"]).lower(), ("0", "false"))
-        rows = {r["id"]: r for r in self.store.all("SELECT id, queued_at, queued_by, kept_out FROM tasks")}
-        self.assertEqual((str(rows["t-fix1"]["queued_at"])[:19], rows["t-fix1"]["queued_by"]), ("2026-12-01 10:00:00", "autopilot"))
-        for t in ("t-fix2", "t-fix3", parent, other):
-            self.assertEqual((rows[t]["queued_at"], rows[t]["queued_by"]), (None, None), t)
-        self.assertFalse(any(r["kept_out"] for r in rows.values()))
-        with self.assertRaises(Exception), self.store.change("test") as (cur, _):
-            cur.execute("UPDATE tasks SET queued_by = 'someone' WHERE id = %s", (other,))
+        self.assertEqual(migrations.migrate(self.store), list(range(7, 15))); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        cols = {r["c"] for r in self.store.all("SELECT column_name AS c FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'tasks'")}
+        self.assertIn("queued_at", cols); self.assertFalse({"queued_by", "kept_out"} & cols)
+        for t in ("t-fix1", "t-fix2", "t-fix3", parent, other):       # the fix migration 7 queued as autopilot's starts as a fix, live
+            self.assertIsNone(self.row(t)["queued_at"], t)
+        self.assertEqual(tasks.Board(self.store).queue(), ["t-fix1"])
+
+    def test_migration_14_keeps_georges_marks_and_existing_orders_and_takes_out_what_autopilot_queued(self):
+        """spec: runner 7.1"""
+        page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
+        mine = self.task("George's", page=page); auto = self.task("Autopilot's", page=page); plain = self.task("Not queued")
+        cur = self.store.conn.cursor()                                         # make it the store as schema 13 left it
+        cur.execute("ALTER TABLE pages DROP CONSTRAINT page_orders"); cur.execute("ALTER TABLE pages ADD CONSTRAINT page_orders CHECK (orders IN ('off', 'copy', 'design'))")
+        cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_orders"); cur.execute("ALTER TABLE tasks ADD CONSTRAINT task_orders CHECK (orders IS NULL OR orders IN ('off', 'copy', 'design'))")
+        cur.execute("ALTER TABLE tasks ADD COLUMN queued_by VARCHAR(10)"); cur.execute("ALTER TABLE tasks ADD COLUMN kept_out BOOLEAN NOT NULL DEFAULT FALSE")
+        cur.execute("UPDATE tasks SET queued_at = NOW(6), queued_by = 'george' WHERE id = %s", (mine,))
+        cur.execute("UPDATE tasks SET queued_at = NOW(6), queued_by = 'autopilot', kept_out = TRUE WHERE id = %s", (auto,))
+        cur.execute("ALTER TABLE tasks ADD CONSTRAINT task_queued_by CHECK ((queued_at IS NULL AND queued_by IS NULL) OR (queued_at IS NOT NULL AND queued_by IN ('george', 'autopilot')))")
+        cur.execute("UPDATE settings SET value = '13' WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
+        self.assertEqual(migrations.migrate(self.store), [14])
+        self.assertIsNotNone(self.row(mine)["queued_at"]); self.assertIsNone(self.row(auto)["queued_at"]); self.assertIsNone(self.row(plain)["queued_at"])
+        self.assertEqual(tasks.get_page(self.store, page)["orders"], "copy")
+        b = tasks.Board(self.store); self.assertEqual((b.queued_as(mine), b.queued_as(auto), b.queued_as(plain)), ("george", "orders", None))
+        tasks.set_orders(self.store, page, "run"); self.assertEqual(tasks.get_page(self.store, page)["orders"], "run")
+        with self.store.change("test.rerun") as (cur, _):                      # a run cut off after its columns went runs again cleanly
+            cur.execute("UPDATE settings SET value = '13' WHERE name = 'schema'")
+        self.assertEqual(migrations.migrate(self.store), [14])
 
 
 class TheCommands(RunnerCase):
@@ -1260,7 +1274,7 @@ class TheCommands(RunnerCase):
         self.assertIn("kept  %s  (its task is not closed)" % os.path.join(self.workspaces, t), self.run_("tidy", "--dry-run")[1])
         self.assertEqual(self.run_("watch")[1].strip(), "Nothing has crashed.")
         code, _, err = self.run_("start", t, "--here"); self.assertEqual(code, 1); self.assertIn("can't start: it is in review", err)
-        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 13.")
+        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 14.")
 
     def test_start_refuses_autopilot_before_anything_goes_to_the_background(self):
         """spec: runner 1.6"""

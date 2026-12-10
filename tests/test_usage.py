@@ -56,9 +56,10 @@ class TheUsageStop(UsageCase):
         t = self.task(); out = self.run_task(t, [{"context": 1000}, {"rate": info(0.99, resets)}, {"sleep": 30}])
         row = self.row(t); run = self.run_row(out)
         self.assertEqual((out["ended"], self.ended(out), row["status"], row["flag"]), ("usage", "usage", "open", None))
-        self.assertEqual((row["queued_at"].replace(microsecond=0), row["queued_by"]), (run["started_at"], "george"))
-        b = tasks.Board(self.store)
+        b = tasks.Board(self.store)                # nothing is written into the queue: it resumes from it as George started it
+        self.assertIsNone(row["queued_at"]); self.assertEqual((b.queued_as(t), b.starts_as(t)), ("usage", "george"))
         self.assertEqual(b.stage_of(t), "Paused for usage"); self.assertIn(t, b.in_flight()); self.assertEqual(b.queue(), [t])
+        self.assertIn("(none; paused for usage)", self.run_("status")[1])
         s = usage.state(self.store)
         self.assertEqual(s["until"], resets + usage.MARGIN); self.assertIn("the seven_day window is at 99%", s["stopped"])
         self.assertTrue(os.path.isdir(os.path.join(self.workspaces, t)))
@@ -334,20 +335,16 @@ class ItsSecondReview(UsageCase):
         os.kill(os.getpid(), signal.SIGUSR1); time.sleep(0.2)
         self.assertFalse(runner._usage_asked.is_set())
 
-    def test_a_task_george_took_out_of_the_queue_stays_out_when_it_is_paused(self):
+    def test_a_task_autopilot_started_resumes_after_a_usage_pause_only_while_its_orders_are_on(self):
         """spec: runner 9.4"""
-        from unittest import mock
-        from board import workspace
-        real = workspace.prepare
-        def out_of_it(store, board, task):
-            made = real(store, board, task)
-            with self.store.change("test.unqueue", task["id"]) as (cur, _): cur.execute("UPDATE tasks SET kept_out = TRUE WHERE id = %s", (task["id"],))
-            return made
-        t = self.task()
-        with mock.patch.object(workspace, "prepare", out_of_it):
-            out = self.run_task(t, [{"context": 1000}, {"rate": info(0.99)}, {"sleep": 30}])
+        records.set_setting(self.store, "autopilot", "on")
+        page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "run"); t = self.task(page=page)
+        out = self.run_task(t, [{"context": 1000}, {"rate": info(0.99)}, {"sleep": 30}], by="autopilot")
         self.assertEqual(out["ended"], "usage"); self.assertIsNone(self.row(t)["queued_at"])
-        self.assertFalse(self.store.one("SELECT 1 AS x FROM events WHERE kind = 'queue.add' AND task_id = %s", t))     # nothing says it went back in
+        self.assertFalse(self.store.one("SELECT 1 AS x FROM events WHERE kind = 'queue.add' AND task_id = %s", t))     # nothing is written into the queue
+        b = tasks.Board(self.store); self.assertEqual((b.queue(), b.starts_as(t)), ([t], "autopilot"))
+        tasks.set_orders(self.store, page, "off")
+        b = tasks.Board(self.store); self.assertEqual(b.queue(), []); self.assertIn(t, b.in_flight())     # it keeps its place, and waits for George
 
     def test_needs_you_says_raise_the_stop_only_when_the_plan_did_not_refuse(self):
         """spec: runner 9.7"""

@@ -6,8 +6,9 @@ import pymysql
 
 from board.store import Store, now
 
-# (the number it brings the store to, what it is for, the statements; a DROP of something already gone, or an ADD of
-# something already there, is skipped: a migration cut off partway, whose number was not written, runs again cleanly)
+# (the number it brings the store to, what it is for, the statements; a DROP of something already gone, an ADD of
+# something already there, or an UPDATE of a column already dropped, is skipped: a migration cut off partway, whose
+# number was not written, runs again cleanly)
 MIGRATIONS = [
     (2, "a run can end as stopped", [
         "ALTER TABLE runs DROP CONSTRAINT run_ended_as",
@@ -101,8 +102,25 @@ MIGRATIONS = [
     (13, "a session's rule waits for George to accept it", [
         "ALTER TABLE rules ADD COLUMN accepted_at DATETIME",
     ]),
+    (14, "standing orders can be run; the queue is only George's mark, worked out live each pass", [
+        "ALTER TABLE pages DROP CONSTRAINT page_orders",
+        "ALTER TABLE pages ADD CONSTRAINT page_orders CHECK (orders IN ('off', 'run', 'copy', 'design'))",
+        "ALTER TABLE tasks DROP CONSTRAINT task_orders",
+        "ALTER TABLE tasks ADD CONSTRAINT task_orders CHECK (orders IS NULL OR orders IN ('off', 'run', 'copy', 'design'))",
+        "ALTER TABLE tasks DROP CONSTRAINT task_queued_by",
+        # what autopilot queued was standing orders' eligibility, worked out live now; and a fix starts as a fix whatever
+        # its mark: only George's own marks stay. Run again after queued_by is gone, it is skipped
+        "UPDATE tasks SET queued_at = NULL WHERE queued_by = 'autopilot' OR (origin = 'review' AND queued_by IS NOT NULL)",
+        "ALTER TABLE tasks DROP COLUMN queued_by",
+        "ALTER TABLE tasks DROP COLUMN kept_out",
+    ]),
 ]
 CURRENT = MIGRATIONS[-1][0]
+
+
+def _gone(e: Exception) -> bool:
+    """A statement failed because a column it names is not there (MySQL's unknown column, Dolt's not found)."""
+    return (e.args and e.args[0] == 1054) or "could not be found" in str(e) or "Unknown column" in str(e)
 
 
 def version(store: Store) -> int:
@@ -119,6 +137,7 @@ def migrate(store: Store) -> list[int]:
         for sql in statements:
             try: cur.execute(sql)
             except pymysql.err.MySQLError as e:
+                if sql.lstrip().upper().startswith("UPDATE") and _gone(e): continue    # the column it reads was dropped by an earlier run of this one
                 if not sql.lstrip().upper().startswith("ALTER TABLE"): raise
                 if " DROP " not in sql.upper() and not (" ADD " in sql.upper() and ("already exists" in str(e) or "in use" in str(e))): raise
         cur.close(); store.conn.commit()

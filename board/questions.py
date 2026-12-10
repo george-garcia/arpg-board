@@ -97,8 +97,9 @@ def ask(store: Store, task_id: str | None, title: str, body: str) -> str:
 
 
 def answer(store: Store, question_id: str, text: str) -> str:
-    """Store George's answer on the question and let its task be started again. Starts nothing: the next pass of the
-    queue puts it back at the queue's head (tasks.keep_queue)."""
+    """Store George's answer on the question and let its task be started again. Starts nothing itself: the task goes
+    to the queue's head when George's queue mark is on it or standing orders that are not off cover it (Board.queue);
+    otherwise it waits for him to start it."""
     q = store.one("SELECT * FROM questions WHERE id = %s", question_id)
     if not q: raise Refused("there is no question %s" % question_id)
     if q["state"] == "answered": raise Refused("%s is already answered" % question_id)
