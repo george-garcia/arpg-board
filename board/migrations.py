@@ -80,6 +80,9 @@ MIGRATIONS = [
         "created_at DATETIME NOT NULL, published_at DATETIME, on_main VARCHAR(40), CONSTRAINT balance_title CHECK (CHAR_LENGTH(TRIM(title)) > 0), "
         "CONSTRAINT balance_body CHECK (CHAR_LENGTH(TRIM(body)) > 0), CONSTRAINT balance_task FOREIGN KEY (task_id) REFERENCES tasks (id))",
     ]),
+    (11, "a fixing session's answers wait on its run until the runner accepts its ending", [
+        "ALTER TABLE runs ADD COLUMN answers MEDIUMTEXT",
+    ]),
 ]
 CURRENT = MIGRATIONS[-1][0]
 

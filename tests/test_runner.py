@@ -834,7 +834,7 @@ class TheSchema(RunnerCase):
         cur.execute("ALTER TABLE findings DROP COLUMN answer"); cur.execute("ALTER TABLE findings DROP COLUMN answer_note")
         cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_queued_by")
         for col in ("queued_at", "queued_by", "kept_out"): cur.execute("ALTER TABLE tasks DROP COLUMN " + col)
-        cur.execute("ALTER TABLE runs DROP COLUMN session")
+        cur.execute("ALTER TABLE runs DROP COLUMN session"); cur.execute("ALTER TABLE runs DROP COLUMN answers")
         cur.execute("DROP TABLE balance_entries"); cur.execute("DROP TABLE rules")      # the rules table as Phase 1 made it
         cur.execute("CREATE TABLE rules (id VARCHAR(12) NOT NULL PRIMARY KEY, text MEDIUMTEXT NOT NULL, decision_id VARCHAR(12) NOT NULL, applies_to VARCHAR(40) NOT NULL DEFAULT 'all', "
                     "active BOOLEAN NOT NULL DEFAULT TRUE, set_at DATETIME NOT NULL, retired_at DATETIME, CONSTRAINT rule_text CHECK (CHAR_LENGTH(TRIM(text)) > 0), "
@@ -844,7 +844,7 @@ class TheSchema(RunnerCase):
         cur.execute("DROP TABLE ledger_entries")                              # no ledger was records before schema 9
         cur.execute("DELETE FROM settings WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 1)
-        self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5, 6, 7, 8, 9, 10]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         t = self.task("Tidy a skill", repo="board"); self.assertEqual(self.row(t)["repo"], "board")
         from board import balance
         self.assertEqual(balance.add(self.store, "Bosses hit harder", "x", "bosses", t), "BL-" + t[2:])
@@ -867,10 +867,11 @@ class TheSchema(RunnerCase):
         for col in ("queued_at", "queued_by", "kept_out"): cur.execute("ALTER TABLE tasks DROP COLUMN " + col)
         cur.execute("DROP TABLE balance_entries"); cur.execute("DROP TABLE ledger_entries")
         cur.execute("ALTER TABLE runs DROP COLUMN session"); cur.execute("ALTER TABLE runs DROP CONSTRAINT run_ended_as")      # and before migration 8
+        cur.execute("ALTER TABLE runs DROP COLUMN answers")                                                                     # and 11
         cur.execute("ALTER TABLE runs ADD CONSTRAINT run_ended_as CHECK (ended_as IS NULL OR ended_as IN ('done', 'split', 'asking', 'badly', 'crashed', 'stopped'))")
         cur.execute("UPDATE settings SET value = '6' WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 6)
-        self.assertEqual(migrations.migrate(self.store), [7, 8, 9, 10]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), [7, 8, 9, 10, 11]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         col = self.store.one("SELECT column_default AS d, is_nullable AS n FROM information_schema.columns "
                              "WHERE table_schema = DATABASE() AND table_name = 'tasks' AND column_name = 'kept_out'")
         self.assertEqual(col["n"], "NO"); self.assertIn(str(col["d"]).lower(), ("0", "false"))
@@ -903,7 +904,7 @@ class TheCommands(RunnerCase):
         self.assertIn("kept  %s  (its task is not closed)" % os.path.join(self.workspaces, t), self.run_("tidy", "--dry-run")[1])
         self.assertEqual(self.run_("watch")[1].strip(), "Nothing has crashed.")
         code, _, err = self.run_("start", t, "--here"); self.assertEqual(code, 1); self.assertIn("can't start: it is in review", err)
-        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 10.")
+        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 11.")
 
     def test_start_refuses_autopilot_before_anything_goes_to_the_background(self):
         """spec: runner 1.6"""
@@ -978,6 +979,52 @@ open(%r, "w").write(said)
         with open(pid) as f: claude = int(f.read())
         try:
             talk.send_signal(signal.SIGKILL); talk.wait()                               # the command dies; Claude runs on
+            self.assertIsNone(locks.take(locks.CODE))                                   # and the checkout still cannot move
+        finally:
+            os.kill(claude, signal.SIGKILL)
+        end = time.monotonic() + 5
+        while (mine := locks.take(locks.CODE)) is None and time.monotonic() < end: time.sleep(0.05)
+        self.assertIsNotNone(mine); mine.release()                                      # free once Claude has exited
+
+    def test_as_holds_the_boards_code_shared_until_its_session_ends(self):
+        """spec: reviews 5.3 (t-qxe5)"""
+        board = os.path.join(self.tmp, "boardrepo"); os.makedirs(board); records.set_setting(self.store, "board_repo", board)
+        seen = os.path.join(self.tmp, "seen.txt"); fake = os.path.join(self.tmp, "claude")
+        with open(fake, "w") as f: f.write("""#!%s
+import fcntl, os
+fd = os.open(%r, os.O_RDWR)
+try: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); said = "free"
+except OSError: said = "held"
+open(%r, "w").write(said)
+""" % (sys.executable, os.path.join(locks.state_dir("locks"), locks.CODE + ".lock"), seen))
+        os.chmod(fake, 0o755); os.environ["BOARD_CLAUDE"] = fake
+        self.assertEqual(self.run_("as", "game-design")[0], 0)
+        with open(seen) as f: self.assertEqual(f.read(), "held")                    # the checkout cannot move while it runs
+        mine = locks.take(locks.CODE); self.assertIsNotNone(mine); mine.release()   # and it is free once the session ends
+        mine = locks.take(locks.CODE)                                               # while the checkout moves, no session opens
+        wait, locks.CODE_WAIT = locks.CODE_WAIT, 0.3
+        try:
+            os.remove(seen); code, _, err = self.run_("as", "game-design")
+            self.assertEqual(code, 1); self.assertIn("being brought up to main", err)
+            self.assertFalse(os.path.exists(seen))
+            code, _, err = self.run_("as", "no-such-role")                          # the lock comes before the roster is read
+            self.assertEqual(code, 1); self.assertIn("being brought up to main", err)
+        finally:
+            locks.CODE_WAIT = wait; mine.release()
+
+    def test_an_as_whose_command_is_killed_holds_the_boards_code_until_claude_exits(self):
+        """spec: reviews 5.3 (t-qxe5)"""
+        board = os.path.join(self.tmp, "boardrepo"); os.makedirs(board); records.set_setting(self.store, "board_repo", board)
+        pid = os.path.join(self.tmp, "claude.pid"); fake = os.path.join(self.tmp, "claude")
+        with open(fake, "w") as f: f.write("#!/bin/sh\necho $$ > %s\nexec sleep 60\n" % shlex.quote(pid))
+        os.chmod(fake, 0o755)
+        as_ = subprocess.Popen([os.path.join(HERE, "..", "bin", "board"), "as", "game-design"], env=dict(os.environ, BOARD_CLAUDE=fake),
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        end = time.monotonic() + 20
+        while not os.path.exists(pid) and time.monotonic() < end: time.sleep(0.05)
+        with open(pid) as f: claude = int(f.read())
+        try:
+            as_.send_signal(signal.SIGKILL); as_.wait()                                 # the command dies; Claude runs on
             self.assertIsNone(locks.take(locks.CODE))                                   # and the checkout still cannot move
         finally:
             os.kill(claude, signal.SIGKILL)
