@@ -35,8 +35,14 @@ References: <task ids, files, commands>
 """
 
 # How a proposal a question put to George stands now, as the page, board show and the next session's first message say it.
-STANDING = {"waiting": "waiting for George", "on landing": "accepted by George, in force when its task lands",
-            "in force": "in force", "dropped": "dropped", "retired": "retired"}
+STANDING_WAITING = "waiting for George"
+STANDING_ON_LANDING = "accepted by George, in force when its task lands"
+STANDING = {"waiting": STANDING_WAITING, "on landing": STANDING_ON_LANDING, "in force": "in force", "dropped": "dropped", "retired": "retired"}
+
+# The question rule about proposals, as board ask --rules prints it.
+PROPOSALS_RULE = """\
+A question may put proposals waiting for George to him with --proposal <rule>, and must put each its References line \
+names: his answer accepts, refuses or leaves each."""
 
 
 def broken_rules(title: str, body: str) -> list[str]:

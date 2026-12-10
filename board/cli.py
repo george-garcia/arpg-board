@@ -76,8 +76,7 @@ def c_ask(s, a):
     if a.rules:
         print(questions.__doc__.split("\n\n", 1)[1].strip() + "\n\nThe sections, in order: " + ", ".join(questions.SECTIONS)
               + ".\nPlain English; task ids, paths and code only on a last References line; about 150 to 400 words.\n"
-              + "A question may put proposals waiting for George to him with --proposal <rule>, and must put each its References line names: "
-              + "his answer accepts, refuses or leaves each.\n\n" + questions.TEMPLATE)
+              + questions.PROPOSALS_RULE + "\n\n" + questions.TEMPLATE)
         return
     if not a.title: raise Refused("the question's title is missing (--title)")
     q = questions.ask(s, a.task, a.title, _body(a) or "", a.proposal)

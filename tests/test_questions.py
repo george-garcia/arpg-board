@@ -132,7 +132,7 @@ class ProposalsPutToGeorge(RuleCase):
     def events(self): return self.store.one("SELECT COUNT(*) AS n FROM events")["n"]
 
     def test_a_question_puts_only_waiting_proposals_and_every_waiting_one_it_names(self):
-        """spec: questions 1.6; line: messages.py PUT_IT_TO_GEORGE"""
+        """spec: questions 1.6; line: messages.py PUT_IT_TO_GEORGE; line: questions.py PROPOSALS_RULE"""
         a = self.propose("Candles stay low."); b = self.propose("Lanterns sway."); c = self.propose("Braziers smoke.")
         lt18 = self.rule()                                               # in force: a References line may name it freely
         rules.accept(self.store, c)
@@ -153,6 +153,7 @@ class ProposalsPutToGeorge(RuleCase):
             code, out, err = self.board("rule", "accept", a)
         self.assertEqual(code, 1); self.assertIn(messages.PUT_IT_TO_GEORGE, err)
         self.assertIn("--proposal <rule>", messages.FOOTER)                                         # and its first message says how
+        code, out, err = self.board("ask", "--rules"); self.assertIn(questions.PROPOSALS_RULE, out)  # as do the question rules
 
     def test_the_answer_accepts_refuses_or_leaves_each_waiting_proposal_or_writes_nothing(self):
         """spec: questions 2.5; spec: rules 2.3"""
@@ -195,7 +196,7 @@ class ProposalsPutToGeorge(RuleCase):
                          (("proposed", False), ("proposed", False), "open"))
 
     def test_a_question_shows_the_words_of_each_proposal_and_how_it_stands(self):
-        """spec: questions 2.6; line: messages.py PUT_TO_GEORGE"""
+        """spec: questions 2.6; line: messages.py PUT_TO_GEORGE; line: questions.py STANDING_WAITING; line: questions.py STANDING_ON_LANDING"""
         old = self.rule()
         a = self.propose("Candles stay low."); b = self.propose("Wall torches light their foot at twice the player's light.", replaces=old)
         q = questions.ask(self.store, self.t, TITLE, naming(a, b), [a, b])
