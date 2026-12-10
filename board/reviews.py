@@ -55,12 +55,13 @@ Task {id}: {title}
 
 {checks}
 {records}{earlier}
-{rules}
+{rules}{game}
 ## What to report
 
 Every defect you find in this change is a finding: something wrong, missing or risky in what was changed, judged
-against what was asked. Do not report what the change did not touch, and do not report style you would merely have
-written differently. Grade each finding:
+against what was asked and against {prose}. The prose rules outrank the wording of what was asked: a change that
+breaks them is a finding even when its task asked for it. Do not report what the change did not touch, and do not
+report style you would merely have written differently. Grade each finding:
 
 {scale}
 
@@ -119,11 +120,25 @@ RECORDS = """
 ## What its sessions wrote on the board
 
 The sessions of this work also wrote these to the board's store. They are in no pull request, so this review is where
-they are judged: as you judge the files, against what was asked, the rules below, and where each kind of statement
-belongs (sections 1 and 2 of {prose}). A finding on one names its id in place of the file, with line 0.
+they are judged: as you judge the files, against what was asked, the rules below, and {prose}. The prose rules
+outrank a task's wording here too: a task whose words ask for what they forbid is a finding on that task, for it
+would lead its session to break them. A finding on one names its id in place of the file, with line 0.
 
 {list}
 """
+
+PROSE_BOARD = "where each kind of statement belongs, as sections 1 and 2 of {page} say"
+PROSE_GAME = (PROSE_BOARD + " for the board's code, its skills and the board's records, and as sections 1 and 2 of the "
+              "game's {game}, given below, say for the game's repo and the tasks to be worked in it")
+GAME_PROSE = """
+## Where each kind of statement belongs in the game's repo
+
+Sections 1 and 2 of the game's {page}, as {where} has them:
+
+{text}
+"""
+GAME_PROSE_HERE = "this branch"
+GAME_PROSE_MAIN = "the game's main"
 
 RECORD_TASK = """\
 ### Task {id}, {how}: {title}
@@ -225,14 +240,32 @@ def checks(store: Store, task_ids: list[str]) -> list[dict]:
     return [dict(json.loads(r["details"]), task=r["task_id"], at=r["at"]) for r in rows]
 
 
-def written(store: Store, task_ids: list[str]) -> str:
+GAME_PAGE = ("Docs", "Prose.md")      # the game's prose page, in a checkout of the game
+BOARD_PAGE = os.path.join(ROOT, "docs", "reference", "specs", "prose.md")
+
+
+def prose_sections(folder: str) -> str | None:
+    """Sections 1 and 2 of the game's prose page in a checkout of the game, as the game's own prose hook gives them to
+    its sessions; None when the checkout has no such page."""
+    try:
+        with open(os.path.join(folder, *GAME_PAGE)) as f: lines = f.read().splitlines()
+    except OSError: return None
+    kept, on = [], False
+    for line in lines:
+        if line.startswith("## 1."): on = True
+        elif line.startswith("## 3."): on = False
+        if on: kept.append(line)
+    return "\n".join(kept).strip() or None
+
+
+def written(store: Store, task_ids: list[str]) -> tuple[list[str], bool]:
     """What the sessions of these tasks wrote to the store, for the reviewer to judge: the tasks they filed, made or
     reworded, as they read now, the questions they asked, the rules they proposed, and their balance log entries as they
-    read now. The tasks they split off are
-    shown on their own (SPLIT). Empty when they wrote none of these."""
+    read now. The tasks they split off are shown on their own (SPLIT). Also whether any task among them works in the
+    game's repo, whose prose page it is judged by."""
     marks = ", ".join(["%s"] * len(task_ids))
     runs = ["run:" + r["id"] for r in store.all("SELECT id FROM runs WHERE task_id IN (%s)" % marks, *task_ids)]
-    items, seen = [], set()
+    items, seen, game = [], set(), False
     if runs:
         events = store.all("SELECT kind, task_id, details FROM events WHERE actor IN (%s) AND kind IN ('task.file', 'task.new', "
                            "'task.rewrite', 'question.ask') ORDER BY id" % ", ".join(["%s"] * len(runs)), *runs)
@@ -242,9 +275,10 @@ def written(store: Store, task_ids: list[str]) -> str:
                 q = store.one("SELECT id, title, body FROM questions WHERE id = %s", d.get("question"))
                 if q: items.append(RECORD_QUESTION.format(id=q["id"], title=q["title"], body=q["body"].strip()))
                 continue
-            t = store.one("SELECT id, title, body FROM tasks WHERE id = %s", d.get("task") or e["task_id"])
+            t = store.one("SELECT id, title, body, repo FROM tasks WHERE id = %s", d.get("task") or e["task_id"])
             if t and t["id"] not in seen:
-                seen.add(t["id"]); items.append(RECORD_TASK.format(id=t["id"], how=RECORD_HOW[e["kind"]], title=t["title"], body=t["body"].strip()))
+                seen.add(t["id"]); game = game or t["repo"] == "game"
+                items.append(RECORD_TASK.format(id=t["id"], how=RECORD_HOW[e["kind"]], title=t["title"], body=t["body"].strip()))
     from board import rules as rulebook
     for r in rulebook.proposals(store, task_ids):
         enforced = r["enforced_kind"] if r["enforced_kind"] in (None, "judged") else "%s %s" % (r["enforced_kind"], r["enforced_name"])
@@ -252,10 +286,14 @@ def written(store: Store, task_ids: list[str]) -> str:
     from board import balance
     for e in store.all("SELECT * FROM balance_entries WHERE task_id IN (%s) ORDER BY created_at, code" % marks, *task_ids):
         items.append(RECORD_ENTRY.format(code=e["code"], id=e["id"], file=balance.name(e), text=balance.text(e).strip()))
-    return RECORDS.format(prose=os.path.join(ROOT, "docs", "reference", "specs", "prose.md"), list="\n\n".join(items)) if items else ""
+    return items, game
 
 
-def prompt(store: Store, task: dict, first: bool) -> str:
+def prompt(store: Store, task: dict, first: bool, folder: str | None = None) -> str:
+    """The review prompt for a task's pull request, read in folder (its review folder unless given). The change and
+    the records its sessions wrote are judged by the board's prose spec, and by the game's prose page when the work, or
+    a task its sessions wrote, is in the game's repo: read from the branch under review for game work, and from the
+    board's copy of the game at main for board work."""
     fixes = store.all("SELECT id, title, outcome FROM tasks WHERE parent_id = %s AND origin = 'review' ORDER BY created_at", task["id"])
     recorded = checks(store, [task["id"]] + [f["id"] for f in fixes])
     lines = [CHECK.format(result="passed" if c["exit"] == 0 else CHECK_FAILED.format(exit=c["exit"]), command=c["command"], commit=c["commit"][:8])
@@ -278,10 +316,19 @@ def prompt(store: Store, task: dict, first: bool) -> str:
     role = roster.runs_as(task["owner"]) or task["owner"]
     own = rulebook.in_force(store, role=role, extra=[task["id"]] + [f["id"] for f in fixes])
     rules = KEEP.format(rules=context.rule_list(own)) if own else ""
+    items, game_records = written(store, [task["id"]] + [f["id"] for f in fixes])
+    page, where = None, GAME_PROSE_HERE
+    if task["repo"] == "game":
+        page = prose_sections(folder or workspace.review_folder(store, tasks.Board(store), task))
+    elif game_records:
+        page, where = prose_sections(workspace.game_main(store)), GAME_PROSE_MAIN
+    game_page = os.path.join(*GAME_PAGE)
+    prose = PROSE_GAME.format(page=BOARD_PAGE, game=game_page) if page else PROSE_BOARD.format(page=BOARD_PAGE)
     return ASK.format(qa=os.path.join(ROOT, "skills", "qa", "references", "review-method.md"), id=task["id"], title=task["title"],
                       body=task["body"].strip(), outcome=(task["outcome"] or NO_OUTCOME).strip(),
-                      checks="\n".join(lines) or NO_CHECKS, records=written(store, [task["id"]] + [f["id"] for f in fixes]), split=split, held=held,
-                      earlier=earlier, rules=rules, scale=SCALE, again=again)
+                      checks="\n".join(lines) or NO_CHECKS, records=RECORDS.format(prose=prose, list="\n\n".join(items)) if items else "",
+                      split=split, held=held, earlier=earlier, rules=rules, prose=prose, scale=SCALE, again=again,
+                      game=GAME_PROSE.format(page=game_page, where=where, text=page) if page else "")
 
 
 def parse(text: str, known: set[str]) -> dict:
@@ -345,7 +392,7 @@ def review(store: Store, task_id: str) -> dict:
     try:
         folder = workspace.review_folder(store, board, task)
         n = rounds(store, task["id"]) + 1; first = n == 1
-        text = prompt(store, task, first); known = {f["id"] for f in still_open(store, task["id"])}
+        text = prompt(store, task, first, folder); known = {f["id"] for f in still_open(store, task["id"])}
         lock.say(task=task["id"], what="review", run=run_id, role=reviewer, since=int(time.time()))
         with store.change("review.start", task["id"], run=run_id, reviewer=reviewer, round=n) as (cur, _):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, workspace) VALUES (%s, %s, 'review', %s, %s, %s, %s)",

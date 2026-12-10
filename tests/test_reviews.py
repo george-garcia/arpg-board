@@ -373,6 +373,56 @@ class Answers(ReviewCase):
         alone = self.pushed("Add the stagger assertion"); self.answers(CLEAN); reviews.review(self.store, alone)
         self.assertNotIn("## What its sessions wrote on the board", self.asked()[0]["prompt"])
 
+    PROSE = ("# Prose\n\nThe head.\n\n## 1. One home for each kind of statement\n\n| 1.8 | A piece of work | The task on the board |\n\n"
+             "## 2. Rules\n\n- **2.7 Hand-written pages carry no ids from retired tools,** no decision numbers and no task ids.\n\n"
+             "## 3. Not for the reviewer\n\nThe tail.\n")
+    SECTIONS = PROSE[PROSE.index("## 1."):PROSE.index("## 3.")].strip()
+    MARKED = "Done when each line of Docs/Rendering/Lighting.md is marked replaced, naming D-798."
+
+    def game_prose(self, repo):
+        with open(os.path.join(repo, "Docs", "Prose.md"), "w") as f: f.write(self.PROSE)
+        sh(repo, "git add -A && git commit -qm prose && git push -q origin main")
+
+    def filing(self, title, repo_flag=""):
+        return [{"sh": COMMIT}, {"sh": "board file --title 'Mark the lighting lines' --owner qa --body %s%s" % (shlex.quote(self.MARKED), repo_flag)},
+                {"sh": CHECK}, {"sh": DONE}]
+
+    def test_a_review_of_game_work_judges_it_and_its_filed_tasks_by_the_games_prose_page_which_outranks_the_task(self):
+        """spec: reviews 2.19; spec: reviews 2.20; line: reviews.py ASK, RECORDS, PROSE_BOARD, PROSE_GAME, GAME_PROSE, GAME_PROSE_HERE"""
+        self.game_prose(self.game)
+        t = self.task("Rewrite the lighting page")
+        self.run_task(t, self.filing("Mark the lighting lines"))
+        filed = self.store.one("SELECT id FROM tasks WHERE title = 'Mark the lighting lines'")["id"]
+        self.answers(CLEAN); reviews.review(self.store, t); said = self.asked()[0]["prompt"]
+        page = reviews.GAME_PROSE.format(page="Docs/Prose.md", where=reviews.GAME_PROSE_HERE, text=self.SECTIONS)
+        self.assertIn(page, said); self.assertNotIn("The tail.", said); self.assertNotIn("The head.", said)
+        prose = reviews.PROSE_GAME.format(page=reviews.BOARD_PAGE, game="Docs/Prose.md")
+        self.assertIn("judged\nagainst what was asked and against %s." % prose, said)
+        self.assertIn("The prose rules outrank the wording of what was asked: a change that\nbreaks them is a finding even when its task asked for it.", said)
+        records = reviews.RECORDS.format(prose=prose, list=reviews.RECORD_TASK.format(id=filed, how="filed", title="Mark the lighting lines", body=self.MARKED))
+        self.assertIn(records, said)                     # the filed task that asks for a decision number, beside the page's rule 2.7
+        self.assertIn("a task whose words ask for what they forbid is a finding on that task", said)
+        self.assertIn("no decision numbers", said)
+
+    def test_a_review_of_board_work_is_given_the_games_prose_page_only_for_a_game_task_its_sessions_wrote(self):
+        """spec: reviews 2.19; spec: reviews 2.20; line: reviews.py PROSE_BOARD, GAME_PROSE_MAIN"""
+        records.set_setting(self.store, "board_repo", self.game); self.game_prose(self.game)     # the board's checkout has the page: it is not the board's
+        alone = self.pushed("Change the hooks", repo="board", file="a.txt")
+        self.answers(CLEAN); reviews.review(self.store, alone); said = self.asked()[0]["prompt"]
+        self.assertNotIn("## Where each kind of statement belongs in the game's repo", said); self.assertNotIn("Docs/Prose.md", said)
+        self.assertIn("judged\nagainst what was asked and against %s." % reviews.PROSE_BOARD.format(page=reviews.BOARD_PAGE), said)
+        self.assertIn("The prose rules outrank the wording of what was asked", said)
+        board_task = self.task("File board work", repo="board")
+        self.run_task(board_task, self.filing("Mark the lighting lines"))                         # filed in the board's repo, as its task is
+        self.answers(CLEAN); reviews.review(self.store, board_task); said = self.asked()[0]["prompt"]
+        self.assertIn(reviews.RECORDS.format(prose=reviews.PROSE_BOARD.format(page=reviews.BOARD_PAGE), list="")[:-2], said)
+        self.assertNotIn("Docs/Prose.md", said)
+        game_task = self.task("File game work", repo="board")
+        self.run_task(game_task, self.filing("Mark the lighting lines", " --repo game"))
+        self.answers(CLEAN); reviews.review(self.store, game_task); said = self.asked()[0]["prompt"]
+        self.assertIn(reviews.GAME_PROSE.format(page="Docs/Prose.md", where=reviews.GAME_PROSE_MAIN, text=self.SECTIONS), said)
+        self.assertIn(reviews.PROSE_GAME.format(page=reviews.BOARD_PAGE, game="Docs/Prose.md"), said)
+
     def test_a_fixing_session_answers_each_finding_by_its_id_before_it_is_done(self):
         """spec: reviews 2.12; line: messages.py ANSWER_FINDINGS, NO_SPLIT_CHILDREN"""
         t = self.pushed()
