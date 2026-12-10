@@ -423,8 +423,10 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
     def drop(why):
         try: workspace.git(repo, "push", "--quiet", "origin", "--delete", b["branch"])
         except workspace.GitFailed: pass
-        st.pop("batch"); return ["batch %s is dropped and will be built again: %s" % (b["branch"], why)]
+        st.pop("batch"); _save(repo, st)            # at once: a batch marked as pushing no longer holds George's edits
+        return ["batch %s is dropped and will be built again: %s" % (b["branch"], why)]
     if _head(repo, workspace.MAIN) == b["sha"]:                          # it has landed (its push was not seen through): the pass closes its tasks
+        # Marked as pushing before main moved, so no proposal it carries has changed since its pages were checked: they are main's words
         if repo_name == "game":
             held = locks.hold(rulebook.LOCK, rulebook.LOCK_WAIT, what="bringing a landed batch's rules into force")
             if not held: return []                                         # George is changing a rule: look again next pass
@@ -450,6 +452,8 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
             if repo_name == "game":                # its rules pages as the store has them now: a rule changed since it was built is not pushed
                 tree = workspace.git(repo, "rev-parse", b["sha"] + "^{tree}").strip()
                 if export.tree_with(repo, tree, export.pages(store, carried)) != tree: return drop("the rules it carries changed since it was built")
+                b["pushing"] = True; _save(repo, st)   # kept on disk before main moves: should the pass stop before its rules are in force,
+                                                       # George's edits of them still wait (rules.py _pushing) until the next pass brings them in
             try: workspace.git(repo, "push", "--quiet", "origin", "%s:refs/heads/main" % b["sha"])
             except workspace.GitFailed as e: return drop("GitHub would not move main to it (%s)" % str(e)[:120])
             with store.change("batch.landed", members=b["members"], pull_request=b["pr"], commit=b["sha"][:12]) as (cur, d):

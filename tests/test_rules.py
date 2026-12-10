@@ -172,8 +172,44 @@ class WhenATaskLands(RuleCase):
                           {"sh": "git add -A && git commit -qm lamps && board check -- true"}, {"sh": DONE}])
         q = rules.proposals(self.store, [u])[0]["id"]                                                       # its test is on its branch only
         self.assertEqual(rules.accept(self.store, q), {"in force": [], "on landing": [q]}); self.assertEqual(self.row(q)["status"], "proposed")
-        self.prs(u, state="MERGED"); landing.land(self.store)
+        self.by_hand(u); landing.land(self.store)
         self.assertEqual(self.row(q)["status"], "in force"); self.assertEqual(self.row(p["id"])["status"], "in force")
+
+    def by_hand(self, t):
+        """George merges the task's pull request himself: main moves to its branch, outside any batch."""
+        sh(self.origin, "git update-ref refs/heads/main refs/heads/%s" % self.store.one("SELECT branch FROM tasks WHERE id = %s", t)["branch"])
+        self.prs(t, state="MERGED")
+
+    def test_a_pull_request_merged_by_hand_brings_in_only_the_rules_main_holds_and_the_rest_go_back_to_george(self):
+        """spec: rules 3.1; line: rules.py BUSY"""
+        from board import page
+        u = self.task("Light the crypt", owner="lighting")
+        self.run_task(u, [{"sh": "printf '// rule: LT31\\npublic void LampsCastNoShadow() { }\\n' > Assets/Tests/Lighting/LampTests.cs"},
+                          {"sh": "board rule propose --area lighting --code LT31 --text 'Lamps cast no shadow.' --why w --enforced test:LampsCastNoShadow"},
+                          {"sh": "board rule propose --area lighting --code LT32 --text 'Lanterns sway.' --why w --enforced judged"},
+                          {"sh": "git add -A && git commit -qm lamps && board check -- true"}, {"sh": DONE}])
+        lt31, lt32 = [r["id"] for r in sorted(rules.proposals(self.store, [u]), key=lambda r: r["code"])]
+        self.assertEqual(rules.accept(self.store, lt31), {"in force": [], "on landing": [lt31]})              # its test is on its branch only
+        work = self.store.one("SELECT branch FROM tasks WHERE id = %s", u)["branch"]
+        sh(self.origin, "git update-ref refs/heads/%s $(git commit-tree 'main^{tree}' -p %s -m unlamp)" % (work, work))   # the test is gone before the merge
+        self.by_hand(u); landing.land(self.store)
+        self.assertEqual(tasks.get(self.store, u)["status"], "closed")
+        row = self.row(lt31); self.assertEqual((row["status"], row["accepted_at"]), ("proposed", None))        # not in force: George's again
+        shown = {r["id"]: r for r in page.rules_view(self.store)["proposals"]}
+        self.assertIn("no test file in the game's main defines the test LampsCastNoShadow", shown[lt31]["returned"])
+        self.assertIsNone(shown[lt32]["returned"])
+        with self.assertRaises(Refused): rules.accept(self.store, lt31)                                      # nor can it be, while main lacks it
+        from board import locks
+        v = self.task("Light the vault", owner="lighting")
+        self.run_task(v, [{"sh": "printf '// rule: LT33\\npublic void VaultsStayDark() { }\\n' > Assets/Tests/Lighting/VaultTests.cs"},
+                          {"sh": "board rule propose --area lighting --code LT33 --text 'Vaults stay dark.' --why w --enforced test:VaultsStayDark"},
+                          {"sh": "git add -A && git commit -qm vault && board check -- true"}, {"sh": DONE}])
+        lt33 = rules.proposals(self.store, [v])[0]["id"]; rules.accept(self.store, lt33)
+        self.by_hand(v); held = locks.take(rules.LOCK, what="refusing a rule"); was = rules.LOCK_WAIT
+        try: rules.LOCK_WAIT = 0.1; landing.land(self.store)                                                 # it can't be checked: not brought in unseen
+        finally: rules.LOCK_WAIT = was; held.release()
+        self.assertEqual((self.row(lt33)["status"], self.row(lt33)["accepted_at"]), ("proposed", None))
+        self.assertEqual({r["id"]: r for r in page.rules_view(self.store)["proposals"]}[lt33]["returned"], rules.BUSY)
 
     def test_a_review_fixs_proposal_goes_with_the_branch_only_if_its_work_went_in(self):
         """spec: rules 3.1; spec: rules 4.1"""
@@ -395,6 +431,32 @@ class InTheGame(RuleCase):
             with self.assertRaises(Refused) as e: rules.accept(self.store, task_id=self.task("Light the vault", owner="lighting"))
             self.assertIn("the board is bringing rules into force", str(e.exception))
         finally: rules.LOCK_WAIT = was; held.release()
+
+
+    def test_a_batch_that_stops_after_moving_main_keeps_its_rules_as_main_has_them(self):
+        """spec: rules 4.4"""
+        from board import workspace
+        t, lt30 = self.lamp_task("Light the culverts", "LT30", "CandlesStayUnder", "CandleTests.cs")
+        self.assertTrue(any("started with %s and the rules pages" % t in x for x in landing.land(self.store)))
+        class Stopped(BaseException): pass
+        git = workspace.git
+        def stops(repo, *args, **kw):              # GitHub takes the push, and the pass stops before anything after it
+            out = git(repo, *args, **kw)
+            if args[:3] == ("push", "--quiet", "origin") and args[3].endswith(":refs/heads/main"): raise Stopped()
+            return out
+        self.green(); workspace.git = stops
+        try:
+            with self.assertRaises(Stopped): landing.land(self.store)
+        finally: workspace.git = git
+        self.assertIn("**LT30.** Words of LT30.", sh(self.origin, "git show main:Docs/Rules/lighting.md"))     # main has moved
+        self.assertEqual(self.row(lt30)["status"], "proposed")                                             # and its rule is not in force yet
+        for edit in (lambda: rules.refuse(self.store, lt30), lambda: rules.accept(self.store, lt30, text="Candles stay under the player's light.")):
+            with self.assertRaises(Refused) as e: edit()                                                   # George's edit waits for the batch
+            self.assertIn("on the rules pages of a batch moving the game's main", str(e.exception))
+        landing.land(self.store)                                                                           # the next pass finds it landed
+        self.assertEqual((self.row(lt30)["status"], self.row(lt30)["text"]), ("in force", "Words of LT30."))   # as main has it
+        with self.assertRaises(Refused) as e: rules.refuse(self.store, lt30)
+        self.assertIn("is in force, not proposed", str(e.exception))                                       # no longer held by the batch
 
 
 class SessionsAndReviews(RuleCase):

@@ -177,6 +177,20 @@ def _close(store: Store, t: dict, repo: str, merged: str | None = None) -> str |
     closes as not done, and a finding a review resolved by reading a commit that is not in it is open again."""
     workspace.git(repo, "fetch", "--quiet", "origin")          # what merged, and what was pushed since, can be read here
     merged = workspace.merge_head(repo, t["pull_request"], merged)     # and the merged head, kept on the pull request's ref when the branch is gone
+    held = locks.hold(rulebook.LOCK, rulebook.LOCK_WAIT, what="checking a merged task's accepted rules against the game's main")
+    try: return _closing(store, t, repo, merged, held)
+    finally:
+        if held: held.release()
+
+
+def _closing(store: Store, t: dict, repo: str, merged: str | None, held) -> str | None:
+    """_close, holding the rules' lock (held; None when it could not be had). A batch of the board's brought the
+    proposals it carried into force as main moved to it, its pages checked and its CI run on them; what is accepted and
+    still proposed now reached main some other way, by a merge George made by hand, so each is checked against the
+    game's main first, as one George accepts is (rules spec 6.2). One that fails goes back to him, with why."""
+    ids = [t["id"]] + [r["id"] for r in store.all("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'review'", t["id"])]
+    checked = rulebook.checking(store, ids) if held else {}      # the lock not had: none is checked, so each goes back to George
+    returned: dict[str, str] = {}
     with store.change("task.landed", t["id"], pull_request=t["pull_request"]) as (cur, d):
         cur.execute("SELECT details FROM events WHERE kind = 'review.done' AND task_id = %s", (t["id"],))
         again = [i for e in cur.fetchall() for x in [json.loads(e["details"] or "{}")] if x.get("resolved")
@@ -209,7 +223,8 @@ def _close(store: Store, t: dict, repo: str, merged: str | None = None) -> str |
         from board import balance
         took = balance.fixes_in(cur, repo, t, merged)     # the fixes the merge took: their entries and rules are main's now
         balance.landed(cur, t["id"], took)
-        d["rules"] = rulebook.landed(store, cur, [t["id"]] + took)
+        d["rules"] = rulebook.landed(store, cur, [t["id"]] + took, checked, returned)
+        if returned: d["returned"] = returned      # George's again: why each may not come into force, on the Rules page
         cur.execute("SELECT id FROM tasks WHERE parent_id = %%s AND origin = 'review' AND outcome LIKE %%s%s" % (
                     " AND id NOT IN (%s)" % ", ".join(["%s"] * len(took)) if took else ""), (t["id"], NOT_DONE + "%", *took))
         rulebook.dropped(store, cur, [r["id"] for r in cur.fetchall()])    # a fix whose work was left out: its rules never land

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from board import roster, tasks
+from board import records, roster, tasks
 from board.store import Refused, Store, now
 
 ENFORCED = ("test", "zone", "judged")
@@ -171,6 +171,23 @@ def _ready(store: Store, r: dict) -> None:
     if _replaced(store, r["code"], r["replaces"]): _unnamed(store, _replaced(store, r["code"], r["replaces"]))
 
 
+BUSY = "the board was busy with the rules as its task closed, so it was never checked against the game's main"
+
+
+def _pushing(store: Store, rows: list[dict]) -> None:
+    """Refused while a batch that carries one of these proposals is moving the game's main: from just before its push
+    until its rules are in force, which a pass after a stop mid-way finishes. Then what main carries of a proposal and
+    what the store holds never part, whenever the process stops (4.4)."""
+    from board import batch
+    b = batch.state(records.path_setting(store, "game_repo")).get("batch") or {}
+    if not b.get("pushing"): return
+    carried = set(b.get("carried", b.get("members") or []))
+    for r in rows:
+        if r["task_id"] in carried:
+            raise Refused("%s is on the rules pages of a batch moving the game's main (pull request %s): its words can't change until "
+                          "that batch has landed or been dropped; try again after the next landing pass" % (r["id"], b.get("pr")))
+
+
 def _closed(store: Store, r: dict) -> bool:
     return not r["task_id"] or store.one("SELECT status FROM tasks WHERE id = %s", r["task_id"])["status"] == "closed"
 
@@ -188,6 +205,7 @@ def accept(store: Store, rule_id: str | None = None, task_id: str | None = None,
     try:
         rows = [get(store, rule_id)] if rule_id else proposals(store, [tasks.get(store, task_id)["id"]], accepted=False)
         if not rows: raise Refused("there is no proposal to accept")
+        _pushing(store, rows)
         closed = {r["id"]: _closed(store, r) for r in rows}
         for r in rows:
             if r["status"] != "proposed": raise Refused("%s is %s, not proposed" % (r["id"], r["status"]))
@@ -217,6 +235,7 @@ def refuse(store: Store, rule_id: str) -> str | None:
     try:
         r = get(store, rule_id)
         if r["status"] != "proposed": raise Refused("%s is %s, not proposed" % (r["id"], r["status"]))
+        _pushing(store, [r])
         with store.change("rule.refuse", r["task_id"], rule=r["id"]) as (cur, _):
             cur.execute("UPDATE rules SET status = 'dropped', retired_at = %s WHERE id = %s", (now(), r["id"]))
     finally: held.release()
@@ -238,12 +257,14 @@ def closed_alone(store: Store, task_id: str) -> list[str]:
     try:
         rows = proposals(store, [task_id], accepted=True)
         if not rows: return []
-        ok, back = [], []
+        ok, back, why = [], [], {}
         for r in rows:
             try: _ready(store, r)
-            except Refused: back.append(r)
-            else: (ok if held else back).append(r)       # the lock not had: none comes into force unseen; each waits for George
-        with store.change("rule.closed_alone", task_id, waiting=[r["id"] for r in back]) as (cur, d):
+            except Refused as e: back.append(r); why[r["id"]] = str(e)
+            else:
+                if held: ok.append(r)
+                else: back.append(r); why[r["id"]] = BUSY       # the lock not had: none comes into force unseen; each waits for George
+        with store.change("rule.closed_alone", task_id, waiting=[r["id"] for r in back], returned=why) as (cur, d):
             marks = ", ".join(["%s"] * len(rows))
             cur.execute("SELECT * FROM rules WHERE status = 'proposed' AND accepted_at IS NOT NULL AND id IN (%s)" % marks, [r["id"] for r in rows])
             still = {r["id"]: r for r in cur.fetchall()}  # as they stand now: one refused since is dropped, one reworded has his new words
@@ -254,13 +275,36 @@ def closed_alone(store: Store, task_id: str) -> list[str]:
         if held: held.release()
 
 
-def landed(store: Store, cur, task_ids: list[str]) -> list[str]:
+def landed(store: Store, cur, task_ids: list[str], checked: dict[str, str | None] | None = None,
+           returned: dict[str, str] | None = None) -> list[str]:
     """Inside a change: the work of these tasks has reached the game's main, so the proposals of theirs that George has
-    accepted come into force. The rest stay proposals, waiting for him."""
+    accepted come into force. The rest stay proposals, waiting for him. checked, for work that reached main by no
+    batch of the board's (a pull request George merged by hand): what checking each accepted proposal against the
+    game's main found (checking), None for one that may come into force. Only those come into force; any other is
+    George's again, and why is put in returned. Returns the ids brought into force."""
     if not task_ids: return []
     marks = ", ".join(["%s"] * len(task_ids))
     cur.execute("SELECT * FROM rules WHERE status = 'proposed' AND accepted_at IS NOT NULL AND task_id IN (%s) ORDER BY set_at, id" % marks, task_ids)
-    return [r["id"] for r in cur.fetchall() if _into_force(store, cur, r)]
+    out = []
+    for r in cur.fetchall():
+        if checked is not None and checked.get(r["id"], BUSY) is not None:       # one not checked is not brought in unseen
+            cur.execute("UPDATE rules SET accepted_at = NULL WHERE id = %s AND status = 'proposed'", (r["id"],))
+            if returned is not None: returned[r["id"]] = checked.get(r["id"], BUSY)
+        elif _into_force(store, cur, r): out.append(r["id"])
+    return out
+
+
+
+
+def checking(store: Store, task_ids: list[str]) -> dict[str, str | None]:
+    """Hold the rules' lock first. Each accepted proposal of these tasks, checked against the game's main as it stands
+    after their work merged by hand, as a proposal George accepts is (6.2): None for one that may come into force, or
+    why it may not (its test is not on main, or doesn't name it, or a test there names the rule it retires)."""
+    out: dict[str, str | None] = {}
+    for r in proposals(store, task_ids, accepted=True):
+        try: _ready(store, r); out[r["id"]] = None
+        except Refused as e: out[r["id"]] = str(e)
+    return out
 
 
 def dropped(store: Store, cur, task_ids: list[str]) -> None:

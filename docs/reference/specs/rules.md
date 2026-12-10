@@ -38,7 +38,9 @@ The words "must", "must not" and "may" are normative in this page.
 
 - 3.1 When a task's pull request lands, the proposals George has accepted of it and of the review fixes whose work
   the merge took come into force. The rest stay proposals, waiting for him; those of a fix whose work the merge left
-  out, or that closed as not done, are dropped.
+  out, or that closed as not done, are dropped. Where the pull request reached main by no batch of the board's (George
+  merged it by hand), each accepted proposal is first checked against the game's main, as one he accepts is (6.2): one
+  that fails goes back to him, and the Rules page says why.
 - 3.2 When it is closed without merging, its proposals are dropped.
 - 3.3 A task that ends with nothing to merge leaves its proposals for George. Those he accepted while it was open
   that waited for it to land come into force as it closes, as an accepted proposal of a closed task does (6.2), as
@@ -60,7 +62,8 @@ The words "must", "must not" and "may" are normative in this page.
   take the marker out.
 - 4.4 A batch moves the game's main only while its rules pages are those the rule records give now; otherwise it is
   dropped and built again. The accepted proposals it carries come into force as main moves to it, before anything
-  else is read back from GitHub. George's accept or refuse waits from the check of its pages until they are in force.
+  else is read back from GitHub. George's accept or refuse waits from the check of its pages until they are in force;
+  that of a proposal the batch carries waits, should the pass stop after main moved, until the next pass brings them in.
 
 ## 5. Sessions and reviews
 

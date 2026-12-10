@@ -251,8 +251,19 @@ def rules_view(store: Store, area: str | None = None) -> dict:
         d = store.one("SELECT title, words, decided_on FROM decisions WHERE id = %s", r["decision_id"]) if r["decision_id"] else None
         r["decision"] = d and {"id": r["decision_id"], "title": d["title"], "words": d["words"], "on": str(d["decided_on"])}
         r["accepted"] = r["accepted_at"] is not None
+        r["returned"] = None if r["accepted"] else _returned(store, r["id"])
     return {"areas": [{"area": a, "rules": count.get(a, 0)} for a in rulebook.areas()], "area": area, "rules": shown,
             "proposals": [r for r in waiting if not area or r["area"] == area]}
+
+
+def _returned(store: Store, rule_id: str) -> str | None:
+    """Why a proposal George accepted came back to him, the last time it did: it could not come into force as its task
+    merged by hand or closed. None when it never came back."""
+    for e in store.all("SELECT details FROM events WHERE kind IN ('task.landed', 'rule.closed_alone') AND details LIKE %s ORDER BY id DESC",
+                       '%"' + rule_id + '"%'):
+        why = (json.loads(e["details"] or "{}").get("returned") or {}).get(rule_id)
+        if why: return why
+    return None
 
 
 def rule_history(store: Store, rule_id: str) -> dict:
