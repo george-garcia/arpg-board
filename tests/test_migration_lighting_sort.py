@@ -102,7 +102,7 @@ class TheSortIsReconciled(StoreCase):
             R.RECORDS[:] = [x[:5] + ([r for r in x[5] if r != "C162"],) if x[0] == "RD19b" else x for x in R.RECORDS]
             bad = D.place()[2]
             self.assertIn("B306 (part, measured) is in no record and no proposal", bad)
-            self.assertIn("A217 (differs, judged) is in no record and no proposal", bad)
+            self.assertIn("A217 is judged but no record of it is marked judged", bad)       # its proposal is no record
             self.assertIn("C162 (part, measured) is in no record and no proposal", bad)
             self.assertIn("A214 (same, measured) is in no record and no proposal", bad)   # LT3 on ArtStandards says all of it
             R.RECORDS[:] = [x[:4] + ("zone:" if x[0] == "RD3a" else "judged in review",) + x[5:] for x in kept if x[0] in ("RD3a", "ME8")] + [
