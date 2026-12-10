@@ -15,16 +15,20 @@ env:
 jobs:
   board-tests:
     name: board tests
-    runs-on: ubuntu-latest
+    # The desktop's own runner, labelled board (service/register_runner.sh): the account's hosted minutes ran out on
+    # 10 Dec 2026. With the repository variable BOARD_ON_GITHUB set to true it runs on GitHub's hosted Ubuntu again.
+    runs-on: ${{ vars.BOARD_ON_GITHUB == 'true' && 'ubuntu-latest' || 'board' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
+        if: runner.environment == 'github-hosted'
         with:
           python-version: "3.14"
 
       - name: Install dolt ${{ env.DOLT_VERSION }}
+        if: runner.environment == 'github-hosted'
         run: |
           curl -fsSL -o /tmp/dolt.tar.gz \
             "https://github.com/dolthub/dolt/releases/download/v${DOLT_VERSION}/dolt-linux-amd64.tar.gz"
@@ -32,7 +36,12 @@ jobs:
           sudo install /tmp/dolt-linux-amd64/bin/dolt /usr/local/bin/dolt
           dolt version
 
+      - name: Dolt ${{ env.DOLT_VERSION }} on this machine
+        if: runner.environment != 'github-hosted'
+        run: dolt version | grep -qF "dolt version ${DOLT_VERSION}" || { dolt version; echo "this runner needs dolt ${DOLT_VERSION}"; exit 1; }
+
       - name: Install the sandbox's tools
+        if: runner.environment == 'github-hosted'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends bubblewrap socat
@@ -40,12 +49,15 @@ jobs:
 
       - name: Install dependencies
         run: |
-          python -m venv .venv
+          python3 -m venv .venv
           .venv/bin/pip install -r requirements.txt
-          .venv/bin/python -m playwright install --with-deps chromium
+          .venv/bin/python -m playwright install ${{ runner.environment == 'github-hosted' && '--with-deps' || '' }} chromium
 
+      # In a file of the job's own: on the desktop's runner, --global alone would rewrite George's ~/.gitconfig.
       - name: Configure git for the tests
         run: |
+          echo "GIT_CONFIG_GLOBAL=$RUNNER_TEMP/gitconfig" >> "$GITHUB_ENV"
+          export GIT_CONFIG_GLOBAL="$RUNNER_TEMP/gitconfig"
           git config --global user.name "board ci"
           git config --global user.email "ci@board"
           git config --global init.defaultBranch main
