@@ -159,13 +159,19 @@ class TheTaskIsFinishedOnlyWhenTheSkillAndTheGameAreChanged(unittest.TestCase):
     def game(self, page: str | None) -> str:
         return game_with(self, page)
 
-    def test_it_is_not_finished_today_and_is_once_both_hold(self):
-        left = D.finished(game=self.game(None))
+    def test_it_is_not_finished_until_both_hold_and_is_once_they_do(self):
+        """Minor point f-zccn: the unfinished case reads a fixed skill, never the checked-in one, which changes as the
+        skill comes to cite the records."""
+        (one, *_x, rows), two = R.RECORDS[0], R.RECORDS[1][0]
+        part = skill_with(self, {D.rule_rows()[rows[0]]["part"]:
+                                 "Light the floor of this space as %s holds, then check it; %sb is not a citation.\n" % (one, two)})
+        left = D.finished(skill=part, game=self.game(None))
         self.assertEqual(len(left), 2)
         self.assertTrue(left[0].startswith("the skill cites 1 of %d records by code in its prose" % len(R.RECORDS)), left[0])
         self.assertIn("has no Docs/Rules/lighting.md", left[1])
-        with contextlib.redirect_stdout(io.StringIO()) as out: self.assertEqual(D.main(["--finished", "--game", self.game(None)]), 1)
-        self.assertIn("not finished:", out.getvalue()); self.assertNotIn("ok:", out.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(D.main(["--finished", "--skill", part, "--game", self.game(None)]), 1)
+        self.assertIn("not finished: the skill cites 1 of", out.getvalue()); self.assertNotIn("ok:", out.getvalue())
         skill = skill_with(self, cited_where_their_rows_were())
         page = exported()
         self.assertEqual(D.finished(skill=skill, game=self.game(page)), [])

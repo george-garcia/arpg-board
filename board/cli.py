@@ -237,6 +237,13 @@ def c_rules(s, a):
         if (r["section"] or "") != (section or ""): section = r["section"]; print("  " + (section or ""))
         print("    %s  %s" % (r["id"], rules.label(r)))
 
+def c_ledger(s, a):
+    from board import ledgers
+    task = tasks._session_task(a.from_task)
+    name = ledgers.add(s, a.ledger, a.kind, a.text, task, about=a.about)
+    print("%s added to the %s ledger. The first batch once %s lands or closes writes it into %s." % (
+        "A line about " + name if a.about else name, a.ledger, tasks.Board(s).branch_owner(task), ledgers.path(a.ledger)))
+
 def c_settings(s, a):
     if a.name and a.value: records.set_setting(s, a.name, a.value); print("%s = %s" % (a.name, a.value)); return
     if a.name: print("%s = %s" % (a.name, records.setting(s, a.name))); return
@@ -508,6 +515,12 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("rules", c_rules, "List the rules in force, by area and section."); c.add_argument("--for", dest="role", help="the rules one role's sessions are given")
     c.add_argument("--area"); c.add_argument("--proposed", action="store_true", help="the proposals waiting to come into force")
     c.add_argument("--check", action="store_true", help="check the rules against the game repo's tests")
+    c = cmd("ledger", c_ledger, "Add an entry to a PoE2 ledger, for a task. The board names it and writes it into the ledger's page in the game when the task lands; no task edits a ledger's page.")
+    c.add_argument("action", choices=["add"]); c.add_argument("ledger", help="which ledger: rendering, monsters, zone-generation or player (the setting ledgers)")
+    c.add_argument("--kind", required=True, help="what kind of line it is, in a few words: bug, read PoE2, closed ...")
+    c.add_argument("--text", required=True, help="what it says")
+    c.add_argument("--about", help="the id of an earlier line this one is about, to close or move it; its row carries that id")
+    c.add_argument("--from", dest="from_task", metavar="TASK", help="outside a session: the task it belongs to")
     c = cmd("settings", c_settings, "Show the settings, or change one. A role's own model or effort is model.<role> or effort.<role>.")
     c.add_argument("name", nargs="?"); c.add_argument("value", nargs="?")
     cmd("roster", c_roster, "Show the roster of roles and check it.", store=False)
@@ -569,7 +582,7 @@ def main(argv=None) -> int:
             if a.command not in may:
                 raise Refused("a session can't run board %s. This one can run: %s" % (a.command, ", ".join(may)))
             for name in ("task", "from_task"):
-                if a.command in ("file", "split", "ask", "done") and getattr(a, name, None) not in (None, mine):
+                if a.command in ("file", "split", "ask", "done", "ledger") and getattr(a, name, None) not in (None, mine):
                     raise Refused("this session works %s, and can't %s for another task" % (mine, a.command))
         if a.needs_store:                          # an id from a retired board is turned into the task it became, once, here
             for name in ("task", "target", "on", "parent", "from_task", "id"):

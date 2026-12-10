@@ -10,7 +10,7 @@ import json, os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # The board commands a session may run (board/cli.py refuses the rest from inside a session as well).
-BOARD_COMMANDS = ("file", "split", "ask", "done", "check", "rule", "show", "tree", "ready", "questions", "rules")
+BOARD_COMMANDS = ("file", "split", "ask", "done", "check", "rule", "show", "tree", "ready", "questions", "rules", "ledger")
 
 # What no session may do, whatever else lets it through. The game repo's own deny rules are loaded on top of these.
 DENY = ("Skill", "Workflow", "CronCreate", "CronDelete", "CronList", "RemoteTrigger", "PushNotification", "ScheduleWakeup",
