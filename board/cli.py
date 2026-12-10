@@ -568,7 +568,7 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("decide", c_decide, "Record a decision: George's words, the date and the reason.")
     c.add_argument("--title", required=True); c.add_argument("--words", required=True, help="what George said"); c.add_argument("--reason")
     c.add_argument("--on", help="the date, as 2026-12-07 (today if not given)")
-    c = cmd("rule", c_rule, "Add, propose, accept, refuse, retire or show a rule. A rule George adds is in force at once. A rule a session writes, in any area, is a proposal until George accepts its words, as they are or reworded; once accepted, it comes into force when its task lands, or at once if the task has closed.")
+    c = cmd("rule", c_rule, "Add, propose, accept, refuse, retire or show a rule. A rule George adds is in force at once. A rule a session writes, in any area, is a proposal until George accepts its words, as they are or reworded; once accepted, it comes into force at once, or, when its test or what it retires is still in its open task's work, when that task lands.")
     c.add_argument("action", choices=["add", "propose", "accept", "refuse", "retire", "show"]); c.add_argument("id", nargs="?", help="the rule (or its code), for accept, refuse, retire and show")
     c.add_argument("--text", help="what the rule says: one thing, true or false on its own; for accept, George's own words for it"); c.add_argument("--area", help="the area it belongs to: direction (the default), or one a role reads, such as lighting")
     c.add_argument("--why", help="why it holds: its evidence or reason"); c.add_argument("--decision", help="the decision that set it, instead of --why")

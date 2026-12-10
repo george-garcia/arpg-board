@@ -1108,7 +1108,9 @@ class Landing(ReviewCase):
         made = "ls *.txt > Docs/Made.md && echo \"$BOARD_BATCH_BASE\" > Docs/Base.md && echo stray > stray.tmp"
         records.set_setting(self.store, "game_generate", made)
         a = self.reviewed("First", file="a.txt"); b = self.reviewed("Second", file="b.txt")
-        rules.accept(self.store, rules.propose(self.store, a, "The zone reads with the GI off.", "lighting", why="The Low bundle has no GI.", code="LT01"))
+        lt01 = rules.propose(self.store, a, "The zone reads with the GI off.", "lighting", why="The Low bundle has no GI.", code="LT01")
+        with self.store.change("test.accepted") as (cur, _):     # accepted, waiting for its task's work (as one whose test is on its branch does)
+            cur.execute("UPDATE rules SET accepted_at = NOW() WHERE id = %s", (lt01,))
         did = landing.land(self.store); pr = self.batch_pr(); branch = pr["branch"]
         self.assertEqual(did, ["batch %s started with %s, %s, the rules pages and what the generators wrote (pull request %d); CI tests it once" % (branch, a, b, pr["number"])])
         log = sh(self.origin, "git log --first-parent --format=%s main.." + branch).splitlines()

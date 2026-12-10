@@ -315,7 +315,7 @@ board decide [-h] --title TITLE --words WORDS [--reason REASON]
 
 ## board rule
 
-Add, propose, accept, refuse, retire or show a rule. A rule George adds is in force at once. A rule a session writes, in any area, is a proposal until George accepts its words, as they are or reworded; once accepted, it comes into force when its task lands, or at once if the task has closed.
+Add, propose, accept, refuse, retire or show a rule. A rule George adds is in force at once. A rule a session writes, in any area, is a proposal until George accepts its words, as they are or reworded; once accepted, it comes into force at once, or, when its test or what it retires is still in its open task's work, when that task lands.
 
 ```
 board rule [-h] [--text TEXT] [--area AREA] [--why WHY]

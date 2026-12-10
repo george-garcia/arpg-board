@@ -277,7 +277,7 @@ def receiver(task: str, call) -> str:
 def apply(task: str | None, board: list[str] | None = None, run=None, say=print) -> dict:
     """Make the proposals not yet made and add the records not yet in force as written, then read both back. Nothing is
     written until the proposals' task is resolved and shown open, and the proposals go first: a record is in force the
-    moment it is added, a proposal only when its task lands, so a refusal leaves no record in force."""
+    moment it is added, a proposal only once George accepts it, so a refusal leaves no record in force."""
     board = board or ["board"]; run = run or _run
     task = owner(task)
 

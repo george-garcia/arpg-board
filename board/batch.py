@@ -424,9 +424,16 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
         try: workspace.git(repo, "push", "--quiet", "origin", "--delete", b["branch"])
         except workspace.GitFailed: pass
         st.pop("batch"); return ["batch %s is dropped and will be built again: %s" % (b["branch"], why)]
-    if _head(repo, workspace.MAIN) == b["sha"]:
-        if repo_name == "game": balance.wrote(store, repo, b["sha"])
-        st.pop("batch"); return []                                         # it has landed; the pass closes its tasks
+    if _head(repo, workspace.MAIN) == b["sha"]:                          # it has landed (its push was not seen through): the pass closes its tasks
+        if repo_name == "game":
+            held = locks.hold(rulebook.LOCK, rulebook.LOCK_WAIT, what="bringing a landed batch's rules into force")
+            if not held: return []                                         # George is changing a rule: look again next pass
+            try:
+                with store.change("batch.landed", members=b["members"], pull_request=b["pr"], commit=b["sha"][:12]) as (cur, d):
+                    d["rules"] = rulebook.landed(store, cur, b.get("carried", b["members"]))
+            finally: held.release()
+            balance.wrote(store, repo, b["sha"])
+        st.pop("batch"); return []
     if _head(repo, workspace.MAIN) != b["base"]: return drop("main moved under it")
     for tid, head in b["heads"].items():
         t = waiting.get(tid)
@@ -435,7 +442,7 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
     checks = landing.ci(pr.get("statusCheckRollup"), required(store, repo_name))
     if checks == "pending": return []
     if checks == "green":
-        from board import export, locks
+        from board import export
         held = locks.hold(rulebook.LOCK, rulebook.LOCK_WAIT, what="moving the game's main to a batch") if repo_name == "game" else None
         if repo_name == "game" and not held: return []            # George is changing a rule: look again next pass
         try:
@@ -445,12 +452,12 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
                 if export.tree_with(repo, tree, export.pages(store, carried)) != tree: return drop("the rules it carries changed since it was built")
             try: workspace.git(repo, "push", "--quiet", "origin", "%s:refs/heads/main" % b["sha"])
             except workspace.GitFailed as e: return drop("GitHub would not move main to it (%s)" % str(e)[:120])
-            workspace.git(repo, "fetch", "--quiet", "origin", "main")
-            if _head(repo, workspace.MAIN) != b["sha"]: return drop("main is not at the tested commit after the push")
             with store.change("batch.landed", members=b["members"], pull_request=b["pr"], commit=b["sha"][:12]) as (cur, d):
                 if repo_name == "game": d["rules"] = rulebook.landed(store, cur, carried)    # on main now: in force, and no longer George's to change
-        finally:
+        finally:                                   # held from the check of its pages until its rules are in force: no edit between
             if held: held.release()
+        try: workspace.git(repo, "fetch", "--quiet", "origin", "main")
+        except workspace.GitFailed: pass           # main is at it on GitHub, which the push said: the next fetch reads it
         if repo_name == "game": balance.wrote(store, repo, b["sha"])          # what main holds of the log now is the board's
         st.pop("batch")
         if b.get("pages"): st.pop("aside_pages", None); st.pop("aside_pages_pr", None); st.pop("aside_pages_what", None)           # the generated pages reached main
