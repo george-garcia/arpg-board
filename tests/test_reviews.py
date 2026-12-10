@@ -420,6 +420,13 @@ class Answers(ReviewCase):
         gone = reviews.GAME_PROSE_GONE.format(page="Docs/Prose.md")
         self.assertIn(reviews.GAME_PROSE.format(page="Docs/Prose.md", where=gone, text=self.SECTIONS), said)
         self.assertIn(reviews.PROSE_GAME.format(page=reviews.BOARD_PAGE, game="Docs/Prose.md"), said)   # the game's rules are still the measure
+        # a branch that keeps section 1 but drops section 2 has lost the rules too: main's whole sections are given, not its half
+        half = self.BRANCH[:self.BRANCH.index("## 2.")] + self.BRANCH[self.BRANCH.index("## 3."):]
+        cut = self.task("Trim the prose page")
+        self.run_task(cut, self.filing("Mark the shadow lines", change="printf %s > Docs/Prose.md && " % shlex.quote(half) + COMMIT))
+        self.answers(CLEAN); reviews.review(self.store, cut); said = self.asked()[-1]["prompt"]
+        self.assertIn(reviews.GAME_PROSE.format(page="Docs/Prose.md", where=gone, text=self.SECTIONS), said)
+        self.assertNotIn("nor any line of a retired page", said); self.assertNotIn(reviews.GAME_PROSE_HERE + " has them", said)
         sh(self.game, "git rm -q Docs/Prose.md && git commit -qm gone && git push -q origin main")            # main has lost it too
         other = self.task("Lose it again")
         self.run_task(other, [{"sh": "echo other > other.txt && git add -A && git commit -qm other"}, {"sh": "board check -- test -f other.txt"}, {"sh": DONE}])

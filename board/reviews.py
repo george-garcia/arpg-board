@@ -139,7 +139,8 @@ Sections 1 and 2 of the game's {page}, as {where} has them:
 """
 GAME_PROSE_HERE = "this branch"
 GAME_PROSE_MAIN = "the game's main"
-GAME_PROSE_GONE = GAME_PROSE_MAIN + ", for this branch has no {page}: that the change moved or deleted it is judged with the rest"
+GAME_PROSE_GONE = (GAME_PROSE_MAIN + ", for this branch's {page} is gone or lacks section 1 or 2: that the change moved, deleted "
+                   "or cut it is judged with the rest")
 
 RECORD_TASK = """\
 ### Task {id}, {how}, to be worked in {repo}: {title}
@@ -248,16 +249,16 @@ BOARD_PAGE = os.path.join(ROOT, "docs", "reference", "specs", "prose.md")
 
 def prose_sections(folder: str) -> str | None:
     """Sections 1 and 2 of the game's prose page in a checkout of the game, as the game's own prose hook gives them to
-    its sessions; None when the checkout has no such page."""
+    its sessions; None when the checkout has no such page or it lacks either section, for half the rules is not them."""
     try:
         with open(os.path.join(folder, *GAME_PAGE)) as f: lines = f.read().splitlines()
     except OSError: return None
-    kept, on = [], False
+    kept, on, heads = [], False, set()
     for line in lines:
-        if line.startswith("## 1."): on = True
-        elif line.startswith("## 3."): on = False
+        if line.startswith("## 1.") or line.startswith("## 2."): on = True; heads.add(line[3])
+        elif line.startswith("## "): on = False
         if on: kept.append(line)
-    return "\n".join(kept).strip() or None
+    return "\n".join(kept).strip() if heads == {"1", "2"} else None
 
 
 def written(store: Store, task_ids: list[str]) -> tuple[list[str], bool]:

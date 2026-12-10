@@ -79,7 +79,7 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   as sections 1 and 2 of the board's prose spec say, and, when the work is in the game's repo or a task its sessions
   filed, made or reworded is, as sections 1 and 2 of the game's `Docs/Prose.md` say. Those sections are given in
   full: from the branch under review for game work, and from the board's copy of the game at main for board work. A
-  game branch that has no such page is judged by main's, which the prompt says is main's and why; when main has none
+  game branch whose page is gone or lacks either section is judged by main's, which the prompt says is main's and why; when main has none
   either, the review refuses to start. A review of board work whose sessions wrote no task in the game's repo is given
   no part of the game's page. Each task of 2.15 is shown with the repo it is to be worked in.
 - 2.20 The reviewer is told that the prose rules outrank a task's wording: a change that breaks them is a finding
