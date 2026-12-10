@@ -228,6 +228,28 @@ class Starting(RunnerCase):
         records.set_setting(self.store, "day_spend_cap", "none")   # none: no cap
         self.assertEqual(sorted(x.split()[0] for x in runner.started(runner.dispatch(self.store))), sorted([c, d]))
 
+    def test_the_days_spend_cap_holds_no_review_fix_and_no_start_george_queued(self):
+        """spec: runner 1.11"""
+        page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
+        auto = self.task("Standing orders'", page=page); tasks.set_priority(self.store, auto, 0)
+        mine = self.task("George's queued"); tasks.queue(self.store, mine)
+        parent = self.task("Autopilot's, in review")
+        with self.store.change("test.review", parent) as (cur, _):
+            cur.execute("UPDATE tasks SET status = 'review', started_by = 'autopilot' WHERE id = %s", (parent,))
+            cur.execute("INSERT INTO tasks (id, parent_id, origin, title, body, owner, created_by, created_at) "
+                        "VALUES ('t-fixx', %s, 'review', 'Fix review round 1', 'Body.', 'qa', 'test', NOW())", (parent,))
+            tasks.queue_fix(self.store, cur, "t-fixx", "autopilot")     # as a review files it: it starts as autopilot, who started its task
+        self.autopilot_inline(); records.set_setting(self.store, "day_spend_cap", "0.80"); self.cost(parent, 1)
+        self.assertIsNotNone(runner.autopilot_stopped(self.store))
+        tasks.keep_queue(self.store)
+        self.assertEqual({tasks.get(self.store, t)["queued_by"] for t in (auto, mine)}, {"autopilot", "george"})
+        did = runner.started(runner.dispatch(self.store))
+        self.assertEqual(sorted(d.split()[0] for d in did), sorted(["t-fixx", mine]))
+        self.assertEqual(self.started(), ["t-fixx"])                     # the fix ran as autopilot, and was not held for it
+        self.assertEqual(self.row(auto)["status"], "open")
+        held = [q for q in runner.queue_view(self.store) if q["task"] == auto][0]["held"]
+        self.assertIn("the day's spend cap is reached", held)
+
     def test_the_day_begins_at_local_midnight_on_the_days_the_clocks_change(self):
         """spec: runner 1.11"""
         import datetime
