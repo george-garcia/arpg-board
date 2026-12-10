@@ -23,7 +23,7 @@ class Board:
         self.live = live or locks.live           # is a runner alive for this task right now?
         self.tasks = {t["id"]: t for t in store.all(
             "SELECT id, parent_id, origin, page_id, title, owner, status, flag, needs_editor, needs_batch_unity, areas, work, repo, "
-            "orders, priority, started_by, branch, pull_request, queued_at, queued_by, kept_out, source, created_at, "
+            "orders, priority, started_by, branch, pull_request, queued_at, source, created_at, "
             "status = 'closed' AND origin = 'review' AND outcome LIKE %s AS not_done, status = 'closed' AND origin = 'review' AND outcome LIKE %s AS not_known FROM tasks ORDER BY created_at, id", landing.NOT_DONE + "%", landing.UNKNOWN + "%")}
         self.pages = {p["id"]: p for p in store.all("SELECT * FROM pages ORDER BY position, created_at")}
         self.waits: dict[str, list[str]] = {}
@@ -86,8 +86,9 @@ class Board:
         return o if o in ("copy", "design") else None
 
     def autopilot_may(self, task_id: str) -> bool:
-        """Whether autopilot may start a task: its standing orders, read up the tree then the page, are copy or design."""
-        return self.inherited(task_id, "orders") in ("copy", "design")
+        """Whether standing orders let a task start by itself: its orders, read up the tree then the page, are not off
+        (run, copy or design)."""
+        return self.inherited(task_id, "orders") in ORDERS_ON
 
     def line(self, task_id: str) -> int:
         """A task's priority line for ordering: P0 first, no line last."""
@@ -140,30 +141,61 @@ class Board:
             "SELECT 1 AS x FROM events e JOIN tasks c ON c.id = e.task_id WHERE e.kind = 'run.end' AND c.parent_id = %s AND c.origin = 'review' "
             "AND e.id > COALESCE((SELECT MAX(id) FROM events WHERE kind = 'review.done' AND task_id = %s), 0) LIMIT 1", task_id, task_id))
 
-    def started_by(self, task_id: str) -> str:
-        """Who a task starts as when it goes back to the queue by itself: whoever started it, else whoever started the
-        nearest task above it (a child that holds only the part that waits), else George."""
-        t = self.tasks[task_id]
-        while True:
-            if t["started_by"]: return t["started_by"]
-            if not t["parent_id"] or t["parent_id"] not in self.tasks: return "george"
-            t = self.tasks[t["parent_id"]]
-
     def is_fix(self, task_id: str) -> bool:
         """A fix of a task in review: it goes at the queue's head while it is queued."""
         t = self.tasks[task_id]
         return t["origin"] == "review" and bool(t["parent_id"]) and self.tasks[t["parent_id"]]["status"] == "review"
 
+    def queued_as(self, task_id: str) -> str | None:
+        """Why a task is in the queue, worked out live and never stored: 'fix', a review's fix of a task in review;
+        'george', George's mark is on it; 'usage', its session was stopped for usage and it resumes as whoever started
+        it, whatever its standing orders now; 'orders', standing orders that are not off let it start by itself.
+        None when it is in no queue: closed, running, asking or in review, its session not yet ended, George's own, or
+        ready with nothing to start it. A task George marked is in the queue whether it is ready or not, and waits
+        there; one under standing orders only once it is ready, or waits only for an area another task holds."""
+        t = self.tasks[task_id]                    # asking, it waits on George; with its run not ended, its runner holds it
+        if t["owner"] == "george" or t["status"] not in ("open", "deferred") or task_id in self.working: return None
+        if t["origin"] == "review": return "fix" if self.is_fix(task_id) and t["status"] == "open" else None
+        if t["queued_at"] is not None: return "george"
+        if t["status"] != "open" or self.not_ready(task_id, areas=False): return None
+        if task_id in self.usage_paused: return "usage"
+        return "orders" if self.autopilot_may(task_id) else None
+
+    def starts_as(self, task_id: str) -> str:
+        """Whom a task in the queue starts as: a fix as whoever started the task it fixes; George's pick as George; a
+        task started before as whoever started it last, whatever brings it back (an answer, a usage pause, a stop or a
+        crash set right); one never started that was answered as the nearest task above it that was started; the rest
+        of what standing orders start as autopilot. Who started a task decides who merges it, so nothing that brings it
+        back turns George's start into autopilot's."""
+        t = self.tasks[task_id]; why = self.queued_as(task_id)
+        if why == "fix": return self.tasks[t["parent_id"]]["started_by"] or "george"
+        if why == "george": return "george"
+        if t["started_by"]: return t["started_by"]
+        if task_id in self.answered:               # a child holding the part that waits: as the nearest task above it was started
+            up = self.tasks.get(t["parent_id"]) if t["parent_id"] else None
+            while up:
+                if up["started_by"]: return up["started_by"]
+                up = self.tasks.get(up["parent_id"]) if up["parent_id"] else None
+        return "autopilot"
+
+    def waits_for_autopilot(self, task_id: str) -> bool:
+        """Whether a task in the queue starts only while the autopilot setting is on and the day's cap not reached:
+        what standing orders start, and a task autopilot started that resumes after a usage pause."""
+        why = self.queued_as(task_id)
+        return why == "orders" or (why == "usage" and self.starts_as(task_id) == "autopilot")
+
     def queue(self) -> list[str]:
-        """The queue, in the order it is started from: first the queued fix tasks of tasks in flight, oldest first; then
-        the queued tasks George has answered, by when each was answered; then the other open tasks queued, by priority
-        line, then by when they were queued. A task George owns is in none."""
-        waiting = [i for i, t in self.tasks.items() if t["queued_at"] is not None and t["status"] == "open" and t["owner"] != "george"]
-        fixes = sorted((i for i in waiting if self.is_fix(i)), key=lambda i: (self.tasks[i]["created_at"], i))
-        answered = sorted((i for i in waiting if self.tasks[i]["origin"] != "review" and i in self.answered), key=lambda i: (self.answered[i], i))
-        queued = sorted((i for i in waiting if self.tasks[i]["origin"] != "review" and i not in self.answered),
-                        key=lambda i: (self.line(i), self.tasks[i]["queued_at"], self.tasks[i]["created_at"], i))
-        return fixes + answered + queued
+        """The queue, worked out live in the order it is started from: first the fixes of tasks in review, oldest
+        first; then the tasks that asked and were answered and have not started since, by when each was answered; then
+        the rest by priority line, George's picks before what standing orders start within a line, then oldest: his by
+        when he queued them, the others by when they were made. A task George owns is in none."""
+        why = {i: w for i in self.tasks if (w := self.queued_as(i))}
+        fixes = sorted((i for i, w in why.items() if w == "fix"), key=lambda i: (self.tasks[i]["created_at"], i))
+        answered = sorted((i for i, w in why.items() if w != "fix" and i in self.answered), key=lambda i: (self.answered[i], i))
+        rest = sorted((i for i, w in why.items() if w != "fix" and i not in self.answered),
+                      key=lambda i: (self.line(i), why[i] == "orders", self.tasks[i]["queued_at"] or self.tasks[i]["created_at"],
+                                     self.tasks[i]["created_at"], i))
+        return fixes + answered + rest
 
     def tree_of(self, task_id: str) -> list[str]:
         """A task and everything shown under it."""
@@ -451,6 +483,7 @@ def split(store: Store, title: str, body: str, why: str, checked: str, from_task
         if not in_run: _answer(cur, answered)
         tid = _insert(store, cur, d, title=title, body=body, owner=parent["owner"], origin="split", parent=parent["id"],
                       needs=needs, why=why, checked=checked, wait_on_parent=True, repo=parent["repo"])
+        inherit_mark(cur, tid, parent["id"])      # the rest of George's pick is his pick too
         _declare(cur, parent["id"], "split", answered)
         return tid
 
@@ -658,20 +691,18 @@ def set_priority(store: Store, target: str, priority: int | None) -> None:
         cur.execute("UPDATE %s SET priority = %%s WHERE id = %%s" % table, (priority, target))
 
 
+ORDERS = ("off", "run", "copy", "design")
+ORDERS_ON = ("run", "copy", "design")      # each lets the tree's tasks start by themselves; copy and design also name its kind of work
+
+
 def set_orders(store: Store, target: str, orders: str | None) -> None:
-    """Standing orders (off, copy, design) on a page or a tree's task; None makes a task inherit again."""
+    """Standing orders (off, run, copy, design) on a page or a tree's task; None makes a task inherit again. Nothing
+    is written into the queue: each pass works out live what the orders let start, and George's picks stay."""
     table, _ = _target(store, target)
     if orders is None and table == "pages": orders = "off"
-    if orders is not None and orders not in ("off", "copy", "design"): raise Refused("standing orders are off, copy or design")
+    if orders is not None and orders not in ORDERS: raise Refused("standing orders are off, run, copy or design")
     with store.change("orders.set", target if table == "tasks" else None, target=target, orders=orders) as (cur, d):
-        before = Board(_Reading(cur)); on = {i for i in before.tasks if before.autopilot_may(i)}
         cur.execute("UPDATE %s SET orders = %%s WHERE id = %%s" % table, (orders, target))
-        after = Board(_Reading(cur))               # switched off: every task of it waiting leaves, whoever queued it, fixes too,
-        off = [i for i in on if not after.autopilot_may(i) and after.tasks[i]["queued_at"] is not None]
-        if off:                                    # in the same commit, so no claim finds it still queued under orders off;
-            d["unqueued"] = off                    # a fix taken out is kept out, as board unqueue keeps it, until board queue
-            _take_out(cur, after, off)
-    keep_queue(store)                              # on: its ready tasks join the queue
 
 
 class _Reading:
@@ -689,91 +720,87 @@ def _stamps(n: int) -> list:
     return [at + datetime.timedelta(microseconds=k) for k in range(n)]
 
 
-def _queueable(board: Board, task_id: str) -> bool:
-    """Whether a task may wait in the queue: not George's, ready but for an area another task holds, and new work or
-    a fix of a task in review."""
-    t = board.tasks[task_id]
-    return t["owner"] != "george" and (t["origin"] != "review" or board.is_fix(task_id)) and not board.not_ready(task_id, areas=False)
+def _markable(t: dict) -> bool:
+    """Whether George's queue mark can go on a task: not closed and not his own."""
+    return t["owner"] != "george" and t["status"] != "closed"
 
 
-def queue_fix(store: Store, cur, fix_id: str, by: str) -> None:
-    """A review's fix joins the queue as it is filed, at its head, as whoever started the task it fixes."""
-    cur.execute("UPDATE tasks SET queued_at = %s, queued_by = %s WHERE id = %s", (_stamps(1)[0], by, fix_id))
+def inherit_mark(cur, child: str, parent: str) -> None:
+    """A split's rest and a review's fix carry on the same work, so they carry George's queue mark too, at its place."""
+    cur.execute("SELECT queued_at FROM tasks WHERE id = %s", (parent,))
+    row = cur.fetchone()                           # a mark put on only so a board start could wait is no pick to carry on
+    if row and row["queued_at"] is not None and not once(_Reading(cur), parent, row["queued_at"]):
+        cur.execute("UPDATE tasks SET queued_at = %s WHERE id = %s AND owner <> 'george'", (row["queued_at"], child))
 
 
-def enqueue(store: Store, task_id: str, by: str = "george") -> None:
-    """Put one task in the queue, as George's own or autopilot's; one already there keeps its place. A fix of a task in
-    flight is in the queue already, at its head."""
-    board = Board(store); t = board.tasks[get(store, task_id)["id"]]
+def enqueue(store: Store, task_id: str, once: bool = False) -> bool:
+    """Put George's queue mark on one task, ready or not: it starts once it is ready and its turn comes. One marked
+    already keeps its place. Once: the mark only lets a board start wait its turn, and its claim takes it off again
+    (claimed). Returns whether it was marked now."""
+    t = get(store, task_id)
     if t["owner"] == "george": raise Refused("%s is George's own to do: it is never queued" % t["id"])
-    if t["id"] in board.queue() and (t["queued_by"] == by or t["origin"] == "review"): return    # a fix keeps whom it starts as
-    with store.change("queue.add", t["id"], by=by) as (cur, _):
-        cur.execute("UPDATE tasks SET queued_at = COALESCE(queued_at, %s), queued_by = %s, kept_out = FALSE WHERE id = %s", (_stamps(1)[0], by, t["id"]))
+    if t["status"] == "closed": raise Refused("%s is closed: there is nothing to queue" % t["id"])
+    if t["queued_at"] is not None: return False
+    at = _stamps(1)[0]
+    with store.change("queue.add", t["id"], at=str(at), once=once) as (cur, _):
+        cur.execute("UPDATE tasks SET queued_at = %s WHERE id = %s AND queued_at IS NULL", (at, t["id"]))
+    return True
+
+
+def once(reader, task_id: str, at) -> bool:
+    """Whether the mark on a task, put on at 'at', was put on only for a board start: the last record of that mark
+    says so. A mark George put on with board queue, or kept with it since, is his."""
+    if at is None: return False
+    for e in reader.all("SELECT details FROM events WHERE kind = 'queue.add' AND task_id = %s ORDER BY id DESC", task_id):
+        d = json.loads(e["details"] or "{}")
+        if d.get("at") == str(at): return bool(d.get("once"))
+    return False
+
+
+def claimed(cur, task_id: str) -> None:
+    """Inside a start's claim: take off a mark put on only for a board start. Started by hand, the task is not one of
+    George's picks, and after a question it waits for him."""
+    cur.execute("SELECT queued_at FROM tasks WHERE id = %s", (task_id,))
+    at = (cur.fetchone() or {}).get("queued_at")
+    if once(_Reading(cur), task_id, at): cur.execute("UPDATE tasks SET queued_at = NULL WHERE id = %s AND queued_at = %s", (task_id, at))
 
 
 def queue(store: Store, target: str) -> list[str]:
-    """board queue: put every ready task of a page, or of a task's tree, in the queue in priority order, as George's. A
-    task George owns is never queued; a fix of a task in review taken out goes back at the queue's head. Returns those queued."""
+    """board queue: put George's mark on every open task of a page, or of a task's tree, ready or not, in priority
+    order; each starts once it is ready and its turn comes. A task George owns is never queued. Returns those marked."""
     table, row = _target(store, target); board = Board(store)
     if table == "tasks" and row["owner"] == "george": raise Refused("%s is George's own to do: it is never queued" % row["id"])
     ids = board.tree_of(row["id"]) if table == "tasks" else board.on_page(row["id"])
-    todo = sorted((i for i in ids if _queueable(board, i) and board.tasks[i]["queued_by"] != "george"
-                   and not (board.is_fix(i) and board.tasks[i]["queued_at"] is not None)),
+    keep = [i for i in ids if _markable(board.tasks[i]) and once(store, i, board.tasks[i]["queued_at"])]
+    for i in keep:                                 # waiting for a board start: his now, at the place it holds
+        with store.change("queue.add", i, at=str(board.tasks[i]["queued_at"]), once=False): pass
+    todo = sorted((i for i in ids if _markable(board.tasks[i]) and board.tasks[i]["queued_at"] is None),
                   key=lambda i: (board.line(i), board.tasks[i]["created_at"], i))
-    if not todo: return []
-    with store.change("queue.add", None, target=row["id"], tasks=todo, by="george") as (cur, _):
+    if not todo: return keep
+    with store.change("queue.add", None, target=row["id"], tasks=todo) as (cur, _):
         for i, at in zip(todo, _stamps(len(todo))):
-            cur.execute("UPDATE tasks SET queued_at = COALESCE(queued_at, %s), queued_by = 'george', kept_out = FALSE WHERE id = %s", (at, i))
-    return todo
+            cur.execute("UPDATE tasks SET queued_at = %s WHERE id = %s AND queued_at IS NULL", (at, i))
+    return keep + todo
+
+
+def still_queued(store: Store, target: str, unmarked=()) -> list[tuple[str, str]]:
+    """What stays in the queue of a page, or of a task's tree, with no mark of George's on it, each with why it is
+    there: a review's fix, a task paused for usage, and, of the tasks just unmarked, one its standing orders let start."""
+    table, row = _target(store, target); board = Board(store)
+    ids = board.tree_of(row["id"]) if table == "tasks" else board.on_page(row["id"])
+    return [(i, w) for i in ids if (w := board.queued_as(i)) in ("fix", "usage") or (w == "orders" and i in unmarked)]
 
 
 def unqueue(store: Store, target: str) -> list[str]:
-    """board unqueue: take every queued task of a page, or of a task's tree, out of the queue. A review's fix taken out
-    is kept out: it does not join again by itself until board queue puts it back. Returns those taken out."""
+    """board unqueue: take George's mark off every task of a page, or of a task's tree, that is not closed. What
+    standing orders let start still starts, and a review's fix goes on with its loop. Returns those taken off."""
     table, row = _target(store, target); board = Board(store)
     ids = board.tree_of(row["id"]) if table == "tasks" else board.on_page(row["id"])
-    out = [i for i in ids if board.tasks[i]["queued_at"] is not None]
+    out = [i for i in ids if board.tasks[i]["queued_at"] is not None and board.tasks[i]["status"] != "closed"]
     if out:
-        with store.change("queue.remove", None, target=row["id"], tasks=out) as (cur, _): _take_out(cur, board, out)
+        with store.change("queue.remove", None, target=row["id"], tasks=out) as (cur, _):
+            cur.execute("UPDATE tasks SET queued_at = NULL WHERE id IN (%s)" % ", ".join(["%s"] * len(out)), out)
     return out
-
-
-def _take_out(cur, board: Board, ids: list[str]) -> None:
-    """Take tasks out of the queue. What would join again by itself, a review's fix or a task George answered, is
-    kept out until board queue or board start puts it back."""
-    cur.execute("UPDATE tasks SET queued_at = NULL, queued_by = NULL, kept_out = FALSE WHERE id IN (%s)" % ", ".join(["%s"] * len(ids)), ids)
-    keep = [i for i in ids if board.tasks[i]["origin"] == "review" or i in board.answered]
-    if keep: cur.execute("UPDATE tasks SET kept_out = TRUE WHERE id IN (%s)" % ", ".join(["%s"] * len(keep)), keep)
-
-
-def keep_queue(store: Store) -> dict:
-    """Bring the queue in line with standing orders: every ready task whose orders are on joins it, as autopilot's,
-    the moment it is ready (an area another task holds does not keep it out); one autopilot queued whose orders are
-    now off leaves it, as does any queued task that is no longer open or is now George's own, and a fix whose task is
-    no longer in review. A fix of a task in review joins again whenever it is ready and not in it, whatever the page's
-    orders: after a start that took it out and a question since answered, say. So does a task George answered, as
-    whoever started it, and at the queue's head after the fixes (Board.queue); one autopilot started only while its
-    orders are on. Only one board unqueue or orders switched off took out stays out by itself. Returns what joined and
-    what left."""
-    board = Board(store)
-    def rejoins(i: str, t: dict) -> bool:
-        if t["origin"] == "review": return not t["kept_out"]
-        if i in board.answered and t["kept_out"]: return False    # George took it out after his answer: whatever its orders
-        return board.autopilot_may(i) or (i in board.answered and board.started_by(i) != "autopilot")
-    joins = sorted((i for i, t in board.tasks.items() if t["queued_at"] is None and _queueable(board, i) and rejoins(i, t)),
-                   key=lambda i: (board.line(i), board.tasks[i]["created_at"], i))
-    leaves = [i for i, t in board.tasks.items() if t["queued_at"] is not None and (
-        t["status"] != "open" or t["owner"] == "george" or (t["origin"] == "review" and not board.is_fix(i))
-        or (t["queued_by"] == "autopilot" and t["origin"] != "review" and not board.autopilot_may(i)))]
-    if joins or leaves:
-        with store.change("queue.keep", None, joined=joins, left=leaves) as (cur, _):
-            for i, at in zip(joins, _stamps(len(joins))):
-                fix = board.tasks[i]["origin"] == "review"     # a fix as whoever started the task it fixes, as a review files it
-                by = (board.tasks[board.tasks[i]["parent_id"]]["started_by"] or "george") if fix else board.started_by(i) if i in board.answered else "autopilot"
-                cur.execute("UPDATE tasks SET queued_at = %s, queued_by = %s WHERE id = %s AND queued_at IS NULL", (at, by, i))
-            if leaves:
-                cur.execute("UPDATE tasks SET queued_at = NULL, queued_by = NULL WHERE id IN (%s)" % ", ".join(["%s"] * len(leaves)), leaves)
-    return {"joined": joins, "left": leaves}
 
 
 def set_work(store: Store, task_id: str, work: str | None) -> None:

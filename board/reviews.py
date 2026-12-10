@@ -427,7 +427,7 @@ def _apply(store: Store, task: dict, run_id: str, n: int, answer: dict, commit: 
                                     owner=task["owner"], origin="review", parent=task["id"], repo=task["repo"], wait_on_parent=False, needs=tasks.needs_of(task))
             cur.execute("UPDATE findings SET fix_task_id = %%s, answer = NULL, answer_note = NULL WHERE id IN (%s)" % ", ".join(["%s"] * len(back)),
                         (out["fix_task"], *[f["id"] for f in back]))
-            tasks.queue_fix(store, cur, out["fix_task"], task["started_by"] or "george")
+            tasks.inherit_mark(cur, out["fix_task"], task["id"])    # it starts as a fix of a task in review: the queue's head, worked out live
         cur.execute("UPDATE runs SET ended_at = %s, ended_as = 'done', cost_usd = %s WHERE id = %s", (now(), spent, run_id))
         out["sends_back"] = [f["id"] for f in back]
         d.update(fix_task=out["fix_task"], follow_up=out["follow_up"], stuck=out["stuck"], sends_back=out["sends_back"]); d.pop("by", None); d.pop("task", None)
