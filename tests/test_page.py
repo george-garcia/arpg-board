@@ -1,7 +1,8 @@
 """The board's page: what it shows and what its buttons do. Spec: docs/reference/specs/page.md."""
 import http.client, json, os, threading
+from unittest import mock
 
-from board import landing, page, questions, records, reviews, tasks
+from board import landing, page, questions, records, reviews, store, tasks
 from tests.support import RunnerCase
 from tests.test_questions import GOOD, TITLE
 
@@ -279,34 +280,56 @@ class InTheBrowser(PageCase):
         tab.locator('[data-row="%s"]' % done[-1]).wait_for()
         self.assertEqual(tab.locator(card).bounding_box(), before); self.assertTrue(self.inside(tab, card, view))
 
+    def wide_tree(self, open_first):
+        """A root with one open child and 24 finished ones, the open child drawn leftmost or rightmost of the row. Ids
+        are given in the order the tasks are made, since a parent's children are drawn in the order of their ids: with
+        random ids where the open card fell changed from run to run, and so whether the view had to be fitted afresh."""
+        n = [0]
+        def new_id(cur, prefix, table):
+            while True:
+                n[0] += 1; i = prefix + "-" + "".join(store.ALPHABET[n[0] // len(store.ALPHABET) ** k % len(store.ALPHABET)] for k in (3, 2, 1, 0))
+                cur.execute("SELECT 1 FROM %s WHERE id = %%s" % table, (i,))
+                if not cur.fetchone(): return i
+        with mock.patch.object(self.store, "new_id", new_id):
+            root = self.task("A wide root")
+            new = lambda title: tasks.new(self.store, title, "Body.", "qa", parent=root)
+            still = new("Still open") if open_first else None
+            done = [new("Done %d" % i) for i in range(24)]
+            still = still or new("Still open")
+        for t in done: tasks.done(self.store, t, "In.")
+        return tasks.get(self.store, root)["page_id"], root, still, done
+
+    def show_finished(self, page_id, still, done, open_first):
+        tab = self.open(page_id, width=1000)
+        tab.check("#showdone"); tab.locator('[data-row="%s"]' % done[-1]).wait_for()
+        xs = tab.evaluate("() => Object.fromEntries(Object.entries(state.layout.pos).map(([k, p]) => [k, p.x]))")
+        self.assertEqual(xs[still], (min if open_first else max)(xs[t] for t in done + [still]))
+        return tab, xs
+
     def test_hiding_finished_work_from_a_finished_card_keeps_the_rest_in_view(self):
         """spec: page 3.7"""
-        root = self.task("A wide root"); page_id = tasks.get(self.store, root)["page_id"]
-        still = tasks.new(self.store, "Still open", "Body.", "qa", parent=root)
-        done = [tasks.new(self.store, "Done %d" % i, "Body.", "qa", parent=root) for i in range(24)]
-        for t in done: tasks.done(self.store, t, "In.")
-        tab = self.open(page_id, width=1000); view = tab.locator("#canvas").bounding_box()
-        tab.check("#showdone"); tab.locator('[data-row="%s"]' % done[-1]).wait_for()
-        far = max(done, key=lambda t: tab.evaluate("id => state.layout.pos[id].x", t))   # pan to centre the rightmost
-        tab.evaluate("""id => { const cv = $("#canvas"), c = state.cams[state.arg], p = state.layout.pos[id];
-            c.x = cv.clientWidth / 2 - (p.x + CARD_W / 2) * c.s; c.y = cv.clientHeight / 2 - (p.y + CARD_H / 2) * c.s; camera(); }""", far)
-        self.assertTrue(self.inside(tab, '[data-row="%s"]' % far, view))
-        tab.uncheck("#showdone"); tab.locator('[data-row="%s"]' % far).wait_for(state="detached")
-        self.assertTrue(any(self.inside(tab, '[data-row="%s"]' % t, view) for t in (root, still)))
+        for open_first in (True, False):
+            with self.subTest(open_first=open_first):
+                page_id, root, still, done = self.wide_tree(open_first)
+                tab, xs = self.show_finished(page_id, still, done, open_first); view = tab.locator("#canvas").bounding_box()
+                far = max(done, key=xs.get)   # pan to centre the rightmost finished card
+                tab.evaluate("""id => { const cv = $("#canvas"), c = state.cams[state.arg], p = state.layout.pos[id];
+                    c.x = cv.clientWidth / 2 - (p.x + CARD_W / 2) * c.s; c.y = cv.clientHeight / 2 - (p.y + CARD_H / 2) * c.s; camera(); }""", far)
+                self.assertTrue(self.inside(tab, '[data-row="%s"]' % far, view))
+                tab.uncheck("#showdone"); tab.locator('[data-row="%s"]' % far).wait_for(state="detached")
+                self.assertTrue(any(self.inside(tab, '[data-row="%s"]' % t, view) for t in (root, still)))
 
     def test_a_card_half_out_of_view_never_holds_the_view_when_finished_work_is_hidden(self):
         """spec: page 3.7"""
-        root = self.task("A wide root"); page_id = tasks.get(self.store, root)["page_id"]
-        still = tasks.new(self.store, "Still open", "Body.", "qa", parent=root)
-        done = [tasks.new(self.store, "Done %d" % i, "Body.", "qa", parent=root) for i in range(24)]
-        for t in done: tasks.done(self.store, t, "In.")
-        tab = self.open(page_id, width=1000); view = tab.locator("#canvas").bounding_box()
-        tab.check("#showdone"); tab.locator('[data-row="%s"]' % done[-1]).wait_for()
-        tab.evaluate("""id => { const cv = $("#canvas"), c = state.cams[state.arg], p = state.layout.pos[id];   // the open card half off the left
-            c.x = -(p.x + CARD_W / 2) * c.s; c.y = cv.clientHeight / 2 - (p.y + CARD_H / 2) * c.s; camera(); }""", still)
-        self.assertFalse(self.inside(tab, '[data-row="%s"]' % still, view))
-        tab.uncheck("#showdone"); tab.locator('[data-row="%s"]' % done[-1]).wait_for(state="detached")
-        self.assertTrue(any(self.inside(tab, '[data-row="%s"]' % t, view) for t in (root, still)))
+        for open_first in (True, False):
+            with self.subTest(open_first=open_first):
+                page_id, root, still, done = self.wide_tree(open_first)
+                tab, _ = self.show_finished(page_id, still, done, open_first); view = tab.locator("#canvas").bounding_box()
+                tab.evaluate("""id => { const cv = $("#canvas"), c = state.cams[state.arg], p = state.layout.pos[id];   // the open card half off the left
+                    c.x = -(p.x + CARD_W / 2) * c.s; c.y = cv.clientHeight / 2 - (p.y + CARD_H / 2) * c.s; camera(); }""", still)
+                self.assertFalse(self.inside(tab, '[data-row="%s"]' % still, view))
+                tab.uncheck("#showdone"); tab.locator('[data-row="%s"]' % done[-1]).wait_for(state="detached")
+                self.assertTrue(any(self.inside(tab, '[data-row="%s"]' % t, view) for t in (root, still)))
 
     def test_a_task_closed_not_done_is_drawn_finished_as_the_fold_counts_it(self):
         """spec: page 3.7"""
