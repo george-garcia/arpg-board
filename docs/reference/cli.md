@@ -99,7 +99,7 @@ board ask [-h] [--title TITLE] [--body-file FILE] [--body BODY]
 
 ## board answer
 
-George answers a question. The answer is stored and the task can be started again; nothing is started.
+George answers a question. The answer is stored, and the task goes back to the queue's head, after review fixes, as whoever started it.
 
 ```
 board answer [-h] [--text TEXT] [--file FILE] question
