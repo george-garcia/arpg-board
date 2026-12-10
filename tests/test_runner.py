@@ -985,6 +985,50 @@ open(%r, "w").write(said)
         while (mine := locks.take(locks.CODE)) is None and time.monotonic() < end: time.sleep(0.05)
         self.assertIsNotNone(mine); mine.release()                                      # free once Claude has exited
 
+    def test_as_holds_the_boards_code_shared_until_its_session_ends(self):
+        """spec: reviews 5.3 (t-qxe5)"""
+        board = os.path.join(self.tmp, "boardrepo"); os.makedirs(board); records.set_setting(self.store, "board_repo", board)
+        seen = os.path.join(self.tmp, "seen.txt"); fake = os.path.join(self.tmp, "claude")
+        with open(fake, "w") as f: f.write("""#!%s
+import fcntl, os
+fd = os.open(%r, os.O_RDWR)
+try: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); said = "free"
+except OSError: said = "held"
+open(%r, "w").write(said)
+""" % (sys.executable, os.path.join(locks.state_dir("locks"), locks.CODE + ".lock"), seen))
+        os.chmod(fake, 0o755); os.environ["BOARD_CLAUDE"] = fake
+        self.assertEqual(self.run_("as", "game-design")[0], 0)
+        with open(seen) as f: self.assertEqual(f.read(), "held")                    # the checkout cannot move while it runs
+        mine = locks.take(locks.CODE); self.assertIsNotNone(mine); mine.release()   # and it is free once the session ends
+        mine = locks.take(locks.CODE)                                               # while the checkout moves, no session opens
+        wait, locks.CODE_WAIT = locks.CODE_WAIT, 0.3
+        try:
+            os.remove(seen); code, _, err = self.run_("as", "game-design")
+            self.assertEqual(code, 1); self.assertIn("being brought up to main", err)
+            self.assertFalse(os.path.exists(seen))
+        finally:
+            locks.CODE_WAIT = wait; mine.release()
+
+    def test_an_as_whose_command_is_killed_holds_the_boards_code_until_claude_exits(self):
+        """spec: reviews 5.3 (t-qxe5)"""
+        board = os.path.join(self.tmp, "boardrepo"); os.makedirs(board); records.set_setting(self.store, "board_repo", board)
+        pid = os.path.join(self.tmp, "claude.pid"); fake = os.path.join(self.tmp, "claude")
+        with open(fake, "w") as f: f.write("#!/bin/sh\necho $$ > %s\nexec sleep 60\n" % shlex.quote(pid))
+        os.chmod(fake, 0o755)
+        as_ = subprocess.Popen([os.path.join(HERE, "..", "bin", "board"), "as", "game-design"], env=dict(os.environ, BOARD_CLAUDE=fake),
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        end = time.monotonic() + 20
+        while not os.path.exists(pid) and time.monotonic() < end: time.sleep(0.05)
+        with open(pid) as f: claude = int(f.read())
+        try:
+            as_.send_signal(signal.SIGKILL); as_.wait()                                 # the command dies; Claude runs on
+            self.assertIsNone(locks.take(locks.CODE))                                   # and the checkout still cannot move
+        finally:
+            os.kill(claude, signal.SIGKILL)
+        end = time.monotonic() + 5
+        while (mine := locks.take(locks.CODE)) is None and time.monotonic() < end: time.sleep(0.05)
+        self.assertIsNotNone(mine); mine.release()                                      # free once Claude has exited
+
     def test_as_opens_a_session_of_georges_own_with_a_roles_skill_and_no_task(self):
         """line: roster.toml game-design"""
         os.environ["FAKE_ARGV_FILE"] = os.path.join(self.tmp, "argv.json")

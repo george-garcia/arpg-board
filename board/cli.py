@@ -46,8 +46,13 @@ def c_as(s, a):
     prompt = os.path.join(locks.state_dir("sessions"), a.role + ".md")
     with open(prompt, "w") as f: f.write("\n\n".join(parts) + "\n")
     env = {k: v for k, v in os.environ.items() if k not in ("BOARD_RUN", "BOARD_TASK", "BOARD_RUN_DIR")}
-    subprocess.call([os.environ.get("BOARD_CLAUDE", "claude"), "--append-system-prompt-file", prompt,
-                     "--settings", json.dumps({"permissions": {"additionalDirectories": context.skill_folders(r)}})], cwd=folder, env=env)
+    code = locks.share(locks.CODE, locks.CODE_WAIT)    # as board talk does: the checkout does not move under the session
+    if not code: raise Refused("the board's own checkout is being brought up to main; try again in a minute")
+    try:
+        subprocess.call([os.environ.get("BOARD_CLAUDE", "claude"), "--append-system-prompt-file", prompt,
+                         "--settings", json.dumps({"permissions": {"additionalDirectories": context.skill_folders(r)}})], cwd=folder, env=env,
+                        pass_fds=(code.fd,))    # Claude holds the shared lock too, until it exits, however the command ends
+    finally: code.release()
 
 def c_new(s, a):
     t = tasks.new(s, a.title, _body(a), a.owner, page=a.page, parent=a.parent, work=a.work, needs=a.needs or (), repo=a.repo)
