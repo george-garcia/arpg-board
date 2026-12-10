@@ -6,9 +6,9 @@ description: What a rule record is, who changes it, and how rules reach sessions
 | | |
 |---|---|
 | Status | In force |
-| Last verified | 2026-12-08 |
-| Implementation | `board/rules.py`, `board/export.py`, `board/rulecheck.py`, `board/batch.py`, `board/landing.py` |
-| Design | `engdocs/design/adr/0016-rule-records.md` |
+| Last verified | 2026-12-10 |
+| Implementation | `board/rules.py`, `board/export.py`, `board/rulecheck.py`, `board/batch.py`, `board/landing.py`, `board/page.py` |
+| Design | `engdocs/design/adr/0016-rule-records.md`, `engdocs/design/adr/0028-george-accepts-every-sessions-rule.md` |
 
 The words "must", "must not" and "may" are normative in this page.
 
@@ -22,24 +22,31 @@ The words "must", "must not" and "may" are normative in this page.
 ## 2. Who changes a rule
 
 - 2.1 A rule George adds is in force at once. It retires the rule it replaces, and any rule in force under its code.
-- 2.2 A session adds, replaces and retires the rules of its own role's areas, in force at once, and each change
-  names its task. In any other area it proposes. It never changes George's direction and never accepts a proposal.
-- 2.3 George accepts one proposal, or every proposal of a task.
+- 2.2 A rule a session writes, in any area, is a proposal of its task, in force only once George accepts it. A
+  session never adds a rule and never accepts or refuses a proposal. It retires a rule only in its own role's areas,
+  and the change names its task.
+- 2.3 George accepts one proposal, in its words or reworded in his own, or every proposal of a task; or he refuses
+  one, and it is dropped. An accepted proposal whose task has closed is in force at once; one whose task is still
+  open comes into force when its task lands.
 - 2.4 A retired rule is no longer in force and can't be retired twice. Every version of a rule is kept.
 
 ## 3. When a task lands
 
-- 3.1 When a task's pull request lands, the rules it and its fix tasks proposed come into force.
+- 3.1 When a task's pull request lands, the proposals of it and its fix tasks that George has accepted come into
+  force. The rest stay proposals, waiting for him.
 - 3.2 When it is closed without merging, its proposals are dropped.
 - 3.3 A task that ends with nothing to merge leaves its proposals for George.
 
 ## 4. In the game
 
 - 4.1 A batch for the game repo carries one generated commit (`reviews.md`, 3.9). In it is a page per area under
-  `Docs/Rules/`, from the rules in force and the batch's own proposals. Proposals stay proposals until their task lands.
+  `Docs/Rules/`, from the rules in force and the batch's own proposals that George has accepted. A proposal he has not
+  accepted is on no page. Proposals stay proposals until their task lands.
 - 4.2 When the rules in force change, a batch carries the pages alone, ahead of any pull request waiting
   (`reviews.md`, 3.17). A page for an area with no
   rule left is removed.
+- 4.3 A pull request whose task proposed a rule enforced by a test is left out of a batch while George has not
+  accepted the rule: the test names a rule on no page.
 
 ## 5. Sessions and reviews
 
@@ -52,6 +59,7 @@ The words "must", "must not" and "may" are normative in this page.
 - 6.1 `board rules --check` fails a rule in force whose named test doesn't exist, a test whose own file doesn't
   name its rule (a marker elsewhere doesn't count), and a test that names a rule not in force.
 - 6.2 A rule enforced by a test has a code, and is refused unless a test file defines the test and names the rule: in
-  the board's copy of the game at main for a rule put in force at once, and in the session's own workspace for a
+  the board's copy of the game at main for a rule put in force at once (George's, or a proposal he accepts once its
+  task has closed), and in the session's own workspace for a
   session's proposal, which lands with its task. A rule is not retired, nor replaced by one under another code, while
   a test on the game's main names it.

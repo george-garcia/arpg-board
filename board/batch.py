@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json, os, re, subprocess, time
 
-from board import balance, ledgers, locks, records, reviews, tasks, workspace
+from board import balance, ledgers, locks, records, reviews, rules as rulebook, tasks, workspace
 from board.store import Refused, Store
 
 GENERATED = "generate"                             # the folder, among the workspaces, of the game checkout the generators run in
@@ -300,6 +300,13 @@ def _build(store: Store, repo: str, repo_name: str, st: dict, want: list[dict], 
                              % (t["pull_request"], t["id"], ", ".join(hand), "it" if len(hand) == 1 else "them"), ledgers=hand)
                 left.append((t["id"], "it edits %s by hand; %s" % (", ".join(hand), "a task to take that out is filed" if fix else
                              "it has been sent back %s times, so it waits for George" % records.setting(store, "ci_fixes"))))
+                continue
+        if repo_name == "game":                    # a test on the branch names a rule George has not accepted: it is on no page, so CI would fail
+            fixes = [r["id"] for r in store.all("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'review'", t["id"])]
+            waiting = [r for r in rulebook.proposals(store, [t["id"]] + fixes, accepted=False) if r["enforced_kind"] == "test"]
+            if waiting:
+                left.append((t["id"], "a test on it enforces a rule George has not accepted yet (%s); it waits for him to accept or refuse it"
+                             % ", ".join(r["code"] or r["id"] for r in waiting)))
                 continue
         own = strays(store, repo, head) if repo_name == "game" else []
         hand = edited(store, repo, head) if repo_name == "game" else []

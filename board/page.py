@@ -183,6 +183,11 @@ def needs_you(store: Store, board=None) -> dict:
     if u["stopped"]:                               # nothing runs until the window resets, or George raises the stop in Settings
         items.append({"what": "board", "why": "The usage stop holds until %s: %s. Nothing starts and the running sessions were stopped; "
                       "each paused task resumes its own session then.%s" % (u["until"], u["stopped"], "" if u["refused"] else " Raise usage_stop in Settings to go on now.")})
+    from board import rules as rulebook
+    waiting = len(rulebook.proposals(store, accepted=False))
+    if waiting:                                    # a session's rule is in force only once George accepts its words
+        items.append({"what": "board", "why": "%d rule%s written by sessions wait%s for you on the Rules page: accept, reword or refuse each."
+                      % (waiting, "" if waiting == 1 else "s", "s" if waiting == 1 else "")})
     try: game = records.path_setting(store, "game_repo")
     except Refused: game = None
     st = batch.state(game) if game else {}
@@ -241,8 +246,13 @@ def rules_view(store: Store, area: str | None = None) -> dict:
     count: dict[str, int] = {}
     for r in live: count[r["area"]] = count.get(r["area"], 0) + 1
     shown = [r for r in live if r["area"] == area] if area else live
+    waiting = rulebook.proposals(store)                   # George's to accept, reword or refuse, each with what it rests on
+    for r in waiting:
+        d = store.one("SELECT title, words, decided_on FROM decisions WHERE id = %s", r["decision_id"]) if r["decision_id"] else None
+        r["decision"] = d and {"id": r["decision_id"], "title": d["title"], "words": d["words"], "on": str(d["decided_on"])}
+        r["accepted"] = r["accepted_at"] is not None
     return {"areas": [{"area": a, "rules": count.get(a, 0)} for a in rulebook.areas()], "area": area, "rules": shown,
-            "proposals": rulebook.proposals(store)}
+            "proposals": [r for r in waiting if not area or r["area"] == area]}
 
 
 def rule_history(store: Store, rule_id: str) -> dict:

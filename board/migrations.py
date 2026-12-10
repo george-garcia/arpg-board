@@ -98,6 +98,9 @@ MIGRATIONS = [
         "UPDATE runs r SET r.task_kind = (SELECT CASE t.origin WHEN 'review' THEN 'fix' WHEN 'split' THEN 'rest' WHEN 'found' THEN 'follow' ELSE 'new' END "
         "FROM tasks t WHERE t.id = r.task_id) WHERE r.kind = 'work' AND r.task_kind IS NULL",
     ]),
+    (13, "a session's rule waits for George to accept it", [
+        "ALTER TABLE rules ADD COLUMN accepted_at DATETIME",
+    ]),
 ]
 CURRENT = MIGRATIONS[-1][0]
 

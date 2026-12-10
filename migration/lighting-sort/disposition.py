@@ -211,7 +211,7 @@ def expected(task: str) -> tuple[list[dict], list[dict]]:
     return recs, props
 
 
-PROPOSER = re.compile(r"  \(proposed by ([^;)]*)(?:; replaces [^)]*)?\)$")
+PROPOSER = re.compile(r"  \(proposed by ([^;)]*)(?:; replaces [^;)]*)?(?:; [^;)]*)?\)$")
 
 
 def _listed(out: str, task: str | None = None) -> dict[str, list[str]]:

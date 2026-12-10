@@ -71,37 +71,52 @@ class WhoChangesARule(RuleCase):
         self.assertEqual((self.row(new)["status"], self.row(newer)["status"]), ("retired", "in force"))
         with self.assertRaises(Refused): self.rule(replaces=old)                     # only a rule in force can be replaced
 
-    def test_a_session_changes_its_own_areas_rules_at_once_and_proposes_anything_else(self):
+    def test_a_sessions_rule_in_any_area_is_a_proposal_until_george_accepts_it(self):
         """spec: rules 2.2"""
         old = self.rule(text="A wall torch lights its foot at about the player's light")
         self.rule(area="combat", code="CB01", section=None, text="A hit rolls once.", enforced=None)
+        self.rule(code="LT31", text="A brazier is a pool.", enforced="judged")
+        d = records.decide(self.store, "Torches", "Torches light their foot at twice the player.")
         t = self.task("Light the culverts", owner="lighting")
         out = self.run_task(t, [
             {"sh": "board rule add --area lighting --code LT18 --replaces %s --text 'About 2.0 times the player.' --why 'Client, read again.' --enforced judged" % old},
-            {"sh": "board rule add --area lighting --code LT31 --text 'A brazier is a pool.' --why 'PoE2 braziers.'"},
-            {"sh": "board rule retire LT31"},
-            {"sh": "board rule add --area combat --text 'Mine.' --why 'Because.'"}, {"sh": "board rule retire CB01"},
-            {"sh": "board rule add --text 'Copy less.' --why 'Because.'"},
+            {"sh": "board rule propose --area lighting --code LT18 --replaces %s --text 'About 2.0 times the player.' --why 'Client, read again.' --enforced judged" % old},
             {"sh": "board rule propose --area combat --code CB02 --text 'A crit rolls once.' --why 'PoE2.'"},
-            {"sh": "board rule accept --task " + t}, {"sh": DONE}])
+            {"sh": "board rule propose --text 'Copy less.' --decision %s" % d},
+            {"sh": "board rule retire LT31"}, {"sh": "board rule retire CB01"},
+            {"sh": "board rule accept --task " + t}, {"sh": "board rule refuse CB02"}, {"sh": DONE}])
         log = self.shell_log(out)
-        self.assertEqual([l["code"] for l in log], [0, 0, 0, 1, 1, 1, 0, 1, 0])
-        self.assertIn("lighting's sessions change the rules of lighting directly; a combat rule is another role's. Use board rule propose", log[3]["out"])
-        self.assertIn("a direction rule is George's", log[5]["out"]); self.assertIn("accepting a proposal is George's", log[7]["out"])
+        self.assertEqual([l["code"] for l in log], [1, 0, 0, 0, 0, 1, 1, 1, 0])
+        self.assertIn("in force only once George accepts its words: board rule propose", log[0]["out"])
+        self.assertIn("a combat rule is another role's", log[5]["out"])
+        self.assertIn("accepting or refusing a proposal is George's", log[6]["out"]); self.assertIn("accepting or refusing a proposal is George's", log[7]["out"])
         live = {r["code"]: r for r in rules.in_force(self.store)}
-        self.assertEqual((live["LT18"]["text"], live["LT18"]["task_id"]), ("About 2.0 times the player.", t))
-        self.assertNotIn("LT31", live); self.assertEqual(self.row(old)["status"], "retired"); self.assertIn("CB01", live)
-        self.assertEqual([(r["code"], r["task_id"]) for r in rules.proposals(self.store)], [("CB02", t)])
-        ev = self.store.one("SELECT actor, task_id FROM events WHERE kind = 'rule.add' AND task_id = %s ORDER BY id LIMIT 1", t)
+        self.assertEqual(live["LT18"]["id"], old); self.assertNotIn("LT31", live); self.assertIn("CB01", live)   # its own area's retire is at once
+        self.assertEqual(sorted((r["code"] or "", r["area"], r["task_id"], r["decision_id"]) for r in rules.proposals(self.store)),
+                         [("", "direction", t, d), ("CB02", "combat", t, None), ("LT18", "lighting", t, None)])   # every area: a proposal
+        ev = self.store.one("SELECT actor, task_id FROM events WHERE kind = 'rule.propose' AND task_id = %s ORDER BY id LIMIT 1", t)
         self.assertEqual(ev["actor"], "run:" + out["run"])
 
-    def test_george_accepts_one_proposal_or_all_of_a_tasks(self):
+    def test_george_accepts_a_proposal_as_written_or_reworded_or_all_of_a_tasks_or_refuses_one(self):
         """spec: rules 2.3"""
         t = self.task(); a = rules.propose(self.store, t, "One.", "lighting", why="w"); b = rules.propose(self.store, t, "Two.", "lighting", why="w")
-        rules.accept(self.store, a); self.assertEqual((self.row(a)["status"], self.row(b)["status"]), ("in force", "proposed"))
-        self.assertEqual(rules.accept(self.store, task_id=t), [b]); self.assertEqual(self.row(b)["status"], "in force")
-        with self.assertRaises(Refused): rules.accept(self.store, task_id=t)          # nothing left to accept
-        with self.assertRaises(Refused): rules.propose(self.store, tasks.done(self.store, t, "Done.") and t, "Three.", "lighting", why="w")
+        c = rules.propose(self.store, t, "Three.", "lighting", why="w"); x = rules.propose(self.store, t, "Not this.", "lighting", why="w")
+        rules.refuse(self.store, x); self.assertEqual(self.row(x)["status"], "dropped")
+        with self.assertRaises(Refused): rules.accept(self.store, x)                                  # refused: gone for good
+        self.assertEqual(rules.accept(self.store, a), {"in force": [], "on landing": [a]})            # its task is open: in force when it lands
+        self.assertEqual((self.row(a)["status"], self.row(b)["status"]), ("proposed", "proposed")); self.assertIsNotNone(self.row(a)["accepted_at"])
+        with self.assertRaises(Refused) as e: rules.accept(self.store, a)
+        self.assertIn("accepted already", str(e.exception))
+        with self.assertRaises(Refused): rules.accept(self.store, task_id=t, text="Words.")            # rewording is one at a time
+        self.assertEqual(rules.accept(self.store, b, text="Two, in George's words."), {"in force": [], "on landing": [b]})
+        self.assertEqual(rules.accept(self.store, task_id=t), {"in force": [], "on landing": [c]})    # every one still waiting
+        with self.assertRaises(Refused): rules.accept(self.store, task_id=t)                          # nothing left to accept
+        tasks.done(self.store, t, "Done.")
+        with self.assertRaises(Refused): rules.propose(self.store, t, "Four.", "lighting", why="w")
+        u = self.task(); late = rules.propose(self.store, u, "Five.", "lighting", why="w"); tasks.done(self.store, u, "Nothing to merge.")
+        self.assertEqual(rules.accept(self.store, late, text="Five, reworded."), {"in force": [late], "on landing": []})   # its task closed: at once
+        self.assertEqual((self.row(late)["status"], self.row(late)["text"]), ("in force", "Five, reworded."))
+        self.assertIn("Five.", [h["text"] for h in rules.history(self.store, late)])                  # the words it was proposed in are kept
 
     def test_a_retired_rule_is_out_of_force_and_cant_be_retired_twice_and_its_history_is_kept(self):
         """spec: rules 2.4"""
@@ -126,12 +141,21 @@ class WhenATaskLands(RuleCase):
         prs[self.store.one("SELECT branch FROM tasks WHERE id = %s", t)["branch"]].update(change)
         with open(path, "w") as f: json.dump(prs, f)
 
-    def test_a_tasks_proposals_come_into_force_when_its_pull_request_lands(self):
+    def test_a_tasks_accepted_proposals_come_into_force_when_its_pull_request_lands_and_the_rest_wait(self):
         """spec: rules 3.1"""
         old = self.rule(); t = self.task("Light the culverts", owner="lighting"); self.pushed(t)
         self.prs(t, state="MERGED"); landing.land(self.store)
+        self.assertEqual(tasks.get(self.store, t)["status"], "closed")
+        self.assertEqual([r["id"] for r in rules.in_force(self.store, area="lighting")], [old])            # landing is not acceptance
+        p = rules.proposals(self.store, [t])[0]; self.assertEqual(p["status"], "proposed")
+        self.assertEqual(rules.accept(self.store, p["id"], text="Read again: 2.0 times."), {"in force": [p["id"]], "on landing": []})
         live = rules.in_force(self.store, area="lighting")
-        self.assertEqual([(r["text"], r["task_id"]) for r in live], [("Read again: 2.0.", t)]); self.assertEqual(self.row(old)["status"], "retired")
+        self.assertEqual([(r["text"], r["task_id"]) for r in live], [("Read again: 2.0 times.", t)]); self.assertEqual(self.row(old)["status"], "retired")
+        u = self.task("Light the crypt", owner="lighting"); self.pushed(u)
+        q = rules.proposals(self.store, [u])[0]["id"]; rules.accept(self.store, q)                          # accepted before it lands
+        self.assertEqual(self.row(q)["status"], "proposed")
+        self.prs(u, state="MERGED"); landing.land(self.store)
+        self.assertEqual(self.row(q)["status"], "in force"); self.assertEqual(self.row(p["id"])["status"], "retired")
 
     def test_a_pull_request_closed_unmerged_drops_its_proposals(self):
         """spec: rules 3.2"""
@@ -158,23 +182,27 @@ class InTheGame(RuleCase):
         [p for p in prs.values() if p["branch"].startswith("batch/")][-1]["statusCheckRollup"] = [{"name": "Core rules (.NET)", "conclusion": "SUCCESS"}, {"name": "All suites (Unity EditMode and PlayMode)", "conclusion": "SUCCESS"}]
         with open(path, "w") as f: json.dump(prs, f)
 
-    def test_a_batch_carries_the_rules_pages_with_its_own_proposals(self):
+    def test_a_batch_carries_the_rules_pages_with_its_own_accepted_proposals_only(self):
         """spec: rules 4.1"""
         self.rule()
         landing.land(self.store); self.green()                     # George's own rule reaches main alone first (reviews 3.17)
         self.assertIn("landed", " ".join(landing.land(self.store)))
         t = self.task("Light the culverts", owner="lighting")
         self.run_task(t, [{"sh": "board rule propose --area lighting --code LT30 --text 'Candles stay under the player.' --why 'w' --enforced judged"},
+                          {"sh": "board rule propose --area lighting --code LT32 --text 'Lanterns sway.' --why 'w' --enforced judged"},
                           {"sh": "echo x > x.txt && git add -A && git commit -qm x && board check -- true"}, {"sh": DONE}])
+        lt30 = [r["id"] for r in rules.proposals(self.store) if r["code"] == "LT30"][0]
+        rules.accept(self.store, lt30, text="Candles stay under the player's light.")
         self.answers({"summary": "s", "findings": [], "earlier": []}); reviews.review(self.store, t)
         did = landing.land(self.store)
         self.assertTrue(any("started with %s and the rules pages" % t in x for x in did), did)
         pr, files = self.batch_files()
         self.assertEqual(files, ["Docs/Rules/README.md", "Docs/Rules/lighting.md"])
         page = sh(self.origin, "git show %s:Docs/Rules/lighting.md" % pr["branch"])
-        self.assertIn("**LT18.**", page); self.assertIn("**LT30.** Candles stay under the player.", page)       # in force, and its own proposal
+        self.assertIn("**LT18.**", page); self.assertIn("**LT30.** Candles stay under the player's light.", page)   # in force, and its accepted proposal
+        self.assertNotIn("LT32", page)                                                                          # not accepted: on no page
         self.assertEqual(sh(self.origin, "git log -1 --format=%s " + pr["branch"]), "Generated by the board: the rules pages, from its rule records")
-        self.assertEqual(rules.proposals(self.store)[0]["status"], "proposed")                                  # in force only once it lands
+        self.assertEqual(self.row(lt30)["status"], "proposed")                                                  # in force only once it lands
 
     def test_rules_reach_the_game_alone_when_no_pull_request_waits_and_a_page_with_no_rules_goes(self):
         """spec: rules 4.2"""
@@ -193,6 +221,22 @@ class InTheGame(RuleCase):
         rules.retire(self.store, rid); self.rule(area="direction", code=None, section=None, text="Copy PoE2 first.", enforced=None)
         landing.land(self.store); pr, files = self.batch_files()
         self.assertEqual(files, ["Docs/Rules/README.md", "Docs/Rules/direction.md"])                          # lighting's page is gone
+
+    def test_a_pull_request_whose_test_enforces_a_rule_george_has_not_accepted_waits_out_of_batches(self):
+        """spec: rules 4.3"""
+        t = self.task("Light the lamps", owner="lighting")
+        self.run_task(t, [{"sh": "printf '// rule: LT31\\npublic void LampsCastNoShadow() { }\\n' > Assets/Tests/Lighting/LampTests.cs"},
+                          {"sh": "board rule propose --area lighting --code LT31 --text 'Lamps cast no shadow.' --why w --enforced test:LampsCastNoShadow"},
+                          {"sh": "git add -A && git commit -qm lamps && board check -- true"}, {"sh": DONE}])
+        self.answers({"summary": "s", "findings": [], "earlier": []}); reviews.review(self.store, t)
+        did = landing.land(self.store)
+        self.assertIn("%s is left out of this batch: a test on it enforces a rule George has not accepted yet (LT31)" % t, " ".join(did))
+        self.assertFalse(any("started with %s" % t in x for x in did), did)
+        rules.accept(self.store, rules.proposals(self.store, [t])[0]["id"])
+        did = landing.land(self.store)
+        self.assertTrue(any("started with %s and the rules pages" % t in x for x in did), did)
+        pr, _ = self.batch_files()
+        self.assertIn("**LT31.** Lamps cast no shadow.", sh(self.origin, "git show %s:Docs/Rules/lighting.md" % pr["branch"]))
 
 
 class SessionsAndReviews(RuleCase):
