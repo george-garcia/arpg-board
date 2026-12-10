@@ -97,7 +97,10 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   again when the task closes, and goes to the follow-up. The review's comment on the pull request gives each earlier
   finding as the board took it, and says when the commit it read is not in what merged, or that it can't be told; a
   review that can't tell resolves nothing.
-- 3.2 When a task's pull request is closed without merging, the task is open again and flagged.
+- 3.2 When a task's pull request is closed without merging, the task is open again and flagged. Its fix tasks
+  stay as they are, for the task may push them again.
+- 3.18 When a task closes other than by its merge, each of its fix tasks not yet closed closes as not done, its
+  outcome saying the task closed without its pull request being merged.
 - 3.3 The board lands reviewed pull requests itself, in batches. It merges them onto main's latest commit, one merge
   commit each, with nothing checked out; pushes that as a branch with a pull request of its own, so CI tests it
   once; and when every check the repo requires has passed on that commit, moves main to exactly that commit. A pull
