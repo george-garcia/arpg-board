@@ -142,6 +142,11 @@ RECORD_RULE = """\
 
 Why: {why}"""
 
+RECORD_ENTRY = """\
+### Balance log entry {code} (record {id}), the file {file} in Docs/BalanceLog/ when this work lands
+
+{text}"""
+
 RECORD_HOW = {"task.file": "filed", "task.new": "made", "task.rewrite": "reworded"}
 NOT_NAMED = "nothing named yet"
 
@@ -194,7 +199,8 @@ def checks(store: Store, task_ids: list[str]) -> list[dict]:
 
 def written(store: Store, task_ids: list[str]) -> str:
     """What the sessions of these tasks wrote to the store, for the reviewer to judge: the tasks they filed, made or
-    reworded, as they read now, the questions they asked, and the rules they proposed. The tasks they split off are
+    reworded, as they read now, the questions they asked, the rules they proposed, and their balance log entries as they
+    read now. The tasks they split off are
     shown on their own (SPLIT). Empty when they wrote none of these."""
     marks = ", ".join(["%s"] * len(task_ids))
     runs = ["run:" + r["id"] for r in store.all("SELECT id FROM runs WHERE task_id IN (%s)" % marks, *task_ids)]
@@ -215,6 +221,9 @@ def written(store: Store, task_ids: list[str]) -> str:
     for r in rulebook.proposals(store, task_ids):
         enforced = r["enforced_kind"] if r["enforced_kind"] in (None, "judged") else "%s %s" % (r["enforced_kind"], r["enforced_name"])
         items.append(RECORD_RULE.format(id=r["id"], area=r["area"], enforced=enforced or NOT_NAMED, text=r["text"].strip(), why=(r["why"] or "").strip()))
+    from board import balance
+    for e in store.all("SELECT * FROM balance_entries WHERE task_id IN (%s) ORDER BY created_at, code" % marks, *task_ids):
+        items.append(RECORD_ENTRY.format(code=e["code"], id=e["id"], file=balance.name(e), text=balance.text(e).strip()))
     return RECORDS.format(prose=os.path.join(ROOT, "docs", "reference", "specs", "prose.md"), list="\n\n".join(items)) if items else ""
 
 

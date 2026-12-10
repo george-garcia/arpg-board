@@ -74,6 +74,12 @@ MIGRATIONS = [
         "CONSTRAINT entry_new CHECK (task_id IS NULL OR (kind IS NOT NULL AND ((name IS NULL AND about IS NOT NULL) OR (name IS NOT NULL AND about IS NULL)))), "
         "CONSTRAINT entry_task FOREIGN KEY (task_id) REFERENCES tasks (id))",
     ]),
+    (10, "a balance log entry is a record", [
+        "CREATE TABLE IF NOT EXISTS balance_entries (id VARCHAR(12) NOT NULL PRIMARY KEY, code VARCHAR(40) NOT NULL UNIQUE, "
+        "slug VARCHAR(80) NOT NULL, title VARCHAR(300) NOT NULL, entry_date DATE NOT NULL, body MEDIUMTEXT NOT NULL, task_id VARCHAR(12), "
+        "created_at DATETIME NOT NULL, published_at DATETIME, on_main VARCHAR(40), CONSTRAINT balance_title CHECK (CHAR_LENGTH(TRIM(title)) > 0), "
+        "CONSTRAINT balance_body CHECK (CHAR_LENGTH(TRIM(body)) > 0), CONSTRAINT balance_task FOREIGN KEY (task_id) REFERENCES tasks (id))",
+    ]),
 ]
 CURRENT = MIGRATIONS[-1][0]
 
