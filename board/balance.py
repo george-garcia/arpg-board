@@ -1,5 +1,5 @@
 """Balance log entries: one record for each change to a balance number or to a maths page, written into the game's
-Docs/BalanceLog/ by the batch, never edited by hand. Decision record 0026. Spec: docs/reference/specs/balance.md."""
+Docs/BalanceLog/ by the batch, never edited by hand. Decision record 0027. Spec: docs/reference/specs/balance.md."""
 from __future__ import annotations
 
 import datetime, hashlib, os, re
@@ -8,7 +8,7 @@ from board import tasks
 from board.store import Refused, Store, now
 
 FOLDER = "Docs/BalanceLog/"
-HEADER = ("<!-- Written by the board from its balance log entries (decision record 0026). Don't edit this file: an entry is "
+HEADER = ("<!-- Written by the board from its balance log entries (decision record 0027). Don't edit this file: an entry is "
           "added or rewritten with board balance, and the next batch writes it here. -->")
 SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 HEADING = re.compile(r"^# (BL-[a-z0-9-]+): (.+) \((\d{1,2} [A-Z][a-z]{2} \d{4})\)$")

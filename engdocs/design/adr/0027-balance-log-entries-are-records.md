@@ -1,4 +1,4 @@
-# 0026. A balance log entry is a record; the batch writes the game's Docs/BalanceLog/
+# 0027. A balance log entry is a record; the batch writes the game's Docs/BalanceLog/
 
 | | |
 |---|---|
@@ -13,7 +13,7 @@ be records, written into the repo by the batch, as the rules pages are (decision
 
 ## Decision
 
-1. **An entry is a record**, an eleventh kind: its code, title, date, slug, body (the entry's table, as the
+1. **An entry is a record**, a twelfth kind: its code, title, date, slug, body (the entry's table, as the
    game-design skill's template gives it) and its task. The code stays the game's `BL-<task>`, so citations in the
    maths pages and specs keep working.
 2. **It belongs to its task** and reaches the game with it: the batch that carries the task writes it, and it is

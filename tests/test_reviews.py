@@ -968,7 +968,7 @@ class Landing(ReviewCase):
         rules.add(self.store, "Copy PoE2 first.", why="George.")                                # the rules pages alone fail CI
         self.assertIn("the rules pages alone", " ".join(landing.land(self.store)))
         self.batch_pr(statusCheckRollup=RED); landing.land(self.store); landing.land(self.store)
-        self.assertIn("The pages the board writes from its records fail CI on their own", " ".join(i.get("why", "") for i in page.needs_you(self.store)["items"]))
+        self.assertIn("The rules pages fail CI on their own", " ".join(i.get("why", "") for i in page.needs_you(self.store)["items"]))
 
     def test_a_batch_carries_what_the_games_generators_write_with_the_rules_pages_in_one_commit(self):
         """spec: reviews 3.9"""

@@ -8,7 +8,7 @@ description: What a balance log entry is, who adds and rewrites one, and how the
 | Status | In force |
 | Last verified | 2026-12-09 |
 | Implementation | `board/balance.py`, `board/export.py`, `board/batch.py`, `board/landing.py`, `board/reviews.py`, `board/cli.py` |
-| Design | `engdocs/design/adr/0026-balance-log-entries-are-records.md` |
+| Design | `engdocs/design/adr/0027-balance-log-entries-are-records.md` |
 
 The words "must", "must not" and "may" are normative in this page.
 

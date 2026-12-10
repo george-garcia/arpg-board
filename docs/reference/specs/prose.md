@@ -40,7 +40,7 @@ each other. This page gives every kind of statement one home.
   code or a rule record.
 - 2.4 A rule that must hold must be enforced by code: every numbered rule in a spec must be named by a test.
 - 2.5 AGENTS.md must stay under 80 lines.
-- 2.7 The store must hold the eleven kinds of record of the design document, section 4.1, and no other.
+- 2.7 The store must hold the twelve kinds of record of the design document, section 4.1, and no other.
 - 2.8 Every line of agent-facing prose carries an id and is held by a test, a check or George's judgement. The
   lines are a spec's numbered rules (`prose 2.8`), AGENTS.md's lines, each carrying its number as a spec's rule
   does (`AGENTS.md 2.1`), each role's identity (`roster.toml qa`), each file of a skill (`skill qa/SKILL.md`), and

@@ -1,4 +1,4 @@
--- The board's store. The ten kinds of record of the design document, section 4.1, and nothing else.
+-- The board's store. The eleven kinds of record of the design document, section 4.1, and nothing else.
 -- A rule that can live here as a constraint lives here: the database refuses what breaks it, whoever asks.
 
 CREATE TABLE pages (
@@ -164,6 +164,21 @@ CREATE TABLE rules (
   CONSTRAINT rule_task     FOREIGN KEY (task_id) REFERENCES tasks (id)
 );
 
+CREATE TABLE ledger_entries (
+  ledger   VARCHAR(40)  NOT NULL,
+  place    INT          NOT NULL,
+  name     VARCHAR(40),
+  about    VARCHAR(40),
+  kind     VARCHAR(40),
+  text     MEDIUMTEXT   NOT NULL,
+  task_id  VARCHAR(12),
+  added_at DATETIME     NOT NULL,
+  PRIMARY KEY (ledger, place),
+  CONSTRAINT entry_text   CHECK (CHAR_LENGTH(TRIM(text)) > 0),
+  CONSTRAINT entry_new    CHECK (task_id IS NULL OR (kind IS NOT NULL AND ((name IS NULL AND about IS NOT NULL) OR (name IS NOT NULL AND about IS NULL)))),
+  CONSTRAINT entry_task   FOREIGN KEY (task_id) REFERENCES tasks (id)
+);
+
 CREATE TABLE balance_entries (
   id         VARCHAR(12)  NOT NULL PRIMARY KEY,
   code       VARCHAR(40)  NOT NULL UNIQUE,
@@ -175,9 +190,9 @@ CREATE TABLE balance_entries (
   created_at DATETIME     NOT NULL,
   published_at DATETIME,                   -- when its work reached the game's main, or at once for George's: from then every batch writes it
   on_main    VARCHAR(40),                  -- the git blob of its file the board last wrote to the game's main or brought in from it
-  CONSTRAINT entry_title CHECK (CHAR_LENGTH(TRIM(title)) > 0),
-  CONSTRAINT entry_body  CHECK (CHAR_LENGTH(TRIM(body)) > 0),
-  CONSTRAINT entry_task  FOREIGN KEY (task_id) REFERENCES tasks (id)
+  CONSTRAINT balance_title CHECK (CHAR_LENGTH(TRIM(title)) > 0),
+  CONSTRAINT balance_body  CHECK (CHAR_LENGTH(TRIM(body)) > 0),
+  CONSTRAINT balance_task  FOREIGN KEY (task_id) REFERENCES tasks (id)
 );
 
 CREATE TABLE settings (
@@ -196,4 +211,4 @@ CREATE TABLE events (
 );
 
 -- The number of this schema. board/migrations.py brings an older store up to it.
-INSERT INTO settings (name, value, changed_at) VALUES ('schema', '9', NOW());
+INSERT INTO settings (name, value, changed_at) VALUES ('schema', '10', NOW());
