@@ -145,8 +145,9 @@ task is decided by the runner, after the session has exited.
   review, which takes in its fixes, its batch and its landing, or done and flagged not pushed, waiting for `board
   push`; a task whose work run has not ended is in flight whatever its status, asking or answered, until the run
   ends. Two waits on George hold no place: a task whose session asked and exited, asking or answered, and a task in
-  review whose stage is Waiting for your merge (reviewed, nothing sent back, its own checks not failing, and it
-  changes a path only George merges or no batch takes it). A fix filed for it from there, for a conflict or failing checks, makes it count again while
+  review whose stage is Waiting for your merge (reviewed, nothing sent back, and the last landing pass saw its pull
+  request open at the commit its last review read; and it changes a path only George merges, its own checks not
+  failing, or its own checks passed and no batch takes it). Until that is seen it keeps its place. A fix filed for it from there, for a conflict or failing checks, makes it count again while
   the fix is open or reviewed. A task stopped for usage keeps its place (9.4); flagged since (crashed, stopped or by
   George), it holds none. While that many are in flight no new task starts,
   though a seat is free: not from the queue, and not by `board start --here`, which is refused; a task in flight
@@ -168,7 +169,8 @@ task is decided by the runner, after the session has exited.
   George's; a fix of a task in review that was taken out goes back to the queue's head. `board unqueue <page|task>`
   takes every queued task of the page or tree out, fixes too; a fix it took out does not join again by itself. Any
   other fix of a task in review joins again whenever it is ready and not queued, as after its start and a question
-  since answered. So does a task that asked and was answered and has not started since, as whoever started it (or
+  since answered. So does a task that asked and was answered and has not started since (one never started asked only
+  when a session asked about it, not George himself), as whoever started it (or
   the nearest task above it that was started, or George): it joins at the place 8.2 gives it, while it is open and
   ready, and leaves while it is set aside or flagged. One autopilot started joins only while its standing orders are
   on. `board unqueue` keeps such a task out as it keeps out a fix, whatever its standing orders, until `board queue` or

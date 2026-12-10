@@ -2,6 +2,7 @@
 Spec: docs/reference/specs/runner.md, section 8. Each start goes to a stand-in background runner that holds its
 task's lock and a seat until the test lets it go, as a real one holds them until its session ends."""
 import contextlib, io, os, shutil, signal, sys, threading, time
+from unittest import mock
 
 from board import cli, locks, questions, records, runner, tasks
 from board.store import Refused
@@ -306,13 +307,14 @@ class WhatTheQueueHolds(QueueCase):
 
 
 class WhatTheQueueHoldsStill(QueueCase):
-    def reviewed_for_george(self, tid):
-        """Its review ended clean, and the landing pass saw that its pull request changes a path only George merges."""
+    def reviewed_for_george(self, tid, george=True, ci="green"):
+        """Its review of commit c0ffee ended clean, and the landing pass saw its pull request open at that commit,
+        changing a path only George merges (george)."""
         from board import landing
-        with self.store.change("test.review", tid) as (cur, _):
+        with self.store.change("review.done", tid, commit="c0ffee") as (cur, _):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_at, ended_as) "
                         "VALUES (%s, %s, 'review', 'codex', 'george', NOW(), NOW(), 'done')", ("review-" + tid, tid))
-        landing._note(tid, state="OPEN", ci="green", george=True, clashes={})
+        landing._note(tid, state="OPEN", ci=ci, george=george, head="c0ffee", clashes={})
 
     def test_a_task_that_asked_holds_no_place_once_its_session_exits(self):
         """spec: runner 8.1, 5.3"""
@@ -420,12 +422,14 @@ class WhatTheQueueHoldsStill(QueueCase):
         parent = self.task("Does the rest", page=page); runner.dispatch(self.store); self.assertEqual(self.launched, [parent])
         tasks.set_orders(self.store, page, "off")
         child = tasks.new(self.store, "The part that waits", "Body.", "qa", parent=parent)
-        q = questions.ask(self.store, child, TITLE, GOOD); self.ends(parent, "closed")
+        with mock.patch.dict(os.environ, {"BOARD_RUN": "run-parent"}): q = questions.ask(self.store, child, TITLE, GOOD)   # its parent's session asks
+        self.ends(parent, "closed")
         questions.answer(self.store, q, "Stop at the wall."); tasks.keep_queue(self.store)
         self.assertEqual(self.queue(), [])                                         # autopilot started its parent, and the orders are off
         tasks.set_orders(self.store, page, "copy"); self.assertEqual(self.queue(), [child])
         root = self.task("Asks first"); child2 = tasks.new(self.store, "Waits on George", "Body.", "qa", parent=root)
-        q2 = questions.ask(self.store, child2, TITLE, GOOD); questions.answer(self.store, q2, "Yes."); tasks.keep_queue(self.store)
+        with mock.patch.dict(os.environ, {"BOARD_RUN": "run-other"}): q2 = questions.ask(self.store, child2, TITLE, GOOD)
+        questions.answer(self.store, q2, "Yes."); tasks.keep_queue(self.store)
         self.assertEqual(tasks.get(self.store, child2)["queued_by"], "george")    # nobody started its tree: as George's
 
     def test_a_pull_request_waiting_only_for_georges_merge_holds_no_place_until_it_is_sent_back(self):
@@ -452,8 +456,38 @@ class WhatTheQueueHoldsStill(QueueCase):
         records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "1")
         first = self.task("Changes a hook"); self.run_("start", first); self.ends(first)
         self.reviewed_for_george(first); self.assertEqual(tasks.Board(self.store).in_flight(), [])
-        landing._note(first, state="OPEN", ci="failed", george=True, clashes={})   # sent back past ci_fixes: stuck, not only his merge
+        landing._note(first, state="OPEN", ci="failed", george=True, head="c0ffee", clashes={})   # sent back past ci_fixes: stuck, not only his merge
         self.assertEqual(tasks.Board(self.store).in_flight(), [first])
+
+    def test_a_pull_request_holds_its_place_until_the_landing_pass_has_seen_it_wait_for_george_at_the_reviewed_commit(self):
+        """spec: runner 8.1"""
+        from board import batch, landing, workspace
+        records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "1")
+        first = self.task("Changes a hook"); self.run_("start", first); self.ends(first)
+        self.reviewed_for_george(first)
+        def flying(): return tasks.Board(self.store).in_flight()
+        with mock.patch.object(workspace, "git", side_effect=AssertionError("git read")), mock.patch.object(batch, "_head", side_effect=AssertionError("git read")):
+            self.assertEqual(flying(), [])                                        # what is in flight is counted without git
+        os.remove(os.path.join(locks.state_dir("prs"), first + ".json"))
+        self.assertEqual(flying(), [first])                                       # nothing seen of it on this machine
+        landing._note(first, state="OPEN", ci="green", george=True, clashes={})
+        self.assertEqual(flying(), [first])                                       # seen, but not at which commit
+        landing._note(first, state="OPEN", ci="green", george=True, head="b0b", clashes={})
+        self.assertEqual(flying(), [first])                                       # its branch moved since its review
+        records.set_setting(self.store, "batch", "off")
+        landing._note(first, state="OPEN", ci="pending", george=False, head="c0ffee", clashes={})
+        self.assertEqual(flying(), [first])                                       # no path of his: its checks not passed yet
+        landing._note(first, state="OPEN", ci="green", george=False, head="c0ffee", clashes={})
+        self.assertEqual(flying(), [])                                            # passed, and no batch takes it
+        records.set_setting(self.store, "batch", "on"); self.assertEqual(flying(), [first])    # a batch takes it: the board moves it
+
+    def test_a_question_george_asks_about_a_task_never_started_does_not_queue_it_once_answered(self):
+        """spec: runner 8.4; spec: questions 2.3"""
+        records.set_setting(self.store, "seats", "1"); records.set_setting(self.store, "wip_limit", "3")
+        a = self.task("Not started"); q = questions.ask(self.store, a, TITLE, GOOD)     # George asks, at his terminal
+        out = self.run_("answer", q, "--text", "Yes.")[1]
+        self.assertIn("Answered. %s is now: Ready. It is not queued." % a, out)
+        self.assertEqual(self.queue(), []); self.assertEqual(self.launched, [])
 
     def test_a_fix_filed_while_a_pass_makes_a_workspace_takes_the_next_seat(self):
         """spec: runner 8.2"""

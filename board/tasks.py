@@ -37,9 +37,11 @@ class Board:
         self.usage_paused = {i for i, e in last.items() if e == "usage"}  # stopped for usage: it resumes its own session after the reset
         self._george: dict[str, bool] = {}         # waits_for_george, worked out once for this reading
         self.answered: dict = {}                   # each task that asked and was answered and has not started since: when its last answer came
-        for q in store.all("SELECT task_id, MAX(answered_at) AS at FROM questions WHERE state = 'answered' GROUP BY task_id"):
-            i = q["task_id"]
-            if i in self.tasks and i not in self.working and last.get(i, "asking") == "asking": self.answered[i] = q["at"]
+        for q in store.all("SELECT task_id, MAX(answered_at) AS at, MAX(CASE WHEN asked_by <> 'george' THEN 1 ELSE 0 END) AS by_session "
+                           "FROM questions WHERE state = 'answered' GROUP BY task_id"):
+            i = q["task_id"]                       # its last session asked and exited; or, never started, a session asked about it
+            if i in self.tasks and i not in self.working and (last.get(i) == "asking" or (i not in last and q["by_session"])):
+                self.answered[i] = q["at"]         # (a child holding the part that waits); a question George asks himself is not one
         self.reviews: dict[str, list] = {}         # each task's reviews so far, as how each ended
         for r in store.all("SELECT task_id, ended_as FROM runs WHERE kind = 'review' AND ended_at IS NOT NULL ORDER BY started_at"):
             self.reviews.setdefault(r["task_id"], []).append(r["ended_as"])
@@ -113,18 +115,22 @@ class Board:
 
     def waits_for_george(self, task_id: str) -> bool:
         """A task in review that only George's merge moves now: its stage is Waiting for your merge, reviewed, nothing
-        sent back, and it changes a path only he merges, or no batch takes it. It holds no place in flight."""
-        from board import landing, records
+        sent back, and it changes a path only he merges, or no batch takes it. It holds no place in flight. Read from
+        the store and what the last landing pass saw, never from git, for every count of what is in flight reads it,
+        a claim's inside its transaction; and only on what was seen: the pull request open at the commit its last
+        review read, its own checks not failing, or passed when it waits for no path of his. Nothing seen yet, or a
+        branch moved since its review, and it keeps its place."""
+        from board import landing, records, reviews
         if task_id in self._george: return self._george[task_id]
-        t = self.tasks[task_id]; seen = landing.seen(task_id); waits = False
-        if t["status"] == "review" and t["origin"] != "review" and seen.get("ci") != "failed":    # failing checks: it is sent back, or stuck, and keeps its place
-            waits = True
-            if not seen.get("george"):                 # the cheap test first: a batch takes it, so the board moves it
-                try:
-                    if records.setting(self.store, "batch") == "on" and (records.setting(self.store, "batch_takes") == "all" or t["started_by"] == "autopilot"):
-                        waits = False
-                except Refused: pass
-            waits = waits and self._review_stage(t) == "Waiting for your merge"
+        t = self.tasks[task_id]; waits = False
+        if t["status"] == "review" and t["origin"] != "review" and self._loop_stage(t) is None:
+            seen = landing.seen(task_id)
+            if seen.get("state") == "OPEN" and seen.get("head") and seen["head"] == reviews.reviewed_commit(self.store, task_id):
+                if seen.get("george"): waits = seen.get("ci") != "failed"     # failing checks: it is sent back, or stuck, and keeps its place
+                elif seen.get("ci") == "green":       # no path of his: only when no batch takes it, so the board does not move it
+                    try: waits = not (records.setting(self.store, "batch") == "on"
+                                      and (records.setting(self.store, "batch_takes") == "all" or t["started_by"] == "autopilot"))
+                    except Refused: waits = True
         self._george[task_id] = waits; return waits
 
     def started_by(self, task_id: str) -> str:
@@ -204,9 +210,9 @@ class Board:
         return "Waiting: " + "; ".join(w.replace("it is ", "").replace("it waits ", "") for w in why) if why else "Ready"
 
 
-def _review_stage(self, t: dict) -> str:
-    """Where a task with an open pull request stands, from what is alive and what was last seen of the pull request."""
-    from board import landing
+def _loop_stage(self, t: dict) -> str | None:
+    """Where a pull request stands while its review loop still holds it, read from the store alone; None once the loop
+    is through with it."""
     if t["origin"] == "review": return "Fixed; lands with %s" % t["parent_id"]
     if self.live(t["id"]): return "Being reviewed"
     if any(self.tasks[c]["origin"] == "review" and self.tasks[c]["status"] not in ("closed", "review") for c in self.children.get(t["id"], [])):
@@ -215,6 +221,13 @@ def _review_stage(self, t: dict) -> str:
     if not done: return "Waiting for its review"
     if done[-1] == "badly": return "Review failed"
     if self.holding.get(t["id"]): return "Review stuck after %d rounds" % len([d for d in done if d == "done"])
+    return None
+
+
+def _review_stage(self, t: dict) -> str:
+    """Where a task with an open pull request stands, from what is alive and what was last seen of the pull request."""
+    from board import landing
+    if (stage := self._loop_stage(t)): return stage
     from board import reviews, workspace as ws
     try:
         if t["branch"] and reviews.reviewed_commit(self.store, t["id"]) != ws.git(ws.repo_of(self.store, t), "rev-parse", "refs/heads/" + t["branch"]):
@@ -233,6 +246,7 @@ def _review_stage(self, t: dict) -> str:
     return "Waiting for CI" if pr.get("ci") == "pending" else "Waiting for your merge"
 
 
+Board._loop_stage = _loop_stage
 Board._review_stage = _review_stage
 
 
