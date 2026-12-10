@@ -738,7 +738,8 @@ def request(store: Store, task_id: str, by: str = "george") -> dict:
     me = view[order.index(tid)]; seats = int(records.setting(store, "seats"))
     why = (mine.get("refused") or me["held"]
            or (not _seat_free(seats) and "no seat is free: all %d are taken" % seats)
-           or (me["kind"] != "fix" and tid not in (flying := tasks.Board(store).in_flight()) and len(flying) >= wip_limit(store)
+           or (me["kind"] != "fix" and tid not in (flying := (b := tasks.Board(store)).in_flight()) and len(flying) >= wip_limit(store)
+               and not expedite(b, tid, flying, wip_limit(store))
                and "the work-in-progress limit is reached: %d of %d tasks are in flight" % (len(flying), wip_limit(store)))
            or (os.environ.get("BOARD_STARTS") == "off" and "starts are off here (BOARD_STARTS=off)")
            or (locks.holder(locks.DISPATCH) is not None and "another pass is starting tasks now; it or the next one starts this")

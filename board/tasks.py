@@ -735,8 +735,8 @@ def _markable(t: dict) -> bool:
 def inherit_mark(cur, child: str, parent: str) -> None:
     """A split's rest and a review's fix carry on the same work, so they carry George's queue mark too, at its place."""
     cur.execute("SELECT queued_at FROM tasks WHERE id = %s", (parent,))
-    row = cur.fetchone()
-    if row and row["queued_at"] is not None:
+    row = cur.fetchone()                           # a mark put on only so a board start could wait is no pick to carry on
+    if row and row["queued_at"] is not None and not once(_Reading(cur), parent, row["queued_at"]):
         cur.execute("UPDATE tasks SET queued_at = %s WHERE id = %s AND owner <> 'george'", (row["queued_at"], child))
 
 

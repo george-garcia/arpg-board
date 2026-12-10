@@ -6,9 +6,14 @@ import pymysql
 
 from board.store import Store, now
 
+class IF_COLUMN(str):
+    """A statement that reads a column a later statement of its own migration drops: run again after that, it is
+    skipped. Any other statement naming a column that is not there fails the migration."""
+
+
 # (the number it brings the store to, what it is for, the statements; a DROP of something already gone, an ADD of
-# something already there, or an UPDATE of a column already dropped, is skipped: a migration cut off partway, whose
-# number was not written, runs again cleanly)
+# something already there, or an IF_COLUMN statement whose column its migration already dropped, is skipped: a
+# migration cut off partway, whose number was not written, runs again cleanly)
 MIGRATIONS = [
     (2, "a run can end as stopped", [
         "ALTER TABLE runs DROP CONSTRAINT run_ended_as",
@@ -110,11 +115,11 @@ MIGRATIONS = [
         "ALTER TABLE tasks DROP CONSTRAINT task_queued_by",
         # what autopilot queued was standing orders' eligibility, worked out live now; and a fix starts as a fix whatever
         # its mark: only George's own marks stay. Run again after queued_by is gone, it is skipped
-        "UPDATE tasks SET queued_at = NULL WHERE queued_by = 'autopilot' OR (origin = 'review' AND queued_by IS NOT NULL)",
+        IF_COLUMN("UPDATE tasks SET queued_at = NULL WHERE queued_by = 'autopilot' OR (origin = 'review' AND queued_by IS NOT NULL)"),
         # the board put an answered task, and one paused for usage, back as whoever started it: no pick of George's
-        "UPDATE tasks SET queued_at = NULL WHERE queued_by IS NOT NULL AND id IN (SELECT r.task_id FROM runs r WHERE r.kind = 'work' "
-        "AND r.ended_as IN ('asking', 'usage') AND NOT EXISTS (SELECT 1 FROM runs l WHERE l.task_id = r.task_id AND l.kind = 'work' "
-        "AND l.started_at > r.started_at))",
+        IF_COLUMN("UPDATE tasks SET queued_at = NULL WHERE queued_by IS NOT NULL AND id IN (SELECT r.task_id FROM runs r WHERE r.kind = 'work' "
+                  "AND r.ended_as IN ('asking', 'usage') AND NOT EXISTS (SELECT 1 FROM runs l WHERE l.task_id = r.task_id AND l.kind = 'work' "
+                  "AND l.started_at > r.started_at))"),
         "ALTER TABLE tasks DROP COLUMN queued_by",
         "ALTER TABLE tasks DROP COLUMN kept_out",
     ]),
@@ -141,7 +146,7 @@ def migrate(store: Store) -> list[int]:
         for sql in statements:
             try: cur.execute(sql)
             except pymysql.err.MySQLError as e:
-                if sql.lstrip().upper().startswith("UPDATE") and _gone(e): continue    # the column it reads was dropped by an earlier run of this one
+                if isinstance(sql, IF_COLUMN) and _gone(e): continue    # the column it reads was dropped by an earlier run of this one
                 if not sql.lstrip().upper().startswith("ALTER TABLE"): raise
                 if " DROP " not in sql.upper() and not (" ADD " in sql.upper() and ("already exists" in str(e) or "in use" in str(e))): raise
         cur.close(); store.conn.commit()

@@ -132,6 +132,8 @@ class TheQueue(QueueCase):
         first = self.task("In review"); self.run_("start", first); self.ends(first)              # 1 of 1 in flight
         plain = self.task("Plain"); self.assertIn("%s is queued, 1 of 1: the work-in-progress limit is reached" % plain, self.run_("start", plain)[1])
         urgent = self.task("Urgent"); tasks.set_priority(self.store, urgent, 0)
+        with mock.patch.dict(os.environ, {"BOARD_STARTS": "off"}):               # held by something else: not said to wait on the limit
+            self.assertIn("%s is queued, 1 of 2: starts are off here (BOARD_STARTS=off)" % urgent, self.run_("start", urgent)[1])
         self.assertIn("started %s" % urgent, self.run_("start", urgent)[1])                       # expedite: over the limit, a seat free
         second = self.task("Second P0"); tasks.set_priority(self.store, second, 0)
         self.assertIn("%s is queued, 1 of 2: the work-in-progress limit is reached: 2 of 1 tasks are in flight" % second, self.run_("start", second)[1])
@@ -215,12 +217,14 @@ class QueueingAPage(QueueCase):
     def test_a_splits_rest_and_a_reviews_fix_carry_georges_mark_and_filed_work_does_not(self):
         """spec: runner 8.4"""
         records.set_setting(self.store, "seats", "1"); seat = locks.take_seat(1, task="t-else"); self.addCleanup(seat.release)
-        a = self.task("Queued"); b = self.task("Not queued"); tasks.enqueue(self.store, a)
+        a = self.task("Queued"); b = self.task("Not queued"); c = self.task("Waited for its start"); tasks.enqueue(self.store, a)
+        tasks.enqueue(self.store, c, once=True)    # as board start marks it while it waits
         with self.store.change("test.running", None) as (cur, _):
-            cur.execute("UPDATE tasks SET status = 'running', started_by = 'george' WHERE id IN (%s, %s)", (a, b))
+            cur.execute("UPDATE tasks SET status = 'running', started_by = 'george' WHERE id IN (%s, %s, %s)", (a, b, c))
         rest = tasks.split(self.store, "The rest", "Body.", "Too big.", "Read it.", from_task=a)
         found = tasks.file(self.store, "Found", "Body.", "qa", from_task=a)
         other = tasks.split(self.store, "Its rest", "Body.", "Too big.", "Read it.", from_task=b)
+        self.assertIsNone(tasks.get(self.store, tasks.split(self.store, "Its own rest", "Body.", "Too big.", "Read it.", from_task=c))["queued_at"])
         mark = tasks.get(self.store, a)["queued_at"]
         self.assertEqual([tasks.get(self.store, t)["queued_at"] for t in (rest, found, other)], [mark, None, None])
         with self.store.change("test.review", a) as (cur, _): cur.execute("UPDATE tasks SET status = 'review' WHERE id = %s", (a,))
@@ -430,7 +434,8 @@ class WhatTheQueueHoldsStill(QueueCase):
         page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "run")
         a = self.task("By hand", page=page); self.assertIn("started %s" % a, self.run_("start", a)[1])     # autopilot off: George starts it
         q = questions.ask(self.store, a, TITLE, GOOD); self.ends(a, None, ended="asking")
-        self.run_("answer", q, "--text", "Stop at the wall.")
+        out = self.run_("answer", q, "--text", "Stop at the wall.")[1]
+        self.assertIn("back in the queue, at its head after any review fixes: 1 of 1. Passed over now: autopilot is off in settings.", out)
         self.assertEqual((self.queue(), self.launched), ([a], [a]))               # back through its orders, which wait for autopilot
         self.assertIn("passed over: autopilot is off in settings", self.run_("status")[1])
         records.set_setting(self.store, "autopilot", "on")

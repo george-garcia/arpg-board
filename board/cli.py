@@ -87,7 +87,10 @@ def c_answer(s, a):
         with open(a.file, encoding="utf-8") as f: text = f.read()
     t = questions.answer(s, a.question, text)
     b = tasks.Board(s); order = b.queue()          # marked by George, or under standing orders that are on: at the queue's head
-    if t in order: print("Answered. %s is back in the queue, at its head after any review fixes: %d of %d." % (t, order.index(t) + 1, len(order)))
+    if t in order:
+        held = next(x["held"] for x in runner.queue_view(s, b) if x["task"] == t)
+        print("Answered. %s is back in the queue, at its head after any review fixes: %d of %d.%s" % (t, order.index(t) + 1, len(order),
+              " Passed over now: %s." % held if held else ""))
     else: print("Answered. %s is now: %s. It is not queued: start it, or queue it, when you want it to go on." % (t, b.stage_of(t)))
     for line in runner.started(runner.dispatch(s)): print(line)
 

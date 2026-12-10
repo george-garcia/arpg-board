@@ -1232,6 +1232,14 @@ class TheSchema(RunnerCase):
             self.assertIsNone(self.row(t)["queued_at"], t)
         self.assertEqual(tasks.Board(self.store).queue(), ["t-fix1"])
 
+    def test_a_statement_naming_a_column_that_is_not_there_fails_its_migration_unless_its_migration_drops_it(self):
+        """spec: runner 7.1"""
+        with mock.patch.object(migrations, "MIGRATIONS", migrations.MIGRATIONS + [(99, "a typo", ["UPDATE tasks SET prioirty = 1"])]):
+            with self.assertRaises(Exception): migrations.migrate(self.store)
+        self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        with mock.patch.object(migrations, "MIGRATIONS", migrations.MIGRATIONS + [(99, "gone", [migrations.IF_COLUMN("UPDATE tasks SET queued_by = NULL")])]):
+            self.assertEqual(migrations.migrate(self.store), [99])
+
     def test_migration_14_keeps_georges_marks_and_existing_orders_and_takes_out_what_autopilot_queued(self):
         """spec: runner 7.1"""
         page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
