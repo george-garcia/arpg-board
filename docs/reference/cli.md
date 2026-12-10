@@ -100,7 +100,7 @@ board ask [-h] [--title TITLE] [--body-file FILE] [--body BODY]
 
 ## board answer
 
-George answers a question. The answer is stored, it accepts, refuses or leaves waiting each proposal the question puts to him, and the task goes back to the queue's head, after review fixes, as whoever started it.
+George answers a question. The answer is stored, and it accepts, refuses or leaves waiting each proposal the question puts to him. The task goes back to the queue's head, after review fixes, while his mark is on it or its standing orders are on; otherwise it waits for him to start it.
 
 ```
 board answer [-h] [--text TEXT] [--file FILE] [--accept RULE]
@@ -229,10 +229,10 @@ board owner [-h] task role
 
 ## board orders
 
-Set standing orders on a page or a task's tree.
+Set standing orders on a page or a task's tree: off, or run, copy or design, each of which lets its tasks start by themselves once ready while autopilot is on; copy and design also give its sessions that kind of work. inherit makes a task read its parent's again.
 
 ```
-board orders [-h] target {off,copy,design,inherit}
+board orders [-h] target {off,run,copy,design,inherit}
 ```
 
 | Argument | What it is |
@@ -434,6 +434,7 @@ board start [-h] [--here] task
 | `--by` | ==SUPPRESS== |
 | `--note` | ==SUPPRESS== |
 | `--queued` | ==SUPPRESS== |
+| `--orders` | ==SUPPRESS== |
 
 ## board stop
 
@@ -534,7 +535,7 @@ board push [-h] task
 
 ## board autopilot
 
-One pass of the queue: queue the ready tasks whose standing orders are on, then, while a seat is free and fewer tasks than the work-in-progress limit are in flight, start the queue's tasks in order, passing over one whose needs are busy. A review's fixes go first. Never a task George owns. What autopilot queued starts only while it is on and the day's runs have cost less than the day_spend_cap setting.
+One pass of the queue, worked out live: a review's fixes, then the tasks answered, then by priority line George's picks before what standing orders start. While a seat is free and fewer tasks than the work-in-progress limit are in flight (a P0 may go over it, one at a time), it starts them in that order, passing over one whose needs are busy. Never a task George owns. What standing orders start starts only while autopilot is on and the day's runs have cost less than the day_spend_cap setting; George's picks and review fixes start either way.
 
 ```
 board autopilot [-h] [{on,off}]
@@ -546,7 +547,7 @@ board autopilot [-h] [{on,off}]
 
 ## board queue
 
-Queue every ready task of a page, or of a task's tree, in priority order. Each starts when a seat is free and its turn comes. George's own are never queued.
+Mark every open task of a page, or of a task's tree, as one of George's picks, ready or not, in priority order. Each starts once it is ready and its turn comes, and goes on after an answer. A split's rest and a review's fix carry the mark. George's own are never queued.
 
 ```
 board queue [-h] target
@@ -558,7 +559,7 @@ board queue [-h] target
 
 ## board unqueue
 
-Take every queued task of a page, or of a task's tree, out of the queue, a review's fix included. One already running carries on.
+Take George's mark off every task of a page, or of a task's tree. One already running carries on; what standing orders let start still starts, and a review's fix goes on with its loop.
 
 ```
 board unqueue [-h] target

@@ -161,8 +161,9 @@ def _ids(given) -> list[str]:
 
 def answer(store: Store, question_id: str, text: str, accept: list[str] = (), refuse: list[str] = (),
            leave: list[str] = ()) -> dict:
-    """Store George's answer on the question and let its task be started again. Starts nothing: the next pass of the
-    queue puts it back at the queue's head (tasks.keep_queue).
+    """Store George's answer on the question and let its task be started again. Starts nothing itself: the task goes
+    to the queue's head when George's queue mark is on it or standing orders that are not off cover it (Board.queue);
+    otherwise it waits for him to start it.
 
     The answer decides every proposal the question puts to him that is still waiting: accepted, refused or left
     waiting, each named in one of accept, refuse and leave, or 'all' in one of them for every one not named in

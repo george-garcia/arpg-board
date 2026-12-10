@@ -8,7 +8,7 @@ description: What a question to George must contain, and what asking and answeri
 | Status | In force |
 | Last verified | 2026-12-10 |
 | Implementation | `board/questions.py` |
-| Design | `engdocs/design/board.md`, section 5.5; `engdocs/design/adr/0030-an-answer-decides-the-proposals-its-question-puts.md` |
+| Design | `engdocs/design/board.md`, section 5.5; `engdocs/design/adr/0031-an-answer-decides-the-proposals-its-question-puts.md` |
 
 George reads a question on its own, often on his phone, with none of the session's context, and decides from it
 alone. `board ask --rules` prints these rules and the template.
@@ -31,7 +31,7 @@ alone. `board ask --rules` prints these rules and the template.
 - 2.1 A question that breaks a rule is refused with every rule it breaks, and nothing is written.
 - 2.2 Asking holds the task: it becomes asking, and can't start until every question on it is answered.
 - 2.3 Answering stores the answer on the question and makes the task open again. The task goes back to the queue
-  as runner 8.4 says, and `board answer` runs a pass of it (runner 8.6).
+  only as runner 8.5 says, and `board answer` runs a pass of it (runner 8.6).
 - 2.4 An answer must have text, and a question can't be answered twice.
 - 2.5 George's answer decides every proposal the question puts to him that is still waiting: each is accepted, as
   worded (rules 2.3), refused, or left waiting. An answer that leaves one undecided, names a rule the question does not

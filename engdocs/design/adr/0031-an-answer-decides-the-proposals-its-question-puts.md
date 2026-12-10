@@ -1,4 +1,4 @@
-# 0030. George's answer decides the proposals its question puts to him
+# 0031. George's answer decides the proposals its question puts to him
 
 | | |
 |---|---|
@@ -31,5 +31,5 @@ George, 10 Dec 2026: "its like the 3rd time I've been asked the same question an
 
 ## Consequences
 
-- Questions gain `proposals`, the ids it puts to George (schema 14).
+- Questions gain `proposals`, the ids it puts to George (schema 15).
 - A question asked before this puts nothing to George, and is answered as before.

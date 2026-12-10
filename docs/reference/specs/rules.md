@@ -8,7 +8,7 @@ description: What a rule record is, who changes it, and how rules reach sessions
 | Status | In force |
 | Last verified | 2026-12-10 |
 | Implementation | `board/rules.py`, `board/export.py`, `board/rulecheck.py`, `board/batch.py`, `board/landing.py`, `board/page.py` |
-| Design | `engdocs/design/adr/0016-rule-records.md`, `engdocs/design/adr/0028-george-accepts-every-sessions-rule.md`, `engdocs/design/adr/0029-an-accepted-rule-is-in-force-at-once.md`, `engdocs/design/adr/0030-an-answer-decides-the-proposals-its-question-puts.md` |
+| Design | `engdocs/design/adr/0016-rule-records.md`, `engdocs/design/adr/0028-george-accepts-every-sessions-rule.md`, `engdocs/design/adr/0029-an-accepted-rule-is-in-force-at-once.md`, `engdocs/design/adr/0031-an-answer-decides-the-proposals-its-question-puts.md` |
 
 The words "must", "must not" and "may" are normative in this page.
 

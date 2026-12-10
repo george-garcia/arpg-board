@@ -2,12 +2,42 @@
 each entry here brings a store made from an older one up by one number. Spec: docs/reference/specs/runner.md, 7.1."""
 from __future__ import annotations
 
+import json
+
 import pymysql
 
 from board.store import Store, now
 
-# (the number it brings the store to, what it is for, the statements; a DROP of something already gone, or an ADD of
-# something already there, is skipped: a migration cut off partway, whose number was not written, runs again cleanly)
+class IF_COLUMN(str):
+    """A statement that reads a column a later statement of its own migration drops: run again after that, it is
+    skipped. Any other statement naming a column that is not there fails the migration."""
+
+
+def _picks_kept_through_starts(cur) -> None:
+    """The old claim took George's mark off a task as it started; now his mark stays until the task closes, so a pick
+    he made with board queue goes on after an answer. Each task not closed, not his own and not a review's fix, with
+    no mark, gets its mark back, at that record's time, when the last record of the queue naming it is his board
+    queue; a board start, board unqueue or orders switched off since leaves it unmarked. Run again, it marks the same."""
+    cur.execute("SELECT id FROM tasks WHERE queued_at IS NULL AND owner <> 'george' AND status <> 'closed' AND origin <> 'review'")
+    unmarked = {r["id"] for r in cur.fetchall()}
+    if not unmarked: return
+    cur.execute("SELECT at, kind, task_id, details FROM events WHERE kind IN ('queue.add', 'queue.remove', 'orders.set') ORDER BY id")
+    last: dict = {}
+    for e in cur.fetchall():
+        d = json.loads(e["details"] or "{}")
+        if e["kind"] == "queue.add" and e["task_id"] is None:          # board queue on a page or a tree
+            for i in d.get("tasks") or []: last[i] = e["at"] if d.get("by", "george") == "george" else None
+        elif e["kind"] == "queue.add": last[e["task_id"]] = None       # board start, or the board putting it back itself
+        else:                                                           # board unqueue, or orders switched off
+            for i in d.get("tasks") or d.get("unqueued") or []: last[i] = None
+    for i, at in sorted(last.items()):
+        if at is not None and i in unmarked: cur.execute("UPDATE tasks SET queued_at = %s WHERE id = %s AND queued_at IS NULL", (at, i))
+
+
+# (the number it brings the store to, what it is for, the statements; a DROP of something already gone, an ADD of
+# something already there, or an IF_COLUMN statement whose column its migration already dropped, is skipped: a
+# migration cut off partway, whose number was not written, runs again cleanly. A function is called with the
+# migration's cursor, and must give the same store run again)
 MIGRATIONS = [
     (2, "a run can end as stopped", [
         "ALTER TABLE runs DROP CONSTRAINT run_ended_as",
@@ -101,11 +131,33 @@ MIGRATIONS = [
     (13, "a session's rule waits for George to accept it", [
         "ALTER TABLE rules ADD COLUMN accepted_at DATETIME",
     ]),
-    (14, "a question puts proposals to George, and his answer decides them", [
+    (14, "standing orders can be run; the queue is only George's mark, worked out live each pass", [
+        "ALTER TABLE pages DROP CONSTRAINT page_orders",
+        "ALTER TABLE pages ADD CONSTRAINT page_orders CHECK (orders IN ('off', 'run', 'copy', 'design'))",
+        "ALTER TABLE tasks DROP CONSTRAINT task_orders",
+        "ALTER TABLE tasks ADD CONSTRAINT task_orders CHECK (orders IS NULL OR orders IN ('off', 'run', 'copy', 'design'))",
+        "ALTER TABLE tasks DROP CONSTRAINT task_queued_by",
+        # what autopilot queued was standing orders' eligibility, worked out live now; and a fix starts as a fix whatever
+        # its mark: only George's own marks stay. Run again after queued_by is gone, it is skipped
+        IF_COLUMN("UPDATE tasks SET queued_at = NULL WHERE queued_by = 'autopilot' OR (origin = 'review' AND queued_by IS NOT NULL)"),
+        # the board put an answered task, and one paused for usage, back as whoever started it: no pick of George's
+        IF_COLUMN("UPDATE tasks SET queued_at = NULL WHERE queued_by IS NOT NULL AND id IN (SELECT r.task_id FROM runs r WHERE r.kind = 'work' "
+                  "AND r.ended_as IN ('asking', 'usage') AND NOT EXISTS (SELECT 1 FROM runs l WHERE l.task_id = r.task_id AND l.kind = 'work' "
+                  "AND l.started_at > r.started_at))"),
+        _picks_kept_through_starts,
+        "ALTER TABLE tasks DROP COLUMN queued_by",
+        "ALTER TABLE tasks DROP COLUMN kept_out",
+    ]),
+    (15, "a question puts proposals to George, and his answer decides them", [
         "ALTER TABLE questions ADD COLUMN proposals VARCHAR(1000)",
     ]),
 ]
 CURRENT = MIGRATIONS[-1][0]
+
+
+def _gone(e: Exception) -> bool:
+    """A statement failed because a column it names is not there (MySQL's unknown column, Dolt's not found)."""
+    return (e.args and e.args[0] == 1054) or any(s in str(e) for s in ("could not be found", "Unknown column", "does not have column"))
 
 
 def version(store: Store) -> int:
@@ -120,8 +172,10 @@ def migrate(store: Store) -> list[int]:
         if number <= version(store): continue
         cur = store.conn.cursor()
         for sql in statements:
+            if callable(sql): sql(cur); continue
             try: cur.execute(sql)
             except pymysql.err.MySQLError as e:
+                if isinstance(sql, IF_COLUMN) and _gone(e): continue    # the column it reads was dropped by an earlier run of this one
                 if not sql.lstrip().upper().startswith("ALTER TABLE"): raise
                 if " DROP " not in sql.upper() and not (" ADD " in sql.upper() and ("already exists" in str(e) or "in use" in str(e))): raise
         cur.close(); store.conn.commit()
