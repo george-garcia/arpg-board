@@ -315,20 +315,20 @@ board decide [-h] --title TITLE --words WORDS [--reason REASON]
 
 ## board rule
 
-Add, propose, accept, retire or show a rule. A rule added is in force at once: George's anywhere, a session's in its own role's areas. A proposal comes into force when its task lands.
+Add, propose, accept, refuse, retire or show a rule. A rule George adds is in force at once. A rule a session writes, in any area, is a proposal until George accepts its words, as they are or reworded; once accepted, it comes into force at once, or, when its test or what it retires is still in its open task's work, when that task lands.
 
 ```
 board rule [-h] [--text TEXT] [--area AREA] [--why WHY]
                   [--decision DECISION] [--code CODE] [--section SECTION]
                   [--enforced ENFORCED] [--replaces REPLACES] [--for ROLE]
                   [--task TASK] [--from TASK]
-                  {add,propose,accept,retire,show} [id]
+                  {add,propose,accept,refuse,retire,show} [id]
 ```
 
 | Argument | What it is |
 |---|---|
-| `id` | the rule (or its code), for accept, retire and show |
-| `--text` | what the rule says: one thing, true or false on its own |
+| `id` | the rule (or its code), for accept, refuse, retire and show |
+| `--text` | what the rule says: one thing, true or false on its own; for accept, George's own words for it |
 | `--area` | the area it belongs to: direction (the default), or one a role reads, such as lighting |
 | `--why` | why it holds: its evidence or reason |
 | `--decision` | the decision that set it, instead of --why |
@@ -351,7 +351,7 @@ board rules [-h] [--for ROLE] [--area AREA] [--proposed] [--check]
 | Argument | What it is |
 |---|---|
 | `--for` | the rules one role's sessions are given |
-| `--proposed` | the proposals waiting to come into force |
+| `--proposed` | the proposals: those waiting for George, and those he accepted whose task has not landed |
 | `--check` | check the rules against the game repo's tests |
 
 ## board balance

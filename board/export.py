@@ -45,9 +45,10 @@ def page(area: str, rules: list[dict]) -> str:
 
 
 def pages(store: Store, extra: list[str] | None = None) -> dict[str, str]:
-    """Every rules page, from the rules in force and the proposals of the tasks in extra (a batch's own)."""
+    """Every rules page, from the rules in force and the proposals George has accepted of the tasks in extra (a batch's
+    own). A proposal he has not accepted is on no page."""
     by: dict[str, list[dict]] = {}
-    for r in rulebook.in_force(store, extra=extra): by.setdefault(r["area"], []).append(r)
+    for r in rulebook.in_force(store, extra=extra, accepted=True): by.setdefault(r["area"], []).append(r)
     if not by: return {}
     files = {FOLDER + area + ".md": page(area, rs) for area, rs in by.items()}
     index = [HEADER, "", "# The game's rules", "", "One page for each area. The board writes them from its rule records.", ""]

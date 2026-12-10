@@ -997,7 +997,7 @@ RECORDS = [
 # is proposed (t-4nu5).
 GEORGE: set[str] = set()
 
-# Rules for other roles' areas: proposed, in force when this task lands.  (area, text, why, rows)
+# Rules for other roles' areas: proposed, in force once George accepts each and this task lands.  (area, text, why, rows)
 PROPOSALS = [
     ("zones", "Tall masses stand north and east of a play space, and its camera side is low.",
      "The camera looks north-east (yaw 45°); a mass on the camera side hides the fight, and a key from the far side rims "

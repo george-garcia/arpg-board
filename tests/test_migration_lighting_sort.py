@@ -264,7 +264,7 @@ class TheImport(StoreCase):
 
     def test_the_records_and_proposals_go_in_read_back_and_make_the_lighting_page(self):
         """A record in George's own words is added; every other is proposed in lighting with its code, section and
-        enforcement, and all of them are on the lighting page once the task lands."""
+        enforcement, and all of them are on the lighting page once George accepts them."""
         said = []
         done = D.apply(self.task, run=self.run_board, say=said.append)
         self.assertEqual(done, {"record added": self.NR, "proposal made": self.NP})
@@ -276,8 +276,18 @@ class TheImport(StoreCase):
         page = export.pages(self.store)["Docs/Rules/lighting.md"]
         for code, *_x in self.added: self.assertIn("**%s.** " % code, page)
         for code, *_x in R.RECORDS:
-            if code not in R.GEORGE: self.assertNotIn("**%s.** " % code, page)      # proposed: not in force before it lands
-        landed = export.pages(self.store, extra=[self.task])                        # what the batch writes once the task lands
+            if code not in R.GEORGE: self.assertNotIn("**%s.** " % code, page)      # proposed: not in force before George accepts it
+        unread = export.pages(self.store, extra=[self.task])                        # a proposal George has not accepted is on no page
+        for code, *_x in R.RECORDS:
+            if code not in R.GEORGE: self.assertNotIn("**%s.** " % code, unread["Docs/Rules/lighting.md"])
+        for area, text, _w, _r in R.PROPOSALS: self.assertNotIn(text, unread.get("Docs/Rules/%s.md" % area, ""))
+        self.calls.clear()
+        self.assertEqual(D.apply(self.task, run=self.run_board, say=said.append),
+                         {"record kept": self.NR, "proposal kept": self.NP})
+        self.assertEqual([c for c in self.calls if c[0] != "show" and c != ["rule", "show"]], [["rules", "--area"], ["rules", "--proposed"]] * 2)
+        self.assertEqual(self.calls.count(["rule", "show"]), 2 * (self.NR + self.NP))   # a second run writes nothing
+        rules.accept(self.store, task_id=self.task)
+        landed = export.pages(self.store, extra=[self.task])                        # what the batch writes once he has accepted them
         page = landed["Docs/Rules/lighting.md"]
         for code, section, text, _w, e, _r in R.RECORDS:
             at = page.index("**%s.** %s" % (code, text))
@@ -288,11 +298,6 @@ class TheImport(StoreCase):
         for area, text, _w, _r in R.PROPOSALS: self.assertIn(text, landed["Docs/Rules/%s.md" % area])
         game = game_with(self, page)                                                # the page passes --finished's comparison
         self.assertEqual(D.finished(skill=skill_with(self, cited_where_their_rows_were()), game=game), [])
-        self.calls.clear()
-        self.assertEqual(D.apply(self.task, run=self.run_board, say=said.append),
-                         {"record kept": self.NR, "proposal kept": self.NP})
-        self.assertEqual([c for c in self.calls if c[0] != "show" and c != ["rule", "show"]], [["rules", "--area"], ["rules", "--proposed"]] * 2)
-        self.assertEqual(self.calls.count(["rule", "show"]), 2 * (self.NR + self.NP))   # a second run writes nothing
 
     def test_a_retry_checks_the_stored_evidence_and_section_not_only_the_line(self):
         """f-9xfe, f-kr7j, f-dsyw: the line board rules shows leaves out the why and the section, so an entry whose line

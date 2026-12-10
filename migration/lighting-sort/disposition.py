@@ -162,7 +162,7 @@ def write(rows, where) -> str:
            "lives in one place. A record is a rule of the board's `lighting` area, written to the game's "
            "`Docs/Rules/lighting.md` by the batch that carries it: one in George's own words is added at once, and every "
            "other is proposed, for George to approve line by line, its why naming the game page line that states it today. "
-           "A proposal for another area is a rule for another role's area. A proposal comes into force when its task lands.", "",
+           "A proposal for another area is a rule for another role's area. A proposal comes into force once George accepts it and its task lands.", "",
            "%d rule rows, as the sort's README counts. %d went first to a record and %d to a proposal for another area; they "
            "make %d records (%d in George's own words, %d proposed) and %d proposals for other areas."
            % (len(rows), fate["record"], fate["proposal"], len(R.RECORDS), george, len(R.RECORDS) - george, len(R.PROPOSALS)), "",
@@ -217,7 +217,7 @@ def commands(task: str) -> tuple[list[list[str]], list[list[str]]]:
     return adds, props
 
 
-PROPOSER = re.compile(r"  \(proposed by ([^;)]*)(?:; replaces [^)]*)?\)$")
+PROPOSER = re.compile(r"  \(proposed by ([^;)]*)(?:; replaces [^;)]*)?(?:; [^;)]*)?\)$")
 LABEL = re.compile(r"^([A-Z]{1,4}[0-9]{1,3}[a-z]?)\. .*  \[([^;\]]+); enforced by [^\]]*\]$", re.S)
 
 
@@ -292,7 +292,7 @@ def receiver(task: str, call) -> str:
 def apply(task: str | None, board: list[str] | None = None, run=None, say=print) -> dict:
     """Make the proposals not yet made and add the records not yet in force as written, then read both back. Nothing is
     written until the proposals' task is resolved and shown open, and the proposals go first: a record is in force the
-    moment it is added, a proposal only when its task lands, so a refusal leaves no record in force."""
+    moment it is added, a proposal only once George accepts it, so a refusal leaves no record in force."""
     board = board or ["board"]; run = run or _run
     task = owner(task)
 

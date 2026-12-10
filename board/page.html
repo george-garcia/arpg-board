@@ -627,11 +627,17 @@ async function viewSettings() {
       s.efforts.map(e => "<option" + (e === r.effort ? " selected" : "") + ">" + e + "</option>").join("") + "</select></td><td class='muted'>" + (r.model_own || r.effort_own ? "its own" : "") + "</td></tr>").join("") + "</table>";
 }
 async function viewRules() {
-  const d = await get("/api/rules" + (state.arg ? "?area=" + encodeURIComponent(state.arg) : ""));
+  const d = await get("/api/rules" + (state.arg ? "?area=" + encodeURIComponent(state.arg) : "")); state.proposals = d.proposals;
   const how = r => r.enforced_kind === "test" ? "test " + esc(r.enforced_name) : r.enforced_kind === "zone" ? "zone check " + esc(r.enforced_name) : r.enforced_kind === "judged" ? "judged" : '<span class="why">not yet named</span>';
   let h = "<h1>Rules</h1><div class='sub'>One record per rule. Each batch writes them into the game repo as Docs/Rules/&lt;area&gt;.md.</div><div class='actions'>" +
     '<a href="#" data-go="rules">every area</a>' + d.areas.map(a => ' &middot; <a href="#" data-go="rules:' + esc(a.area) + '">' + esc(a.area) + " (" + a.rules + ")</a>").join("") + "</div>";
-  if (d.proposals.length) h += "<h2>Proposed, waiting to come into force</h2><table><tr><th>Rule</th><th>Area</th><th>Proposed by</th><th></th></tr>" + d.proposals.map(r => "<tr><td><b>" + esc(r.code || r.id) + "</b> " + esc(r.text) + (r.replaces ? '<div class="muted">replaces ' + esc(r.replaces) + "</div>" : "") + "</td><td>" + esc(r.area) + "</td><td>" + (r.task_id ? taskLink(r.task_id) : "") + '</td><td><button data-cmd="rule accept ' + esc(r.id) + '">Accept</button></td></tr>').join("") + "</table>";
+  if (d.proposals.length) h += "<h2>Rules waiting for you</h2><div class='sub'>A rule a session writes is in force only once you accept its words. Accept it, reword it, or refuse it.</div>" +
+    "<table class='proposals'><tr><th>Rule</th><th>Area and section</th><th>Why, or the decision it rests on</th><th>Proposed by</th><th></th></tr>" + d.proposals.map(r => "<tr data-proposal='" + esc(r.id) + "'><td><b>" + esc(r.code || r.id) + "</b> " + esc(r.text) +
+      (r.replaces ? '<div class="muted">replaces ' + esc(r.replaces) + "</div>" : "") + '<div class="muted">enforced by ' + how(r) + "</div>" +
+      (r.returned ? '<div class="returned">You accepted it, and it came back to you: ' + esc(r.returned) + "</div>" : "") + "</td><td>" + esc(r.area) + (r.section ? '<div class="muted">' + esc(r.section) + "</div>" : "") + "</td><td>" +
+      (r.why ? esc(r.why) : "") + (r.decision ? '<div class="decision"><b>' + esc(r.decision.id) + " " + esc(r.decision.title) + "</b>, " + esc(r.decision.on) + "<blockquote>" + esc(r.decision.words) + "</blockquote></div>" : "") +
+      "</td><td>" + (r.task_id ? taskLink(r.task_id) : "") + "</td><td>" + (r.accepted ? '<div class="muted">accepted; in force when its task lands</div>' : '<button class="primary" data-cmd="rule accept ' + esc(r.id) + '">Accept</button>') +
+      ' <button data-reword="' + esc(r.id) + '">Reword</button> <button class="danger" data-cmd="rule refuse ' + esc(r.id) + '">Refuse</button></td></tr>').join("") + "</table>";
   let section = null, area = null;
   h += "<h2>In force" + (state.arg ? ": " + esc(state.arg) : "") + "</h2>";
   if (!d.rules.length) h += "<div class='empty'>No rule is in force" + (state.arg ? " in this area" : "") + ".</div>";
@@ -763,7 +769,7 @@ async function refresh(force) {
 
 document.addEventListener("click", async e => {
   if (state.dragged) { state.dragged = false; if (e.target.closest("#canvas")) return; }
-  const el = e.target.closest("[data-hit],[data-searchall],[data-go],[data-task],[data-row],[data-unfold],[data-refold],[data-zoom],[data-cmd],[data-answer],[data-close],[data-flag],[data-save],[data-showlog],[data-before]");
+  const el = e.target.closest("[data-hit],[data-searchall],[data-go],[data-task],[data-row],[data-unfold],[data-refold],[data-zoom],[data-cmd],[data-answer],[data-close],[data-flag],[data-save],[data-showlog],[data-before],[data-reword]");
   if (!el) return;
   const d = el.dataset;
   if (d.hit !== undefined) { e.preventDefault(); return openHit(Number(d.hit)); }
@@ -779,6 +785,7 @@ document.addEventListener("click", async e => {
   if (d.row || d.task) { state.drawerLog = null; return go(state.view, state.arg, d.row || d.task); }
   if (d.close !== undefined) { state.drawerLog = null; return go(state.view, state.arg, null); }
   if (d.cmd) return act(words(d.cmd));
+  if (d.reword) { const text = prompt("The rule in your words. It comes into force as you write it.", ((state.proposals || []).find(r => r.id === d.reword) || {}).text || ""); if (text && text.trim()) return act(["rule", "accept", d.reword, "--text", text.trim()], "board rule accept " + d.reword + " --text ..."); return; }
   if (d.flag) { const why = prompt("Why is it flagged? It can't start until the flag is cleared."); if (why && why.trim()) return act(["flag", d.flag].concat(words(why))); return; }
   if (d.answer) { const box = document.getElementById("ans-" + d.answer); const text = box ? box.value.trim() : ""; if (!text) return box && box.focus(); return act(["answer", d.answer, "--text", text], "board answer " + d.answer + " --text ..."); }
   if (d.save) { const v = document.querySelector('[data-setting="' + d.save + '"]').value.trim(); return act(["settings", d.save, v]); }

@@ -154,16 +154,27 @@ class Showing(PageCase):
         self.assertEqual(again["lines"], []); self.assertEqual(again["offset"], d["offset"])
         self.assertEqual(self.call("GET", "/api/log?run=../../etc/passwd")[0], 400)
 
-    def test_the_rules_view_shows_each_areas_rules_and_the_proposals_to_accept(self):
+    def test_the_rules_view_shows_each_areas_rules_and_the_proposals_waiting_for_george(self):
         """spec: page 3.6"""
-        from board import rules
+        from board import records, rules
         rules.add(self.store, "One key per zone.", area="lighting", why="PoE2's area files.", code="LT02", enforced="judged")
-        t = self.task(owner="lighting"); p = rules.propose(self.store, t, "Candles stay under the player.", "lighting", why="w", code="LT30")
+        t = self.task(owner="lighting"); p = rules.propose(self.store, t, "Candles stay under the player.", "lighting", why="w", code="LT30", section="Small flames")
+        d_ = records.decide(self.store, "Torches", "Torches light their foot at twice the player.")
+        q = rules.propose(self.store, t, "A torch lights its foot at twice the player.", "lighting", decision_id=d_, code="LT31")
         d = self.call("GET", "/api/rules?area=lighting")[1]
-        self.assertEqual([r["code"] for r in d["rules"]], ["LT02"]); self.assertEqual([r["id"] for r in d["proposals"]], [p])
+        self.assertEqual([r["code"] for r in d["rules"]], ["LT02"]); self.assertEqual(sorted(r["id"] for r in d["proposals"]), sorted([p, q]))
+        shown = {r["id"]: r for r in d["proposals"]}
+        self.assertEqual((shown[p]["section"], shown[p]["why"], shown[p]["task_id"], shown[p]["decision"]), ("Small flames", "w", t, None))
+        self.assertEqual((shown[q]["decision"]["id"], shown[q]["decision"]["words"]), (d_, "Torches light their foot at twice the player."))
+        self.assertEqual(self.call("GET", "/api/rules?area=combat")[1]["proposals"], [])
         self.assertIn({"area": "lighting", "rules": 1}, d["areas"])
-        self.assertEqual(self.do("rule", "accept", p)[1]["code"], 0)
-        self.assertEqual(sorted(r["code"] for r in self.call("GET", "/api/rules?area=lighting")[1]["rules"]), ["LT02", "LT30"])
+        self.assertIn("2 rules written by sessions wait for you on the Rules page", " ".join(i.get("why", "") for i in self.call("GET", "/api/needs")[1]["items"]))
+        tasks.done(self.store, t, "Nothing to merge.")                                       # its task closed: accepting puts it in force
+        self.assertEqual(self.do("rule", "accept", p, "--text", "Candles stay under the player's light.")[1]["code"], 0)
+        self.assertEqual(self.do("rule", "refuse", q)[1]["code"], 0)
+        live = self.call("GET", "/api/rules?area=lighting")[1]
+        self.assertEqual(sorted((r["code"], r["text"]) for r in live["rules"]), [("LT02", "One key per zone."), ("LT30", "Candles stay under the player's light.")])
+        self.assertEqual(live["proposals"], []); self.assertEqual(rules.get(self.store, q)["status"], "dropped")
         self.assertIn("in force", [h["status"] for h in self.call("GET", "/api/rule?id=" + p)[1]["history"]])
 
     def test_a_search_finds_a_task_on_any_page_finished_work_too(self):
@@ -225,6 +236,23 @@ class InTheBrowser(PageCase):
     def inside(self, tab, sel, box):
         b = tab.locator(sel).bounding_box()
         return b["x"] >= box["x"] - 1 and b["y"] >= box["y"] - 1 and b["x"] + b["width"] <= box["x"] + box["width"] + 1 and b["y"] + b["height"] <= box["y"] + box["height"] + 1
+
+    def test_george_rewords_accepts_or_refuses_a_waiting_rule_on_the_rules_screen(self):
+        """spec: page 3.6"""
+        from board import rules
+        t = self.task(owner="lighting"); p = rules.propose(self.store, t, "Candles stay low.", "lighting", why="PoE2's candles.", code="LT30", section="Small flames")
+        q = rules.propose(self.store, t, "Lanterns sway.", "lighting", why="w", code="LT32"); tasks.done(self.store, t, "Nothing to merge.")
+        tab = self.browser.new_page(viewport={"width": 1280, "height": 900}); self.addCleanup(tab.close)
+        tab.goto("http://127.0.0.1:%d/#v=rules" % self.port); tab.wait_for_selector('#main [data-proposal="%s"]' % p)
+        row = tab.locator('#main [data-proposal="%s"]' % p).inner_text()
+        for words in ("Candles stay low.", "lighting", "Small flames", "PoE2's candles.", t): self.assertIn(words, row)
+        tab.once("dialog", lambda dg: dg.accept("Candles stay under the player's light."))
+        tab.locator('#main [data-reword="%s"]' % p).click()
+        tab.wait_for_function("() => !document.querySelector('#main [data-proposal=\"%s\"]')" % p)
+        self.assertEqual((rules.get(self.store, p)["status"], rules.get(self.store, p)["text"]), ("in force", "Candles stay under the player's light."))
+        tab.locator('#main [data-proposal="%s"] [data-cmd="rule refuse %s"]' % (q, q)).click()
+        tab.wait_for_function("() => !document.querySelector('#main [data-proposal=\"%s\"]')" % q)
+        self.assertEqual(rules.get(self.store, q)["status"], "dropped")
 
     def test_the_costs_screen_shows_a_tasks_review_and_its_cost_with_the_reviews(self):
         """spec: page 3.11"""
