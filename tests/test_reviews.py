@@ -878,6 +878,46 @@ class Landing(ReviewCase):
         self.assertEqual((self.row(t)["status"], self.row(t)["flag"]), ("open", "closed without merging: pull request 1 was closed"))
         self.assertTrue(os.path.exists(os.path.join(self.workspaces, t, "work.txt")))
 
+    def test_a_pull_request_closed_without_merging_keeps_its_fix_in_review(self):
+        """spec: reviews 3.2"""
+        t = self.pushed(); self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign")], "earlier": []})
+        fix = reviews.review(self.store, t)["fix_task"]
+        self.run_task(fix, [{"sh": FIX}, {"sh": self.fixed(fix)}])
+        self.assertEqual(self.row(fix)["status"], "review")
+        self.pr(t, state="CLOSED")
+        self.assertIn("was closed without merging", landing.land(self.store)[0])
+        self.assertEqual(self.row(t)["status"], "open")
+        self.assertEqual((self.row(fix)["status"], self.row(fix)["outcome"]), ("review", "Fixed."))     # the task may push it again
+
+    def test_a_task_closed_by_board_done_closes_its_fixes_as_not_done(self):
+        """spec: reviews 3.18"""
+        t = self.pushed(); self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign"), finding("P2", "An edge case")], "earlier": []})
+        fix = reviews.review(self.store, t)["fix_task"]
+        self.run_task(fix, [{"sh": FIX}, {"sh": self.fixed(fix)}])
+        self.assertEqual(self.row(fix)["status"], "review")
+        self.pr(t, state="CLOSED"); landing.land(self.store)
+        tasks.done(self.store, t, "Dropped: the change is not wanted.")
+        f = self.row(fix)
+        self.assertEqual(f["status"], "closed"); self.assertTrue(f["outcome"].startswith(landing.NOT_DONE), f["outcome"])
+        self.assertIn("%s was closed without its pull request, 1, being merged" % t, f["outcome"])
+        self.assertEqual(self.stage(fix), "Closed, not done")
+
+    def test_a_task_whose_session_ends_with_nothing_to_push_closes_its_fixes_as_not_done(self):
+        """spec: reviews 3.18"""
+        t = self.pushed(); self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign")], "earlier": []})
+        fix = reviews.review(self.store, t)["fix_task"]
+        self.run_task(fix, [{"sh": FIX}, {"sh": self.fixed(fix)}])
+        self.assertEqual(self.row(fix)["status"], "review")
+        self.pr(t, state="CLOSED"); landing.land(self.store)
+        self.assertEqual(self.row(t)["status"], "open")
+        tasks.flag(self.store, t, None)                                      # George looks, and lets it run again
+        self.run_task(t, [{"sh": "git reset -q --hard origin/main"}, {"sh": "board done --outcome 'Dropped: the change is not wanted.'"}])
+        self.assertEqual(self.row(t)["status"], "closed")                    # nothing to push: the runner closed it
+        f = self.row(fix)
+        self.assertEqual(f["status"], "closed"); self.assertTrue(f["outcome"].startswith(landing.NOT_DONE), f["outcome"])
+        self.assertIn("%s was closed without its pull request, 1, being merged" % t, f["outcome"])
+        self.assertEqual(self.stage(fix), "Closed, not done")
+
     def test_reviewed_pull_requests_land_together_as_one_commit_ci_tested(self):
         """spec: reviews 3.3"""
         a = self.reviewed("First", file="a.txt"); b = self.reviewed("Second", by="autopilot", file="b.txt"); c = self.pushed("Third", file="c.txt")

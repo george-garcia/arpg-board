@@ -536,8 +536,9 @@ def done(store: Store, task_id: str | None, outcome: str, answers=()) -> str:
             return "recorded"
         _answer(cur, answered)
         cur.execute("UPDATE tasks SET outcome = %s, status = 'closed', flag = NULL, closed_at = %s WHERE id = %s", (outcome, now(), t["id"]))
-        from board import balance
+        from board import balance, landing
         balance.closed_alone(cur, t["id"])
+        landing.closed_unmerged(cur, t["id"])
         return "closed"
 
 
