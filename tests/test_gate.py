@@ -193,6 +193,36 @@ class Gate(unittest.TestCase):
                                                    "3.7 checks/lines.toml maps skill qa/gone.md, which is no line"])
         self.assertEqual(prose_gate.held_by(root)["skill qa/SKILL.md"], ["judged"])
 
+    def test_a_test_holds_a_skill_file_by_its_whole_id(self):
+        """spec: prose 3.7, 2.8"""
+        files = {"skills/qa/SKILL.md": "# QA\n", "skills/qa/references/odds.md": "Roll twice.\n",
+                 "tests/test_a.py": "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n"
+                                    "        \"\"\"%s skill qa/SKILL.md, qa/references/odds.md\"\"\"\n" % LINE}
+        root = tree(files)
+        self.assertEqual(prose_gate.named_by_tests(root), {"skill qa/SKILL.md": ["tests/test_a.py test_a"],
+                                                           "skill qa/references/odds.md": ["tests/test_a.py test_a"]})
+        self.assertEqual(prose_gate.unheld(root), [])
+        files["tests/test_a.py"] = files["tests/test_a.py"].replace("qa/SKILL.md, qa/references/odds.md", "qa, qa/references")
+        self.assertEqual(prose_gate.unheld(tree(files)), [
+            "3.7 skill qa/SKILL.md (skills/qa/SKILL.md) is held by no test, check or judgement",
+            "3.7 skill qa/references/odds.md (skills/qa/references/odds.md) is held by no test, check or judgement",
+            "3.7 tests/test_a.py test_a names skill qa, which is no line",
+            "3.7 tests/test_a.py test_a names skill qa/references, which is no line"])
+        files["tests/test_a.py"] = files["tests/test_a.py"].replace("qa, qa/references", "qa/SKILL.md/, qa/references/odds.md")
+        self.assertEqual(prose_gate.unheld(tree(files)), [
+            "3.7 skill qa/SKILL.md (skills/qa/SKILL.md) is held by no test, check or judgement",
+            "3.7 tests/test_a.py test_a names skill qa/SKILL.md/, which is no line"])
+        files["tests/test_a.py"] = files["tests/test_a.py"].replace("qa/SKILL.md/, qa/references/odds.md", "qa/SKILL.md,qa/references/odds.md")
+        self.assertEqual(prose_gate.unheld(tree(files)), [
+            "3.7 skill qa/SKILL.md (skills/qa/SKILL.md) is held by no test, check or judgement",
+            "3.7 skill qa/references/odds.md (skills/qa/references/odds.md) is held by no test, check or judgement",
+            "3.7 tests/test_a.py test_a names skill qa/SKILL.md,qa/references/odds.md, which is no line"])
+        files["tests/test_a.py"] = files["tests/test_a.py"].replace("qa/SKILL.md,qa/references/odds.md", "qa/SKILL.md, qa/references/QA+Notes.md.")
+        files["skills/qa/references/QA+Notes.md"] = files.pop("skills/qa/references/odds.md")
+        self.assertEqual(prose_gate.named_by_tests(tree(files)), {"skill qa/SKILL.md": ["tests/test_a.py test_a"],
+                                                                  "skill qa/references/QA+Notes.md": ["tests/test_a.py test_a"]})
+        self.assertEqual(prose_gate.unheld(tree(files)), [])
+
     def test_a_section_of_rules_not_yet_enforced_fails(self):
         """spec: prose 3.8, 2.9"""
         root = tree({"docs/reference/specs/thing.md": "## 1. Rules\n\n- 1.1 A.\n\n## 2. Stated, not yet enforced\n\n- 2.1 B is meant.\n"})

@@ -32,7 +32,7 @@
   of agent-facing prose and what holds it.
 - 2.4 After changing a command: `bin/board docs > docs/reference/cli.md`
 - 2.5 A test that enforces a spec rule names it in its docstring, as `spec: store 3.4`; one that holds any other
-  line of agent-facing prose names it as `line: messages FOOTER`.
+  line of agent-facing prose names it as `line: messages.py FOOTER`.
 
 ## 3. Status
 
