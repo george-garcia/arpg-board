@@ -292,6 +292,39 @@ class Reviews(ReviewCase):
         with open(os.environ["FAKE_REVIEWS"] + ".agy") as f: argv = json.load(f)
         self.assertEqual(argv[:2], ["--mode", "plan"]); self.assertTrue(argv[-1].startswith("--print=You are reviewing one pull request"))
 
+    def test_a_reviews_cost_is_its_reviewers_tokens_at_its_list_prices(self):
+        """spec: reviews 2.18"""
+        from tests.support import HERE
+        t = self.pushed(); self.answers({"summary": "s", "findings": [], "earlier": []})
+        out = reviews.review(self.store, t)                    # codex: 40,000 fresh and 60,000 cached in, 5,000 out, at 2, 0.10 and 10
+        cost = lambda: [float(r["cost_usd"]) for r in self.store.all("SELECT cost_usd FROM runs WHERE kind = 'review' ORDER BY started_at, id")]
+        self.assertAlmostEqual(out["cost"], 0.136); self.assertEqual(cost(), [0.136])
+        self.assertIn("--json", self.asked()[0]["argv"])
+        t2 = self.pushed("Add the freeze assertion"); records.set_setting(self.store, "codex_prices", "1 0 1"); self.answers("not json")
+        failed = reviews.review(self.store, t2)                 # a failed review cost what it read all the same
+        self.assertEqual((bool(failed.get("failed")), failed["cost"]), (True, 0.045))
+        self.assertEqual(float(self.store.one("SELECT cost_usd FROM runs WHERE task_id = %s AND kind = 'review'", t2)["cost_usd"]), 0.045)
+        os.environ["BOARD_NEON"] = os.path.join(HERE, "fake_agy.py"); records.set_setting(self.store, "reviewer", "neon")
+        try:
+            t3 = self.pushed("Add the chill assertion"); self.answers({"summary": "s", "findings": [], "earlier": []})
+            self.assertAlmostEqual(reviews.review(self.store, t3)["cost"], 0.0915)     # agy's 20,000 in are fresh, its 10,000 cached beside them, 2,000 out, at 3, 0.15 and 15
+        finally: os.environ.pop("BOARD_NEON")
+        self.assertIsNone(reviews.cost(self.store, "codex", None))
+        with self.assertRaises(Refused): records.set_setting(self.store, "neon_prices", "3 15")
+
+    def test_a_review_that_timed_out_costs_the_tokens_it_reported_before_it_was_stopped(self):
+        """spec: reviews 2.18"""
+        import subprocess
+        from unittest import mock
+        said = b'{"type": "turn.started"}\n{"type": "turn.completed", "usage": {"input_tokens": 100000, "cached_input_tokens": 60000, "output_tokens": 5000}}\n'
+        t = self.pushed(); real = subprocess.run
+        def run(cmd, *a, **k):
+            if k.get("timeout") == 1800: raise subprocess.TimeoutExpired(cmd, 1800, output=said)
+            return real(cmd, *a, **k)
+        with mock.patch("board.reviews.subprocess.run", side_effect=run): out = reviews.review(self.store, t)
+        self.assertTrue(out.get("failed")); self.assertAlmostEqual(out["cost"], 0.136)
+        self.assertAlmostEqual(float(self.store.one("SELECT cost_usd FROM runs WHERE task_id = %s AND kind = 'review'", t)["cost_usd"]), 0.136)
+
     def test_the_review_is_posted_on_the_pull_request(self):
         """spec: reviews 2.8"""
         t = self.pushed()

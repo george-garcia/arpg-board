@@ -71,6 +71,10 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
 - 2.17 A fixing session's answers (2.12) are held with how it means to end, and change a finding only when the
   runner accepts that ending as done or split. A session stopped, crashed or ended any other way first leaves each
   finding as it was: still open on the reviewed task, unanswered, and sent to the fix task's next session.
+- 2.18 A review's cost is recorded on its run, a failed review's too: the tokens its reviewer reports (codex's usage
+  for each turn, agy's usage), input not cached, cached input and output, at the list prices of the setting
+  `codex_prices` or `neon_prices`, in dollars per million tokens. A reviewer that reports no tokens leaves the cost
+  unknown.
 
 ## 3. Landing
 

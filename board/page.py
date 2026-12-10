@@ -213,10 +213,14 @@ def status(store: Store) -> dict:
 
 
 def costs(store: Store) -> dict:
-    days = store.all("SELECT DATE(started_at) AS day, COUNT(*) AS sessions, SUM(cost_usd) AS cost, MAX(context_peak) AS peak FROM runs WHERE kind = 'work' GROUP BY DATE(started_at) ORDER BY day DESC LIMIT 60")
-    top = store.all("SELECT r.task_id, t.title, COUNT(*) AS sessions, SUM(r.cost_usd) AS cost FROM runs r JOIN tasks t ON t.id = r.task_id WHERE r.kind = 'work' GROUP BY r.task_id, t.title ORDER BY cost DESC LIMIT 25")
-    roles = store.all("SELECT role, COUNT(*) AS sessions, SUM(cost_usd) AS cost FROM runs WHERE kind = 'work' GROUP BY role ORDER BY cost DESC")
-    f = lambda rows: [dict(r, cost=float(r["cost"] or 0)) for r in rows]
+    """What the work sessions and the reviews cost, by day, by role (a review's is its reviewer) and by task, whose
+    cost takes in its reviews'."""
+    counts = ("SUM(r.kind = 'work') AS sessions, SUM(r.kind = 'review') AS reviews, SUM(r.cost_usd) AS cost, "
+              "SUM(CASE WHEN r.kind = 'review' THEN r.cost_usd END) AS review_cost")
+    days = store.all("SELECT DATE(r.started_at) AS day, %s FROM runs r WHERE r.kind IN ('work', 'review') GROUP BY DATE(r.started_at) ORDER BY day DESC LIMIT 60" % counts)
+    top = store.all("SELECT r.task_id, t.title, %s FROM runs r JOIN tasks t ON t.id = r.task_id WHERE r.kind IN ('work', 'review') GROUP BY r.task_id, t.title ORDER BY cost DESC LIMIT 25" % counts)
+    roles = store.all("SELECT r.role, %s FROM runs r WHERE r.kind IN ('work', 'review') GROUP BY r.role ORDER BY cost DESC" % counts)
+    f = lambda rows: [dict(r, cost=float(r["cost"] or 0), review_cost=float(r["review_cost"] or 0), sessions=int(r["sessions"] or 0), reviews=int(r["reviews"] or 0)) for r in rows]
     return {"days": f(days), "tasks": f(top), "roles": f(roles)}
 
 
