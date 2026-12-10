@@ -131,6 +131,7 @@ def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder
 def _claim(store: Store, task: dict, run: dict, role_name: str, folder: str, branch: str, by: str, queued: str | None) -> None:
     run_id = run["id"]; limit = wip_limit(store)  # read before the claim's transaction opens
     with store.change("run.start", task["id"], run=run_id, role=role_name, by=by, folder=folder) as (cur, _):
+        answered = task["id"] in tasks.Board(tasks._Reading(cur)).answered     # read before this run is recorded, which would hide it
         cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, workspace, session) VALUES (%s, %s, 'work', %s, %s, %s, %s, %s)",
                     (run_id, task["id"], role_name, by, now(), folder, run["session"]))
         now_board = tasks.Board(tasks._Reading(cur))     # the board as this claim's own transaction sees it
@@ -154,6 +155,8 @@ def _claim(store: Store, task: dict, run: dict, role_name: str, folder: str, bra
                     "WHERE id = %s AND status = 'open' AND owner = %s",
                     (by, branch, task["id"], task["owner"]))      # the owner its role was worked out from: reassigned meanwhile, it does not start
         if cur.rowcount != 1: raise Refused("%s changed while its workspace was being made: it is no longer open, or no longer %s's" % (task["id"], task["owner"]))
+        if task["origin"] != "review" and answered:   # taken out after its answer and started anyway: that is spent now
+            cur.execute("UPDATE tasks SET kept_out = FALSE WHERE id = %s", (task["id"],))
 
 
 def _usage(run: dict, context_now: int) -> None:
@@ -494,7 +497,7 @@ def queue_view(store: Store, board=None) -> list[dict]:
         t = board.tasks[tid]; fix = t["origin"] == "review"; held = _held(board, tid)
         if not held and not fix and t["queued_by"] == "autopilot" and stopped: held = stopped
         if not held and spent: held = spent
-        out.append({"task": tid, "title": t["title"], "kind": "fix" if fix else t["queued_by"], "by": _by(board, tid),
+        out.append({"task": tid, "title": t["title"], "kind": "fix" if fix else t["queued_by"], "by": _by(board, tid), "answered": not fix and tid in board.answered,
                     "fixes": t["parent_id"] if fix else None, "priority": board.inherited(tid, "priority"), "held": held})
     return out
 
@@ -509,11 +512,11 @@ def _making(board) -> set[str]:
 def _next(store: Store, board, limit: int, tried: set) -> str | None:
     """The first task of the queue as it stands now that may start, one not tried already in this pass; None when
     none may. The fixes come first, and while the work-in-progress limit is reached nothing after them may start
-    but a task in flight already, one that asked and was answered, which resumes in its own place."""
+    but a task in flight already, one stopped for usage, which resumes in its own place."""
     flying = set(board.in_flight()) | _making(board); full = len(flying) >= limit; auto = None
     for tid in board.queue():
         t = board.tasks[tid]; fix = t["origin"] == "review"
-        if not fix and full and tid not in flying: continue      # a task that asked resumes in the place it holds
+        if not fix and full and tid not in flying: continue      # a task stopped for usage resumes in the place it holds
         if tid in tried or _held(board, tid): continue
         if not fix and t["queued_by"] == "autopilot":
             if auto is None: auto = autopilot_stopped(store) is None

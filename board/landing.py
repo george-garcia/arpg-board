@@ -88,7 +88,7 @@ def land(store: Store) -> list[str]:
             did.append("%s: could not ask GitHub about pull request %s (%s)" % (t["id"], t["pull_request"], str(e)[:120])); continue
         checks = ci(pr.get("statusCheckRollup")); own = waits_for_george(t, pr.get("files"))
         was = seen(t["id"]).get("clashes", {})
-        _note(t["id"], state=pr["state"], ci=checks, george=bool(own), clashes=was)
+        _note(t["id"], state=pr["state"], ci=checks, george=bool(own), head=pr.get("headRefOid"), clashes=was)
         prs[t["id"]] = pr; owns[t["id"]] = own; repos[repo] = t["repo"]
         if pr["state"] == "OPEN": still_open.setdefault(repo, []).append(t)
         if pr["state"] == "OPEN" and checks == "failed": did += _ci_failed(store, t, repo, pr)

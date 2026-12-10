@@ -50,6 +50,7 @@ class Commands(StoreCase):
 
     def test_asking_and_answering(self):
         """spec: questions 2.3"""
+        from unittest import mock
         from tests.test_questions import GOOD, TITLE
         _, out, _ = self.run_("new", "--title", "The hook", "--owner", "gameplay-engineering", "--body", "Body.")
         t = out.split()[0]
@@ -57,11 +58,11 @@ class Commands(StoreCase):
         self.assertEqual(code, 1); self.assertIn("breaks George's question rules", err)
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False) as f: f.write(GOOD)
         self.addCleanup(os.unlink, f.name)
-        code, out, _ = self.run_("ask", t, "--title", TITLE, "--body-file", f.name)
+        with mock.patch.dict(os.environ, BOARD_ACTOR="run:run-1"): code, out, _ = self.run_("ask", t, "--title", TITLE, "--body-file", f.name)   # a session asks
         q = out.split()[0]; self.assertEqual(code, 0)
         _, out, _ = self.run_("questions"); self.assertIn(TITLE, out)
-        code, out, _ = self.run_("answer", q, "--text", "Stop at the wall.")
-        self.assertIn("%s is now: Ready. Nothing was started." % t, out)
+        with mock.patch.dict(os.environ, BOARD_STARTS="off"): code, out, _ = self.run_("answer", q, "--text", "Stop at the wall.")
+        self.assertIn("Answered. %s is back in the queue, at its head after any review fixes: 1 of 1." % t, out)
         _, out, _ = self.run_("show", t); self.assertIn("George's answer: Stop at the wall.", out)
         _, out, _ = self.run_("ask", "--rules"); self.assertIn("The problem.", out)
 
