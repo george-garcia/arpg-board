@@ -34,8 +34,14 @@ class Board:
         last: dict[str, str] = {}                  # how each task's latest ended work run ended
         for r in store.all("SELECT task_id, ended_as FROM runs WHERE kind = 'work' AND ended_at IS NOT NULL ORDER BY started_at, id"):
             last[r["task_id"]] = r["ended_as"]
-        self.paused = {i for i, e in last.items() if e == "asking"}     # its session asked and exited: it resumes after the answer
         self.usage_paused = {i for i, e in last.items() if e == "usage"}  # stopped for usage: it resumes its own session after the reset
+        self._george: dict[str, bool] = {}         # waits_for_george, worked out once for this reading
+        self.answered: dict = {}                   # each task that asked and was answered and has not started since: when its last answer came
+        for q in store.all("SELECT task_id, MAX(answered_at) AS at, MAX(CASE WHEN asked_by <> 'george' THEN 1 ELSE 0 END) AS by_session "
+                           "FROM questions WHERE state = 'answered' GROUP BY task_id"):
+            i = q["task_id"]                       # its last session asked and exited; or, never started, a session asked about it
+            if i in self.tasks and i not in self.working and (last.get(i) == "asking" or (i not in last and q["by_session"])):
+                self.answered[i] = q["at"]         # (a child holding the part that waits); a question George asks himself is not one
         self.reviews: dict[str, list] = {}         # each task's reviews so far, as how each ended
         for r in store.all("SELECT task_id, ended_as FROM runs WHERE kind = 'review' AND ended_at IS NOT NULL ORDER BY started_at"):
             self.reviews.setdefault(r["task_id"], []).append(r["ended_as"])
@@ -95,14 +101,53 @@ class Board:
         """The tasks in flight: started and not yet closed, running or in review, which takes in its fixes, its batch
         and its landing, or done and waiting for its push (flagged not pushed), which keeps its place for board push.
         A task whose work run has not ended is in flight however its status has moved meanwhile: asking, or open again
-        once its question is answered, its runner still holds a seat until its session exits. A task whose session
-        asked and exited stays in flight, asking or answered and waiting to resume, deferred or not, until it is
-        started again or closed, as does one whose session was stopped for usage; a run that crashed or was stopped leaves its task flagged, and a flagged task holds no place (only
-        not pushed does). A fix is part of its task's flight, not one of its own."""
+        once its question is answered, its runner still holds a seat until its session exits. Two waits on George hold
+        no place: a task whose session asked and exited, asking or answered (answered, it goes first from the queue),
+        and a pull request waiting only for his merge (waits_for_george); sent back from there, its fix makes it count
+        again. One whose session was stopped for usage keeps its place until it is started again or closed; a run that
+        crashed or was stopped leaves its task flagged, and a flagged task holds no place (only not pushed does). A fix
+        is part of its task's flight, not one of its own."""
         return [i for i, t in self.tasks.items() if t["origin"] != "review" and (
-            t["status"] in ("running", "review") or i in self.working
-            or ((i in self.paused or i in self.usage_paused) and t["status"] in ("asking", "open", "deferred") and not t["flag"])
+            t["status"] == "running" or i in self.working
+            or (t["status"] == "review" and not self.waits_for_george(i))
+            or (i in self.usage_paused and t["status"] in ("asking", "open", "deferred") and not t["flag"])
             or (t["status"] == "open" and (t["flag"] or "").startswith("not pushed")))]
+
+    def waits_for_george(self, task_id: str) -> bool:
+        """A task in review that only George's merge moves now: its stage is Waiting for your merge, reviewed, nothing
+        sent back, and it changes a path only he merges, or no batch takes it. It holds no place in flight. Read from
+        the store and what the last landing pass saw, never from git, for every count of what is in flight reads it,
+        a claim's inside its transaction; and only on what was seen: the pull request open at the commit its last
+        review read, its own checks not failing, or passed when it waits for no path of his. Nothing seen yet, a
+        branch moved since its review, or a fix of it that ended since its last review was done (what the fix pushed
+        is not seen until the next landing pass), and it keeps its place."""
+        from board import landing, records, reviews
+        if task_id in self._george: return self._george[task_id]
+        t = self.tasks[task_id]; waits = False
+        if t["status"] == "review" and t["origin"] != "review" and self._loop_stage(t) is None and not self._fixed_since_review(task_id):
+            seen = landing.seen(task_id)
+            if seen.get("state") == "OPEN" and seen.get("head") and seen["head"] == reviews.reviewed_commit(self.store, task_id):
+                if seen.get("george"): waits = seen.get("ci") != "failed"     # failing checks: it is sent back, or stuck, and keeps its place
+                elif seen.get("ci") == "green":       # no path of his: only when no batch takes it, so the board does not move it
+                    try: waits = not (records.setting(self.store, "batch") == "on"
+                                      and (records.setting(self.store, "batch_takes") == "all" or t["started_by"] == "autopilot"))
+                    except Refused: waits = True
+        self._george[task_id] = waits; return waits
+
+    def _fixed_since_review(self, task_id: str) -> bool:
+        """A fix of this task's pull request ended after its last review was done: its round is not reviewed yet."""
+        return bool(self.store.one(
+            "SELECT 1 AS x FROM events e JOIN tasks c ON c.id = e.task_id WHERE e.kind = 'run.end' AND c.parent_id = %s AND c.origin = 'review' "
+            "AND e.id > COALESCE((SELECT MAX(id) FROM events WHERE kind = 'review.done' AND task_id = %s), 0) LIMIT 1", task_id, task_id))
+
+    def started_by(self, task_id: str) -> str:
+        """Who a task starts as when it goes back to the queue by itself: whoever started it, else whoever started the
+        nearest task above it (a child that holds only the part that waits), else George."""
+        t = self.tasks[task_id]
+        while True:
+            if t["started_by"]: return t["started_by"]
+            if not t["parent_id"] or t["parent_id"] not in self.tasks: return "george"
+            t = self.tasks[t["parent_id"]]
 
     def is_fix(self, task_id: str) -> bool:
         """A fix of a task in review: it goes at the queue's head while it is queued."""
@@ -111,12 +156,14 @@ class Board:
 
     def queue(self) -> list[str]:
         """The queue, in the order it is started from: first the queued fix tasks of tasks in flight, oldest first; then
-        the other open tasks queued, by priority line, then by when they were queued. A task George owns is in neither."""
+        the queued tasks George has answered, by when each was answered; then the other open tasks queued, by priority
+        line, then by when they were queued. A task George owns is in none."""
         waiting = [i for i, t in self.tasks.items() if t["queued_at"] is not None and t["status"] == "open" and t["owner"] != "george"]
         fixes = sorted((i for i in waiting if self.is_fix(i)), key=lambda i: (self.tasks[i]["created_at"], i))
-        queued = sorted((i for i in waiting if self.tasks[i]["origin"] != "review"),
+        answered = sorted((i for i in waiting if self.tasks[i]["origin"] != "review" and i in self.answered), key=lambda i: (self.answered[i], i))
+        queued = sorted((i for i in waiting if self.tasks[i]["origin"] != "review" and i not in self.answered),
                         key=lambda i: (self.line(i), self.tasks[i]["queued_at"], self.tasks[i]["created_at"], i))
-        return fixes + queued
+        return fixes + answered + queued
 
     def tree_of(self, task_id: str) -> list[str]:
         """A task and everything shown under it."""
@@ -170,9 +217,9 @@ class Board:
         return "Waiting: " + "; ".join(w.replace("it is ", "").replace("it waits ", "") for w in why) if why else "Ready"
 
 
-def _review_stage(self, t: dict) -> str:
-    """Where a task with an open pull request stands, from what is alive and what was last seen of the pull request."""
-    from board import landing
+def _loop_stage(self, t: dict) -> str | None:
+    """Where a pull request stands while its review loop still holds it, read from the store alone; None once the loop
+    is through with it."""
     if t["origin"] == "review": return "Fixed; lands with %s" % t["parent_id"]
     if self.live(t["id"]): return "Being reviewed"
     if any(self.tasks[c]["origin"] == "review" and self.tasks[c]["status"] not in ("closed", "review") for c in self.children.get(t["id"], [])):
@@ -181,6 +228,13 @@ def _review_stage(self, t: dict) -> str:
     if not done: return "Waiting for its review"
     if done[-1] == "badly": return "Review failed"
     if self.holding.get(t["id"]): return "Review stuck after %d rounds" % len([d for d in done if d == "done"])
+    return None
+
+
+def _review_stage(self, t: dict) -> str:
+    """Where a task with an open pull request stands, from what is alive and what was last seen of the pull request."""
+    from board import landing
+    if (stage := self._loop_stage(t)): return stage
     from board import reviews, workspace as ws
     try:
         if t["branch"] and reviews.reviewed_commit(self.store, t["id"]) != ws.git(ws.repo_of(self.store, t), "rev-parse", "refs/heads/" + t["branch"]):
@@ -199,6 +253,7 @@ def _review_stage(self, t: dict) -> str:
     return "Waiting for CI" if pr.get("ci") == "pending" else "Waiting for your merge"
 
 
+Board._loop_stage = _loop_stage
 Board._review_stage = _review_stage
 
 
@@ -600,8 +655,7 @@ def set_orders(store: Store, target: str, orders: str | None) -> None:
         off = [i for i in on if not after.autopilot_may(i) and after.tasks[i]["queued_at"] is not None]
         if off:                                    # in the same commit, so no claim finds it still queued under orders off;
             d["unqueued"] = off                    # a fix taken out is kept out, as board unqueue keeps it, until board queue
-            cur.execute("UPDATE tasks SET queued_at = NULL, queued_by = NULL, kept_out = (origin = 'review') WHERE id IN (%s)"
-                        % ", ".join(["%s"] * len(off)), off)
+            _take_out(cur, after, off)
     keep_queue(store)                              # on: its ready tasks join the queue
 
 
@@ -665,10 +719,16 @@ def unqueue(store: Store, target: str) -> list[str]:
     ids = board.tree_of(row["id"]) if table == "tasks" else board.on_page(row["id"])
     out = [i for i in ids if board.tasks[i]["queued_at"] is not None]
     if out:
-        with store.change("queue.remove", None, target=row["id"], tasks=out) as (cur, _):
-            cur.execute("UPDATE tasks SET queued_at = NULL, queued_by = NULL, kept_out = (origin = 'review') WHERE id IN (%s)"
-                        % ", ".join(["%s"] * len(out)), out)
+        with store.change("queue.remove", None, target=row["id"], tasks=out) as (cur, _): _take_out(cur, board, out)
     return out
+
+
+def _take_out(cur, board: Board, ids: list[str]) -> None:
+    """Take tasks out of the queue. What would join again by itself, a review's fix or a task George answered, is
+    kept out until board queue or board start puts it back."""
+    cur.execute("UPDATE tasks SET queued_at = NULL, queued_by = NULL, kept_out = FALSE WHERE id IN (%s)" % ", ".join(["%s"] * len(ids)), ids)
+    keep = [i for i in ids if board.tasks[i]["origin"] == "review" or i in board.answered]
+    if keep: cur.execute("UPDATE tasks SET kept_out = TRUE WHERE id IN (%s)" % ", ".join(["%s"] * len(keep)), keep)
 
 
 def keep_queue(store: Store) -> dict:
@@ -676,11 +736,16 @@ def keep_queue(store: Store) -> dict:
     the moment it is ready (an area another task holds does not keep it out); one autopilot queued whose orders are
     now off leaves it, as does any queued task that is no longer open or is now George's own, and a fix whose task is
     no longer in review. A fix of a task in review joins again whenever it is ready and not in it, whatever the page's
-    orders: after a start that took it out and a question since answered, say. Only one board unqueue took out stays
-    out by itself. Returns what joined and what left."""
+    orders: after a start that took it out and a question since answered, say. So does a task George answered, as
+    whoever started it, and at the queue's head after the fixes (Board.queue); one autopilot started only while its
+    orders are on. Only one board unqueue or orders switched off took out stays out by itself. Returns what joined and
+    what left."""
     board = Board(store)
-    joins = sorted((i for i, t in board.tasks.items() if t["queued_at"] is None and _queueable(board, i)
-                    and (board.autopilot_may(i) if t["origin"] != "review" else not t["kept_out"])),
+    def rejoins(i: str, t: dict) -> bool:
+        if t["origin"] == "review": return not t["kept_out"]
+        if i in board.answered and t["kept_out"]: return False    # George took it out after his answer: whatever its orders
+        return board.autopilot_may(i) or (i in board.answered and board.started_by(i) != "autopilot")
+    joins = sorted((i for i, t in board.tasks.items() if t["queued_at"] is None and _queueable(board, i) and rejoins(i, t)),
                    key=lambda i: (board.line(i), board.tasks[i]["created_at"], i))
     leaves = [i for i, t in board.tasks.items() if t["queued_at"] is not None and (
         t["status"] != "open" or t["owner"] == "george" or (t["origin"] == "review" and not board.is_fix(i))
@@ -689,7 +754,7 @@ def keep_queue(store: Store) -> dict:
         with store.change("queue.keep", None, joined=joins, left=leaves) as (cur, _):
             for i, at in zip(joins, _stamps(len(joins))):
                 fix = board.tasks[i]["origin"] == "review"     # a fix as whoever started the task it fixes, as a review files it
-                by = (board.tasks[board.tasks[i]["parent_id"]]["started_by"] or "george") if fix else "autopilot"
+                by = (board.tasks[board.tasks[i]["parent_id"]]["started_by"] or "george") if fix else board.started_by(i) if i in board.answered else "autopilot"
                 cur.execute("UPDATE tasks SET queued_at = %s, queued_by = %s WHERE id = %s AND queued_at IS NULL", (at, by, i))
             if leaves:
                 cur.execute("UPDATE tasks SET queued_at = NULL, queued_by = NULL WHERE id IN (%s)" % ", ".join(["%s"] * len(leaves)), leaves)
