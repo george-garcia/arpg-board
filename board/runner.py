@@ -503,11 +503,11 @@ def _making(board) -> set[str]:
 def _next(store: Store, board, limit: int, tried: set) -> str | None:
     """The first task of the queue as it stands now that may start, one not tried already in this pass; None when
     none may. The fixes come first, and while the work-in-progress limit is reached nothing after them may start
-    but a task in flight already, one that asked and was answered, which resumes in its own place."""
+    but a task in flight already, one stopped for usage, which resumes in its own place."""
     flying = set(board.in_flight()) | _making(board); full = len(flying) >= limit; auto = None
     for tid in board.queue():
         t = board.tasks[tid]; fix = t["origin"] == "review"
-        if not fix and full and tid not in flying: continue      # a task that asked resumes in the place it holds
+        if not fix and full and tid not in flying: continue      # a task stopped for usage resumes in the place it holds
         if tid in tried or _held(board, tid): continue
         if not fix and t["queued_by"] == "autopilot":
             if auto is None: auto = autopilot_stopped(store) is None

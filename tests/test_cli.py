@@ -60,8 +60,9 @@ class Commands(StoreCase):
         code, out, _ = self.run_("ask", t, "--title", TITLE, "--body-file", f.name)
         q = out.split()[0]; self.assertEqual(code, 0)
         _, out, _ = self.run_("questions"); self.assertIn(TITLE, out)
-        code, out, _ = self.run_("answer", q, "--text", "Stop at the wall.")
-        self.assertIn("%s is now: Ready. Nothing was started." % t, out)
+        from unittest import mock
+        with mock.patch.dict(os.environ, BOARD_STARTS="off"): code, out, _ = self.run_("answer", q, "--text", "Stop at the wall.")
+        self.assertIn("Answered. %s is back in the queue, at its head after any review fixes: 1 of 1." % t, out)
         _, out, _ = self.run_("show", t); self.assertIn("George's answer: Stop at the wall.", out)
         _, out, _ = self.run_("ask", "--rules"); self.assertIn("The problem.", out)
 

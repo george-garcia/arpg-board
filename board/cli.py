@@ -74,8 +74,11 @@ def c_answer(s, a):
     if a.file:
         with open(a.file, encoding="utf-8") as f: text = f.read()
     t = questions.answer(s, a.question, text)
-    b = tasks.Board(s)
-    print("Answered. %s is now: %s. Nothing was started." % (t, b.stage_of(t)))
+    tasks.keep_queue(s)                            # answered, it goes back to the queue's head, as whoever started it
+    b = tasks.Board(s); order = b.queue()
+    if t in order: print("Answered. %s is back in the queue, at its head after any review fixes: %d of %d." % (t, order.index(t) + 1, len(order)))
+    else: print("Answered. %s is now: %s. It is not queued." % (t, b.stage_of(t)))
+    for line in runner.started(runner.dispatch(s)): print(line)
 
 def c_questions(s, a):
     qs = questions.open_ones(s)
@@ -302,7 +305,9 @@ def c_stop(s, a):
 
 def c_status(s, a):
     st = runner.status(s); taken = [x for x in st["seats"] if x["task"]]; b = tasks.Board(s)
-    print("%d of %d seats taken; %d of %d tasks in flight." % (len(taken), int(records.setting(s, "seats")), len(b.in_flight()), runner.wip_limit(s)))
+    george = [i for i, t in b.tasks.items() if t["status"] == "review" and b.waits_for_george(i)]
+    print("%d of %d seats taken; %d of %d tasks in flight%s." % (len(taken), int(records.setting(s, "seats")), len(b.in_flight()), runner.wip_limit(s),
+          "; %d wait%s for your merge and hold%s no place" % (len(george), "" if len(george) > 1 else "s", "" if len(george) > 1 else "s") if george else ""))
     for x in st["seats"]:
         if not x["task"]: print("  seat %d  free" % x["seat"]); continue
         bits = [x.get("role") or "", x.get("what") or "starting"]
@@ -462,7 +467,7 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("ask", c_ask, "Ask George a question that a task must wait for. The question is checked against his rules.")
     c.add_argument("task", nargs="?"); c.add_argument("--title", help="one plain question ending in '?'"); body(c)
     c.add_argument("--rules", action="store_true", help="print the question rules and the template")
-    c = cmd("answer", c_answer, "George answers a question. The answer is stored and the task can be started again; nothing is started.")
+    c = cmd("answer", c_answer, "George answers a question. The answer is stored, and the task goes back to the queue's head, after review fixes, as whoever started it.")
     c.add_argument("question"); c.add_argument("--text"); c.add_argument("--file")
     cmd("questions", c_questions, "List the questions waiting for George.")
     c = cmd("show", c_show, "Show one task, question, page or decision in full."); c.add_argument("id")

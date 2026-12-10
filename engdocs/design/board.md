@@ -264,7 +264,8 @@ Then it records the run (how it ended, peak context, cost) and frees the seat.
 2. The task, or a child holding only the part that waits, becomes asking. The session ends and frees its seat.
 3. Discord alerts George with the whole question.
 4. George answers on the board. `board answer` stores the answer on the question and sets the task back to open.
-   It starts nothing.
+   The task goes back to the queue at its head, after a review's fixes, as whoever started it, and the command runs
+   a pass (`adr/0027`).
 5. The task's next session gets the question and answer in its first message.
 
 For a conversation, `board talk <task>` opens an ordinary interactive session as the task's role, with the task
@@ -275,11 +276,11 @@ and its open question in context.
 Two limits, kept apart (`adr/0023`). Seats limit the sessions running at once; a review holds none. The
 work-in-progress limit, a setting that is the number of seats unless George sets one, caps the tasks in flight:
 running or in review, through fixes, batch and landing, or waiting for its push; a task whose session has not yet
-ended counts however its status has moved, and one whose session asked and exited keeps its place, asking or
-answered, until it is started again in that place or closed, unless it is flagged since. The limit holds every start, in the
+ended counts however its status has moved. Two waits on George hold no place (`adr/0027`): a task whose session asked
+and exited, and a pull request waiting only for his merge; a fix sent back to the second makes it count again. The limit holds every start, in the
 queue or in a terminal. A task waits for both in **one queue**, kept in the store. Its order: the fix tasks of tasks
-in flight, queued as each review files them, oldest first; then the other queued tasks by priority line, then by when
-they were queued. A queued task whose needs are busy, an area among them, is passed over, and the next one starts.
+in flight, queued as each review files them, oldest first; then the tasks George answered, by when he answered; then
+the other queued tasks by priority line, then by when they were queued. A queued task whose needs are busy, an area among them, is passed over, and the next one starts.
 The runner a pass starts claims its task only while the task still holds its place in the queue.
 
 **One pass** starts tasks from it, while a seat is free and the limit allows, reading the queue afresh before each
