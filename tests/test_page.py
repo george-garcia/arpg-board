@@ -346,6 +346,10 @@ class InTheBrowser(PageCase):
         g = self.graph(self.open(page_id)); k = g["cards"]
         self.assertGreater(k[root]["h"], 116)                                   # the fixture's root is taller than a card's least height
         for parent, child in ((root, a), (root, b), (a, c), (a, s1)): self.assertGreater(k[child]["y"], k[parent]["y"] + k[parent]["h"])
+        rows = {}                                                               # each row starts 72 px below the tallest card of the row above
+        for r in k.values(): rows.setdefault(r["y"], []).append(r)
+        tops = sorted(rows); self.assertEqual(len(tops), 3)
+        for above, below in zip(tops, tops[1:]): self.assertAlmostEqual(below, above + max(r["h"] for r in rows[above]) + 72, delta=1)
         self.assertEqual(k[s1]["y"], k[s2]["y"]); self.assertGreater(k[s1]["y"], k[a]["y"] + k[a]["h"]); self.assertLess(k[s1]["x"], k[s2]["x"])
         near = lambda p, q: abs(p[0] - q[0]) <= 1 and abs(p[1] - q[1]) <= 1
         def at(pt, edge):                                                       # the card whose edge the point is on
