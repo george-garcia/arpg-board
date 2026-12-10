@@ -23,7 +23,7 @@ When a value's right range is unknown, move it by ×2 or ×0.5 first to see the 
 
 ## 3. The change log
 
-One entry per change, from `templates/change-log-entry.md`. An entry is a record on the board, belonging to the task that makes the change; the batch writes it into `Docs/BalanceLog/`, whose files are never edited by hand. Never add to `Docs/BalanceLog.md`: it is closed. A change to a maths page gets an entry too, a records-only one included: `Docs/CombatMaths.md` and `Docs/SkillMaths.md` carry no version line to bump. `Docs/ItemMaths.md` keeps its own, because it is the item rules' version (`LootRules.ItemRulesVersion`), stamped on items.
+One entry per change, from `templates/change-log-entry.md`. A change to a maths page gets an entry too, a records-only one included: `Docs/CombatMaths.md` and `Docs/SkillMaths.md` carry no version line to bump. `Docs/ItemMaths.md` keeps its own, because it is the item rules' version (`LootRules.ItemRulesVersion`), stamped on items.
 
 The log is the history of every tuning number after the PoE2 baseline. A `GameRules` value that differs from `combat-progression/poe2-baseline.md` without a log entry or a reason in `Docs/CombatMaths.md` is a defect.
 
