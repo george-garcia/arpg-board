@@ -56,17 +56,17 @@ echo "This branch is from before the prose check ran at each commit ($hook is mi
 POST_COMMIT_HOOK = """#!/bin/sh
 %s In a task's session it notes each commit, with the process session git ran in
 # (each shell call of a session is its own, kept by whatever the call leaves running), the process namespace, and
-# when each process that made it began, for the run's record; then it runs the hook kept beside it from before the board's.
+# each process that made it with when it began, for the run's record; then it runs the hook kept beside it from before the board's.
 if [ -n "$BOARD_RUN" ]; then
   case "$(git reflog -1 --format=%%gs HEAD 2>/dev/null)" in
   commit*)
     s=$(cat /proc/$$/stat 2>/dev/null); set -- ${s##*) }; sid=${4:-null}
     ns=$(readlink /proc/self/ns/pid 2>/dev/null)
-    starts=$(p=$$; while [ -r "/proc/$p/stat" ]; do
-               s=$(cat "/proc/$p/stat") || break; set -- ${s##*) }; printf '%%s,' "${20}"
-               [ "$2" -gt 0 ] 2>/dev/null || break; p=$2
-             done)
-    printf '{"run": "%%s", "sid": %%s, "ns": "%%s", "starts": [%%s]}\\n' "$BOARD_RUN" "$sid" "$ns" "${starts%%,}" >> "$(git rev-parse --absolute-git-dir)/board-commits.jsonl" 2>/dev/null ;;
+    procs=$(p=$$; while [ -r "/proc/$p/stat" ]; do
+              s=$(cat "/proc/$p/stat") || break; set -- ${s##*) }; printf '[%%s,%%s],' "$p" "${20}"
+              [ "$2" -gt 0 ] 2>/dev/null || break; p=$2
+            done)
+    printf '{"run": "%%s", "sid": %%s, "ns": "%%s", "procs": [%%s]}\\n' "$BOARD_RUN" "$sid" "$ns" "${procs%%,}" >> "$(git rev-parse --absolute-git-dir)/board-commits.jsonl" 2>/dev/null ;;
   esac
 fi
 before="$(dirname "$0")/post-commit.before-board"
@@ -79,7 +79,8 @@ COMMITS_SEEN = "board-commits.jsonl"     # in a workspace's own git folder: the 
 def post_commit(repo: str) -> None:
     """Make sure a session's commits are seen as git makes them: a post-commit hook in the repo's git folder, which
     notes each commit a task's session makes and does nothing for anyone else's. A post-commit hook of the repo's own
-    (Git LFS puts one there) is kept beside it, and run after it, never overwritten. Two tasks starting in one repo put
+    (Git LFS puts one there) is kept beside it, and run after it, never overwritten: an install cut off after keeping it
+    and before putting the board's in place leaves both names on the one file, and the next finishes it. Two tasks starting in one repo put
     it there one at a time, and the hook is never missing or half written meanwhile."""
     common = git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
     hooks = os.path.join(common, "hooks")
@@ -92,11 +93,16 @@ def post_commit(repo: str) -> None:
         if now == want: return
         if now is not None and PRE_COMMIT_MARK not in now:
             kept = os.path.join(hooks, POST_COMMIT_KEPT)
-            if os.path.lexists(kept):
+            if os.path.lexists(kept) and not _same_file(path, kept):     # the same file: an install cut off before it published
                 raise Refused("%s has a post-commit hook of its own (%s) and one already kept beside the board's (%s); merge "
                               "them into the second and remove the first" % (repo, path, POST_COMMIT_KEPT))
-            os.link(path, kept)                    # kept, and still in place until the board's replaces it
+            if not os.path.lexists(kept): os.link(path, kept)     # kept, and still in place until the board's replaces it
         _publish(path, want)
+
+
+def _same_file(a: str, b: str) -> bool:
+    try: return os.path.samefile(a, b)
+    except OSError: return False
 
 
 @contextlib.contextmanager

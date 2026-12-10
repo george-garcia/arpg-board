@@ -487,6 +487,25 @@ class Workspaces(RunnerCase):
         p = subprocess.run("echo y > y.txt && git add y.txt && git commit -qm y", shell=True, cwd=self.game, timeout=30)   # a board hook kept is never run again
         self.assertEqual(p.returncode, 0)
 
+    def test_a_post_commit_hook_put_in_place_halfway_is_finished_by_the_next_task_to_start(self):
+        """spec: runner 2.9"""
+        hooks = os.path.join(self.game, ".git", "hooks"); own = '#!/bin/sh\necho lfs >> "$(git rev-parse --git-common-dir)/own-hook-ran"\n'
+        with open(os.path.join(hooks, "post-commit"), "w") as f: f.write(own)
+        os.chmod(os.path.join(hooks, "post-commit"), 0o755)
+        with mock.patch.object(workspace, "_publish", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            workspace.post_commit(self.game)                                        # cut off after keeping the repo's own, before the board's is in place
+        self.assertTrue(os.path.samefile(os.path.join(hooks, "post-commit"), os.path.join(hooks, workspace.POST_COMMIT_KEPT)))
+        workspace.post_commit(self.game)                                            # the next start finishes it
+        with open(os.path.join(hooks, "post-commit")) as f: self.assertIn(workspace.PRE_COMMIT_MARK, f.read())
+        with open(os.path.join(hooks, workspace.POST_COMMIT_KEPT)) as f: self.assertEqual(f.read(), own)
+        t = self.task(); out = self.run_task(t, [{"sh": COMMIT}, {"sh": DONE}])
+        self.assertEqual(out["ended"], "done", self.shell_log(out))
+        with open(os.path.join(self.game, ".git", "own-hook-ran")) as f: self.assertEqual(f.read(), "lfs\n")
+        with open(os.path.join(hooks, workspace.POST_COMMIT_KEPT), "w") as f: f.write("#!/bin/sh\necho other\n")     # two hooks of the repo's own: still refused
+        with open(os.path.join(hooks, "post-commit"), "w") as f: f.write(own)
+        with self.assertRaises(Refused) as r: workspace.post_commit(self.game)
+        self.assertIn("one already kept", str(r.exception))
+
     def test_tidy_removes_a_closed_tasks_workspace_and_keeps_only_commits_that_are_not_on_github(self):
         """spec: runner 2.4"""
         landed = self.task("Landed"); self.run_task(landed, [{"sh": COMMIT}, {"sh": DONE}])
@@ -873,9 +892,9 @@ class AfterItExits(RunnerCase):
     def test_a_commit_is_put_to_the_call_by_its_process_session_and_the_ids_handed_out_in_turn(self):
         """spec: runner 5.8"""
         ns = "pid:[1]"
-        calls = [{"call": "a", "at": 100, "pid": 500, "ns": ns}, {"call": "b", "at": 200, "pid": 900, "ns": ns},
-                 {"call": "c", "at": 300, "pid": 4000, "ns": ns}, {"call": "d", "at": 400, "pid": 30, "ns": ns}]   # the ids wrapped round before d
-        made = lambda sid, at, starts=(): {"sid": sid, "ns": ns, "starts": [at, *starts]}
+        calls = [{"call": "a", "at": 100, "pid": 500, "ns": ns, "sid": 7}, {"call": "b", "at": 200, "pid": 900, "ns": ns, "sid": 7},
+                 {"call": "c", "at": 300, "pid": 4000, "ns": ns, "sid": 7}, {"call": "d", "at": 400, "pid": 30, "ns": ns, "sid": 7}]   # the ids wrapped round before d
+        made = lambda sid, at, procs=(): {"sid": sid, "ns": ns, "procs": [[99999, at], *procs]}     # the hook's shell, then what made it
         self.assertEqual(runner._call_of(made(501, 450), calls), "a")             # a's call, ended long before
         self.assertEqual(runner._call_of(made(950, 450), calls), "b")
         self.assertEqual(runner._call_of(made(4100, 450), calls), "c")
@@ -884,8 +903,13 @@ class AfterItExits(RunnerCase):
         self.assertEqual(runner._call_of(made(501, 150), calls), "a")
         self.assertIsNone(runner._call_of(made(950, 150), calls))                 # a session no call noted before the commit made
         self.assertEqual(runner._call_of(made(400, 450), calls), "d")             # ids run on from d's after the wrap
-        self.assertIsNone(runner._call_of(made(400, 450), calls[:3]))             # with none: the session's own, begun before any call
-        inside = {"sid": 2, "ns": "pid:[9]", "starts": [260, 255, 210, 50]}       # the sandbox's own namespace: by when its processes began
+        self.assertEqual(runner._call_of(made(400, 450), calls[:3]), "c")         # the last call's, the ids wrapping round after its hook
+        self.assertIsNone(runner._call_of(made(7, 450), calls))                   # the session's own processes, where its hooks run: no call's
+        wrapped = [{"call": "a", "at": 100, "pid": 500, "ns": ns, "sid": 7}, {"call": "b", "at": 200, "pid": 4194000, "ns": ns, "sid": 7}]
+        self.assertEqual(runner._call_of(made(301, 450, [[301, 210]]), wrapped), "b")  # wrapped between b's hook and its shell, which is still there
+        self.assertEqual(runner._call_of(made(301, 450), wrapped), "b")           # and once it has ended
+        self.assertEqual(runner._call_of(made(4194100, 450, [[4194100, 150]]), wrapped), "a")   # its shell began before b's hook: a's, whatever its id
+        inside = {"sid": 2, "ns": "pid:[9]", "procs": [[5, 260], [4, 255], [1, 210], [0, 50]]}   # the sandbox's own namespace: by when its processes began
         self.assertEqual(runner._call_of(inside, calls), "b")
 
     def test_board_sizes_groups_the_runs_by_role_and_by_kind_of_task(self):

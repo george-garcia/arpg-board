@@ -195,24 +195,37 @@ def _measure(run: dict, seen: dict, ev: dict) -> int:
 def _call_of(made: dict, begun: list[dict]) -> str | None:
     """The shell call a commit was made in. Claude Code runs each shell call as its own process session, whose id is
     the process id of the call's shell, and whatever the call starts keeps it, even after the call's shell has ended.
-    Process ids are handed out in turn, so the call is the one whose hook's id comes last before the session's id,
-    among the calls noted before the commit. A commit made in a process namespace of its own (the sandbox's, which
-    ends with the call) is put to the last call noted before the first of its processes that began after the session's
-    first call. Calls made side by side in one reply may be put to each other; they are one turn."""
-    starts = [s for s in made.get("starts") or [] if isinstance(s, int)]
+    While that shell is among the processes that made the commit, the call is the last one noted before it began.
+    Once it has ended, process ids are handed out in turn, so the call is the one whose hook's id comes last before
+    the session's id, among the calls noted before the commit; the last call ever noted takes whatever ids are left,
+    the ids wrapping round after its hook included. The session the hooks themselves run in is the session's own, and
+    no call's. A commit made in a process namespace of its own (the sandbox's, which ends with the call) is put to the
+    last call noted before the first of its processes that began after the session's first call. Calls made side by
+    side in one reply may be put to each other; they are one turn."""
+    procs = [p for p in made.get("procs") or [] if isinstance(p, list) and len(p) == 2 and all(isinstance(x, int) for x in p)]
+    starts = [s for _, s in procs]
     if not begun or not starts: return None
     if made.get("ns") != begun[0].get("ns"):                 # made inside the sandbox: its processes end with the call
         root = min((s for s in starts if s >= begun[0]["at"]), default=None)
         before = [b["call"] for b in begun if root is not None and b["at"] <= root]
         return before[-1] if before else None
     sid = made.get("sid")
-    if not isinstance(sid, int): return None
-    for i, b in enumerate(begun):
-        if b["at"] > starts[0]: break                         # noted after the commit
+    if not isinstance(sid, int) or sid in {b.get("sid") for b in begun}: return None
+    noted = [b for b in begun if b["at"] <= starts[0]]       # noted before the commit
+    if not noted: return None
+    leader = next((s for p, s in procs if p == sid), None)
+    if leader is not None:                                    # the call's shell is still there: when it began says which
+        before = [b["call"] for b in noted if b["at"] <= leader]
+        return before[-1] if before else None
+    for i, b in enumerate(noted):
         nxt = begun[i + 1]["pid"] if i + 1 < len(begun) else None
-        if nxt is None: return b["call"] if sid > b["pid"] else None    # the last call: its ids run on, past those of an earlier one only once they wrap
-        if b["pid"] < sid < nxt if b["pid"] <= nxt else (sid > b["pid"] or sid < nxt): return b["call"]   # (they wrapped round between the two)
+        if nxt is None or _between(b["pid"], sid, nxt): return b["call"]   # past the last call's, whatever is left is its
     return None
+
+
+def _between(low: int, pid: int, high: int) -> bool:
+    """Whether a process id was handed out after one and before another, the ids wrapping round at most once."""
+    return low < pid < high if low <= high else (pid > low or pid < high)
 
 
 def commits_seen(run: dict) -> list[str]:
