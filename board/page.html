@@ -251,7 +251,7 @@ async function viewNeeds() {
 }
 
 /* ---- a page's trees, drawn as tree graphs ---- */
-const CARD_W = 236, CARD_H = 116, CHAIN_GAP = 44, SIB_GAP = 26, TREE_GAP = 72, ROW_H = CARD_H + 72, MARGIN = 48;
+const CARD_W = 236, CARD_H = 116, CHAIN_GAP = 44, SIB_GAP = 26, TREE_GAP = 72, ROW_GAP = 72, MARGIN = 48;
 const READABLE = 0.75, ZOOM_MIN = 0.2, ZOOM_MAX = 2;
 function wholeScale() {       // the scale that shows the whole forest in the canvas, however wide it is
   const cv = $("#canvas"), L = state.layout; if (!cv || !L) return 1;
@@ -318,13 +318,26 @@ function tidy(units) {
   return out;
 }
 
+/* A card is as tall as its content makes it (CARD_H is only its least height), so each card is drawn once out of
+   sight and measured; a row is as tall as its tallest card, and the connectors start and end on the cards' edges. */
+function heights(ns) {
+  const box = document.createElement("div"), hs = {};
+  box.className = "stage"; box.style.visibility = "hidden";
+  box.innerHTML = ns.map(n => card(n, "node", "position:relative")).join("");
+  document.body.appendChild(box);
+  for (const el of box.children) hs[el.dataset.row] = Math.max(CARD_H, el.offsetHeight);
+  box.remove(); return hs;
+}
 function layout(roots) {
   const units = tidy(roots.map(unitOf)), pos = {}, links = [];
+  const hs = heights(units.flatMap(u => u.members)), rowH = [];
+  for (const u of units) for (const n of u.members) rowH[u.depth] = Math.max(rowH[u.depth] || 0, hs[n.id]);
+  const rowY = [MARGIN]; for (let d = 1; d < rowH.length; d++) rowY[d] = rowY[d - 1] + rowH[d - 1] + ROW_GAP;
   const left = Math.min(...units.map(u => u.x - u.w / 2)); let w = 0, h = 0;
   for (const u of units) {
-    const x0 = u.x - u.w / 2 - left + MARGIN, y = u.depth * ROW_H + MARGIN;
-    u.members.forEach((n, i) => { pos[n.id] = {x: x0 + i * (CARD_W + CHAIN_GAP), y: y, n: n}; });
-    w = Math.max(w, x0 + u.w + MARGIN); h = Math.max(h, y + CARD_H + MARGIN);
+    const x0 = u.x - u.w / 2 - left + MARGIN, y = rowY[u.depth];
+    u.members.forEach((n, i) => { pos[n.id] = {x: x0 + i * (CARD_W + CHAIN_GAP), y: y, h: hs[n.id], n: n}; });
+    w = Math.max(w, x0 + u.w + MARGIN); h = Math.max(h, y + rowH[u.depth] + MARGIN);
   }
   for (const u of units) {
     u.members.slice(1).forEach((n, i) => links.push({a: u.members[i].id, b: n.id, chain: true}));
@@ -333,12 +346,12 @@ function layout(roots) {
   return {pos, links, w, h};
 }
 function linkPath(p, q, chain) {
-  if (chain) { const y = p.y + CARD_H / 2; return "M" + (p.x + CARD_W) + " " + y + " L" + (q.x - 6) + " " + y; }
-  const x1 = p.x + CARD_W / 2, y1 = p.y + CARD_H, x2 = q.x + CARD_W / 2, y2 = q.y, m = (y1 + y2) / 2;
+  if (chain) { const y = p.y + Math.min(p.h, q.h) / 2; return "M" + (p.x + CARD_W) + " " + y + " L" + (q.x - 6) + " " + y; }
+  const x1 = p.x + CARD_W / 2, y1 = p.y + p.h, x2 = q.x + CARD_W / 2, y2 = q.y, m = (y1 + y2) / 2;
   return "M" + x1 + " " + y1 + " C" + x1 + " " + m + " " + x2 + " " + m + " " + x2 + " " + y2;
 }
 function waitPath(p, q) {     // from the waiting task to the one it waits on, bowed so it never runs along a connector
-  const x1 = p.x + CARD_W / 2, y1 = p.y + CARD_H / 2, x2 = q.x + CARD_W / 2, y2 = q.y + CARD_H / 2;
+  const x1 = p.x + CARD_W / 2, y1 = p.y + p.h / 2, x2 = q.x + CARD_W / 2, y2 = q.y + q.h / 2;
   const dx = x2 - x1, dy = y2 - y1, k = 0.25, mx = (x1 + x2) / 2 - dy * k, my = (y1 + y2) / 2 + dx * k;
   return "M" + x1 + " " + y1 + " Q" + mx + " " + my + " " + x2 + " " + y2;
 }
@@ -397,7 +410,7 @@ function fit(whole) {
   if (s > all) {
     const ps = Object.values(L.pos).sort((a, b) => ((ACT.indexOf(a.n.kind) + 9) % 9) - ((ACT.indexOf(b.n.kind) + 9) % 9) || a.y - b.y || a.x - b.x);
     const f = ps[0];
-    if (f) { c.x = vw / 2 - (f.x + CARD_W / 2) * s; c.y = Math.min(0, vh / 2.4 - (f.y + CARD_H / 2) * s); }
+    if (f) { c.x = vw / 2 - (f.x + CARD_W / 2) * s; c.y = Math.min(0, vh / 2.4 - (f.y + f.h / 2) * s); }
   }
   state.cams[state.arg] = c; camera();
 }
@@ -411,8 +424,8 @@ function anchorOn(id) {
   if (!cv || !L || !c) return;
   const vw = cv.clientWidth, vh = cv.clientHeight, mx = (vw / 2 - c.x) / c.s, my = (vh / 2 - c.y) / c.s;
   const whole = k => { const x = c.x + L.pos[k].x * c.s, y = c.y + L.pos[k].y * c.s;
-    return x >= 0 && y >= 0 && x + CARD_W * c.s <= vw && y + CARD_H * c.s <= vh; };
-  const near = k => k === id ? -1 : Math.hypot(L.pos[k].x + CARD_W / 2 - mx, L.pos[k].y + CARD_H / 2 - my);
+    return x >= 0 && y >= 0 && x + CARD_W * c.s <= vw && y + L.pos[k].h * c.s <= vh; };
+  const near = k => k === id ? -1 : Math.hypot(L.pos[k].x + CARD_W / 2 - mx, L.pos[k].y + L.pos[k].h / 2 - my);
   const ids = Object.keys(L.pos).filter(k => k === id || whole(k)).sort((a, b) => near(a) - near(b));
   state.anchor = {page: state.arg, at: ids.map(k => ({id: k, x: c.x + L.pos[k].x * c.s, y: c.y + L.pos[k].y * c.s}))};
 }
@@ -422,7 +435,7 @@ function holdAnchor() {
   const k = a.at.find(k => L.pos[k.id]);
   if (k) { c.x = k.x - L.pos[k.id].x * c.s; c.y = k.y - L.pos[k.id].y * c.s; }
   const vw = cv.clientWidth, vh = cv.clientHeight;
-  const seen = Object.values(L.pos).some(p => c.x + (p.x + CARD_W) * c.s > 0 && c.x + p.x * c.s < vw && c.y + (p.y + CARD_H) * c.s > 0 && c.y + p.y * c.s < vh);
+  const seen = Object.values(L.pos).some(p => c.x + (p.x + CARD_W) * c.s > 0 && c.x + p.x * c.s < vw && c.y + (p.y + p.h) * c.s > 0 && c.y + p.y * c.s < vh);
   if (!seen) fit(false);
 }
 function reveal(el) {        // keep a card the keys moved to in view
@@ -484,7 +497,7 @@ function viewSize() {          // the part of the canvas the drawer does not cov
 }
 function frame(ps) {           // show every card given at once, if that leaves them readable
   const cv = $("#canvas"); if (!cv || !ps.length) return false;
-  const x0 = Math.min(...ps.map(p => p.x)), y0 = Math.min(...ps.map(p => p.y)), x1 = Math.max(...ps.map(p => p.x)) + CARD_W, y1 = Math.max(...ps.map(p => p.y)) + CARD_H;
+  const x0 = Math.min(...ps.map(p => p.x)), y0 = Math.min(...ps.map(p => p.y)), x1 = Math.max(...ps.map(p => p.x)) + CARD_W, y1 = Math.max(...ps.map(p => p.y + p.h));
   const v = viewSize(), s = Math.min(1, (v.w - 80) / (x1 - x0), (v.h - 80) / (y1 - y0));
   if (s < READABLE) return false;
   state.cams[state.arg] = {s: s, x: v.w / 2 - (x0 + x1) / 2 * s, y: v.h / 2 - (y0 + y1) / 2 * s}; camera();
@@ -494,7 +507,7 @@ function showCard(el, least) {  // bring one card to the middle of the view, at 
   const cv = $("#canvas"), L = state.layout, p = cv && L && cv.contains(el) ? L.pos[el.dataset.row] : null;
   if (!p) { el.scrollIntoView({block: "center"}); return; }
   const v = viewSize(), old = state.cams[state.arg], s = Math.min(ZOOM_MAX, Math.max(old ? old.s : 1, least));
-  state.cams[state.arg] = {s: s, x: v.w / 2 - (p.x + CARD_W / 2) * s, y: v.h / 2 - (p.y + CARD_H / 2) * s}; camera();
+  state.cams[state.arg] = {s: s, x: v.w / 2 - (p.x + CARD_W / 2) * s, y: v.h / 2 - (p.y + p.h / 2) * s}; camera();
   cv.scrollIntoView({block: "nearest"});
 }
 function showFound() {         // the task a search went to: in the middle of the view, at full size, marked for a moment

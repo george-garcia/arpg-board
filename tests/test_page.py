@@ -319,6 +319,62 @@ class InTheBrowser(PageCase):
         self.assertIn("Closed, not done", tab.locator('[data-row="%s"]' % fix).inner_text())
         self.assertEqual(tab.evaluate("id => linkOf(state.layout.pos[id].n)", fix), "finished")
 
+    def graph(self, tab):
+        """The drawn graph in the stage's own units: each card's box, and each line's ends and class."""
+        return tab.evaluate("""() => ({
+            cards: Object.fromEntries([...document.querySelectorAll('#stage [data-row]')].map(e => [e.dataset.row, {x: e.offsetLeft, y: e.offsetTop, w: e.offsetWidth, h: e.offsetHeight}])),
+            lines: [...document.querySelectorAll('#stage svg > path.ln')].map(p => { const v = p.getAttribute('d').match(/-?[\\d.]+/g).map(Number);
+                const wait = p.classList.contains('wait');
+                return {wait: wait, chain: !wait && p.hasAttribute('marker-end'), a: v.slice(0, 2), b: v.slice(-2)}; })})""")
+
+    def branch_and_split(self):
+        """A root with a two-line title, three needs, a fold and an open child; under it a branch whose task was split
+        twice (the steps chain on one row, hung from the task they were split from), with a child of its own, and a second branch that waits on that child."""
+        root = self.task("A root whose title is long enough to take two lines on its card"); page_id = tasks.get(self.store, root)["page_id"]
+        tasks.set_needs(self.store, root, ["editor", "batch-unity", "saves"])
+        new = lambda title, parent: tasks.new(self.store, title, "Body.", "qa", parent=parent)
+        a = new("Branch", root); s1 = new("Its first step", a); s2 = new("Its second step", s1); c = new("Branch's child", a)
+        b = new("Waits on the child", root); tasks.done(self.store, new("Finished", root), "In.")
+        with self.store.change("test") as (cur, _):
+            cur.execute("UPDATE tasks SET origin = 'split', split_why = 'Size.', split_checked = 'Tests.' WHERE id IN (%s, %s)", (s1, s2))
+        tasks.add_wait(self.store, b, c)
+        return page_id, root, a, s1, s2, c, b
+
+    def test_the_graph_hangs_each_child_below_its_parent_and_a_splits_steps_in_one_chain(self):
+        """spec: page 3.1"""
+        page_id, root, a, s1, s2, c, b = self.branch_and_split()
+        g = self.graph(self.open(page_id)); k = g["cards"]
+        self.assertGreater(k[root]["h"], 116)                                   # the fixture's root is taller than a card's least height
+        for parent, child in ((root, a), (root, b), (a, c), (a, s1)): self.assertGreater(k[child]["y"], k[parent]["y"] + k[parent]["h"])
+        rows = {}                                                               # each row starts 72 px below the tallest card of the row above
+        for r in k.values(): rows.setdefault(r["y"], []).append(r)
+        tops = sorted(rows); self.assertEqual(len(tops), 3)
+        for above, below in zip(tops, tops[1:]): self.assertAlmostEqual(below, above + max(r["h"] for r in rows[above]) + 72, delta=1)
+        self.assertEqual(k[s1]["y"], k[s2]["y"]); self.assertGreater(k[s1]["y"], k[a]["y"] + k[a]["h"]); self.assertLess(k[s1]["x"], k[s2]["x"])
+        near = lambda p, q: abs(p[0] - q[0]) <= 1 and abs(p[1] - q[1]) <= 1
+        def at(pt, edge):                                                       # the card whose edge the point is on
+            for t, r in k.items():
+                if edge in ("top", "bottom") and near(pt, (r["x"] + r["w"] / 2, r["y"] + (r["h"] if edge == "bottom" else 0))): return t
+                if edge in ("left", "right") and abs(pt[0] - (r["x"] + r["w"] if edge == "right" else r["x"] - 6)) <= 1 and r["y"] < pt[1] < r["y"] + r["h"]: return t
+        tree = {(at(l["a"], "bottom"), at(l["b"], "top")) for l in g["lines"] if not l["chain"] and not l["wait"]}
+        chain = {(at(l["a"], "right"), at(l["b"], "left")) for l in g["lines"] if l["chain"]}
+        self.assertEqual(tree, {(root, a), (root, b), (a, c), (a, s1)})                  # every connector meets its two cards' edges
+        self.assertEqual(chain, {(s1, s2)})
+        self.assertFalse([l for l in g["lines"] if l["wait"]])        # waits are drawn only for the selected task
+
+    def test_selecting_a_task_marks_what_it_waits_on_and_what_waits_on_it(self):
+        """spec: page 3.1"""
+        page_id, root, a, s1, s2, c, b = self.branch_and_split()
+        tab = self.open(page_id); centre = lambda r: (r["x"] + r["w"] / 2, r["y"] + r["h"] / 2)
+        for sel, other, mark, words in ((b, c, "waits-on", "it waits on this"), (c, b, "waited-by", "waits on it")):
+            tab.evaluate("t => { location.hash = 'v=page:%s&t=' + t; }" % page_id, sel); tab.wait_for_selector('[data-row="%s"].sel' % sel)
+            self.assertEqual(tab.locator("#stage ." + mark).evaluate_all("es => es.map(e => e.dataset.row)"), [other])
+            self.assertEqual(tab.locator('#stage [data-row="%s"] .wmark' % other).inner_text(), words)
+            g = self.graph(tab); waits = [l for l in g["lines"] if l["wait"]]
+            self.assertEqual(len(waits), 1)                                     # drawn from the waiting task to the one it waits on
+            for pt, want in ((waits[0]["a"], centre(g["cards"][b])), (waits[0]["b"], centre(g["cards"][c]))):
+                self.assertAlmostEqual(pt[0], want[0], delta=1); self.assertAlmostEqual(pt[1], want[1], delta=1)
+
     def test_fit_shows_the_whole_forest_however_wide(self):
         """spec: page 3.1"""
         root = self.task("A wide root"); page_id = tasks.get(self.store, root)["page_id"]
