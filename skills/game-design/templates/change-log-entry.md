@@ -1,5 +1,5 @@
-<!-- The body of one balance log entry (references/tuning-workflow.md §3). Its one-line title and its date are the
-entry's own; the board heads the file it writes with them, as "# BL-<task>: <title> (<date>)". -->
+<!-- The body of one balance log entry (references/tuning-workflow.md §3). The entry's one-line title says what
+changed; the body does not repeat it. -->
 
 | | |
 |---|---|
