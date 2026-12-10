@@ -290,7 +290,7 @@ def written(store: Store, task_ids: list[str]) -> tuple[list[str], bool]:
 
 
 def prompt(store: Store, task: dict, first: bool, folder: str | None = None) -> str:
-    """The review prompt for a task's pull request, read in folder (its review folder unless given). The change and
+    """The review prompt for a task's pull request, read in folder (its review folder unless given, when it has a branch). The change and
     the records its sessions wrote are judged by the board's prose spec, and by the game's prose page when the work, or
     a task its sessions wrote, is in the game's repo: read from the branch under review for game work, and from the
     board's copy of the game at main for board work."""
@@ -318,9 +318,9 @@ def prompt(store: Store, task: dict, first: bool, folder: str | None = None) -> 
     rules = KEEP.format(rules=context.rule_list(own)) if own else ""
     items, game_records = written(store, [task["id"]] + [f["id"] for f in fixes])
     page, where = None, GAME_PROSE_HERE
-    if task["repo"] == "game":
+    if task["repo"] == "game" and (folder or task["branch"]):
         page = prose_sections(folder or workspace.review_folder(store, tasks.Board(store), task))
-    elif game_records:
+    elif task["repo"] == "game" or game_records:             # no branch to read it on yet: the game's main has it
         page, where = prose_sections(workspace.game_main(store)), GAME_PROSE_MAIN
     game_page = os.path.join(*GAME_PAGE)
     prose = PROSE_GAME.format(page=BOARD_PAGE, game=game_page) if page else PROSE_BOARD.format(page=BOARD_PAGE)
