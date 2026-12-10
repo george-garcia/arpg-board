@@ -292,6 +292,39 @@ class Reviews(ReviewCase):
         with open(os.environ["FAKE_REVIEWS"] + ".agy") as f: argv = json.load(f)
         self.assertEqual(argv[:2], ["--mode", "plan"]); self.assertTrue(argv[-1].startswith("--print=You are reviewing one pull request"))
 
+    def test_a_reviews_cost_is_its_reviewers_tokens_at_its_list_prices(self):
+        """spec: reviews 2.18"""
+        from tests.support import HERE
+        t = self.pushed(); self.answers({"summary": "s", "findings": [], "earlier": []})
+        out = reviews.review(self.store, t)                    # codex: 40,000 fresh and 60,000 cached in, 5,000 out, at 2, 0.10 and 10
+        cost = lambda: [float(r["cost_usd"]) for r in self.store.all("SELECT cost_usd FROM runs WHERE kind = 'review' ORDER BY started_at, id")]
+        self.assertAlmostEqual(out["cost"], 0.136); self.assertEqual(cost(), [0.136])
+        self.assertIn("--json", self.asked()[0]["argv"])
+        t2 = self.pushed("Add the freeze assertion"); records.set_setting(self.store, "codex_prices", "1 0 1"); self.answers("not json")
+        failed = reviews.review(self.store, t2)                 # a failed review cost what it read all the same
+        self.assertEqual((bool(failed.get("failed")), failed["cost"]), (True, 0.045))
+        self.assertEqual(float(self.store.one("SELECT cost_usd FROM runs WHERE task_id = %s AND kind = 'review'", t2)["cost_usd"]), 0.045)
+        os.environ["BOARD_NEON"] = os.path.join(HERE, "fake_agy.py"); records.set_setting(self.store, "reviewer", "neon")
+        try:
+            t3 = self.pushed("Add the chill assertion"); self.answers({"summary": "s", "findings": [], "earlier": []})
+            self.assertAlmostEqual(reviews.review(self.store, t3)["cost"], 0.0915)     # agy's 20,000 in are fresh, its 10,000 cached beside them, 2,000 out, at 3, 0.15 and 15
+        finally: os.environ.pop("BOARD_NEON")
+        self.assertIsNone(reviews.cost(self.store, "codex", None))
+        with self.assertRaises(Refused): records.set_setting(self.store, "neon_prices", "3 15")
+
+    def test_a_review_that_timed_out_costs_the_tokens_it_reported_before_it_was_stopped(self):
+        """spec: reviews 2.18"""
+        import subprocess
+        from unittest import mock
+        said = b'{"type": "turn.started"}\n{"type": "turn.completed", "usage": {"input_tokens": 100000, "cached_input_tokens": 60000, "output_tokens": 5000}}\n'
+        t = self.pushed(); real = subprocess.run
+        def run(cmd, *a, **k):
+            if k.get("timeout") == 1800: raise subprocess.TimeoutExpired(cmd, 1800, output=said)
+            return real(cmd, *a, **k)
+        with mock.patch("board.reviews.subprocess.run", side_effect=run): out = reviews.review(self.store, t)
+        self.assertTrue(out.get("failed")); self.assertAlmostEqual(out["cost"], 0.136)
+        self.assertAlmostEqual(float(self.store.one("SELECT cost_usd FROM runs WHERE task_id = %s AND kind = 'review'", t)["cost_usd"]), 0.136)
+
     def test_the_review_is_posted_on_the_pull_request(self):
         """spec: reviews 2.8"""
         t = self.pushed()
@@ -400,6 +433,43 @@ class Answers(ReviewCase):
         self.assertIn("%s (P1). The knockback is not asserted" % held, said)
         self.assertIn(reviews.HELD.format(reviewed=t, list=context.finding_list(taken)), reviews.prompt(self.store, mine, True))
         self.assertNotIn("## Findings this task took over", reviews.prompt(self.store, tasks.get(self.store, t), True))
+
+    def test_a_fixing_session_stopped_after_it_answered_changes_no_finding_and_its_retry_is_sent_each_again(self):
+        """spec: reviews 2.17"""
+        for ending in ("done", "split"):
+            with self.subTest(ending=ending): self.stopped_after(ending)
+
+    def stopped_after(self, ending):
+        """A fixing session ends with board done or board split, answering one finding held by a task split off, and is
+        stopped before the runner reads its ending; George starts it again."""
+        import sys, time
+        t, child = self.split_pushed()
+        self.answers({"summary": "s", "findings": [finding("P1", "The knockback is not asserted"), finding("P1", "Wrong sign")], "earlier": []})
+        fix = reviews.review(self.store, t)["fix_task"]
+        held = [f["id"] for f in self.findings(t) if "knockback" in f["text"]][0]
+        before = {f["id"]: (f["state"], f["fix_task_id"], f["answer"]) for f in self.findings(t)}
+        def ends():
+            done = self.fixed(fix, **{held: "held by " + child})
+            if ending == "done": return done
+            return "board split --title 'The rest' --body 'The rest of it.' --why 'Cut here' --checked 'The sign'" + done[done.index(" --answer"):]
+        self.assertIn("board " + ending, ends())
+        self.steps([{"sh": FIX}, {"sh": ends()}, {"sleep": 60}])
+        p = subprocess.Popen([sys.executable, "-m", "board.cli", "start", fix, "--here"], cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(p.wait); self.addCleanup(p.kill)
+        end = time.time() + 30                                                        # wait until it has declared its ending, answers and all
+        while not self.store.one("SELECT 1 AS x FROM runs WHERE task_id = %s AND declared = %s AND answers IS NOT NULL", fix, ending):
+            self.assertLess(time.time(), end, "the session never declared " + ending); time.sleep(0.1)
+        runner.stop(self.store, fix); p.wait(10)
+        self.assertEqual(self.row(fix)["status"], "open")
+        self.assertEqual({f["id"]: (f["state"], f["fix_task_id"], f["answer"]) for f in self.findings(t)}, before)    # nothing moved, nothing answered
+        self.assertEqual(sorted(h["id"] for h in reviews.holding(self.store, t)), sorted(before))
+        tasks.flag(self.store, fix, None)                                             # George clears the stop and starts it again
+        out = self.run_task(fix, [{"sh": ends()}])                                    # the retry is sent, and answers, both again
+        self.assertIn(messages.ANSWER_FINDINGS.format(ids=", ".join(sorted(before)), reviewed=t, children=child), self.fake(out)["stdin"])
+        self.assertEqual(out["ended"], ending)
+        f = {f["id"]: f for f in self.findings(t)}
+        self.assertEqual((f[held]["state"], f[held]["fix_task_id"], f[held]["answer"]), ("accepted", child, "held"))
 
     def test_the_reviewer_reads_each_answer_beside_its_finding_and_judges_it(self):
         """spec: reviews 2.14, 2.6; line: reviews.py ANSWER_FIXED, ANSWER_NOT, NO_ANSWER"""
@@ -808,6 +878,46 @@ class Landing(ReviewCase):
         self.assertEqual((self.row(t)["status"], self.row(t)["flag"]), ("open", "closed without merging: pull request 1 was closed"))
         self.assertTrue(os.path.exists(os.path.join(self.workspaces, t, "work.txt")))
 
+    def test_a_pull_request_closed_without_merging_keeps_its_fix_in_review(self):
+        """spec: reviews 3.2"""
+        t = self.pushed(); self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign")], "earlier": []})
+        fix = reviews.review(self.store, t)["fix_task"]
+        self.run_task(fix, [{"sh": FIX}, {"sh": self.fixed(fix)}])
+        self.assertEqual(self.row(fix)["status"], "review")
+        self.pr(t, state="CLOSED")
+        self.assertIn("was closed without merging", landing.land(self.store)[0])
+        self.assertEqual(self.row(t)["status"], "open")
+        self.assertEqual((self.row(fix)["status"], self.row(fix)["outcome"]), ("review", "Fixed."))     # the task may push it again
+
+    def test_a_task_closed_by_board_done_closes_its_fixes_as_not_done(self):
+        """spec: reviews 3.18"""
+        t = self.pushed(); self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign"), finding("P2", "An edge case")], "earlier": []})
+        fix = reviews.review(self.store, t)["fix_task"]
+        self.run_task(fix, [{"sh": FIX}, {"sh": self.fixed(fix)}])
+        self.assertEqual(self.row(fix)["status"], "review")
+        self.pr(t, state="CLOSED"); landing.land(self.store)
+        tasks.done(self.store, t, "Dropped: the change is not wanted.")
+        f = self.row(fix)
+        self.assertEqual(f["status"], "closed"); self.assertTrue(f["outcome"].startswith(landing.NOT_DONE), f["outcome"])
+        self.assertIn("%s was closed without its pull request, 1, being merged" % t, f["outcome"])
+        self.assertEqual(self.stage(fix), "Closed, not done")
+
+    def test_a_task_whose_session_ends_with_nothing_to_push_closes_its_fixes_as_not_done(self):
+        """spec: reviews 3.18"""
+        t = self.pushed(); self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign")], "earlier": []})
+        fix = reviews.review(self.store, t)["fix_task"]
+        self.run_task(fix, [{"sh": FIX}, {"sh": self.fixed(fix)}])
+        self.assertEqual(self.row(fix)["status"], "review")
+        self.pr(t, state="CLOSED"); landing.land(self.store)
+        self.assertEqual(self.row(t)["status"], "open")
+        tasks.flag(self.store, t, None)                                      # George looks, and lets it run again
+        self.run_task(t, [{"sh": "git reset -q --hard origin/main"}, {"sh": "board done --outcome 'Dropped: the change is not wanted.'"}])
+        self.assertEqual(self.row(t)["status"], "closed")                    # nothing to push: the runner closed it
+        f = self.row(fix)
+        self.assertEqual(f["status"], "closed"); self.assertTrue(f["outcome"].startswith(landing.NOT_DONE), f["outcome"])
+        self.assertIn("%s was closed without its pull request, 1, being merged" % t, f["outcome"])
+        self.assertEqual(self.stage(fix), "Closed, not done")
+
     def test_reviewed_pull_requests_land_together_as_one_commit_ci_tested(self):
         """spec: reviews 3.3"""
         a = self.reviewed("First", file="a.txt"); b = self.reviewed("Second", by="autopilot", file="b.txt"); c = self.pushed("Third", file="c.txt")
@@ -978,7 +1088,7 @@ class Landing(ReviewCase):
         made = "ls *.txt > Docs/Made.md && echo \"$BOARD_BATCH_BASE\" > Docs/Base.md && echo stray > stray.tmp"
         records.set_setting(self.store, "game_generate", made)
         a = self.reviewed("First", file="a.txt"); b = self.reviewed("Second", file="b.txt")
-        rules.add(self.store, "The zone reads with the GI off.", area="lighting", why="The Low bundle has no GI.", code="LT01")
+        rules.propose(self.store, a, "The zone reads with the GI off.", "lighting", why="The Low bundle has no GI.", code="LT01")
         did = landing.land(self.store); pr = self.batch_pr(); branch = pr["branch"]
         self.assertEqual(did, ["batch %s started with %s, %s, the rules pages and what the generators wrote (pull request %d); CI tests it once" % (branch, a, b, pr["number"])])
         log = sh(self.origin, "git log --first-parent --format=%s main.." + branch).splitlines()
@@ -1331,8 +1441,7 @@ class BoardUpdates(ReviewCase):
         start = self.head(); code = self.george_merges("board/landed.py", V2)
         everything = [self.moved(start, code), self.migrated(code), self.restart(start, code)]
         def merge(store, repo, head, target, problems): update._git(repo, "merge", "--ff-only", "--quiet", target)
-        def migrate(store, repo, head, problems):
-            subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True); return [], True
+        migrate = self.migrate_cut_before_its_event()
         def page(store, repo, head, problems): update._systemctl("restart", PAGE)
         for n, (name, action) in enumerate((("_fast_forward", merge), ("_migrate", migrate), ("_page", page))):
             with self.subTest(cut_after=name):
@@ -1365,13 +1474,27 @@ class BoardUpdates(ReviewCase):
         finally:
             setattr(update, name, real)
 
+    def migrate_cut_before_its_event(self):
+        """The updater's own _migrate, cut off as it goes to write board.migrated: after its board migrate has
+        committed the store's schema.migrate events, as whatever actor the updater gives them."""
+        from board import update
+        real = update._migrate
+        def migrate(store, repo, head, problems):
+            change = store.change
+            def cut(kind, *a, **details):
+                if kind == "board.migrated": raise KeyboardInterrupt
+                return change(kind, *a, **details)
+            store.change = cut
+            try: return real(store, repo, head, problems)
+            finally: del store.change
+        return migrate
+
     def test_a_pass_cut_off_before_its_event_has_the_event_written_even_when_main_moves_again_before_the_next(self):
         """spec: reviews 5.6 (f-9gn6)"""
         from board import update
         start = self.head(); b = self.george_merges("board/landed.py", V2)
         def merge(store, repo, head, target, problems): update._git(repo, "merge", "--ff-only", "--quiet", target)
-        def migrate(store, repo, head, problems):
-            subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True); return [], True
+        migrate = self.migrate_cut_before_its_event()
         def page(store, repo, head, problems): update._systemctl("restart", PAGE)
         seen = lambda e: (e[0], dict(e[1], seen=True))
         for name, action in (("_fast_forward", merge), ("_migrate", migrate), ("_page", page)):
@@ -1391,6 +1514,43 @@ class BoardUpdates(ReviewCase):
                 update.step(self.store); self.assertEqual(len(self.events()), len(want))
                 self.reset(start); sh(self.origin, "git update-ref refs/heads/main %s" % b)             # main is at b again
                 sh(os.path.join(self.tmp, "george"), "git reset -q --hard %s" % b)
+
+    def test_a_first_migration_cut_off_before_its_event_in_a_store_that_never_had_an_update_has_the_event_written(self):
+        """spec: reviews 5.6 (f-ej4e)"""
+        from board import update
+        sh(self.game, "echo %s > board/landed.py && git commit -qam v2 && git push -q origin main" % shlex.quote(V2))
+        with open(self.running, "w") as f: json.dump({"pid": 100, "code": self.head()}, f)      # a fresh clone on main, its page on it
+        code = self.head(); self.assertEqual(self.events(), [])                                     # a restored store: no board event
+        migrations.migrate(self.store); self.schema_5()                                             # George migrated by hand once, long ago
+        self.cut("_migrate", self.migrate_cut_before_its_event())
+        self.assertEqual((migrations.version(self.store), self.events()), (6, []))
+        update.step(self.store)
+        self.assertEqual(self.events(), [("board.migrated", {"code": code[:12], "from": 5, "to": 6, "seen": True})])
+        update.step(self.store); self.assertEqual(len(self.events()), 1)                            # and nothing twice
+
+    def test_a_migration_an_older_updater_ran_and_was_cut_off_before_its_event_has_the_event_written(self):
+        """spec: reviews 5.6 (f-pn2j)"""
+        from board import update
+        start = self.head(); code = self.george_merges("board/landed.py", V2)
+        def older(store, repo, head, problems):                                                    # the older updater's _migrate
+            subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True,
+                           env=dict(os.environ, BOARD_ACTOR=update.LEGACY_ACTOR))
+        self.cut("_migrate", older)
+        self.assertEqual((migrations.version(self.store), self.events()), (6, [self.moved(start, code)]))
+        update.step(self.store)
+        self.assertEqual(self.events()[:2], [self.moved(start, code), ("board.migrated", dict(self.migrated(code)[1], seen=True))])
+        n = len(self.events()); update.step(self.store); self.assertEqual(len(self.events()), n)  # and nothing twice
+
+    def test_a_migration_logged_as_the_landing_service_with_no_move_before_it_is_not_taken_for_the_update(self):
+        """spec: reviews 5.6 (f-pn2j)"""
+        from board import update
+        sh(self.game, "echo %s > board/landed.py && git commit -qam v2 && git push -q origin main" % shlex.quote(V2))
+        with open(self.running, "w") as f: json.dump({"pid": 100, "code": self.head()}, f)      # a fresh clone on main, its page on it
+        self.assertEqual(self.events(), [])                                                         # a restored store: no board event
+        subprocess.run([os.path.join(self.game, "bin", "board"), "migrate"], cwd=self.game, capture_output=True,
+                       env=dict(os.environ, BOARD_ACTOR=update.LEGACY_ACTOR), check=True)
+        self.assertEqual(migrations.version(self.store), 6)
+        update.step(self.store); self.assertEqual(self.events(), [])
 
     def test_a_restart_of_a_failed_page_cut_off_before_its_event_has_the_event_written(self):
         """spec: reviews 5.6 (f-7ujc)"""
@@ -1419,7 +1579,7 @@ class BoardUpdates(ReviewCase):
     def reset(self, start):
         """The checkout, the store and the page as they were before main moved."""
         sh(self.game, "git reset -q --hard %s" % start); self.schema_5()
-        with self.store.change("test.reset") as (cur, _): cur.execute("DELETE FROM events WHERE kind IN ('board.moved', 'board.migrated', 'board.restarted')")
+        with self.store.change("test.reset") as (cur, _): cur.execute("DELETE FROM events WHERE kind IN ('board.moved', 'board.migrated', 'board.restarted', 'schema.migrate')")
         with open(self.pid, "w") as f: f.write("100\n")
         with open(self.running, "w") as f: json.dump({"pid": 100, "code": start}, f)
         os.remove(self.restarts)

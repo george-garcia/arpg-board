@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 """A stand-in for the reviewer (codex exec) in the tests. FAKE_REVIEWS names a JSON file holding a list of answers;
 each call takes the next one and writes it where -o says. An answer that is a string is written as it is (a
-reviewer that did not keep to the form). What it was asked is kept beside the answers file."""
+reviewer that did not keep to the form). What it was asked is kept beside the answers file. With --json it prints
+its events as codex does, one a line, with the turn's usage, USAGE."""
 import json, os, sys
 
+USAGE = {"input_tokens": 100000, "cached_input_tokens": 60000, "cache_write_input_tokens": 0, "output_tokens": 5000, "reasoning_output_tokens": 2000}
+
 a = sys.argv[1:]; path = os.environ["FAKE_REVIEWS"]
+if "--json" in a:
+    print(json.dumps({"type": "thread.started", "thread_id": "t"})); print(json.dumps({"type": "turn.started"}))
+    print(json.dumps({"type": "turn.completed", "usage": USAGE}), flush=True)
 with open(path) as f: answers = json.load(f)
 asked = path + ".asked"
 try:

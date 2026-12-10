@@ -97,6 +97,7 @@ CREATE TABLE runs (
   started_at   DATETIME     NOT NULL,
   ended_at     DATETIME,
   declared     VARCHAR(8),
+  answers      MEDIUMTEXT,
   ended_as     VARCHAR(8),
   context_peak INT,
   cost_usd     DECIMAL(10, 4),
@@ -179,6 +180,22 @@ CREATE TABLE ledger_entries (
   CONSTRAINT entry_task   FOREIGN KEY (task_id) REFERENCES tasks (id)
 );
 
+CREATE TABLE balance_entries (
+  id         VARCHAR(12)  NOT NULL PRIMARY KEY,
+  code       VARCHAR(40)  NOT NULL UNIQUE,
+  slug       VARCHAR(80)  NOT NULL,
+  title      VARCHAR(300) NOT NULL,
+  entry_date DATE         NOT NULL,
+  body       MEDIUMTEXT   NOT NULL,
+  task_id    VARCHAR(12),
+  created_at DATETIME     NOT NULL,
+  published_at DATETIME,                   -- when its work reached the game's main, or at once for George's: from then every batch writes it
+  on_main    VARCHAR(40),                  -- the git blob of its file the board last wrote to the game's main or brought in from it
+  CONSTRAINT balance_title CHECK (CHAR_LENGTH(TRIM(title)) > 0),
+  CONSTRAINT balance_body  CHECK (CHAR_LENGTH(TRIM(body)) > 0),
+  CONSTRAINT balance_task  FOREIGN KEY (task_id) REFERENCES tasks (id)
+);
+
 CREATE TABLE settings (
   name       VARCHAR(60)  NOT NULL PRIMARY KEY,
   value      VARCHAR(300) NOT NULL,
@@ -195,4 +212,4 @@ CREATE TABLE events (
 );
 
 -- The number of this schema. board/migrations.py brings an older store up to it.
-INSERT INTO settings (name, value, changed_at) VALUES ('schema', '9', NOW());
+INSERT INTO settings (name, value, changed_at) VALUES ('schema', '11', NOW());

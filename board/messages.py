@@ -15,6 +15,7 @@ This session works task {task}. End it in one of three ways:
 - the rest is too much for this session: commit what is done, then board split --title "<the rest>" --body-file <file> --why "<why it is cut here>" --checked "<what you checked>"
 - George must decide something first: board ask --title "<one question>?" --body-file <file>
 Work you come across that is not this task: board file --owner <role> --title "<it>" --body-file <file>
+A change to a balance number or a maths page is logged as an entry of this task: board balance add --title "<what changed>" --slug <a-few-words> --body-file <file>, and board balance rewrite <code> to correct it. The batch that carries this task writes it into Docs/BalanceLog/.
 The rules of the game: board rules lists them. In your own role's areas, board rule add and board rule retire change them at once; in any other area, board rule propose."""
 
 ANSWER_FINDINGS = """\

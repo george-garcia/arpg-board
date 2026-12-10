@@ -155,6 +155,19 @@ def _ran_to(cur, repo: str, branch: str, task_id: str) -> str | None:
     return workspace.at(repo, branch, r["ended_at"]) if r and r["ended_at"] else None
 
 
+def closed_unmerged(cur, task_id: str) -> None:
+    """Inside the change that closes a task other than by its merge: each of its review fixes not yet closed closes as
+    not done, since nothing will land its work. A pull request closed unmerged reopens its task instead (land), and its
+    fixes stay, for the task may push them again."""
+    cur.execute("SELECT status, pull_request FROM tasks WHERE id = %s", (task_id,))
+    t = cur.fetchone()
+    if not t or t["status"] != "closed": return
+    cur.execute("UPDATE tasks SET status = 'closed', closed_at = %s, flag = NULL, outcome = %s "
+                "WHERE parent_id = %s AND origin = 'review' AND status <> 'closed'",
+                (now(), NOT_DONE + "%s was closed without %s, so this fix's work will not land." % (
+                    task_id, "its pull request, %s, being merged" % t["pull_request"] if t["pull_request"] else "a merge"), task_id))
+
+
 def _close(store: Store, t: dict, repo: str, merged: str | None = None) -> str | None:
     """Close a task whose pull request merged, and its fix tasks, under its lock. Returns the follow-up's id, if any.
     merged is the head GitHub says the pull request merged at, if it says. A fix waiting for its review whose commit is not in what merged
@@ -190,6 +203,8 @@ def _close(store: Store, t: dict, repo: str, merged: str | None = None) -> str |
         cur.execute("UPDATE tasks SET status = 'closed', closed_at = %s, flag = NULL, outcome = COALESCE(outcome, %s) "
                     "WHERE parent_id = %s AND origin = 'review' AND status <> 'closed'",
                     (now(), "Its pull request, %s, was merged." % t["pull_request"], t["id"]))
+        from board import balance
+        balance.landed(cur, t["id"], balance.fixes_in(cur, repo, t, merged))      # its balance log entries, and those of the fixes the merge took
         cur.execute("SELECT id FROM tasks WHERE parent_id = %s AND origin = 'review'", (t["id"],))
         d["rules"] = rulebook.landed(store, cur, [t["id"]] + [r["id"] for r in cur.fetchall()])
         if follow: d["follow_up"] = follow

@@ -302,7 +302,7 @@ def finish(store: Store, run: dict, seen: dict) -> dict:
     if cost is not None and run.get("resumed"):    # Claude Code's total takes in what its conversation carried, which leaves out an interrupted run's last request
         cost = max(0.0, float(cost) - session.carried(run["folder"], run["session"], run.get("convo_from", 0)))
     was = ("running", "open") if out["ended"] in ("done", "split") else ("running",)    # an answer mid-session leaves it open
-    _end(store, run["id"], task["id"], out["ended"], seen["peak"], cost, sets, was, commit=out.get("commit"))
+    _end(store, run["id"], task["id"], out["ended"], seen["peak"], cost, sets, was, commit=out.get("commit"), answers=out["ended"] in ("done", "split"))
     if out["ended"] == "usage":
         place = store.one("SELECT MIN(started_at) AS t FROM runs WHERE session = %s OR id = %s", run["session"], run["session"])["t"]   # when its session started
         if run.get("queued"): place = min(place, datetime.datetime.fromisoformat(str(run["queued"])))     # or its place in the queue before, if earlier
@@ -321,14 +321,19 @@ class _Unchanged(Exception):
     """A guarded change that matched no row: rolled back, so no event says it happened."""
 
 
-def _end(store: Store, run_id: str, task_id: str, ended: str, peak, cost, sets: dict, was=("running",), commit: str | None = None) -> None:
+def _end(store: Store, run_id: str, task_id: str, ended: str, peak, cost, sets: dict, was=("running",), commit: str | None = None, answers: bool = False) -> None:
     said = {k: v for k, v in sets.items() if k in ("flag", "pull_request")}
     if commit: said["commit"] = commit             # the commit it pushed: landing asks whether a merge took it
     with store.change("run.end", task_id, run=run_id, ended=ended, **said) as (cur, _):
         cur.execute("UPDATE runs SET ended_at = %s, ended_as = %s, context_peak = %s, cost_usd = %s WHERE id = %s", (now(), ended, peak or None, cost, run_id))
+        if answers: tasks.apply_answers(cur, run_id)   # the ending is accepted: what the session answered with it stands now
         if sets:                                   # only a task still running is ours to move: George may have closed it by hand
             cur.execute("UPDATE tasks SET %s WHERE id = %%s AND status IN (%s)" % (", ".join(k + " = %s" for k in sets), ", ".join("'%s'" % w for w in was)),
                         (*sets.values(), task_id))
+            if sets.get("status") == "closed":     # closed with nothing to merge: its balance log entries go in the next batch
+                from board import balance, landing
+                balance.closed_alone(cur, task_id)
+                landing.closed_unmerged(cur, task_id)    # and any review fix of it is not done
 
 
 def start(store: Store, task_id: str, by: str = "george", say=lambda text: None, queued: str | None = None) -> dict:

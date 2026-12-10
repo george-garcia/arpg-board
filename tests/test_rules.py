@@ -152,9 +152,17 @@ class InTheGame(RuleCase):
         b = [p for p in prs.values() if p["branch"].startswith("batch/")][-1]
         return b, sh(self.origin, "git ls-tree -r --name-only %s -- Docs/Rules" % b["branch"]).split()
 
+    def green(self):
+        path = os.path.join(os.environ["FAKE_GH_DIR"], "prs.json")
+        with open(path) as f: prs = json.load(f)
+        [p for p in prs.values() if p["branch"].startswith("batch/")][-1]["statusCheckRollup"] = [{"name": "Core rules (.NET)", "conclusion": "SUCCESS"}, {"name": "All suites (Unity EditMode and PlayMode)", "conclusion": "SUCCESS"}]
+        with open(path, "w") as f: json.dump(prs, f)
+
     def test_a_batch_carries_the_rules_pages_with_its_own_proposals(self):
         """spec: rules 4.1"""
         self.rule()
+        landing.land(self.store); self.green()                     # George's own rule reaches main alone first (reviews 3.17)
+        self.assertIn("landed", " ".join(landing.land(self.store)))
         t = self.task("Light the culverts", owner="lighting")
         self.run_task(t, [{"sh": "board rule propose --area lighting --code LT30 --text 'Candles stay under the player.' --why 'w' --enforced judged"},
                           {"sh": "echo x > x.txt && git add -A && git commit -qm x && board check -- true"}, {"sh": DONE}])

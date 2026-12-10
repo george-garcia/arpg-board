@@ -39,6 +39,12 @@ def c_needs(s, a):
     t = tasks.get(s, a.task); print("%s now needs %s." % (t["id"], ", ".join(tasks.needs_of(t)) or "nothing"))
 
 def c_as(s, a):
+    code = locks.share(locks.CODE, locks.CODE_WAIT)    # as board talk does: the checkout does not move under the session
+    if not code: raise Refused("the board's own checkout is being brought up to main; try again in a minute")
+    try: _as(s, a, code)                               # held from the roster's read through Claude's exit
+    finally: code.release()
+
+def _as(s, a, code):
     roles = roster.load(); roster.check_owner(a.role, roles); r = roles[a.role]
     if not r.get("identity"): raise Refused("%s has no agent here yet (on the roster it is '%s')" % (a.role, r["status"]))
     folder = os.getcwd() if a.where == "here" else records.path_setting(s, a.where + "_repo")
@@ -47,7 +53,8 @@ def c_as(s, a):
     with open(prompt, "w") as f: f.write("\n\n".join(parts) + "\n")
     env = {k: v for k, v in os.environ.items() if k not in ("BOARD_RUN", "BOARD_TASK", "BOARD_RUN_DIR")}
     subprocess.call([os.environ.get("BOARD_CLAUDE", "claude"), "--append-system-prompt-file", prompt,
-                     "--settings", json.dumps({"permissions": {"additionalDirectories": context.skill_folders(r)}})], cwd=folder, env=env)
+                     "--settings", json.dumps({"permissions": {"additionalDirectories": context.skill_folders(r)}})], cwd=folder, env=env,
+                    pass_fds=(code.fd,))    # Claude holds the shared lock too, until it exits, however the command ends
 
 def c_new(s, a):
     t = tasks.new(s, a.title, _body(a), a.owner, page=a.page, parent=a.parent, work=a.work, needs=a.needs or (), repo=a.repo)
@@ -245,12 +252,45 @@ def c_rules(s, a):
         if (r["section"] or "") != (section or ""): section = r["section"]; print("  " + (section or ""))
         print("    %s  %s" % (r["id"], rules.label(r)))
 
+def c_balance(s, a):
+    from board import balance
+    import datetime
+    inside = bool(os.environ.get("BOARD_RUN"))
+    if a.action == "import":
+        if inside: raise Refused("bringing a folder of entries into the store is George's")
+        if not a.folder: raise Refused("which folder? board balance import --folder <the game's Docs/BalanceLog>")
+        print("Imported: " + ", ".join(balance.load_folder(s, a.folder, tuple(a.take or ()), tuple(a.overwrite or ()))) + ". The next batch writes Docs/BalanceLog/ from the board's entries."); return
+    if a.action == "begin":
+        if inside: raise Refused("beginning the balance log is George's")
+        from board import workspace
+        balance.begin(s, workspace.game_main(s)); print("Begun: the next batch writes Docs/BalanceLog/ from the board's entries."); return
+    if a.action == "list":
+        for e in s.all("SELECT code, entry_date, title, task_id FROM balance_entries ORDER BY entry_date DESC, created_at DESC, code"):
+            print("%s  %s  %s%s" % (e["code"], e["entry_date"], e["title"], "  (" + e["task_id"] + ")" if e["task_id"] else ""))
+        return
+    if a.action == "show":
+        e = balance.get(s, a.code or ""); print(balance.text(e), end=""); return
+    task = os.environ.get("BOARD_TASK") if inside else a.task
+    if a.action == "add":
+        if inside and a.task not in (None, task): raise Refused("this session works %s, and can't add an entry for another task" % task)
+        on = None
+        if a.date:
+            try: on = datetime.date.fromisoformat(a.date)
+            except ValueError: raise Refused("a date is given as 2026-12-09, not %r" % a.date)
+        print("Added %s. The batch that carries %s writes it into Docs/BalanceLog/." % (
+            balance.add(s, a.title or "", _body(a) or "", a.slug or "", task, on), "its task" if task else "it"))
+        return
+    if not a.code: raise Refused("which entry? board balance rewrite <code>")
+    balance.rewrite(s, a.code, a.title, _body(a), task if inside else None); print("Rewritten.")
+
+
 def c_ledger(s, a):
     from board import ledgers
     task = tasks._session_task(a.from_task)
     name = ledgers.add(s, a.ledger, a.kind, a.text, task, about=a.about)
     print("%s added to the %s ledger. The first batch once %s lands or closes writes it into %s." % (
         "A line about " + name if a.about else name, a.ledger, tasks.Board(s).branch_owner(task), ledgers.path(a.ledger)))
+
 
 def c_settings(s, a):
     if a.name and a.value: records.set_setting(s, a.name, a.value); print("%s = %s" % (a.name, a.value)); return
@@ -527,6 +567,14 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("rules", c_rules, "List the rules in force, by area and section."); c.add_argument("--for", dest="role", help="the rules one role's sessions are given")
     c.add_argument("--area"); c.add_argument("--proposed", action="store_true", help="the proposals waiting to come into force")
     c.add_argument("--check", action="store_true", help="check the rules against the game repo's tests")
+    c = cmd("balance", c_balance, "Add, rewrite, show or list the balance log's entries: one for each change to a balance number or a maths page. An entry belongs to its task, and the batch that carries the task writes it into the game's Docs/BalanceLog/; George's own go in the next batch. The board writes the folder once George has imported the game's own entries (import), or begun the log empty where the game has none (begin).")
+    c.add_argument("action", choices=["add", "rewrite", "show", "list", "import", "begin"]); c.add_argument("code", nargs="?", help="the entry, as BL-<task>, for rewrite and show")
+    c.add_argument("--title", help="what changed, in one line"); c.add_argument("--slug", help="a few lower-case words joined by hyphens, for the entry's file name")
+    c.add_argument("--body-file", metavar="FILE", help="the entry's body, from a file ('-' reads standard input)"); c.add_argument("--body", help="the entry's body, given here")
+    c.add_argument("--on", dest="date", help="the entry's date, as 2026-12-09 (today if not given)"); c.add_argument("--task", help="outside a session: the task it belongs to")
+    c.add_argument("--folder", help="for import: a folder of BL-*.md entry files, such as the game's Docs/BalanceLog")
+    c.add_argument("--take", action="append", metavar="CODE", help="for import: where an entry changed on the game's main and on the board both, main's file stands")
+    c.add_argument("--overwrite", action="append", metavar="CODE", help="for import: where an entry changed on the game's main and on the board both, or main deleted it, the board's entry stands and the next batch writes it")
     c = cmd("ledger", c_ledger, "Add an entry to a PoE2 ledger, for a task. The board names it and writes it into the ledger's page in the game when the task lands; no task edits a ledger's page.")
     c.add_argument("action", choices=["add"]); c.add_argument("ledger", help="which ledger: rendering, monsters, zone-generation or player (the setting ledgers)")
     c.add_argument("--kind", required=True, help="what kind of line it is, in a few words: bug, read PoE2, closed ...")

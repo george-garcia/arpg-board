@@ -13,7 +13,7 @@
 | 1.2 | `engdocs/design/adr/` | One decision record per design decision, numbered, never edited after acceptance |
 | 1.3 | `docs/reference/specs/` | Normative specs. Every numbered rule is named by a test |
 | 1.4 | `docs/` | How to use the board: runbooks, generated reference, specs. `docs/index.md` lists every page |
-| 1.5 | `board/` | The code: `schema.sql`, the store, tasks, questions, records, the tree, import, the commands; the runner (`runner.py`, `locks.py`, `workspace.py`, `context.py`, `session.py`, `hooks.py`, and `usage.py`, the usage stop); reviews and landing (`reviews.py`, `landing.py`, `batch.py`, `update.py`, which brings the board's own checkout up to main); the page (`page.py`, `page.html`); rule records (`rules.py`, `export.py`, `rulecheck.py`); the PoE2 ledgers' entries (`ledgers.py`); what the board says to a session (`messages.py`) |
+| 1.5 | `board/` | The code: `schema.sql`, the store, tasks, questions, records, the tree, import, the commands; the runner (`runner.py`, `locks.py`, `workspace.py`, `context.py`, `session.py`, `hooks.py`, and `usage.py`, the usage stop); reviews and landing (`reviews.py`, `landing.py`, `batch.py`, `update.py`, which brings the board's own checkout up to main); the page (`page.py`, `page.html`); rule records (`rules.py`, `export.py`, `rulecheck.py`); the PoE2 ledgers' entries (`ledgers.py`) and balance log entries (`balance.py`); what the board says to a session (`messages.py`) |
 | 1.6 | `checks/prose_gate.py` | Fails when prose does what only code may do, or a line of agent-facing prose is held by nothing |
 | 1.7 | `checks/lines.toml` | The lines of agent-facing prose held by a check of the gate or by George's judgement, not by a test |
 | 1.8 | `roster.toml`, `skills/` | The roles (and any board commands a role's sessions are given), and each built role's craft skill |
@@ -32,7 +32,7 @@
   of agent-facing prose and what holds it.
 - 2.4 After changing a command: `bin/board docs > docs/reference/cli.md`
 - 2.5 A test that enforces a spec rule names it in its docstring, as `spec: store 3.4`; one that holds any other
-  line of agent-facing prose names it as `line: messages FOOTER`.
+  line of agent-facing prose names it as `line: messages.py FOOTER`.
 
 ## 3. Status
 

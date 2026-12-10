@@ -585,10 +585,12 @@ async function viewRunning() {
 }
 async function viewCosts() {
   const c = await get("/api/costs"); const max = Math.max(0.01, ...c.days.map(d => d.cost));
-  return "<h1>Costs</h1><div class='sub'>Claude sessions at list prices, as Claude Code reports them. Reviews are not counted.</div><h2>By day</h2><table><tr><th>Day</th><th>Sessions</th><th>Cost</th><th></th></tr>" +
-    c.days.map(d => "<tr><td>" + esc(d.day) + "</td><td>" + d.sessions + "</td><td>" + money(d.cost) + '</td><td style="width:45%"><div class="bar" style="width:' + (100 * d.cost / max) + '%"></div></td></tr>').join("") + "</table>" +
-    "<h2>By role</h2><table><tr><th>Role</th><th>Sessions</th><th>Cost</th></tr>" + c.roles.map(r => "<tr><td>" + esc(r.role) + "</td><td>" + r.sessions + "</td><td>" + money(r.cost) + "</td></tr>").join("") + "</table>" +
-    "<h2>Most costly tasks</h2><table><tr><th>Task</th><th>Sessions</th><th>Cost</th></tr>" + c.tasks.map(t => "<tr><td>" + taskLink(t.task_id, t.task_id + " " + t.title) + "</td><td>" + t.sessions + "</td><td>" + money(t.cost) + "</td></tr>").join("") + "</table>";
+  const head = "<th>Sessions</th><th>Reviews</th><th>Cost</th><th>Of it, reviews</th>";
+  const cells = r => "<td>" + r.sessions + "</td><td>" + r.reviews + "</td><td>" + money(r.cost) + "</td><td>" + money(r.review_cost) + "</td>";
+  return "<h1>Costs</h1><div class='sub'>At list prices: Claude sessions as Claude Code reports them, reviews as the tokens their reviewer reports at the prices in Settings (codex_prices, neon_prices). A task's cost takes in its reviews'.</div><h2>By day</h2><table><tr><th>Day</th>" + head + "<th></th></tr>" +
+    c.days.map(d => "<tr><td>" + esc(d.day) + "</td>" + cells(d) + '<td style="width:40%"><div class="bar" style="width:' + (100 * d.cost / max) + '%"></div></td></tr>').join("") + "</table>" +
+    "<h2>By role</h2><table><tr><th>Role or reviewer</th>" + head + "</tr>" + c.roles.map(r => "<tr><td>" + esc(r.role) + "</td>" + cells(r) + "</tr>").join("") + "</table>" +
+    "<h2>Most costly tasks</h2><table><tr><th>Task</th>" + head + "</tr>" + c.tasks.map(t => "<tr><td>" + taskLink(t.task_id, t.task_id + " " + t.title) + "</td>" + cells(t) + "</tr>").join("") + "</table>";
 }
 async function viewSettings() {
   const s = await get("/api/settings");

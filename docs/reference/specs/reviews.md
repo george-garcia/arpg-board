@@ -61,12 +61,20 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   judges it (2.6). A finding sent back again carries no answer until its next fix answers it.
 - 2.15 The reviewer is given what the sessions of the task and of its fixes wrote to the board's store, which no pull
   request holds: the tasks they filed, made or reworded, as they read now, the questions they asked, and the rules
-  they proposed. It judges them as it judges the change's files, and a finding on one names the record. Records
+  they proposed, and their balance log entries as they read now, each with its record's id and the file the batch
+  writes it as (`balance.md`). It judges them as it judges the change's files, and a finding on one names the record. Records
   George writes are not given; a task whose sessions wrote none is given no such section.
 - 2.16 A fix task's session is given, in its first message, each earlier round of the review of the task it fixes
   that sent work back: the findings it sent, what the review after it said of each, resolved or still open and why,
   the task that now holds one a split-off task took, and what that round's fix said it did. The fix
   of a first round is given none.
+- 2.17 A fixing session's answers (2.12) are held with how it means to end, and change a finding only when the
+  runner accepts that ending as done or split. A session stopped, crashed or ended any other way first leaves each
+  finding as it was: still open on the reviewed task, unanswered, and sent to the fix task's next session.
+- 2.18 A review's cost is recorded on its run, a failed review's too: the tokens its reviewer reports (codex's usage
+  for each turn, agy's usage), input not cached, cached input and output, at the list prices of the setting
+  `codex_prices` or `neon_prices`, in dollars per million tokens. A reviewer that reports no tokens leaves the cost
+  unknown.
 
 ## 3. Landing
 
@@ -89,7 +97,10 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   again when the task closes, and goes to the follow-up. The review's comment on the pull request gives each earlier
   finding as the board took it, and says when the commit it read is not in what merged, or that it can't be told; a
   review that can't tell resolves nothing.
-- 3.2 When a task's pull request is closed without merging, the task is open again and flagged.
+- 3.2 When a task's pull request is closed without merging, the task is open again and flagged. Its fix tasks
+  stay as they are, for the task may push them again.
+- 3.18 When a task closes other than by its merge, each of its fix tasks not yet closed closes as not done, its
+  outcome saying the task closed without its pull request being merged.
 - 3.3 The board lands reviewed pull requests itself, in batches. It merges them onto main's latest commit, one merge
   commit each, with nothing checked out; pushes that as a branch with a pull request of its own, so CI tests it
   once; and when every check the repo requires has passed on that commit, moves main to exactly that commit. A pull
@@ -105,9 +116,9 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   log, and is left out until its branch changes.
 - 3.8 A batch is dropped and built again when main moves under it, or a member's branch changes or closes.
 - 3.9 A batch in the game repo carries one commit the board generates, on top of its merges: what the
-  `game_generate` command writes when it is run on the merged result, the rules pages (`rules.md`, 4.1) and the PoE2
-  ledgers (`ledgers.md`, 3.1). The command runs in a game checkout the board keeps for it, cleaned before each
-  batch, and only on a batch that merges a pull request.
+  `game_generate` command writes when it is run on the merged result, the rules pages (`rules.md`, 4.1), the PoE2
+  ledgers (`ledgers.md`, 3.1) and the balance log (`balance.md`, 3.1). The command runs in a game checkout the board
+  keeps for it, cleaned before each batch, and only on a batch that merges a pull request.
 - 3.10 The command holds batch Unity while it runs. While anything else holds it, the batch waits.
 - 3.11 When the command fails on a batch, the batch is split in half and each half tried, as at 3.7, without
   waiting for CI. The pull request it fails with alone gets a fix task naming the command and its output, and is left
@@ -120,6 +131,10 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   as the ci_fixes setting says; then none is filed and it waits for George, shown as CI failed. One set aside from
   batches whose branch has not changed since, because its fix changed nothing or none was sent, shows CI failed in
   a batch, and waits for George. When the rules pages alone fail CI, that waits for George too.
+- 3.17 The changes to the pages the board writes from its records (3.9) that come from no pull request waiting,
+  George's rules and balance log entries, a PoE2 ledger's first import, and those of tasks landed or closed since, go
+  to main in a batch of their own, before any batch of pull requests. While they fail CI alone, no batch of pull
+  requests is built and none is sent back for them; a rule or an entry changing tries them again.
 - 3.12 A pass over the pull requests runs every two minutes on a timer: `service/arpg-board-land.timer` starts the
   unit that runs `board land`.
 
@@ -139,9 +154,10 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   there is no origin/main to compare it with, and
   its failure is the reason. A fast-forward never overwrites an ignored file. The reason
   is said once by the pass, and shown among the problems on the page until the checkout can move or has caught up.
-- 5.3 While a session, a review or a `board talk` is running, whatever its task's status, the checkout waits, so a
-  running session keeps the code it started with; and none of them starts while the checkout is being updated. The
-  Claude Code that a `board talk` starts holds the checkout until it exits, even when the command is killed first.
+- 5.3 While a session, a review, a `board talk` or a `board as` is running, whatever its task's status, the checkout
+  waits, so a running session keeps the code it started with; and none of them starts while the checkout is being
+  updated. The Claude Code that a `board talk` or a `board as` starts holds the checkout until it exits, even when
+  the command is killed first.
 - 5.4 The page's service, `arpg-board-page`, is restarted when the code its process loaded (`board/`, `bin/`,
   `roster.toml`, `requirements.txt`) differs from the checkout's, or when it has failed. One that is stopped is left
   stopped; an update that changed nothing the page loads restarts nothing. A page that does not come up on the
@@ -156,8 +172,10 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   commit it moved from and to), `board.migrated` (the checkout's commit and the schema before and after) and
   `board.restarted` (the page's state and code before and after). An action whose pass was cut off before its event
   is written by a later pass, marked `seen`, before that pass moves the checkout again: a fast-forward git's reflog
-  names that no `board.moved` does, migrations the store logged after the last `board.moved` or `board.migrated`,
-  and a page running the checkout's code in a systemd invocation the last `board.restarted` does not name (before
-  any names one: when its code changed in the moves since the last `board.restarted`).
+  names that no `board.moved` does, migrations the store logged as run by the update's own `board migrate` after
+  the last `board.migrated` (none before it, in a store that has never had one; an older updater's, logged as the
+  landing service, only after a `board.moved` that follows it), and a page running the checkout's code in a systemd
+  invocation the last `board.restarted` does not name (before any names one: when its code changed in the moves
+  since the last `board.restarted`).
 - 5.7 One landing pass at a time looks and acts on the board's own code; a pass that starts while another is at it
   leaves it to that one and changes nothing.
