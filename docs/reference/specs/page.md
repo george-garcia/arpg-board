@@ -46,3 +46,5 @@ The page reads the store, and every button runs a board command. It decides noth
   opened and its card in view. A search that finds nothing says so.
 - 3.9 A page's filter marks the tasks it matches apart from the rest, brings them into view, steps from one to the
   next, and says when nothing on the page matches.
+- 3.10 A task's needs show in its drawer as a choice of each need, and changing the choice runs `board needs`.
+  Once the task has started the choice can't be changed, nor Unity chosen for a task in the board's repo.

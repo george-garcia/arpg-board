@@ -85,7 +85,7 @@ h1{font-size:20px;font-weight:650;margin:0 0 4px;letter-spacing:.1px}h2{font-siz
 .n1 .id{font:12px var(--mono);color:var(--dim);margin-left:auto;flex:none}
 .node .title,.single .title{flex:none;max-height:2.7em;font-size:13.5px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .node .n3,.single .n3{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;font-size:12px;color:var(--dim);min-width:0}
-.n3 .owner{white-space:nowrap}.n3 .needs{min-width:0;overflow-wrap:anywhere}.n3 .fold{margin-left:auto;white-space:nowrap;font-size:12px;padding:0 8px;border-radius:999px;background:var(--surface);color:var(--text)}
+.needset{display:flex;flex-wrap:wrap;gap:4px 12px}.needset label{white-space:nowrap}.n3 .owner{white-space:nowrap}.n3 .needs{min-width:0;overflow-wrap:anywhere}.n3 .fold{margin-left:auto;white-space:nowrap;font-size:12px;padding:0 8px;border-radius:999px;background:var(--surface);color:var(--text)}
 .k-done .title,.k-done .n3{color:var(--done)}
 /* a filter's matches stand out; the rest go grey but stay readable */
 .node.fade,.single.fade{background:var(--surface);border-color:var(--line);border-top-color:var(--line);border-style:dashed;box-shadow:none}
@@ -632,6 +632,7 @@ async function renderDrawer(force) {
   if (t.status === "review" && t.origin !== "review") a.push('<button data-cmd="review ' + t.id + '">Review now</button>');
   if (t.pr_url) a.push('<a href="' + esc(t.pr_url) + '" target="_blank" rel="noopener">Pull request ' + t.pull_request + "</a>");
   const frozen = t.status === "running" || t.status === "review" || t.status === "closed";
+  const started = t.status !== "open" && t.status !== "deferred";
   const own = (t.own_priority === null || t.own_priority === undefined) ? "none" : String(t.own_priority);
   let h = '<button class="close" data-close aria-label="Close">&#10005;</button><div class="mono muted">' + esc(t.id) + (t.source ? " &middot; was " + esc(t.source) : "") + "</div><h1>" + esc(t.title) + "</h1>" +
     "<div>" + pill(t.stage, t.kind) + (t.flag ? ' <span class="muted">' + esc(t.flag) + "</span>" : "") + "</div>" +
@@ -643,7 +644,8 @@ async function renderDrawer(force) {
     "<div>Under</div><div>" + (t.ancestors.length ? taskLink(t.ancestors[0].id, t.ancestors[0].id + " " + t.ancestors[0].title) +
       (t.ancestors.length > 1 ? '<details><summary class="muted">' + (t.ancestors.length - 1) + " more above</summary>" + t.ancestors.slice(1).map(x => taskLink(x.id, x.id + " " + x.title)).join("<br>") + "</details>" : "") : "nothing: a root of its page") + "</div>" +
     "<div>Origin</div><div>" + esc(t.origin) + (t.split_why ? " &middot; cut because: " + esc(t.split_why) : "") + "</div>" +
-    "<div>Needs</div><div>" + esc(t.needs.join(", ") || "nothing") + "</div><div>Repo</div><div>" + (t.repo === "board" ? "the board's" : "the game's") + "</div>" +
+    "<div>Needs</div><div class='needset'>" + Object.keys(t.can_need).map(n => '<label title="' + esc(t.can_need[n]) + '"><input type="checkbox" data-needs="' + t.id + '" value="' + esc(n) + '"' +
+      (t.needs.indexOf(n) >= 0 ? " checked" : "") + (started || (t.repo === "board" && (n === "editor" || n === "batch-unity")) ? " disabled" : "") + "> " + esc(n) + "</label>").join("") + "</div><div>Repo</div><div>" + (t.repo === "board" ? "the board's" : "the game's") + "</div>" +
     "<div>Kind of work</div><div>" + esc(t.work || "none") + " &middot; standing orders " + esc(t.orders) + "</div>" +
     (t.branch ? "<div>Branch</div><div class='mono'>" + esc(t.branch) + "</div>" : "") + "</div>";
   h += md(t.body);
@@ -773,6 +775,7 @@ document.addEventListener("change", e => {
   if (e.target.id === "showdone") { anchorOn(null); state.showDone = e.target.checked; return refresh(true); }
   if (d.owner) return act(["owner", d.owner, e.target.value]);
   if (d.prio) return act(["priority", d.prio, e.target.value]);
+  if (d.needs) { const on = [...document.querySelectorAll('#drawer [data-needs="' + d.needs + '"]:checked')].map(x => x.value); return act(["needs", d.needs].concat(on.length ? on : ["none"])); }
   if (d.move) return act(["move", d.move, "--page", e.target.value]);
   if (d.effort) return act(["settings", "effort." + d.effort, e.target.value]);
 });

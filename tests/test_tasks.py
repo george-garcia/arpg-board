@@ -231,6 +231,28 @@ class ReposAndRewording(StoreCase):
         with self.assertRaises(Refused) as r: tasks.set_repo(self.store, g, "game")
         self.assertIn("already has work on branch task/x", str(r.exception))
 
+    def test_a_filed_tasks_needs_are_set_and_cleared_until_it_starts(self):
+        """spec: store 6.7"""
+        t = tasks.new(self.store, "Try the Editor", "Body.", "qa")
+        tasks.set_needs(self.store, t, ["editor", "saves"]); self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), ["editor", "saves"])
+        tasks.set_needs(self.store, t, ["batch-unity", "catalog", "packages"])
+        self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), ["batch-unity", "catalog", "packages"])
+        ev = self.store.one("SELECT details FROM events WHERE kind = 'task.needs' ORDER BY id DESC LIMIT 1")
+        self.assertIn('"was": ["editor", "saves"]', ev["details"])
+        tasks.set_needs(self.store, t, []); self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), [])
+        with self.assertRaises(Refused): tasks.set_needs(self.store, t, ["the moon"])
+        tasks.defer(self.store, t); tasks.set_needs(self.store, t, ["editor"]); tasks.undefer(self.store, t)
+        for status in ("running", "review", "closed"):
+            with self.store.change("test") as (cur, _): cur.execute("UPDATE tasks SET status = %s, outcome = %s WHERE id = %s", (status, "In." if status == "closed" else None, t))
+            with self.assertRaises(Refused) as r: tasks.set_needs(self.store, t, [])
+            self.assertIn("only a task that hasn't started", str(r.exception))
+        self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), ["editor"])
+        b = tasks.new(self.store, "Tidy the qa skill", "Body.", "qa", repo="board")
+        for unity in ("editor", "batch-unity"):
+            with self.assertRaises(Refused) as r: tasks.set_needs(self.store, b, [unity])
+            self.assertIn("board's repo", str(r.exception))
+        self.assertEqual(tasks.needs_of(tasks.get(self.store, b)), [])
+
     def test_a_task_that_hasnt_started_can_be_reworded_and_what_it_said_is_kept(self):
         """spec: store 6.6"""
         t = tasks.new(self.store, "Say George's answers on kj2s (D-840)", "P5 and P6 move from Proposed to applied.", "qa")

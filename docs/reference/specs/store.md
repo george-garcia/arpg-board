@@ -64,6 +64,8 @@ The words "must", "must not" and "may" are normative in this page.
   closed keeps its owner.
 - 6.6 Only a task that hasn't started can be reworded. What it said before is kept and can be shown. A flag for
   old wording is cleared; any other flag stays.
+- 6.7 Only a task that hasn't started can have its needs set or cleared, and a task in the board's repo can't be
+  given Unity.
 
 ## 7. George's records
 

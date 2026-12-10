@@ -314,6 +314,26 @@ class InTheBrowser(PageCase):
         self.assertLessEqual(tab.eval_on_selector(card + " .needs", "e => e.scrollWidth - e.clientWidth"), 0)
         self.assertTrue(self.inside(tab, card + " .needs", tab.locator(card).bounding_box()))
 
+    def test_the_drawer_shows_a_tasks_needs_as_a_choice_that_runs_board_needs(self):
+        """spec: page 3.10"""
+        t = self.task("Editor trial"); page_id = tasks.get(self.store, t)["page_id"]
+        tab = self.open(page_id); tab.click('[data-row="%s"]' % t); tab.wait_for_selector("#drawer.open h1")
+        box = lambda n: '#drawer [data-needs="%s"][value="%s"]' % (t, n)
+        self.assertEqual(tab.eval_on_selector_all("#drawer [data-needs]", "es => es.map(e => e.value)"), ["editor", "batch-unity", "catalog", "saves", "packages"])
+        tab.check(box("editor")); tab.wait_for_selector(box("editor") + ":checked", state="attached"); tab.wait_for_selector(".toast >> text=now needs editor.")
+        self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), ["editor"])
+        tab.check(box("saves")); tab.wait_for_selector(".toast >> text=now needs editor, saves.")
+        self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), ["editor", "saves"])
+        tab.uncheck(box("editor")); tab.uncheck(box("saves")); tab.wait_for_selector(".toast >> text=now needs nothing.")
+        self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), [])
+        with self.store.change("test") as (cur, _): cur.execute("UPDATE tasks SET status = 'running' WHERE id = %s", (t,))
+        tab.reload(); tab.wait_for_selector("#drawer.open h1")
+        self.assertTrue(tab.eval_on_selector_all("#drawer [data-needs]", "es => es.every(e => e.disabled)"))
+        b = self.task("Tidy the qa skill", repo="board")
+        tab.goto("http://127.0.0.1:%d/#v=page:%s&t=%s" % (self.port, tasks.get(self.store, b)["page_id"], b)); tab.reload(); tab.wait_for_selector("#drawer.open h1")
+        off = tab.eval_on_selector_all('#drawer [data-needs="%s"]' % b, "es => es.filter(e => e.disabled).map(e => e.value)")
+        self.assertEqual(off, ["editor", "batch-unity"])
+
     def test_a_search_goes_to_the_task_on_its_page_and_shows_it(self):
         """spec: page 3.8"""
         here = self.task("Monsters D3b"); page_id = tasks.get(self.store, here)["page_id"]

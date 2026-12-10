@@ -185,6 +185,18 @@ Set which repo a task's sessions work in: the game's, or the board's own.
 board repo [-h] task {game,board}
 ```
 
+## board needs
+
+Set what a task that hasn't started must have alone, in place of what it needed: the open Editor or a batch Unity run while its session runs; the content catalog, the save format or the package list until its pull request is merged. 'none' clears them.
+
+```
+board needs [-h] task need [need ...]
+```
+
+| Argument | What it is |
+|---|---|
+| `need` | any of editor, batch-unity, catalog, saves, packages, or none |
+
 ## board as
 
 Open an ordinary session of your own as a role: its skill is in context and no task is attached.

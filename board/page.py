@@ -18,7 +18,7 @@ PORT = 3313
 
 # What the page's buttons may run. Each is a board command; nothing else can be run from the page.
 ACTIONS = {"rule", "start", "stop", "answer", "flag", "unflag", "defer", "undefer", "owner", "priority", "orders", "work", "move",
-           "wait", "unwait", "review", "land", "tidy", "settings", "repo", "watch", "queue", "unqueue"}
+           "wait", "unwait", "review", "land", "tidy", "settings", "repo", "needs", "watch", "queue", "unqueue"}
 REFUSED_ARGS = ("--here", "--by", "--note")       # a start from the page always runs in the background, as George's
 
 PROBLEM_FLAGS = ("ended badly", "crashed", "stopped", "not pushed", "closed without merging")
@@ -158,7 +158,7 @@ def task(store: Store, tid: str) -> dict:
                           "origin": board.tasks[c]["origin"]} for c in board.children.get(tid, [])],
             "waits": [{"id": w, "title": board.tasks[w]["title"], "stage": board.stage_of(w)} for w in board.waits.get(tid, [])],
             "priority": pr, "own_priority": t["priority"], "orders": board.inherited(tid, "orders"), "work": board.work_page(tid),
-            "needs": tasks.needs_of(t), "repo": t["repo"], "source": t["source"], "split_why": t["split_why"], "split_checked": t["split_checked"],
+            "needs": tasks.needs_of(t), "can_need": {**tasks.SHARED, **tasks.AREAS}, "repo": t["repo"], "source": t["source"], "split_why": t["split_why"], "split_checked": t["split_checked"],
             "outcome": t["outcome"], "branch": t["branch"], "pull_request": t["pull_request"], "pr_url": pr_url(store, t),
             "clashes": (landing.seen(tid).get("clashes") or {}) if t["status"] == "review" else {},
             "questions": store.all("SELECT id, title, body, state, answer, asked_at, answered_at FROM questions WHERE task_id = %s ORDER BY asked_at", tid),

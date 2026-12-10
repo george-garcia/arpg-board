@@ -8,7 +8,7 @@ from board.store import Refused, Store, now
 
 OPEN_STATUSES = ("open", "running", "asking", "review", "deferred")
 # What a session must hold alone while it runs (a machine's worth: one Editor, one batch run) ...
-SHARED = ("editor", "batch-unity")
+SHARED = {"editor": "the open Unity Editor", "batch-unity": "a batch Unity run"}
 # ... and the parts of the game only one task may change at a time, from its start until its pull request is merged:
 # two tasks that both take the next save version, or both edit the package list, clash however well each is written.
 AREAS = {"catalog": "the content catalog", "saves": "the save format", "packages": "the package list"}
@@ -520,6 +520,19 @@ def set_repo(store: Store, task_id: str, repo: str) -> None:
     if t["branch"]: raise Refused("%s already has work on branch %s in the %s repo" % (task_id, t["branch"], t["repo"]))
     if repo == "board" and (t["needs_editor"] or t["needs_batch_unity"]): raise Refused("%s needs Unity, which belongs to the game's repo" % task_id)
     _set(store, "task.repo", task_id, "UPDATE tasks SET repo = %s WHERE id = %s", repo, repo=repo, was=t["repo"])
+
+
+def set_needs(store: Store, task_id: str, needs) -> None:
+    """Set everything a task needs alone, as the words --needs takes; none clears them. Only while it hasn't started."""
+    t = get(store, task_id); _unstarted(t, "given other needs")
+    needs = list(dict.fromkeys(needs))
+    for n in needs:
+        if n not in SHARED and n not in AREAS: raise Refused("a task can need %s, not %r" % (", ".join((*SHARED, *AREAS)), n))
+    if t["repo"] == "board" and any(n in SHARED for n in needs):
+        raise Refused("%s works in the board's repo; the Unity Editor and batch Unity belong to the game's" % task_id)
+    if sorted(needs) == sorted(needs_of(t)): raise Refused("%s already needs %s" % (task_id, ", ".join(needs) or "nothing"))
+    _set(store, "task.needs", task_id, "UPDATE tasks SET needs_editor = %s, needs_batch_unity = %s, areas = %s WHERE id = %s",
+         "editor" in needs, "batch-unity" in needs, ",".join(a for a in AREAS if a in needs) or None, needs=needs, was=needs_of(t))
 
 
 def rewrite(store: Store, task_id: str, body: str, title: str | None = None) -> None:
