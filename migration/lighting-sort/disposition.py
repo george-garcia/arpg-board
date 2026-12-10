@@ -14,15 +14,21 @@ the proposals, when that task is not one board show finds or is closed (it is re
 board session, when it is named another task than the session's (board rule propose would give them to the session's).
 It makes the proposals before it adds a record, stops at the first board command that fails, and succeeds only when
 every record and proposal reads back from the board as written. A rule counts as there, before a write and after, only
-when board rule show gives every field the import supplies: its line, status, task, section and why. A record that differs
-is added again, which retires the one in force under its code; a proposal that differs refuses the import before any write.
+when board rule show gives every field the import supplies: its line, status, task, section, why and whom it applies to
+(every role: a rule scoped to one role is not inherited by lighting's sessions). The proposals it looks at are the
+receiving task's alone: another task's proposal with the same line is that task's and is left alone. A record that
+differs is added again, which retires the one in force under its code; a proposal that differs refuses the import before
+any write.
 
 --finished checks what t-b3t7's "Done when" asks beyond the placing, which its split left to t-4nu5 (review round 4,
 f-7a6k): that the skill cites every record by its code in a skill file one of the record's rows came from, as it will
 once each rule statement is replaced by its record or pointer, and that the game's main carries Docs/Rules/lighting.md
 with every record on it once, in its section, with the text, why and enforcement the board's export writes from
-records.py. It prints what is left and fails until both hold, so neither the task nor its split is finished before.
-Taking the copies out of the skill, and citing each pointer's page in their place, is judged in review.
+records.py. A citation is the code inside the skill's own prose: a paragraph, list item or table row with at least CITING
+words of its own (the page's path and every code left out) for each code it names, so a list of codes, bare or under a
+short heading, cites nothing (review round 1 of t-8wgk, f-cucn). It prints what is left and fails until both hold, so
+neither the task nor its split is finished before. That a citing sentence is real prose, taking the copies out of the
+skill, and citing each pointer's page in their place, are judged in review.
 """
 from __future__ import annotations
 
@@ -196,21 +202,28 @@ def _how(e: str | None) -> str:
 
 def expected(task: str) -> tuple[list[dict], list[dict]]:
     """What board rule show must give for each record and proposal: its line in board rules --area lighting or board
-    rules --proposed, less the id, and the stored fields that line leaves out (its status, task, section and why)."""
+    rules --proposed, less the id, and the stored fields that line leaves out (its status, task, section, why and whom it
+    applies to: every role, as board rule add and propose store it when given no --for)."""
     recs = [dict(label="%s. %s  [%s; enforced by %s]" % (code, text, R.L, _how(e)), status="in force", section=section or None,
-                 why=why.strip(), replaces=None) for code, section, text, why, e, _r in R.RECORDS]
+                 why=why.strip(), replaces=None, applies_to="all") for code, section, text, why, e, _r in R.RECORDS]
     props = [dict(label="%s  [%s; enforced by not yet named]" % (text, area), status="proposed", task=task, section=None,
-                  why=why.strip(), replaces=None) for area, text, why, _r in R.PROPOSALS]
+                  why=why.strip(), replaces=None, applies_to="all") for area, text, why, _r in R.PROPOSALS]
     return recs, props
 
 
-def _listed(out: str) -> dict[str, list[str]]:
-    """board rules output: the ids of the rules on each line, by the line without its id."""
+PROPOSER = re.compile(r"  \(proposed by ([^;)]*)(?:; replaces [^)]*)?\)$")
+
+
+def _listed(out: str, task: str | None = None) -> dict[str, list[str]]:
+    """board rules output: the ids of the rules on each line, by the line without its id. Given a task (board rules
+    --proposed), only that task's proposals: another task's with the same line is no candidate for this import."""
     by: dict[str, list[str]] = collections.defaultdict(list)
     for line in out.splitlines():
         if line.startswith("    r-") or line.startswith("r-"):
             rid, label = line.strip().split("  ", 1)
-            by[re.sub(r"  \(proposed by [^)]*\)$", "", label)].append(rid)
+            m = PROPOSER.search(label)
+            if task is not None and (not m or m.group(1) != task): continue
+            by[label[:m.start()] if m else label].append(rid)
     return by
 
 
@@ -218,7 +231,8 @@ HISTORY = re.compile(r"^  \d{4}-\d\d-\d\d")
 
 
 def _shown(out: str) -> dict:
-    """board rule show's fields: the line board rules gives, the status, the task, what it replaces, the section, the why."""
+    """board rule show's fields: the line board rules gives, the status, the task, what it replaces, the section, whom it
+    applies to, the why."""
     ls = out.splitlines()
     w = next((i for i, l in enumerate(ls) if l.startswith("why: ")), None)
     if len(ls) < 3 or w is None: return {}
@@ -227,6 +241,7 @@ def _shown(out: str) -> dict:
     return dict(label=ls[0], status=bits[0], task=next((b[3:] for b in bits[1:] if b.startswith("by ")), None),
                 replaces=next((b[9:] for b in bits[1:] if b.startswith("replaces ")), None),
                 section=next((l[9:] for l in ls[2:w] if l.startswith("section: ")), None),
+                applies_to=next((l[12:] for l in ls[2:w] if l.startswith("applies to: ")), None),
                 why="\n".join(ls[w:end])[5:].strip())
 
 
@@ -282,7 +297,7 @@ def apply(task: str | None, board: list[str] | None = None, run=None, say=print)
 
     task = receiver(task, call)
     recs, props = expected(task)
-    have = _listed(call("rules", "--area", R.L)); proposed = _listed(call("rules", "--proposed"))
+    have = _listed(call("rules", "--area", R.L)); proposed = _listed(call("rules", "--proposed"), task)
     todo, stale, done = [], [], collections.Counter()
     for (area, text, why, _rows), want in zip(R.PROPOSALS, props):
         good, off = stored(want, proposed.get(want["label"], []))
@@ -299,7 +314,7 @@ def apply(task: str | None, board: list[str] | None = None, run=None, say=print)
         args = ["rule", "add", "--area", R.L, "--code", code, "--section", section, "--text", text, "--why", why]
         if e: args += ["--enforced", e]
         call(*args); done["record replaced" if off else "record added"] += 1     # an add retires the rule in force under its code
-    have = _listed(call("rules", "--area", R.L)); proposed = _listed(call("rules", "--proposed"))
+    have = _listed(call("rules", "--area", R.L)); proposed = _listed(call("rules", "--proposed"), task)
     missing = []
     for want, listed in [(w, have) for w in recs] + [(w, proposed) for w in props]:
         ids = listed.get(want["label"], []); good, off = stored(want, ids)
@@ -311,6 +326,30 @@ def apply(task: str | None, board: list[str] | None = None, run=None, say=print)
 
 SKILL = os.path.join(os.path.dirname(os.path.dirname(HERE)), "skills", "lighting")
 PAGE = "Docs/Rules/lighting.md"
+CITING = 3                                     # words of its own a unit of the skill has for each code it cites
+CODE = re.compile(r"(?<![A-Za-z0-9])[A-Z]{1,4}[0-9]{1,3}[a-z]?(?![A-Za-z0-9])")    # a rule code, as board/rules.py CODE
+WORD = re.compile(r"[A-Za-z][A-Za-z'-]{2,}")
+UNIT = re.compile(r"\s*([-*+]|\d+\.|\||#+)\s")
+
+
+def units(text: str) -> list[str]:
+    """A skill file's units of prose: its paragraphs, every list item, table row and heading a unit of its own."""
+    out: list[list[str]] = []; cur: list[str] | None = None
+    for line in text.splitlines():
+        if not line.strip(): cur = None; continue
+        if cur is None or UNIT.match(line + " "): cur = []; out.append(cur)
+        cur.append(line)
+    return ["\n".join(u) for u in out]
+
+
+def cited(text: str) -> set[str]:
+    """The codes a skill file cites in its own prose: each named in a unit with at least CITING words of its own (the
+    rules page's path and every code left out) for each code the unit names. A list of codes cites nothing."""
+    out: set[str] = set()
+    for u in units(text):
+        codes = set(CODE.findall(u))
+        if codes and len(WORD.findall(CODE.sub(" ", u.replace(PAGE, " ")))) >= CITING * len(codes): out |= codes
+    return out
 
 
 def entry(code: str, section: str, text: str, why: str, e: str | None) -> tuple[str | None, str]:
@@ -335,21 +374,21 @@ def entries(page: str) -> dict[str, list[tuple[str | None, str]]]:
 
 
 def finished(skill: str = SKILL, game: str = "~/dev/ARPG", main_ref: str = "origin/main") -> list[str]:
-    """What is left of t-b3t7's "Done when" once every row is placed: the records the skill does not cite by code in a file
-    one of its rows came from (in any file, once none of those is left), and the records the game's main does not carry on
+    """What is left of t-b3t7's "Done when" once every row is placed: the records the skill does not cite by code, in its
+    own prose (cited), in a file one of its rows came from (in any file, once none of those is left), and the records the game's main does not carry on
     its rules page exactly as the board's export writes them, in their section. Empty when the task is finished."""
     files = {}
     for d, _dirs, names in os.walk(skill):
         for f in sorted(names):
             if f.endswith((".md", ".json", ".env")):
                 with open(os.path.join(d, f), encoding="utf-8") as fh: files[os.path.relpath(os.path.join(d, f), skill)] = fh.read()
-    rows = rule_rows(); codes = [c for c, *_ in R.RECORDS]; uncited = []
+    rows = rule_rows(); codes = [c for c, *_ in R.RECORDS]; uncited = []; cites = {p: cited(t) for p, t in files.items()}
     for code, *_x, rs in R.RECORDS:
-        own = [files[p] for p in sorted({rows[r]["part"] for r in rs if r in rows}) if p in files] or list(files.values())
-        if not any(re.search(r"(?<![A-Za-z0-9])%s(?![A-Za-z0-9])" % re.escape(code), t) for t in own): uncited.append(code)
+        own = [p for p in sorted({rows[r]["part"] for r in rs if r in rows}) if p in files] or list(files)
+        if not any(code in cites[p] for p in own): uncited.append(code)
     left = []
     if uncited:
-        left.append("the skill cites %d of %d records by code where their rows were; not yet: %s" % (len(codes) - len(uncited), len(codes), ", ".join(uncited[:12]) + (", ..." if len(uncited) > 12 else "")))
+        left.append("the skill cites %d of %d records by code in its prose where their rows were; not yet: %s" % (len(codes) - len(uncited), len(codes), ", ".join(uncited[:12]) + (", ..." if len(uncited) > 12 else "")))
     p = subprocess.run(["git", "-C", os.path.expanduser(game), "show", "%s:%s" % (main_ref, PAGE)], capture_output=True, text=True)
     if p.returncode != 0:
         left.append("the game's %s has no %s: the first real batch has not landed it" % (main_ref, PAGE))
