@@ -297,7 +297,8 @@ def main(argv: list[str], run=None) -> int:
     if "--from" in argv and not task: print("failed: --from needs a task"); return 1
     if "--finished" in argv:
         game = argv[argv.index("--game") + 1] if "--game" in argv[:-1] else "~/dev/ARPG"
-        left = finished(game=game)
+        skill = argv[argv.index("--skill") + 1] if "--skill" in argv[:-1] else SKILL
+        left = finished(skill=skill, game=game)
         for l in left: print("not finished: %s" % l)
         if left: return 1
         print("finished: every rule row placed, every record cited by the skill and on the game's %s" % PAGE); return 0

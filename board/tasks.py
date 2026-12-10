@@ -8,7 +8,7 @@ from board.store import Refused, Store, now
 
 OPEN_STATUSES = ("open", "running", "asking", "review", "deferred")
 # What a session must hold alone while it runs (a machine's worth: one Editor, one batch run) ...
-SHARED = ("editor", "batch-unity")
+SHARED = {"editor": "the open Unity Editor", "batch-unity": "a batch Unity run"}
 # ... and the parts of the game only one task may change at a time, from its start until its pull request is merged:
 # two tasks that both take the next save version, or both edit the package list, clash however well each is written.
 AREAS = {"catalog": "the content catalog", "saves": "the save format", "packages": "the package list"}
@@ -522,6 +522,41 @@ def set_repo(store: Store, task_id: str, repo: str) -> None:
     if t["branch"]: raise Refused("%s already has work on branch %s in the %s repo" % (task_id, t["branch"], t["repo"]))
     if repo == "board" and (t["needs_editor"] or t["needs_batch_unity"]): raise Refused("%s needs Unity, which belongs to the game's repo" % task_id)
     _set(store, "task.repo", task_id, "UPDATE tasks SET repo = %s WHERE id = %s", repo, repo=repo, was=t["repo"])
+
+
+def ever_started(store, t: dict) -> str | None:
+    """Why a task has started at some time, kept however it was ended since: a stopped, crashed or usage-paused run
+    leaves it open, with who started it, its branch and its runs. None when it never has."""
+    if t["status"] not in ("open", "deferred"): return {"review": "in review"}.get(t["status"], t["status"])
+    if t["started_by"] or t["branch"] or store.one("SELECT 1 AS x FROM runs WHERE task_id = %s LIMIT 1", t["id"]):
+        return "open again after a run" + (" on branch %s" % t["branch"] if t["branch"] else "")
+    return None
+
+
+def set_needs(store: Store, task_id: str, needs) -> None:
+    """Set everything a task needs alone, as the words --needs takes; none clears them. Only while it never started.
+    Made under the claim's own lock and checked again in its transaction, so a start either sees the new needs or
+    this is refused: a start that read the old ones finds them changed at its claim and does not start."""
+    from board import locks
+    tid = get(store, task_id)["id"]                # an id from a retired board names the task it became
+    needs = list(dict.fromkeys(needs))
+    for n in needs:
+        if n not in SHARED and n not in AREAS: raise Refused("a task can need %s, not %r" % (", ".join((*SHARED, *AREAS)), n))
+    admit = locks.hold(locks.ADMIT, 30, task=tid, what="setting needs")
+    if admit is None: raise Refused("%s's needs were not set: a task's start held the board for 30 seconds; try again" % tid)
+    try:
+        with store.change("task.needs", tid, needs=needs) as (cur, d):
+            r = _Reading(cur); t = r.one("SELECT * FROM tasks WHERE id = %s", tid)
+            if (why := ever_started(r, t)): raise Refused("only a task that has never started can be given other needs; %s is %s" % (tid, why))
+            if t["repo"] == "board" and any(n in SHARED for n in needs):
+                raise Refused("%s works in the board's repo; the Unity Editor and batch Unity belong to the game's" % tid)
+            if sorted(needs) == sorted(needs_of(t)): raise Refused("%s already needs %s" % (tid, ", ".join(needs) or "nothing"))
+            d["was"] = needs_of(t)
+            cur.execute("UPDATE tasks SET needs_editor = %s, needs_batch_unity = %s, areas = %s WHERE id = %s "
+                        "AND status IN ('open', 'deferred') AND started_by IS NULL AND branch IS NULL",
+                        ("editor" in needs, "batch-unity" in needs, ",".join(a for a in AREAS if a in needs) or None, tid))
+            if cur.rowcount != 1: raise Refused("%s started while its needs were being set: they are as they were" % tid)
+    finally: admit.release()
 
 
 def rewrite(store: Store, task_id: str, body: str, title: str | None = None) -> None:

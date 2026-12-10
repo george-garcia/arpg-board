@@ -144,6 +144,9 @@ def _claim(store: Store, task: dict, run: dict, role_name: str, folder: str, bra
             if not now_board.autopilot_may(task["id"]):     # its orders switched off meanwhile: it does not start
                 raise Refused("autopilot may not start %s: its standing orders were switched off while its workspace was made" % task["id"])
         _within_wip(limit, now_board, task)        # counted as this claim sees the board: a start elsewhere meanwhile counts
+        cur.execute("SELECT * FROM tasks WHERE id = %s", (task["id"],))       # its locks and folder were chosen by the needs read before
+        if tasks.needs_of(cur.fetchone()) != tasks.needs_of(task):             # board needs changed them meanwhile: it does not start
+            raise Refused("%s's needs were changed while its workspace was made: it does not start; start it again" % task["id"])
         if queued is not None:                     # taken out of the queue, or queued again, meanwhile: it does not start
             cur.execute("SELECT queued_at FROM tasks WHERE id = %s AND queued_at = %s", (task["id"], queued))
             if cur.fetchone() is None: raise Refused("%s was taken out of the queue while its workspace was made: it does not start" % task["id"])
