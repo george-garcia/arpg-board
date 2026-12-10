@@ -392,15 +392,18 @@ function fit(whole) {
   state.cams[state.arg] = c; camera();
 }
 /* A fold opened or closed redraws the trees with new positions; the card it was opened from (or, for the page's own
-   fold or show finished, the card nearest the middle of the view) stays where it was on the screen. Every card is
-   kept as a candidate, nearest first, so when the redraw drops that card (show finished turned off) the nearest one
-   still drawn holds instead; when none is, or none is left in view, the view is fitted afresh. */
+   fold or show finished, the card nearest the middle of the view) stays where it was on the screen. Every card wholly
+   in view is kept as a candidate, nearest first, so when the redraw drops that card (show finished turned off) the
+   nearest one still drawn holds instead, wholly in view where it was; when none is, or none is left in view, the
+   view is fitted afresh. */
 function anchorOn(id) {
   const cv = $("#canvas"), L = state.layout, c = state.cams[state.arg]; state.anchor = null;
   if (!cv || !L || !c) return;
-  const mx = (cv.clientWidth / 2 - c.x) / c.s, my = (cv.clientHeight / 2 - c.y) / c.s;
+  const vw = cv.clientWidth, vh = cv.clientHeight, mx = (vw / 2 - c.x) / c.s, my = (vh / 2 - c.y) / c.s;
+  const whole = k => { const x = c.x + L.pos[k].x * c.s, y = c.y + L.pos[k].y * c.s;
+    return x >= 0 && y >= 0 && x + CARD_W * c.s <= vw && y + CARD_H * c.s <= vh; };
   const near = k => k === id ? -1 : Math.hypot(L.pos[k].x + CARD_W / 2 - mx, L.pos[k].y + CARD_H / 2 - my);
-  const ids = Object.keys(L.pos).sort((a, b) => near(a) - near(b));
+  const ids = Object.keys(L.pos).filter(k => k === id || whole(k)).sort((a, b) => near(a) - near(b));
   state.anchor = {page: state.arg, at: ids.map(k => ({id: k, x: c.x + L.pos[k].x * c.s, y: c.y + L.pos[k].y * c.s}))};
 }
 function holdAnchor() {
