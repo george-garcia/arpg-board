@@ -156,6 +156,30 @@ class WhatAnEntryIs(LedgerCase):
             with self.assertRaisesRegex(Refused, "being read by a check"):                    # a line it does not know: main is read
                 ledgers.add(self.store, "rendering", "closed", "Fixed.", t, about="R-838")
 
+    def test_an_add_waiting_on_the_games_checkout_for_a_line_keeps_no_other_add_waiting(self):
+        """spec: ledgers 2.3, 2.4"""
+        ledgers.import_page(self.store, "rendering", PAGE)
+        self.on_main(PAGE + "- **R-838** **A line landed by hand.**\n")
+        a, b = (self.task("Read the %s" % w, owner="technical-art") for w in ("fog", "water"))
+        reading, checkout_free = threading.Event(), threading.Event()
+        def held_checkout(store):                       # a game check holds the checkout until it is let go
+            reading.set(); checkout_free.wait(10); return self.game
+        went, failed = [], []
+        def about():
+            s = Store(self.store.host, self.store.port, self.store.database)
+            try: went.append(ledgers.add(s, "rendering", "closed", "Fixed.", a, about="R-838"))
+            except Exception as e: failed.append(e)
+            finally: s.close()
+        with mock.patch.object(workspace, "game_main", held_checkout), mock.patch.object(ledgers, "WAIT", 1):
+            run = threading.Thread(target=about); run.start()
+            self.assertTrue(reading.wait(10))
+            time.sleep(0.2)
+            try: self.assertEqual(ledgers.add(self.store, "rendering", "bug", "Seen meanwhile.", b), "R-%s-1" % b[2:])
+            finally: checkout_free.set(); run.join()
+        self.assertEqual((went, failed), (["R-838"], []))
+        self.assertEqual([r["name"] or r["about"] for r in self.store.all(
+            "SELECT name, about FROM ledger_entries WHERE task_id IS NOT NULL ORDER BY place")], ["R-%s-1" % b[2:], "R-838"])
+
     def test_adds_from_two_sessions_at_once_take_their_places_one_after_the_other(self):
         """spec: ledgers 2.4"""
         ledgers.import_page(self.store, "rendering", PAGE)

@@ -34,7 +34,8 @@ The words "must", "must not" and "may" are normative in this page.
   line, or one the ledger has already, reads nothing of main. An entry belongs to a task that is not closed, and
   has a kind and a text.
 - 2.4 Two sessions adding to one ledger at once both succeed: each holds the ledger while it takes its place, and
-  the second takes the place after the first's.
+  the second takes the place after the first's. An add reads main's page, when it must, before it holds the ledger,
+  so one waiting on the game's checkout keeps no other add waiting.
 - 2.5 When a batch is built and a ledger's page on main is still written by hand (it has no board's head) but is not
   the page its imported rows make, as when a batch built before the ledger was imported lands after, its imported
   rows are made again from that page, and the tasks' entries keep their order after them. A row landed that way is

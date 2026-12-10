@@ -146,11 +146,14 @@ def add(store: Store, ledger: str, kind: str, text: str, task_id: str, about: st
     if not kind or len(kind) > 40: raise Refused("an entry has a kind (--kind) of a few words, such as bug, read PoE2 or closed")
     tasks._text("the entry's text (--text)", text)
     read = read or _from_main(store)
+    if about is not None: about = about.strip()
+    page = []                                      # main's page, read before the ledger is held: reading it may wait on
+    if not imported(store, ledger) or (about is not None and about not in names(store, ledger)):    # the game's checkout,
+        page.append(read(path(ledger)))           # and an add that holds the ledger meanwhile would keep every other add waiting
     with held(store, ledger):
-        _ensure(store, ledger, read)
-        if about is not None:
-            about = about.strip()
-            if about not in names(store, ledger): _reconcile(store, ledger, read(path(ledger)))    # a line landed on main since
+        _ensure(store, ledger, lambda _: page[0] if page else None)                       # imported already: nothing read
+        if about is not None and about not in names(store, ledger):
+            if page and about in IDS.findall(page[0] or ""): _reconcile(store, ledger, page[0])    # a line landed on main since
             if about not in names(store, ledger): raise Refused("the %s ledger has no line %s to be about" % (ledger, about))
         return _add(store, ledger, kind, text, t, owner, about)
 
