@@ -225,10 +225,11 @@ def _show(repo: str, commit: str, path: str) -> str | None:
 
 
 def _ledgers_edited(store: Store, repo: str, main: str, head: str) -> list[str]:
-    """The ledgers' pages a branch changes itself, since it last met main."""
+    """The ledgers' pages a branch changes itself, since it last met main: a page moved away is one it changes, so
+    renames are not detected and both of a rename's paths are listed."""
     base = subprocess.run(["git", "merge-base", main, head], cwd=repo, capture_output=True, text=True).stdout.strip()
     if not base: return []
-    changed = workspace.git(repo, "diff", "--name-only", base, head, "--", ledgers.FOLDER).splitlines()
+    changed = workspace.git(repo, "diff", "--name-only", "--no-renames", base, head, "--", ledgers.FOLDER).splitlines()
     return ledgers.edited([c for c in changed if c], store)
 
 
