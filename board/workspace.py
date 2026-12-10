@@ -334,14 +334,19 @@ def merge_head(repo: str, pull_request, head: str | None) -> str | None:
 
 
 def at(repo: str, branch: str, when) -> str | None:
-    """The commit a local branch pointed at, at a time (a naive UTC datetime), as its reflog says; None when it
-    does not say."""
+    """The commit a local branch pointed at, at a time (a naive UTC datetime, truncated to the second), as its reflog
+    says; None when it does not say. The reflog keeps whole seconds too, so a move in the time's own second may have
+    come before it or after: when such a move, or the one before it, could name another commit, the order can't be
+    told and it says None."""
     p = subprocess.run(["git", "log", "-g", "--date=unix", "--format=%H %gd", "refs/heads/" + branch], cwd=repo, capture_output=True, text=True)
-    limit = when.replace(tzinfo=datetime.timezone.utc).timestamp()
+    second = int(when.replace(tzinfo=datetime.timezone.utc).timestamp())
+    could = set()                                  # the commits it may have pointed at then
     for line in p.stdout.splitlines() if p.returncode == 0 else []:
         m = re.match(r"([0-9a-f]+) .*@\{(\d+)\}$", line)
-        if m and int(m.group(2)) <= limit: return m.group(1)
-    return None
+        if not m or int(m.group(2)) > second: continue
+        could.add(m.group(1))
+        if int(m.group(2)) < second: break         # before the time for certain: nothing older can be what it pointed at
+    return could.pop() if len(could) == 1 else None
 
 
 def clashes(repo: str, ours: str, theirs: str) -> list[str]:

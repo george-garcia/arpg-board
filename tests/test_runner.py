@@ -1265,7 +1265,7 @@ class TheCommands(RunnerCase):
     def test_start_refuses_autopilot_before_anything_goes_to_the_background(self):
         """spec: runner 1.6"""
         t = self.task(); launched = []
-        real = runner.launch; runner.launch = lambda *x: launched.append(x) or ["started"]
+        real = runner.launch; runner.launch = lambda *x: launched.append(x) or (["started"], None)
         self.addCleanup(setattr, runner, "launch", real)
         code, _, err = self.run_("start", t, "--by", "autopilot")
         self.assertEqual(code, 1); self.assertIn("autopilot may not start %s: its standing orders are off" % t, err)
@@ -1283,7 +1283,7 @@ class TheCommands(RunnerCase):
         def launch(tid, by, queued=None):                          # a background runner: it holds its task and a seat until it ends
             launched.append((tid, by)); held.extend([locks.take(locks.task(tid), task=tid), locks.take_seat(2, task=tid)])
             with self.store.change("test.run", tid) as (cur, _): cur.execute("UPDATE tasks SET status = 'running' WHERE id = %s", (tid,))
-            return ["making the workspace", "started %s" % tid]
+            return ["making the workspace", "started %s" % tid], None
         real = runner.launch; runner.launch = launch; self.addCleanup(setattr, runner, "launch", real)
         self.addCleanup(lambda: [l.release() for l in held if l])
         self.assertIn("Autopilot is off", self.run_("autopilot")[1]); self.assertEqual(launched, [])
