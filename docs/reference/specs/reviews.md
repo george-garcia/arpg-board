@@ -165,8 +165,10 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   commit it moved from and to), `board.migrated` (the checkout's commit and the schema before and after) and
   `board.restarted` (the page's state and code before and after). An action whose pass was cut off before its event
   is written by a later pass, marked `seen`, before that pass moves the checkout again: a fast-forward git's reflog
-  names that no `board.moved` does, migrations the store logged after the last `board.moved` or `board.migrated`,
-  and a page running the checkout's code in a systemd invocation the last `board.restarted` does not name (before
-  any names one: when its code changed in the moves since the last `board.restarted`).
+  names that no `board.moved` does, migrations the store logged as run by the update's own `board migrate` after
+  the last `board.migrated` (none before it, in a store that has never had one; an older updater's, logged as the
+  landing service, only after a `board.moved` that follows it), and a page running the checkout's code in a systemd
+  invocation the last `board.restarted` does not name (before any names one: when its code changed in the moves
+  since the last `board.restarted`).
 - 5.7 One landing pass at a time looks and acts on the board's own code; a pass that starts while another is at it
   leaves it to that one and changes nothing.
