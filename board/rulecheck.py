@@ -2,7 +2,7 @@
 names one in force. Decision record 0016. Spec: docs/reference/specs/rules.md, section 5."""
 from __future__ import annotations
 
-import os, re
+import os, re, subprocess
 
 from board import export, rules as rulebook
 from board.store import Store
@@ -13,12 +13,31 @@ NAMES = (re.compile(r"\b(?:public|internal|private)?\s*(?:static\s+)?(?:async\s+
 SKIP = (".git", "Library", "Temp", "Logs", "obj", "bin", "node_modules", "worktrees")
 
 
+def _is_test(folder: str, f: str) -> bool:
+    return (f.endswith(".cs") and ("Tests" in folder or f.endswith("Tests.cs"))) or (f.endswith(".py") and f.startswith("test_"))
+
+
 def _test_files(repo: str):
     for root, dirs, files in os.walk(repo):
         dirs[:] = [d for d in dirs if d not in SKIP and not d.startswith(".")]
         for f in files:
-            if (f.endswith(".cs") and ("Tests" in root or f.endswith("Tests.cs"))) or (f.endswith(".py") and f.startswith("test_")):
-                yield os.path.join(root, f)
+            if _is_test(root, f): yield os.path.join(root, f)
+
+
+def added(repo: str, base: str, head: str) -> dict[str, list[str]]:
+    """Which rules the test files a branch changes name in the lines it adds, from base to head, and in which files:
+    the markers it brings to main."""
+    p = subprocess.run(["git", "diff", "-U0", "--no-renames", "--no-color", base, head, "--", "*.cs", "*.py"], cwd=repo, capture_output=True, text=True, errors="replace")
+    if p.returncode != 0: raise RuntimeError("git diff: %s" % p.stderr.strip()[-200:])
+    marks: dict[str, list[str]] = {}; path = None
+    for line in p.stdout.splitlines():
+        if line.startswith("+++ "):
+            name = line[4:]; name = name[2:] if name.startswith("b/") else None
+            parts = name.split("/") if name else []
+            path = name if name and not any(x in SKIP or x.startswith(".") for x in parts[:-1]) and _is_test(os.path.dirname(name), parts[-1]) else None
+        elif path and line.startswith("+"):
+            for code in MARK.findall(line): marks.setdefault(code, []).append(path)
+    return marks
 
 
 def scan(repo: str) -> tuple[dict[str, set[str]], dict[str, list[str]]]:

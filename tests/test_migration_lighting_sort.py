@@ -258,8 +258,8 @@ class TheImport(StoreCase):
             how = page[at:].split("Enforced by: ", 1)[1].split("\n", 1)[0]
             self.assertEqual(how == "judged in review.", e == R.J, code)
         self.assertEqual(page.count("Enforced by: judged in review."), sum(1 for x in R.RECORDS if x[4] == R.J))
-        landed = export.pages(self.store, extra=[self.task])                        # what the batch writes once the task lands
-        for area, text, _w, _r in R.PROPOSALS: self.assertIn(text, landed["Docs/Rules/%s.md" % area])
+        unread = export.pages(self.store, extra=[self.task])                        # a proposal George has not accepted is on no page
+        for area, text, _w, _r in R.PROPOSALS: self.assertNotIn(text, unread.get("Docs/Rules/%s.md" % area, ""))
         game = game_with(self, page)                                                # the page passes --finished's comparison
         self.assertEqual(D.finished(skill=skill_with(self, cited_where_their_rows_were()), game=game), [])
         self.calls.clear()
@@ -267,6 +267,9 @@ class TheImport(StoreCase):
                          {"record kept": len(R.RECORDS), "proposal kept": len(R.PROPOSALS)})
         self.assertEqual([c for c in self.calls if c[0] != "show" and c != ["rule", "show"]], [["rules", "--area"], ["rules", "--proposed"]] * 2)
         self.assertEqual(self.calls.count(["rule", "show"]), 2 * (len(R.RECORDS) + len(R.PROPOSALS)))   # a second run writes nothing
+        rules.accept(self.store, task_id=self.task)
+        landed = export.pages(self.store, extra=[self.task])                        # what the batch writes once he has accepted them
+        for area, text, _w, _r in R.PROPOSALS: self.assertIn(text, landed["Docs/Rules/%s.md" % area])
 
     def test_a_retry_checks_the_stored_evidence_and_section_not_only_the_line(self):
         """f-9xfe, f-kr7j, f-dsyw: the line board rules shows leaves out the why and the section, so an entry whose line

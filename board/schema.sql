@@ -166,6 +166,7 @@ CREATE TABLE rules (
   replaces      VARCHAR(12),
   set_at        DATETIME     NOT NULL,
   retired_at    DATETIME,
+  accepted_at   DATETIME,      -- George accepted a session's rule: it is in force, or comes into force when its task lands
   CONSTRAINT rule_text     CHECK (CHAR_LENGTH(TRIM(text)) > 0),
   CONSTRAINT rule_reason   CHECK (decision_id IS NOT NULL OR (why IS NOT NULL AND CHAR_LENGTH(TRIM(why)) > 0)),
   CONSTRAINT rule_status   CHECK (status IN ('proposed', 'in force', 'retired', 'dropped')),
@@ -222,4 +223,4 @@ CREATE TABLE events (
 );
 
 -- The number of this schema. board/migrations.py brings an older store up to it.
-INSERT INTO settings (name, value, changed_at) VALUES ('schema', '12', NOW());
+INSERT INTO settings (name, value, changed_at) VALUES ('schema', '13', NOW());

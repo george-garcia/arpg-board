@@ -462,6 +462,9 @@ def _end(store: Store, run_id: str, task_id: str, ended: str, peak, cost, sets: 
                 from board import balance, landing
                 balance.closed_alone(cur, task_id)
                 landing.closed_unmerged(cur, task_id)    # and any review fix of it is not done
+    if sets.get("status") == "closed":
+        from board import rules
+        rules.closed_alone(store, task_id)         # what George accepted while it was open is in force now: nothing will land it
 
 
 def start(store: Store, task_id: str, by: str = "george", say=lambda text: None, queued: str | None = None) -> dict:

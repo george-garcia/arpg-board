@@ -539,7 +539,9 @@ def done(store: Store, task_id: str | None, outcome: str, answers=()) -> str:
         from board import balance, landing
         balance.closed_alone(cur, t["id"])
         landing.closed_unmerged(cur, t["id"])
-        return "closed"
+    from board import rules
+    rules.closed_alone(store, t["id"])             # what George accepted while it was open is in force now: nothing will land it
+    return "closed"
 
 
 def _set(store: Store, kind: str, task_id: str, sql: str, *args, **details) -> None:
