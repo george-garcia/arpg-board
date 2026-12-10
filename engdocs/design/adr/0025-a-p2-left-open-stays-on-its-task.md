@@ -27,7 +27,8 @@
 
 ## Consequences
 
-- A follow-up for minor points is filed once, at the merge, against the code that merged, and holds only what the
-  last review read as still open.
+- A follow-up for minor points is filed once, at the merge, against the code that merged, and holds every finding open
+  when the task closes (reviews 3.13): what the last review read as still open, and any finding a review resolved
+  by reading a commit that is not in what merged, which is open again when the task closes.
 - Every later round's prompt lists the P2s left open, so a long review reads a little more.
 - Findings an older review already moved to a follow-up stay where they are.
