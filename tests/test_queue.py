@@ -449,6 +449,12 @@ class WhatTheQueueHoldsStill(QueueCase):
         self.run_("start", later)
         self.assertEqual(runner.dispatch(self.store), [])                         # the fix is already running; Later waits for a place
         self.assertEqual(self.launched, [first, other, fix]); self.assertEqual(self.queue(), [later])
+        self.ends(fix, "review")                                                  # the fix pushed; the landing pass has not seen it yet
+        with self.store.change("run.end", fix, ended="done", commit="f1x") as _: pass
+        self.assertEqual(tasks.Board(self.store).in_flight(), [first])            # until its round is reviewed, it keeps its place
+        self.assertEqual(runner.dispatch(self.store), [])
+        with self.store.change("review.done", first, commit="c0ffee") as _: pass  # reviewed again, at the commit the landing pass saw
+        self.assertEqual(tasks.Board(self.store).in_flight(), [])
 
     def test_a_pull_request_for_george_whose_own_checks_fail_keeps_its_place(self):
         """spec: runner 8.1"""

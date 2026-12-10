@@ -28,5 +28,5 @@ alone. `board ask --rules` prints these rules and the template.
 - 2.1 A question that breaks a rule is refused with every rule it breaks, and nothing is written.
 - 2.2 Asking holds the task: it becomes asking, and can't start until every question on it is answered.
 - 2.3 Answering stores the answer on the question and makes the task open again. The task goes back to the queue
-  as runner 8.4 says, and `board answer` runs a pass of it (runner 8.6); it starts nothing else.
+  as runner 8.4 says, and `board answer` runs a pass of it (runner 8.6).
 - 2.4 An answer must have text, and a question can't be answered twice.

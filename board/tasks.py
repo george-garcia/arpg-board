@@ -118,12 +118,13 @@ class Board:
         sent back, and it changes a path only he merges, or no batch takes it. It holds no place in flight. Read from
         the store and what the last landing pass saw, never from git, for every count of what is in flight reads it,
         a claim's inside its transaction; and only on what was seen: the pull request open at the commit its last
-        review read, its own checks not failing, or passed when it waits for no path of his. Nothing seen yet, or a
-        branch moved since its review, and it keeps its place."""
+        review read, its own checks not failing, or passed when it waits for no path of his. Nothing seen yet, a
+        branch moved since its review, or a fix of it that ended since its last review was done (what the fix pushed
+        is not seen until the next landing pass), and it keeps its place."""
         from board import landing, records, reviews
         if task_id in self._george: return self._george[task_id]
         t = self.tasks[task_id]; waits = False
-        if t["status"] == "review" and t["origin"] != "review" and self._loop_stage(t) is None:
+        if t["status"] == "review" and t["origin"] != "review" and self._loop_stage(t) is None and not self._fixed_since_review(task_id):
             seen = landing.seen(task_id)
             if seen.get("state") == "OPEN" and seen.get("head") and seen["head"] == reviews.reviewed_commit(self.store, task_id):
                 if seen.get("george"): waits = seen.get("ci") != "failed"     # failing checks: it is sent back, or stuck, and keeps its place
@@ -132,6 +133,12 @@ class Board:
                                       and (records.setting(self.store, "batch_takes") == "all" or t["started_by"] == "autopilot"))
                     except Refused: waits = True
         self._george[task_id] = waits; return waits
+
+    def _fixed_since_review(self, task_id: str) -> bool:
+        """A fix of this task's pull request ended after its last review was done: its round is not reviewed yet."""
+        return bool(self.store.one(
+            "SELECT 1 AS x FROM events e JOIN tasks c ON c.id = e.task_id WHERE e.kind = 'run.end' AND c.parent_id = %s AND c.origin = 'review' "
+            "AND e.id > COALESCE((SELECT MAX(id) FROM events WHERE kind = 'review.done' AND task_id = %s), 0) LIMIT 1", task_id, task_id))
 
     def started_by(self, task_id: str) -> str:
         """Who a task starts as when it goes back to the queue by itself: whoever started it, else whoever started the
