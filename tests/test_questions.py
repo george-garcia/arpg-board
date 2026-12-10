@@ -36,7 +36,7 @@ class Rules(StoreCase):
             self.assertTrue(any(b.startswith("rule 1") for b in self.broken(title=bad)), bad)
 
     def test_the_sections_in_order_with_two_choices_and_tags(self):
-        """spec: questions 1.2"""
+        """spec: questions 1.2; line: questions.py SECTIONS, TAGS"""
         self.assertIn("rule 2: the section 'What waits' is missing", self.broken(body=GOOD.replace("What waits.", "Blocked:")))
         swapped = GOOD.replace("My recommendation.", "XX").replace("If you change your mind later.", "My recommendation.").replace("XX", "If you change your mind later.")
         self.assertTrue(any("out of order" in b for b in self.broken(body=swapped)))
@@ -196,7 +196,7 @@ class ProposalsPutToGeorge(RuleCase):
                          (("proposed", False), ("proposed", False), "open"))
 
     def test_a_question_shows_the_words_of_each_proposal_and_how_it_stands(self):
-        """spec: questions 2.6; line: messages.py PUT_TO_GEORGE; line: questions.py STANDING_WAITING; line: questions.py STANDING_ON_LANDING"""
+        """spec: questions 2.6; line: messages.py PUT_TO_GEORGE; line: questions.py STANDING"""
         old = self.rule()
         a = self.propose("Candles stay low."); b = self.propose("Wall torches light their foot at twice the player's light.", replaces=old)
         q = questions.ask(self.store, self.t, TITLE, naming(a, b), [a, b])

@@ -35,9 +35,8 @@ References: <task ids, files, commands>
 """
 
 # How a proposal a question put to George stands now, as the page, board show and the next session's first message say it.
-STANDING_WAITING = "waiting for George"
-STANDING_ON_LANDING = "accepted by George, in force when its task lands"
-STANDING = {"waiting": STANDING_WAITING, "on landing": STANDING_ON_LANDING, "in force": "in force", "dropped": "dropped", "retired": "retired"}
+STANDING = {"waiting": "waiting for George", "on landing": "accepted by George, in force when its task lands",
+            "in force": "in force", "dropped": "dropped", "retired": "retired"}
 
 # The question rule about proposals, as board ask --rules prints it.
 PROPOSALS_RULE = """\

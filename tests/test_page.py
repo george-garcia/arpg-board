@@ -104,9 +104,13 @@ class Showing(PageCase):
         self.assertEqual({x["id"]: x for x in d["roots"]}[root]["finished"], 3)          # opening the page's fold opens no task's
 
     def test_needs_you_lists_questions_problems_and_what_only_george_merges(self):
-        """spec: page 3.2"""
+        """spec: page 3.2; line: page.py PROBLEM_FLAGS, PROBLEM_STAGES"""
         asked = self.task("The hook"); q = questions.ask(self.store, asked, TITLE, GOOD)
         bad = self.task("Ended badly"); self.run_task(bad, [{"context": 1000}])
+        self.assertTrue(self.row(bad)["flag"].startswith(page.PROBLEM_FLAGS))                       # the flag the runner writes is one the page knows
+        for stage in ("Crashed", "Review failed", "Review stuck", "CI failed: the checks failed"): self.assertEqual(page.kind(stage), "problem", stage)
+        for flag in ("ended badly: x", "crashed: x", "stopped: x", "not pushed: x", "closed without merging: x"): self.assertEqual(page.kind("Ready", flag), "problem", flag)
+        self.assertEqual(page.kind("Ready", "waiting on George: x"), "ready")
         mine = self.task("Bump a package"); self.run_task(mine, [{"sh": "echo x > p.txt && git add -A && git commit -qm x && board check -- true"}, {"sh": "board done --outcome Bumped."}])
         self.answers_clean(mine)
         import json as j
@@ -201,9 +205,11 @@ class Showing(PageCase):
         self.assertEqual(find("")["hits"], [])
 
     def test_settings_show_every_setting_and_each_roles_model(self):
-        """spec: page 3.5"""
+        """spec: page 3.5; line: records.py SETTINGS"""
         d = self.call("GET", "/api/settings")[1]
         self.assertEqual({s["name"] for s in d["settings"]}, set(records.SETTINGS))
+        about = {s["name"]: s["about"] for s in d["settings"]}
+        self.assertEqual((about["seats"], about["context_warn"]), ("sessions at once", "tokens of context at which a session is told to wrap up"))
         self.assertIn({"name": "lighting", "model": "claude-opus-5-5", "model_own": False, "effort": "high", "effort_own": True}, d["roles"])
         self.assertEqual(self.do("settings", "seats", "2")[1]["code"], 0); self.assertEqual(records.setting(self.store, "seats"), "2")
 
@@ -497,11 +503,13 @@ class InTheBrowser(PageCase):
         self.assertTrue(self.inside(tab, card + " .needs", tab.locator(card).bounding_box()))
 
     def test_the_drawer_shows_a_tasks_needs_as_a_choice_that_runs_board_needs(self):
-        """spec: page 3.10"""
+        """spec: page 3.10; line: tasks.py SHARED, AREAS"""
         t = self.task("Editor trial"); page_id = tasks.get(self.store, t)["page_id"]
         tab = self.open(page_id); tab.click('[data-row="%s"]' % t); tab.wait_for_selector("#drawer.open h1")
         box = lambda n: '#drawer [data-needs="%s"][value="%s"]' % (t, n)
         self.assertEqual(tab.eval_on_selector_all("#drawer [data-needs]", "es => es.map(e => e.value)"), ["editor", "batch-unity", "catalog", "saves", "packages"])
+        self.assertEqual(tab.eval_on_selector_all("#drawer .needset label", "es => es.map(e => e.title)"),       # each need says what it holds
+                         ["the open Unity Editor", "a batch Unity run", "the content catalog", "the save format", "the package list"])
         tab.check(box("editor")); tab.wait_for_selector(box("editor") + ":checked", state="attached"); tab.wait_for_selector(".toast >> text=now needs editor.")
         self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), ["editor"])
         tab.check(box("saves")); tab.wait_for_selector(".toast >> text=now needs editor, saves.")

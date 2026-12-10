@@ -134,7 +134,7 @@ class WhoChangesARule(RuleCase):
         self.assertIn("Five.", [h["text"] for h in rules.history(self.store, late)])                  # the words it was proposed in are kept
 
     def test_a_retired_rule_is_out_of_force_and_cant_be_retired_twice_and_its_history_is_kept(self):
-        """spec: rules 2.4"""
+        """spec: rules 2.4; line: rules.py STATUSES"""
         rid = self.rule()
         self.game_test("WallTorchTests.cs", "public void WallTorchesStayInTheirBand() { }\n")     # its test names it no more
         rules.retire(self.store, rid)
@@ -142,6 +142,8 @@ class WhoChangesARule(RuleCase):
         with self.assertRaises(Refused): rules.retire(self.store, rid)
         h = rules.history(self.store, rid)
         self.assertEqual([x["status"] for x in h][-1], "retired"); self.assertIn("in force", [x["status"] for x in h])
+        self.assertEqual(rules.STATUSES, ("proposed", "in force", "retired", "dropped"))           # the statuses the store takes, and no other
+        with self.assertRaises(Exception), self.store.change("test") as (cur, _): cur.execute("UPDATE rules SET status = 'gone' WHERE id = %s", (rid,))
 
 
 class WhenATaskLands(RuleCase):
@@ -328,12 +330,13 @@ class InTheGame(RuleCase):
         self.assertEqual(self.row(lt30)["status"], "proposed")                                                  # in force only once it lands
 
     def test_rules_reach_the_game_alone_when_no_pull_request_waits_and_a_page_with_no_rules_goes(self):
-        """spec: rules 4.2"""
+        """spec: rules 4.2; line: batch.py WROTE"""
         rid = self.rule()
         did = landing.land(self.store)
         self.assertIn("started with the rules pages alone", " ".join(did))
         pr, files = self.batch_files(); self.assertIn("Docs/Rules/lighting.md", files)
         self.assertEqual(pr["title"], "The rules pages, from the board's rule records")
+        self.assertIn("- The rules pages under Docs/Rules/, written from the board's rule records", pr["body"])
         with open(os.path.join(os.environ["FAKE_GH_DIR"], "prs.json")) as f: prs = json.load(f)
         prs[pr["branch"]]["statusCheckRollup"] = [{"name": "Core rules (.NET)", "conclusion": "SUCCESS"}, {"name": "All suites (Unity EditMode and PlayMode)", "conclusion": "SUCCESS"}]
         with open(os.path.join(os.environ["FAKE_GH_DIR"], "prs.json"), "w") as f: json.dump(prs, f)

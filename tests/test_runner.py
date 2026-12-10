@@ -1025,7 +1025,7 @@ class AfterItExits(RunnerCase):
         self.assertEqual(runner._call_of(inside, calls), "b")
 
     def test_board_sizes_groups_the_runs_by_role_and_by_kind_of_task(self):
-        """spec: runner 5.10; line: sizes.py LIMITS"""
+        """spec: runner 5.10; line: sizes.py LIMITS, KIND_NAMES"""
         t = self.task()
         rows = [  # role, kind, ended, peak, turns, warn_turn, commits after, stop_turn, refused, handoff
             ("engineering", "new", "done", 90000, 40, None, None, None, 0, None),
@@ -1164,7 +1164,7 @@ class StoppingAndCrashes(RunnerCase):
 
 class TheSchema(RunnerCase):
     def test_migrate_brings_an_older_store_up_and_a_new_store_is_current(self):
-        """spec: runner 7.1"""
+        """spec: runner 7.1; line: migrations.py MIGRATIONS"""
         self.assertEqual(migrations.version(self.store), migrations.CURRENT); self.assertEqual(migrations.migrate(self.store), [])
         cur = self.store.conn.cursor()                                         # make it the store as Phase 1 left it
         cur.execute("ALTER TABLE runs DROP CONSTRAINT run_ended_as")
@@ -1188,6 +1188,8 @@ class TheSchema(RunnerCase):
         self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         self.assertEqual(self.store.one("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = DATABASE() "
                                         "AND table_name = 'questions' AND column_name = 'proposals'")["n"], 1)
+        said = [json.loads(e["details"])["what"] for e in self.store.all("SELECT details FROM events WHERE kind = 'schema.migrate' ORDER BY id")]
+        self.assertEqual(said[-2:], ["a session's rule waits for George to accept it", "a question puts proposals to George, and his answer decides them"])
         t = self.task("Tidy a skill", repo="board"); self.assertEqual(self.row(t)["repo"], "board")
         from board import balance
         self.assertEqual(balance.add(self.store, "Bosses hit harder", "x", "bosses", t), "BL-" + t[2:])
