@@ -621,6 +621,26 @@ class Landing(ReviewCase):
         self.assertEqual((f["status"], f["outcome"]), ("closed", "The sign is right."))
         self.assertNotEqual(self.stage(fix), "Closed, not done")
 
+    def test_with_one_fix_merged_and_a_second_pushed_after_the_merge_only_the_second_closes_as_not_done(self):
+        """spec: reviews 3.13"""
+        t = self.pushed(); self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign")], "earlier": []})
+        first = reviews.review(self.store, t)["fix_task"]; p1 = self.findings(t)[0]["id"]
+        self.run_task(first, [{"sh": FIX}, {"sh": self.fixed(first, outcome="The sign is right.")}])
+        self.answers({"summary": "s", "findings": [finding("P1", "Off by one")], "earlier": [{"id": p1, "state": "resolved", "note": "fixed"}]})
+        second = reviews.review(self.store, t)["fix_task"]
+        branch = self.row(t)["branch"]; merged = sh(self.origin, "git rev-parse refs/heads/" + branch)
+        self.pr(t, state="MERGED", headRefOid=merged)                               # George merges at the first fix's head
+        self.run_task(second, [{"sh": FIX}, {"sh": self.fixed(second)}])
+        late = sh(self.origin, "git rev-parse refs/heads/" + branch)                # the second round pushes after the merge
+        self.assertNotEqual(late, merged)
+        self.assertEqual((self.row(first)["status"], self.row(second)["status"]), ("review", "review"))
+        landing.land(self.store)
+        a, b = self.row(first), self.row(second)
+        self.assertEqual((a["status"], a["outcome"]), ("closed", "The sign is right."))
+        self.assertEqual(b["status"], "closed"); self.assertTrue(b["outcome"].startswith(landing.NOT_DONE), b["outcome"])
+        self.assertIn("merged without this fix's commit " + late[:10], b["outcome"])
+        self.assertEqual((self.stage(first), self.stage(second), self.stage(t)), ("Done", "Closed, not done", "Done"))
+
     def fix_after_a_headless_merge(self, pull_ref: bool):
         """A pull request merged at a head GitHub does not say, a fix pushed after it, and the branch gone from GitHub;
         pull_ref: GitHub keeps the merged head on the pull request's ref. Returns the fix and the commit it pushed."""
