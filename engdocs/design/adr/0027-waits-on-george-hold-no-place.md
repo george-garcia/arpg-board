@@ -22,8 +22,8 @@ work in flight, only a cap on workers.
 
 ## Decision
 
-- A task in review whose stage is Waiting for your merge holds no place in flight: reviewed, nothing sent back, and
-  it changes a path only George merges, or no batch takes it. A fix filed for it from there (a conflict with main,
+- A task in review whose stage is Waiting for your merge holds no place in flight: reviewed, nothing sent back, its
+  own checks not failing, and it changes a path only George merges, or no batch takes it. A fix filed for it from there (a conflict with main,
   failing checks) makes it count again while the fix is open or reviewed. The fix itself needs no place: it goes
   first in the queue and is part of its task's flight, as before.
 - Everything else in review keeps its place: being reviewed, waiting for its review, fixes needed, waiting for the
@@ -40,7 +40,10 @@ work in flight, only a cap on workers.
 
 ## Consequences
 
-- `board status` says how many pull requests wait for George's merge and hold no place.
+- `board status` says how many pull requests wait for George's merge and hold no place; the queue marks a task that
+  is there because George answered it.
+- When this was built, no open task had an answer it had not started since, so nothing joined the queue by itself
+  on the first pass.
 - With batches switched off every reviewed pull request waits for George's merge, so none holds a place; open pull
   requests are then limited by George's merging, not by the limit.
 - A task stopped for usage still keeps its place: it was working, not waiting on George.

@@ -383,6 +383,20 @@ class WhatTheQueueHoldsStill(QueueCase):
         seat.release(); self.assertEqual(runner.dispatch(self.store), []); self.assertEqual(self.queue(), [])
         self.assertIn("%s started from the queue" % a, self.run_("queue", a)[1])                     # board queue puts it back
 
+    def test_an_answered_task_george_took_out_stays_out_on_a_page_whose_orders_are_on_until_it_starts(self):
+        """spec: runner 8.4"""
+        records.set_setting(self.store, "seats", "1"); records.set_setting(self.store, "wip_limit", "3")
+        page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")   # autopilot off: George starts it
+        a = self.task("Asks", page=page); self.run_("start", a); self.assertEqual(tasks.get(self.store, a)["started_by"], "george")
+        q = questions.ask(self.store, a, TITLE, GOOD); self.ends(a, None, ended="asking")
+        seat = locks.take_seat(1, task="t-else"); self.addCleanup(seat.release)
+        questions.answer(self.store, q, "Stop at the wall."); tasks.keep_queue(self.store); self.assertEqual(self.queue(), [a])
+        self.assertIn("answered; queued by george", self.run_("status")[1])
+        self.run_("unqueue", a); tasks.keep_queue(self.store); self.assertEqual(self.queue(), [])     # its orders are on: still out
+        seat.release()
+        self.run_task(a, [{"context": 1000}])                                     # George starts it himself, in his terminal
+        self.assertFalse(tasks.get(self.store, a)["kept_out"])                    # taken out after that answer: spent once it started
+
     def test_an_answered_task_autopilot_started_goes_back_only_while_its_orders_are_on(self):
         """spec: runner 8.4, 8.5"""
         records.set_setting(self.store, "seats", "1"); records.set_setting(self.store, "wip_limit", "3")
@@ -431,6 +445,15 @@ class WhatTheQueueHoldsStill(QueueCase):
         self.run_("start", later)
         self.assertEqual(runner.dispatch(self.store), [])                         # the fix is already running; Later waits for a place
         self.assertEqual(self.launched, [first, other, fix]); self.assertEqual(self.queue(), [later])
+
+    def test_a_pull_request_for_george_whose_own_checks_fail_keeps_its_place(self):
+        """spec: runner 8.1"""
+        from board import landing
+        records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "1")
+        first = self.task("Changes a hook"); self.run_("start", first); self.ends(first)
+        self.reviewed_for_george(first); self.assertEqual(tasks.Board(self.store).in_flight(), [])
+        landing._note(first, state="OPEN", ci="failed", george=True, clashes={})   # sent back past ci_fixes: stuck, not only his merge
+        self.assertEqual(tasks.Board(self.store).in_flight(), [first])
 
     def test_a_fix_filed_while_a_pass_makes_a_workspace_takes_the_next_seat(self):
         """spec: runner 8.2"""

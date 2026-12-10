@@ -324,7 +324,7 @@ def c_status(s, a):
     q = runner.queue_view(s, b)
     print("Queue: %s" % ("empty" if not q else "%d, in the order they start" % len(q)))
     for n, x in enumerate(q, 1):
-        who = "fixes %s" % x["fixes"] if x["kind"] == "fix" else "queued by %s" % x["kind"]
+        who = "fixes %s" % x["fixes"] if x["kind"] == "fix" else ("answered; " if x["answered"] else "") + "queued by %s" % x["kind"]
         line = "none" if x["priority"] is None else "P%d" % x["priority"]
         print("  %d  %s  %s  (%s; %s)%s" % (n, x["task"], x["title"][:70], line, who, "  passed over: " + x["held"] if x["held"] else ""))
 

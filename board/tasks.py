@@ -35,6 +35,7 @@ class Board:
         for r in store.all("SELECT task_id, ended_as FROM runs WHERE kind = 'work' AND ended_at IS NOT NULL ORDER BY started_at, id"):
             last[r["task_id"]] = r["ended_as"]
         self.usage_paused = {i for i, e in last.items() if e == "usage"}  # stopped for usage: it resumes its own session after the reset
+        self._george: dict[str, bool] = {}         # waits_for_george, worked out once for this reading
         self.answered: dict = {}                   # each task that asked and was answered and has not started since: when its last answer came
         for q in store.all("SELECT task_id, MAX(answered_at) AS at FROM questions WHERE state = 'answered' GROUP BY task_id"):
             i = q["task_id"]
@@ -114,14 +115,17 @@ class Board:
         """A task in review that only George's merge moves now: its stage is Waiting for your merge, reviewed, nothing
         sent back, and it changes a path only he merges, or no batch takes it. It holds no place in flight."""
         from board import landing, records
-        t = self.tasks[task_id]
-        if t["status"] != "review" or t["origin"] == "review": return False
-        if not landing.seen(task_id).get("george"):    # the cheap test first: a batch takes it, so the board moves it
-            try:
-                if records.setting(self.store, "batch") == "on" and (records.setting(self.store, "batch_takes") == "all" or t["started_by"] == "autopilot"):
-                    return False
-            except Refused: pass
-        return self._review_stage(t) == "Waiting for your merge"
+        if task_id in self._george: return self._george[task_id]
+        t = self.tasks[task_id]; seen = landing.seen(task_id); waits = False
+        if t["status"] == "review" and t["origin"] != "review" and seen.get("ci") != "failed":    # failing checks: it is sent back, or stuck, and keeps its place
+            waits = True
+            if not seen.get("george"):                 # the cheap test first: a batch takes it, so the board moves it
+                try:
+                    if records.setting(self.store, "batch") == "on" and (records.setting(self.store, "batch_takes") == "all" or t["started_by"] == "autopilot"):
+                        waits = False
+                except Refused: pass
+            waits = waits and self._review_stage(t) == "Waiting for your merge"
+        self._george[task_id] = waits; return waits
 
     def started_by(self, task_id: str) -> str:
         """Who a task starts as when it goes back to the queue by itself: whoever started it, else whoever started the
@@ -683,7 +687,8 @@ def keep_queue(store: Store) -> dict:
     board = Board(store)
     def rejoins(i: str, t: dict) -> bool:
         if t["origin"] == "review": return not t["kept_out"]
-        return board.autopilot_may(i) or (i in board.answered and not t["kept_out"] and board.started_by(i) != "autopilot")
+        if i in board.answered and t["kept_out"]: return False    # George took it out after his answer: whatever its orders
+        return board.autopilot_may(i) or (i in board.answered and board.started_by(i) != "autopilot")
     joins = sorted((i for i, t in board.tasks.items() if t["queued_at"] is None and _queueable(board, i) and rejoins(i, t)),
                    key=lambda i: (board.line(i), board.tasks[i]["created_at"], i))
     leaves = [i for i, t in board.tasks.items() if t["queued_at"] is not None and (

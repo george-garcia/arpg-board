@@ -145,8 +145,8 @@ task is decided by the runner, after the session has exited.
   review, which takes in its fixes, its batch and its landing, or done and flagged not pushed, waiting for `board
   push`; a task whose work run has not ended is in flight whatever its status, asking or answered, until the run
   ends. Two waits on George hold no place: a task whose session asked and exited, asking or answered, and a task in
-  review whose stage is Waiting for your merge (reviewed, nothing sent back, and it changes a path only George merges
-  or no batch takes it). A fix filed for it from there, for a conflict or failing checks, makes it count again while
+  review whose stage is Waiting for your merge (reviewed, nothing sent back, its own checks not failing, and it
+  changes a path only George merges or no batch takes it). A fix filed for it from there, for a conflict or failing checks, makes it count again while
   the fix is open or reviewed. A task stopped for usage keeps its place (9.4); flagged since (crashed, stopped or by
   George), it holds none. While that many are in flight no new task starts,
   though a seat is free: not from the queue, and not by `board start --here`, which is refused; a task in flight
@@ -156,7 +156,7 @@ task is decided by the runner, after the session has exited.
 - 8.2 The queue is kept in the store. Its order is: the queued fix tasks of tasks in review, oldest first, each
   queued as the review files it; then the queued tasks that asked and were answered and have not started since, by
   when each was last answered, whatever their priority line; then the other queued tasks, by priority line read as
-  store 4.2 says, then by when each was queued. A task owned by george is in neither, and leaves the queue when it is given to him. A pass starts them in that
+  store 4.2 says, then by when each was queued. A task owned by george is in none, and leaves the queue when it is given to him. A pass starts them in that
   order while a seat is free, reading the queue afresh before each start, so a fix filed meanwhile goes first. One that can't start now (it is not ready, or its Unity Editor, batch Unity, folder or
   area is busy) is passed over, and the next one starts.
 - 8.3 `board start` without `--here` puts the task in the queue and runs a pass at once. The task starts now when it
@@ -171,7 +171,8 @@ task is decided by the runner, after the session has exited.
   since answered. So does a task that asked and was answered and has not started since, as whoever started it (or
   the nearest task above it that was started, or George): it joins at the place 8.2 gives it, while it is open and
   ready, and leaves while it is set aside or flagged. One autopilot started joins only while its standing orders are
-  on. `board unqueue` keeps such a task out as it keeps out a fix. A task
+  on. `board unqueue` keeps such a task out as it keeps out a fix, whatever its standing orders, until `board queue` or
+  `board start` puts it back or it starts. A task
   owned by george is never queued: `board queue` on one is refused.
 - 8.5 A page or tree whose standing orders are copy or design keeps its ready tasks in the queue: each pass, and each
   change of orders, queues as autopilot's every ready one not queued yet, while others still wait. Switching its
