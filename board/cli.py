@@ -33,6 +33,11 @@ def c_rewrite(s, a):
 
 def c_repo(s, a): tasks.set_repo(s, a.task, a.value); print("%s now works in the %s repo." % (a.task, a.value))
 
+def c_needs(s, a):
+    if "none" in a.need and len(a.need) > 1: raise Refused("'none' clears a task's needs and is given alone")
+    tasks.set_needs(s, a.task, [n for n in a.need if n != "none"])
+    t = tasks.get(s, a.task); print("%s now needs %s." % (t["id"], ", ".join(tasks.needs_of(t)) or "nothing"))
+
 def c_as(s, a):
     roles = roster.load(); roster.check_owner(a.role, roles); r = roles[a.role]
     if not r.get("identity"): raise Refused("%s has no agent here yet (on the roster it is '%s')" % (a.role, r["status"]))
@@ -484,6 +489,8 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("rewrite", c_rewrite, "Reword a task that hasn't started. What it said before is kept; a flag for old wording is cleared.")
     c.add_argument("task"); body(c); c.add_argument("--title", help="a new title as well")
     c = cmd("repo", c_repo, "Set which repo a task's sessions work in: the game's, or the board's own."); c.add_argument("task"); c.add_argument("value", choices=["game", "board"])
+    c = cmd("needs", c_needs, "Set what a task that has never started must have alone, in place of what it needed: the open Editor or a batch Unity run while its session runs; the content catalog, the save format or the package list until its pull request is merged. 'none' clears them.")
+    c.add_argument("task"); c.add_argument("need", nargs="+", metavar="need", choices=[*tasks.SHARED, *tasks.AREAS, "none"], help="any of %s, or none" % ", ".join((*tasks.SHARED, *tasks.AREAS)))
     c = cmd("as", c_as, "Open an ordinary session of your own as a role: its skill is in context and no task is attached.", store=True)
     c.add_argument("role"); c.add_argument("--in", dest="where", choices=["board", "game", "here"], default="board", help="the folder it opens in: the board's checkout (the usual one), the game's, or this one")
     c.add_argument("--work", choices=["copy", "design"], help="also give it the copy-work or design-work page")
