@@ -902,6 +902,22 @@ class Landing(ReviewCase):
         self.assertIn("%s was closed without its pull request, 1, being merged" % t, f["outcome"])
         self.assertEqual(self.stage(fix), "Closed, not done")
 
+    def test_a_task_whose_session_ends_with_nothing_to_push_closes_its_fixes_as_not_done(self):
+        """spec: reviews 3.18"""
+        t = self.pushed(); self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign")], "earlier": []})
+        fix = reviews.review(self.store, t)["fix_task"]
+        self.run_task(fix, [{"sh": FIX}, {"sh": self.fixed(fix)}])
+        self.assertEqual(self.row(fix)["status"], "review")
+        self.pr(t, state="CLOSED"); landing.land(self.store)
+        self.assertEqual(self.row(t)["status"], "open")
+        tasks.flag(self.store, t, None)                                      # George looks, and lets it run again
+        self.run_task(t, [{"sh": "git reset -q --hard origin/main"}, {"sh": "board done --outcome 'Dropped: the change is not wanted.'"}])
+        self.assertEqual(self.row(t)["status"], "closed")                    # nothing to push: the runner closed it
+        f = self.row(fix)
+        self.assertEqual(f["status"], "closed"); self.assertTrue(f["outcome"].startswith(landing.NOT_DONE), f["outcome"])
+        self.assertIn("%s was closed without its pull request, 1, being merged" % t, f["outcome"])
+        self.assertEqual(self.stage(fix), "Closed, not done")
+
     def test_reviewed_pull_requests_land_together_as_one_commit_ci_tested(self):
         """spec: reviews 3.3"""
         a = self.reviewed("First", file="a.txt"); b = self.reviewed("Second", by="autopilot", file="b.txt"); c = self.pushed("Third", file="c.txt")
