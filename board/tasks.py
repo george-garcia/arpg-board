@@ -141,15 +141,6 @@ class Board:
             "SELECT 1 AS x FROM events e JOIN tasks c ON c.id = e.task_id WHERE e.kind = 'run.end' AND c.parent_id = %s AND c.origin = 'review' "
             "AND e.id > COALESCE((SELECT MAX(id) FROM events WHERE kind = 'review.done' AND task_id = %s), 0) LIMIT 1", task_id, task_id))
 
-    def started_by(self, task_id: str) -> str:
-        """Who a task starts as when it goes back to the queue by itself: whoever started it, else whoever started the
-        nearest task above it (a child that holds only the part that waits), else George."""
-        t = self.tasks[task_id]
-        while True:
-            if t["started_by"]: return t["started_by"]
-            if not t["parent_id"] or t["parent_id"] not in self.tasks: return "george"
-            t = self.tasks[t["parent_id"]]
-
     def is_fix(self, task_id: str) -> bool:
         """A fix of a task in review: it goes at the queue's head while it is queued."""
         t = self.tasks[task_id]
@@ -172,14 +163,16 @@ class Board:
 
     def starts_as(self, task_id: str) -> str:
         """Whom a task in the queue starts as: a fix as whoever started the task it fixes; George's pick as George; a
-        task paused for usage, or answered, as whoever started it; the rest of what standing orders start as autopilot.
-        Who started a task decides who merges it, so an answer or a pause never turns George's start into autopilot's."""
+        task started before as whoever started it last, whatever brings it back (an answer, a usage pause, a stop or a
+        crash set right); one never started that was answered as the nearest task above it that was started; the rest
+        of what standing orders start as autopilot. Who started a task decides who merges it, so nothing that brings it
+        back turns George's start into autopilot's."""
         t = self.tasks[task_id]; why = self.queued_as(task_id)
         if why == "fix": return self.tasks[t["parent_id"]]["started_by"] or "george"
         if why == "george": return "george"
-        if why == "usage": return self.started_by(task_id)
-        if task_id in self.answered:               # as it, or the nearest task above it, was started; autopilot when none was
-            up = t
+        if t["started_by"]: return t["started_by"]
+        if task_id in self.answered:               # a child holding the part that waits: as the nearest task above it was started
+            up = self.tasks.get(t["parent_id"]) if t["parent_id"] else None
             while up:
                 if up["started_by"]: return up["started_by"]
                 up = self.tasks.get(up["parent_id"]) if up["parent_id"] else None
@@ -790,20 +783,20 @@ def queue(store: Store, target: str) -> list[str]:
     return keep + todo
 
 
-def still_queued(store: Store, target: str) -> list[tuple[str, str]]:
-    """What stays in the queue of a page, or of a task's tree, with no mark of George's on it: a review's fix, and a
-    task paused for usage, each with why it is there."""
+def still_queued(store: Store, target: str, unmarked=()) -> list[tuple[str, str]]:
+    """What stays in the queue of a page, or of a task's tree, with no mark of George's on it, each with why it is
+    there: a review's fix, a task paused for usage, and, of the tasks just unmarked, one its standing orders let start."""
     table, row = _target(store, target); board = Board(store)
     ids = board.tree_of(row["id"]) if table == "tasks" else board.on_page(row["id"])
-    return [(i, w) for i in ids if (w := board.queued_as(i)) in ("fix", "usage")]
+    return [(i, w) for i in ids if (w := board.queued_as(i)) in ("fix", "usage") or (w == "orders" and i in unmarked)]
 
 
 def unqueue(store: Store, target: str) -> list[str]:
-    """board unqueue: take George's mark off every task of a page, or of a task's tree. What standing orders let start
-    still starts, and a review's fix goes on with its loop. Returns those taken off."""
+    """board unqueue: take George's mark off every task of a page, or of a task's tree, that is not closed. What
+    standing orders let start still starts, and a review's fix goes on with its loop. Returns those taken off."""
     table, row = _target(store, target); board = Board(store)
     ids = board.tree_of(row["id"]) if table == "tasks" else board.on_page(row["id"])
-    out = [i for i in ids if board.tasks[i]["queued_at"] is not None]
+    out = [i for i in ids if board.tasks[i]["queued_at"] is not None and board.tasks[i]["status"] != "closed"]
     if out:
         with store.change("queue.remove", None, target=row["id"], tasks=out) as (cur, _):
             cur.execute("UPDATE tasks SET queued_at = NULL WHERE id IN (%s)" % ", ".join(["%s"] * len(out)), out)

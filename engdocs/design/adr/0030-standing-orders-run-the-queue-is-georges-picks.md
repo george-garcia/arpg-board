@@ -58,13 +58,15 @@ expedite class may break the work-in-progress limit, with a limit of one of its 
 - **An answered task starts again only through autopilot or the queue**: while standing orders that are on cover it
   (and the autopilot setting is on), or while George's mark is still on it. One he started by hand with no mark, its
   orders off, waits for him. It starts again as whoever started it, so an answer never turns George's start into
-  autopilot's, which a batch would merge without him.
+  autopilot's, which a batch would merge without him. So does any task started before that standing orders bring
+  back, after a stop or a crash set right; and a start standing orders make is held by them and the autopilot setting
+  up to its claim, whoever it starts as.
 - **A task paused for usage resumes** as whoever started it, whatever its standing orders now: it holds a place in
   flight, so it must not be stranded. One autopilot started waits for the autopilot setting.
 - **The autopilot setting pauses what standing orders start, and only that.** George's picks and review fixes start
   while it is off, and the day's spend cap does not hold them either. The usage stop halts everything.
-- **P0 is the expedite class**: it may start while the work-in-progress limit is reached, when a seat is free and no
-  other P0 in flight is over the limit.
+- **P0 is the expedite class**: it may start while the work-in-progress limit is reached, when a seat is free and
+  nothing in flight is over the limit yet, so at most one task is ever over it, however the limit was reached.
 - A pass runs on George's answer, on `board queue` and on `board orders`, as it does on a fix filed, a landing and
   a start.
 - Migration 14 allows run, keeps every existing orders value and George's marks, clears what autopilot queued and the
@@ -78,10 +80,13 @@ expedite class may break the work-in-progress limit, with a limit of one of its 
   flagging the fix holds it.
 - A marked task that is flagged, deferred or waiting shows in the queue, passed over with the reason. Unflagged,
   undeferred or with its wait cleared, it starts by itself.
-- Who a task starts as is worked out, not stored: a fix as whoever started its task, George's picks as George, an
-  answered or usage-paused task as whoever started it, the rest of what standing orders start as autopilot. Only
+- Who a task starts as is worked out, not stored: a fix as whoever started its task, George's picks as George, a
+  task started before as whoever started it last, the rest of what standing orders start as autopilot. Only
   autopilot's starts merge themselves.
-- `board unqueue` can't keep a usage-paused task from resuming; it says so, and a flag holds one.
+- `board unqueue` can't keep a usage-paused task, or one its standing orders start, from going on; it says so, and
+  what holds it.
+- Migration 14 puts George's mark back on a task he picked with `board queue` that the old claim unmarked as it
+  started, when nothing since took it off, so it goes on after his answer as it now would.
 - Migration 14 also clears the marks the old code put back on answered and usage-paused tasks: those were the board's,
   not George's picks.
 - Still to build on top of this: the switch on the page (header and task panel), and copy and design direction as

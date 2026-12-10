@@ -25,14 +25,14 @@ task is decided by the runner, after the session has exited.
 - 1.4 A task must not have two sessions at once.
 - 1.5 Seats and locks are kernel file locks held by the runner. They are free the moment it ends, however it ends.
 - 1.6 Standing orders are off, run, copy or design, read up the tree and then from the page as store 4.2 says.
-  Any but off let a task start by itself once it is ready, a task that becomes ready later included: a pass starts it
-  as autopilot (8.2). Autopilot may start a task only when its standing orders are not off; otherwise its start is
+  Any but off let a task start by itself once it is ready, a task that becomes ready later included: a pass starts it,
+  as 8.2 says whom. Autopilot may start a task only when its standing orders are not off; otherwise its start is
   refused and nothing is written. A task that fixes a review is not held by this: it goes on with its task's review
   loop, and a task autopilot started that was paused for usage resumes whatever its orders now (9.4). Orders switched
-  off while its workspace is being made refuse the start at its claim.
-- 1.7 The autopilot setting holds only what standing orders start, and a task autopilot started resuming after a
-  usage pause: while it is off, a pass starts none of them, and such a start still making its workspace is refused at
-  its claim. George's picks (8.4) and review fixes start
+  off while its workspace is being made refuse the start at its claim, whoever it starts as.
+- 1.7 The autopilot setting holds only what standing orders start, whoever it starts as, and a task autopilot started
+  resuming after a usage pause: while it is off, a pass starts none of them, and such a start still making its
+  workspace is refused at its claim. George's picks (8.4) and review fixes start
   whatever it says. Autopilot starts nothing else and changes nothing else.
 - 1.8 Autopilot never starts a task owned by george, whatever its standing orders or its priority. A task whose
   owner changes while its workspace is being made does not start.
@@ -177,7 +177,8 @@ task is decided by the runner, after the session has exited.
   already, one stopped for usage, starts again in its own place; the claim that makes a task running counts them again, one claim at a time.
   A run whose runner is gone holds no place: every pass ends it first, as `board watch` does (6.2).
   A fix of a task in flight is part of that task's flight and is not held by it. A task on priority line P0 may start
-  while the limit is reached, when a seat is free and no other P0 in flight is over the limit: one at a time over it.
+  while the limit is reached, when a seat is free and nothing in flight is over the limit yet: one at a time over it,
+  however the limit was reached.
 - 8.2 The queue is worked out live, from the store, in each pass and before each start; it is never kept as a list.
   It holds the fixes of tasks in review; the tasks George marked (8.4), ready or not; the tasks whose session was
   stopped for usage (9.4); and the ready tasks whose standing orders are not off (1.6). A task asking, or one whose
@@ -188,8 +189,9 @@ task is decided by the runner, after the session has exited.
   priority line, orders or mark applies on the next pass. A pass starts them in that order while a seat is free. One
   that can't start now (it is not ready, or its Unity Editor, batch Unity, folder or area is busy) is passed over,
   and the next one starts. A fix starts as whoever started the task it fixes; George's picks as George; a task
-  answered, or paused for usage, as whoever started it (for one never started, the nearest task above it that was,
-  else autopilot); the rest of what standing orders start as autopilot.
+  started before as whoever started it last, whatever brings it back (an answer, a usage pause, a stop or a crash set
+  right); one answered and never started as the nearest task above it that was started, else autopilot; the rest of
+  what standing orders start as autopilot.
 - 8.3 `board start` without `--here` puts George's mark on the task and runs a pass at once. The task starts now when
   it is the next that can; otherwise it stays marked and the command says its place and why it waits. A mark put on
   only for this start is taken off by the claim that starts the task, whichever pass makes it: a task started by hand
@@ -201,9 +203,10 @@ task is decided by the runner, after the session has exited.
   not, in priority order; one not ready waits in the queue, passed over, and starts once it is ready: its wait
   cleared, its flag cleared, undeferred. The mark stays until the task closes or `board unqueue` takes it off, through
   its starts. A split's rest and a review's fix carry the mark of the task they come from; work a session files does
-  not. `board unqueue <page|task>` takes the marks off every task of the page or tree; what standing orders let start
-  still starts, and a review's fix goes on with its loop, as does a task paused for usage: the command names each of
-  those still in the queue, and that a flag holds it. A task owned by george is never queued: `board queue` on
+  not. `board unqueue <page|task>` takes the marks off every task of the page or tree that is not closed; what
+  standing orders let start still starts, and a review's fix goes on with its loop, as does a task paused for usage:
+  the command names each of those still in the queue, and what holds it. A task running, asking or in review it
+  names as having lost its mark, not as out of the queue. A task owned by george is never queued: `board queue` on
   one is refused.
 - 8.5 A task that asked and was answered and has not started since (one never started asked only when a session
   asked about it, not George himself) is in the queue only while George's mark is on it or its standing orders are

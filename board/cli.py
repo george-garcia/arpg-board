@@ -138,7 +138,9 @@ def c_show(s, a):
                                                     "won't start it (standing orders off)"))
     order = b.queue()
     if t["id"] in order: print("queue: %d of %d" % (order.index(t["id"]) + 1, len(order)))
-    elif t["queued_at"] is not None and t["status"] != "closed": print("queue: marked by George; it goes in when it can start again")
+    elif t["queued_at"] is not None and t["status"] != "closed":     # running, asking or in review: out of the queue for now
+        print("queue: marked by George" + ("; it goes back in once you answer" if t["status"] == "asking" or i in b.asking else
+                                           "; if it asks, it goes back in once you answer" if t["status"] == "running" else ""))
     if t["source"]: print("came from: " + t["source"])
     if t["origin"] == "split": print("split because: %s\nchecked: %s" % (t["split_why"], t["split_checked"]))
     print("\n" + (t["body"] or "(no body)"))
@@ -360,7 +362,7 @@ def c_start(s, a):
         print(text, flush=True)
         if a.note:
             with open(a.note, "a") as f: f.write(text + "\n")
-    try: out = runner.start(s, a.task, a.by, say, a.queued)
+    try: out = runner.start(s, a.task, a.by, say, a.queued, orders=a.orders)
     except Refused as e:
         if a.note: say("refused: %s" % e)
         raise
@@ -394,7 +396,9 @@ def c_status(s, a):
         line = "none" if x["priority"] is None else "P%d" % x["priority"]
         print("  %d  %s  %s  (%s; %s)%s" % (n, x["task"], x["title"][:70], line, who, "  passed over: " + x["held"] if x["held"] else ""))
 
-STILL = {"fix": "a review's fix goes on with its task's review loop", "usage": "paused for usage, it resumes as whoever started it"}
+STILL = {"fix": "a review's fix goes on with its task's review loop; board flag holds it",
+         "usage": "paused for usage, it resumes as whoever started it; board flag holds it",
+         "orders": "standing orders %(orders)s let it start; board orders off, or board flag, holds it"}
 WHY_QUEUED = {"george": "queued by george", "orders": "standing orders %(orders)s", "usage": "paused for usage"}
 
 def _last_run(s, task, run=None):
@@ -481,10 +485,16 @@ def c_queue(s, a):
     for line in runner.started(runner.dispatch(s)): print(line)
 
 def c_unqueue(s, a):
-    done = tasks.unqueue(s, a.target)
-    print("\n".join("%s  out of the queue" % t for t in done) if done else "Nothing of %s is queued." % a.target)
-    for t, why in tasks.still_queued(s, a.target):  # no mark keeps these in: flag one to hold it
-        print("%s  still in the queue: %s; board flag holds it" % (t, STILL[why]))
+    done = tasks.unqueue(s, a.target); still = tasks.still_queued(s, a.target, done); b = tasks.Board(s)
+    left = {t for t, _ in still}
+    if not done and not still: print("Nothing of %s is queued." % a.target); return
+    for t in done:                                 # running, asking or in review: not in the queue now, and not after an answer
+        if t in left: continue
+        st = b.tasks[t]["status"]
+        print("%s  out of the queue" % t if st in ("open", "deferred") else
+              "%s  mark taken off: %s now%s" % (t, b.stage_of(t), "; after an answer it waits for you" if st in ("running", "asking") else ""))
+    for t, why in still:                           # no mark keeps these in
+        print("%s  still in the queue: %s" % (t, STILL[why] % {"orders": b.inherited(t, "orders")}))
 
 def c_watch(s, a):
     found = runner.watch(s)
@@ -542,7 +552,7 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("ask", c_ask, "Ask George a question that a task must wait for. The question is checked against his rules.")
     c.add_argument("task", nargs="?"); c.add_argument("--title", help="one plain question ending in '?'"); body(c)
     c.add_argument("--rules", action="store_true", help="print the question rules and the template")
-    c = cmd("answer", c_answer, "George answers a question. The answer is stored, and the task goes back to the queue's head, after review fixes, as whoever started it.")
+    c = cmd("answer", c_answer, "George answers a question. The answer is stored. The task goes back to the queue's head, after review fixes, while his mark is on it or its standing orders are on; otherwise it waits for him to start it.")
     c.add_argument("question"); c.add_argument("--text"); c.add_argument("--file")
     cmd("questions", c_questions, "List the questions waiting for George.")
     c = cmd("show", c_show, "Show one task, question, page or decision in full."); c.add_argument("id")
@@ -609,7 +619,7 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("start", c_start, "Start a task: one fresh session as its owner's role, in its own workspace. Only a ready task starts. When no seat is free, the work-in-progress limit is reached or what it needs is busy, it is queued and its place is said.")
     c.add_argument("task"); c.add_argument("--here", action="store_true", help="run in this terminal until the session ends, instead of in the background")
     c.add_argument("--by", choices=["george", "autopilot"], default="george", help=argparse.SUPPRESS); c.add_argument("--note", help=argparse.SUPPRESS)
-    c.add_argument("--queued", help=argparse.SUPPRESS)
+    c.add_argument("--queued", help=argparse.SUPPRESS); c.add_argument("--orders", action="store_true", help=argparse.SUPPRESS)
     c = cmd("stop", c_stop, "Stop a task's session. The task is open again, flagged as stopped, and its workspace is kept."); c.add_argument("task")
     c = cmd("sizes", c_sizes, "Show how close the finished work sessions came to the context limits, by role and by kind of task: how many, the typical and the largest peak, the share that reached context_warn and context_stop, how they ended, and what a split's rest used before its first commit.")
     c.add_argument("--days", type=int, help="only the sessions started in the last this many days")

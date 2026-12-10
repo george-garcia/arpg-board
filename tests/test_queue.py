@@ -15,7 +15,7 @@ class QueueCase(RunnerCase):
         super().setUp()
         os.environ.pop("BOARD_STARTS", None)       # as George and the timer run it: each start goes to the background
         self.launched, self.held = [], {}
-        def launch(tid, by, queued=None):
+        def launch(tid, by, queued=None, orders=False):
             seats = int(records.setting(self.store, "seats"))
             self.launched.append(tid); self.held[tid] = [locks.take(locks.task(tid), task=tid), locks.take_seat(seats, task=tid)]
             self.preparing(tid)                    # while its workspace is made
@@ -144,6 +144,17 @@ class TheQueue(QueueCase):
         self.assertEqual(runner.started(runner.dispatch(self.store)), ["%s started from the queue: Second P0" % second])
         self.assertEqual(self.queue(), [plain])
 
+    def test_a_p0_does_not_go_over_a_limit_already_passed_when_it_was_lowered(self):
+        """spec: runner 8.1"""
+        records.set_setting(self.store, "seats", "5"); records.set_setting(self.store, "wip_limit", "3")
+        flying = [self.task("Work %d" % n) for n in range(3)]
+        for t in flying: self.run_("start", t)
+        records.set_setting(self.store, "wip_limit", "2")                          # 3 in flight, one over already
+        urgent = self.task("Urgent"); tasks.set_priority(self.store, urgent, 0)
+        self.assertIn("%s is queued, 1 of 1: the work-in-progress limit is reached: 3 of 2 tasks are in flight" % urgent, self.run_("start", urgent)[1])
+        self.ends(flying[0], "closed")             # 2 of 2: nothing is over it now, so the P0 may go over by one
+        self.assertEqual(runner.started(runner.dispatch(self.store)), ["%s started from the queue: Urgent" % urgent])
+
     def test_a_queued_task_whose_lock_is_busy_is_passed_over_and_the_next_one_starts(self):
         """spec: runner 8.2, 8.7"""
         editor = locks.take(locks.EDITOR, task="t-else"); self.addCleanup(editor.release)
@@ -202,6 +213,35 @@ class QueueingAPage(QueueCase):
         self.assertEqual(sorted(l.split()[0] for l in out.splitlines()), sorted([top, child, low, none, flagged])); self.assertEqual(self.queue(), [])
         self.assertIn("Nothing of %s is queued" % page, self.run_("unqueue", page)[1])
         self.assertEqual(self.launched, [])
+
+    def test_unqueue_names_what_standing_orders_still_start_and_says_a_running_task_lost_its_mark(self):
+        """spec: runner 8.4"""
+        records.set_setting(self.store, "seats", "2")
+        page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "run")
+        running = self.task("Running", page=page); done = self.task("Done", page=page); ready = self.task("Ready", page=page)
+        for n, t in enumerate((running, done, ready), 1): tasks.set_priority(self.store, t, n)
+        tasks.queue(self.store, page); runner.dispatch(self.store)                 # autopilot off: George's picks start
+        self.assertEqual(self.launched, [running, done]); self.ends(done, "closed")
+        self.assertIn("queue: marked by George; if it asks, it goes back in once you answer", self.run_("show", running)[1])
+        seat = locks.take_seat(2, task="t-else"); self.addCleanup(seat.release)
+        self.assertEqual(self.run_("unqueue", page)[1].splitlines(), [
+            "%s  mark taken off: Running now; after an answer it waits for you" % running,
+            "%s  still in the queue: standing orders run let it start; board orders off, or board flag, holds it" % ready])
+        self.assertEqual(self.queue(), [ready])                                   # its orders keep it in: it was never only George's pick
+        self.assertIsNotNone(tasks.get(self.store, done)["queued_at"])            # a closed task's mark is left as it is, unnamed
+        self.assertEqual(self.run_("unqueue", page)[1].strip(), "Nothing of %s is queued." % page)
+
+    def test_a_task_george_started_and_stopped_that_its_orders_start_again_starts_as_his(self):
+        """spec: runner 8.2"""
+        records.set_setting(self.store, "autopilot", "on")
+        page = tasks.new_page(self.store, "Combat"); t = self.task("By hand", page=page)
+        self.assertIn("started %s" % t, self.run_("start", t)[1])
+        self.ends(t, "open", ended="stopped"); tasks.flag(self.store, t, "stopped")     # as board stop leaves it
+        tasks.set_orders(self.store, page, "run"); tasks.flag(self.store, t, None)
+        b = tasks.Board(self.store); self.assertEqual((b.queued_as(t), b.starts_as(t)), ("orders", "george"))   # never autopilot's to merge
+        never = self.task("Never started", page=page); self.assertEqual(tasks.Board(self.store).starts_as(never), "autopilot")
+        runner.dispatch(self.store)
+        self.assertEqual(self.store.one("SELECT started_by FROM runs WHERE task_id = %s ORDER BY started_at DESC, id DESC LIMIT 1", t)["started_by"], "george")
 
     def test_a_queued_task_that_is_not_ready_starts_once_its_wait_clears(self):
         """spec: runner 8.4, 8.6"""
@@ -347,7 +387,7 @@ class WhatTheQueueHolds(QueueCase):
         new = self.task("New work"); tasks.set_priority(self.store, new, 0); self.run_("start", new)
         fix = self.fix_of(first); self.assertEqual(self.queue(), [fix, new])
         out = self.run_("unqueue", fix)[1]         # no mark to take off: it is its task's review loop
-        self.assertIn("Nothing of %s is queued" % fix, out)
+        self.assertNotIn("Nothing of", out)        # it is still queued, and the command says so, and why
         self.assertIn("%s  still in the queue: a review's fix goes on with its task's review loop; board flag holds it" % fix, out)
         self.assertEqual(self.queue(), [fix, new])
         tasks.flag(self.store, fix, "not yet")     # a flag holds it
@@ -601,7 +641,7 @@ class WhatTheQueueHoldsStill(QueueCase):
         q = questions.ask(self.store, fix, TITLE, GOOD); self.ends(fix, None)
         tasks.set_orders(self.store, page, "off"); records.set_setting(self.store, "autopilot", "off")
         questions.answer(self.store, q, "Cancel the pull."); self.assertEqual(self.queue(), [fix])      # its loop goes on whatever the orders
-        self.assertIn("Nothing of %s is queued" % fix, self.run_("unqueue", fix)[1])
+        self.assertIn("%s  still in the queue: a review's fix" % fix, self.run_("unqueue", fix)[1])
         self.assertEqual(runner.started(runner.dispatch(self.store)), ["%s started on its own: it fixes what was sent back on %s" % (fix, first)])
         self.assertEqual(self.launched, [first, fix, fix, fix])
 class WhatTheQueueHoldsAfterARunnerDies(QueueCase):

@@ -246,6 +246,29 @@ class Starting(RunnerCase):
         self.assertIn("autopilot is off in settings", str(r.exception))
         self.assertEqual(self.run_task(b, [{"sh": DONE}])["ended"], "done")       # George's own start is not autopilot's
 
+    def test_an_answered_task_george_started_that_its_orders_start_again_is_refused_at_its_claim_when_they_go_off(self):
+        """spec: runner 1.6, 1.7"""
+        page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "run")
+        t = self.task("By hand", page=page)
+        with self.store.change("test.ran", t) as (cur, _):                     # George started it by hand, and its session asked
+            cur.execute("UPDATE tasks SET started_by = 'george' WHERE id = %s", (t,))
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_at, ended_as) "
+                        "VALUES ('r-asked', %s, 'work', 'qa', 'george', NOW(), NOW(), 'asking')", (t,))
+        from tests.test_questions import GOOD, TITLE
+        questions.answer(self.store, questions.ask(self.store, t, TITLE, GOOD), "Stop at the wall.")
+        b = tasks.Board(self.store); self.assertEqual((b.queued_as(t), b.starts_as(t)), ("orders", "george"))
+        self.autopilot_inline()
+        self.during_prepare(lambda: tasks.set_orders(self.store, page, "off"), once=True)     # its orders go off while it is made
+        self.assertEqual(runner.started(runner.dispatch(self.store)), [])
+        self.assertEqual(self.row(t)["status"], "open")
+        tasks.set_orders(self.store, page, "run")
+        self.during_prepare(lambda: records.set_setting(self.store, "autopilot", "off"), once=True)   # and the autopilot setting
+        self.assertEqual(runner.started(runner.dispatch(self.store)), [])
+        self.assertEqual(self.row(t)["status"], "open")
+        records.set_setting(self.store, "autopilot", "on")
+        self.assertEqual(runner.started(runner.dispatch(self.store)), ["%s started from the queue: By hand" % t])
+        self.assertEqual(self.store.one("SELECT started_by FROM runs WHERE task_id = %s AND id <> 'r-asked'", t)["started_by"], "george")
+
     def test_board_autopilot_off_stops_it_at_once_and_on_starts_it_again(self):
         """spec: runner 1.10"""
         page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
@@ -1245,7 +1268,13 @@ class TheSchema(RunnerCase):
         page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
         mine = self.task("George's", page=page); auto = self.task("Autopilot's", page=page); plain = self.task("Not queued")
         answered = self.task("Put back by the board")
+        asking = self.task("Picked, started, asking"); by_hand = self.task("Picked, then started by hand"); taken = self.task("Picked, then unqueued")
         cur = self.store.conn.cursor()                                         # make it the store as schema 13 left it
+        def event(kind, task, **d):
+            cur.execute("INSERT INTO events (at, actor, kind, task_id, details) VALUES (NOW(3), 'george', %s, %s, %s)", (kind, task, json.dumps(d)))
+        event("queue.add", None, target=page, tasks=[asking, by_hand, taken], by="george")     # his board queue; each started and lost its mark
+        event("queue.add", by_hand, by="george"); event("queue.remove", None, target=taken, tasks=[taken])
+        cur.execute("UPDATE tasks SET status = 'asking', started_by = 'george' WHERE id = %s", (asking,))
         cur.execute("ALTER TABLE pages DROP CONSTRAINT page_orders"); cur.execute("ALTER TABLE pages ADD CONSTRAINT page_orders CHECK (orders IN ('off', 'copy', 'design'))")
         cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_orders"); cur.execute("ALTER TABLE tasks ADD CONSTRAINT task_orders CHECK (orders IS NULL OR orders IN ('off', 'copy', 'design'))")
         cur.execute("ALTER TABLE tasks ADD COLUMN queued_by VARCHAR(10)"); cur.execute("ALTER TABLE tasks ADD COLUMN kept_out BOOLEAN NOT NULL DEFAULT FALSE")
@@ -1258,6 +1287,8 @@ class TheSchema(RunnerCase):
         self.assertEqual(migrations.migrate(self.store), [14])
         self.assertIsNotNone(self.row(mine)["queued_at"]); self.assertIsNone(self.row(auto)["queued_at"]); self.assertIsNone(self.row(plain)["queued_at"])
         self.assertIsNone(self.row(answered)["queued_at"])
+        self.assertIsNotNone(self.row(asking)["queued_at"])                    # his pick goes on after his answer, as it now would
+        self.assertIsNone(self.row(by_hand)["queued_at"]); self.assertIsNone(self.row(taken)["queued_at"])
         self.assertEqual(tasks.get_page(self.store, page)["orders"], "copy")
         b = tasks.Board(self.store); self.assertEqual((b.queued_as(mine), b.queued_as(auto), b.queued_as(plain)), ("george", "orders", None))
         tasks.set_orders(self.store, page, "run"); self.assertEqual(tasks.get_page(self.store, page)["orders"], "run")
@@ -1306,7 +1337,7 @@ class TheCommands(RunnerCase):
         low = self.task("P2", page=page); top = self.task("P0", page=page); mid = self.task("P1", page=page)
         for t, p in ((low, 2), (top, 0), (mid, 1)): tasks.set_priority(self.store, t, p)
         launched, held = [], []
-        def launch(tid, by, queued=None):                          # a background runner: it holds its task and a seat until it ends
+        def launch(tid, by, queued=None, orders=False):            # a background runner: it holds its task and a seat until it ends
             launched.append((tid, by)); held.extend([locks.take(locks.task(tid), task=tid), locks.take_seat(2, task=tid)])
             with self.store.change("test.run", tid) as (cur, _): cur.execute("UPDATE tasks SET status = 'running' WHERE id = %s", (tid,))
             return ["making the workspace", "started %s" % tid], None

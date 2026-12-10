@@ -99,7 +99,7 @@ board ask [-h] [--title TITLE] [--body-file FILE] [--body BODY]
 
 ## board answer
 
-George answers a question. The answer is stored, and the task goes back to the queue's head, after review fixes, as whoever started it.
+George answers a question. The answer is stored. The task goes back to the queue's head, after review fixes, while his mark is on it or its standing orders are on; otherwise it waits for him to start it.
 
 ```
 board answer [-h] [--text TEXT] [--file FILE] question
@@ -425,6 +425,7 @@ board start [-h] [--here] task
 | `--by` | ==SUPPRESS== |
 | `--note` | ==SUPPRESS== |
 | `--queued` | ==SUPPRESS== |
+| `--orders` | ==SUPPRESS== |
 
 ## board stop
 

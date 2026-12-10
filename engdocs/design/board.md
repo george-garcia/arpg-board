@@ -295,7 +295,7 @@ work-in-progress limit, a setting that is the number of seats unless George sets
 running or in review, through fixes, batch and landing, or waiting for its push; a task whose session has not yet
 ended counts however its status has moved. Two waits on George hold no place (`adr/0027`): a task whose session asked
 and exited, and a pull request waiting only for his merge; a fix sent back to the second makes it count again. The limit holds every start, in the
-queue or in a terminal, but one: a P0 may start over it while a seat is free and no other P0 is over it.
+queue or in a terminal, but one: a P0 may start over it while a seat is free and nothing is over it yet.
 
 **The queue is worked out live**, never stored as a list (`Board.queue`): the fixes of tasks in review; the tasks
 George marked; the tasks whose session was stopped for usage, as whoever started them; and the ready tasks under
@@ -303,15 +303,17 @@ standing orders that are not off. Its order: the fixes, oldest first; then the t
 came; then by priority line, George's picks before what standing orders start within a line, then the oldest. A task
 that asked and was answered goes back only through the queue or standing orders: one George started by hand with no
 mark waits for him. A task whose needs are busy, an area among them, is passed over, and the next one starts. The
-runner a pass starts claims a task George marked only while the mark is still on it, and one standing orders started
-only while they are still on.
+runner a pass starts claims a task George marked only while the mark is still on it, and one standing orders started,
+whoever it starts as, only while they and the autopilot setting still let it. A task started before starts again as
+whoever started it, so nothing that brings it back makes George's start autopilot's, which a batch merges.
 
 **One pass** starts tasks from it, while a seat is free and the limit allows, working the queue out afresh before
 each start; a fix is part of its task's flight. Autopilot's timer runs it, as do the review that files a fix, the
 landing pass, `board start`, `board queue`, `board orders` and `board answer`. A pass first ends any run whose
 runner is gone, as `board watch` does, so a dead runner holds no place in flight. It ends a run only while it holds
 the run's task lock, and as the store has it then, so a runner that ended its run normally meanwhile is left as it
-ended it. `board unqueue` takes George's marks off; a review's fix goes on with its loop, and a flag holds one. A task
+ended it. `board unqueue` takes George's marks off and names what stays in the queue: a review's fix, which goes on with its loop, a
+task paused for usage, and one its standing orders start; a flag holds each. A task
 George owns is never queued. `board autopilot off` sets the autopilot setting off and stops what standing orders
 start at once, and `board autopilot on` sets it on again. The pause setting is no setting of its own: it is the
 autopilot setting.
