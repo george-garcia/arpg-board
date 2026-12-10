@@ -86,7 +86,7 @@ Ask George a question that a task must wait for. The question is checked against
 
 ```
 board ask [-h] [--title TITLE] [--body-file FILE] [--body BODY]
-                 [--rules]
+                 [--rules] [--proposal RULE]
                  [task]
 ```
 
@@ -96,14 +96,23 @@ board ask [-h] [--title TITLE] [--body-file FILE] [--body BODY]
 | `--body-file` | the task's body, from a file ('-' reads standard input) |
 | `--body` | the task's body, given here |
 | `--rules` | print the question rules and the template |
+| `--proposal` | a proposal waiting for George that this question puts to him: his answer accepts, refuses or leaves it (once for each) |
 
 ## board answer
 
-George answers a question. The answer is stored, and the task goes back to the queue's head, after review fixes, as whoever started it.
+George answers a question. The answer is stored, it accepts, refuses or leaves waiting each proposal the question puts to him, and the task goes back to the queue's head, after review fixes, as whoever started it.
 
 ```
-board answer [-h] [--text TEXT] [--file FILE] question
+board answer [-h] [--text TEXT] [--file FILE] [--accept RULE]
+                    [--refuse RULE] [--leave RULE]
+                    question
 ```
+
+| Argument | What it is |
+|---|---|
+| `--accept` | a proposal the question puts to you that your answer accepts, as worded; 'all' for every one not given otherwise (once for each) |
+| `--refuse` | a proposal the question puts to you that your answer refuses, which drops it; 'all' for every one not given otherwise (once for each) |
+| `--leave` | a proposal the question puts to you that your answer leaves waiting for you; 'all' for every one not given otherwise (once for each) |
 
 ## board questions
 

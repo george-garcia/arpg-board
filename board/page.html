@@ -114,7 +114,7 @@ table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px;backgr
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child>td{border-bottom:0}
 th{color:var(--dim);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;background:var(--raised)}tr:hover>td{background:#ffffff05}
 .card{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--c,var(--line2));border-radius:var(--r);padding:14px 18px;margin:0 0 14px;box-shadow:var(--shadow)}
-.card h3{margin:0 0 6px;font-size:15px;font-weight:600}.card.q{--c:var(--asking)}.card.p{--c:var(--problem)}.card.m{--c:var(--you)}
+.card h3{margin:0 0 6px;font-size:15px;font-weight:600}.put .putone{margin:0 0 10px}.put .choices label{margin-right:14px}.card.q{--c:var(--asking)}.card.p{--c:var(--problem)}.card.m{--c:var(--you)}
 .empty{color:var(--dim);padding:34px 0;text-align:center}
 .log{background:var(--sunk);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;font:12px/1.55 var(--mono);white-space:pre-wrap;max-height:440px;overflow:auto;color:#d6d2ca}
 .log .tool{color:var(--active)}.log .sys{color:var(--dim)}
@@ -236,13 +236,27 @@ async function renderChrome() {
     "<h3>Studio</h3>" + item("rules", null, "Rules") + item("costs", null, "Costs") + item("settings", null, "Settings") + item("activity", null, "Activity");
 }
 
+// The proposals a question puts to you: your answer accepts, refuses or leaves waiting each one still waiting, so a
+// choice for each sits beside the answer box. Each card's choices are a form of their own, so the same question shown
+// twice (here and in a task's drawer) keeps two sets of choices.
+function putBlock(q, open) {
+  if (!q.proposals || !q.proposals.length) return "";
+  const choices = r => '<div class="choices">' + [["accept", "Accept"], ["refuse", "Refuse"], ["leave", "Leave waiting"]].map(c =>
+    '<label><input type="radio" name="put-' + esc(q.id) + "-" + esc(r.id) + '" value="' + c[0] + '"> ' + c[1] + "</label>").join(" ") + "</div>";
+  return "<form class='put' onsubmit='return false'><h4>" + (open ? "Rules your answer decides" : "Rules this question put to you") + "</h4>" + q.proposals.map(r =>
+    '<div class="putone" data-put="' + esc(r.id) + '"><div><b>' + esc(r.id) + "</b> " + esc(r.label) + "</div>" +
+    (r.replaces ? '<div class="muted">replaces ' + esc(r.replaces.id) + ": " + esc(r.replaces.label) + "</div>" : "") +
+    (r.why ? '<div class="muted">why: ' + esc(r.why) + "</div>" : "") +
+    (open && r.waiting ? choices(r) : '<div class="muted">now: ' + esc(r.standing) + "</div>") + "</div>").join("") + "</form>";
+}
+
 async function viewNeeds() {
   const d = await get("/api/needs");
   if (!d.items.length) return "<h1>Needs you</h1><div class='empty'>Nothing waits for you. Questions, problems and pull requests only you merge show here.</div>";
   const q = d.items.filter(x => x.what === "question"), pr = d.items.filter(x => x.what === "problem"), m = d.items.filter(x => x.what === "merge"), b = d.items.filter(x => x.what === "board");
   let h = "<h1>Needs you</h1><div class='sub'>" + d.items.length + " waiting</div>";
   if (q.length) h += "<h2>Questions</h2>" + q.map(x => '<div class="card q"><h3>' + esc(x.title) + '</h3><div class="muted">holds ' + taskLink(x.task_id, x.task_id + " " + x.task_title) + " &middot; asked " + when(x.asked_at) + "</div>" + md(x.body) +
-    '<p><textarea id="ans-' + esc(x.id) + '" aria-label="Your answer" placeholder="Your answer. It is stored on the question; answering starts nothing."></textarea></p><button class="primary" data-answer="' + esc(x.id) + '">Answer</button></div>').join("");
+    putBlock(x, true) + '<p><textarea id="ans-' + esc(x.id) + '" aria-label="Your answer" placeholder="Your answer. It is stored on the question; answering starts nothing."></textarea></p><button class="primary" data-answer="' + esc(x.id) + '">Answer</button></div>').join("");
   if (pr.length) h += "<h2>Problems</h2>" + pr.map(x => '<div class="card p"><h3>' + taskLink(x.task_id, x.task_title) + "</h3><div>" + pill(x.stage, "problem") + (x.flag ? ' <span class="muted">' + esc(x.flag) + "</span>" : "") + '</div><div class="actions">' +
     (x.flag ? '<button data-cmd="unflag ' + esc(x.task_id) + '">Clear the flag</button>' : "") + '<button data-task="' + esc(x.task_id) + '">Open</button></div></div>').join("");
   if (b.length) h += (pr.length ? "" : "<h2>Problems</h2>") + b.map(x => '<div class="card p"><h3>The board\'s own code</h3><div class="muted">' + esc(x.why) + "</div></div>").join("");
@@ -700,13 +714,17 @@ async function renderDrawer(force) {
   if (t.outcome) h += "<h2>Outcome</h2>" + md(t.outcome);
   const clash = Object.keys(t.clashes || {});
   if (clash.length) h += "<h2>Will clash</h2><ul class='why'>" + clash.map(o => "<li>with " + taskLink(o) + ": " + esc(t.clashes[o].slice(0, 6).join(", ")) + "</li>").join("") + "</ul>";
-  for (const q of t.questions) h += "<h2>Question" + (q.state === "open" ? ", waiting for you" : "") + "</h2><div class='card q'><h3>" + esc(q.title) + "</h3>" + md(q.body) +
+  for (const q of t.questions) h += "<h2>Question" + (q.state === "open" ? ", waiting for you" : "") + "</h2><div class='card q'><h3>" + esc(q.title) + "</h3>" + md(q.body) + putBlock(q, q.state === "open") +
     (q.state === "open" ? '<textarea id="ans-' + esc(q.id) + '" aria-label="Your answer"></textarea><p><button class="primary" data-answer="' + esc(q.id) + '">Answer</button></p>' : "<p><b>Your answer</b></p>" + md(q.answer)) + "</div>";
   if (t.findings.length) h += "<h2>Review findings</h2><table><tr><th></th><th>State</th><th>Finding</th></tr>" + t.findings.map(f => "<tr><td><b>" + esc(f.severity) + "</b></td><td>" + esc(f.state) + (f.fix_task_id ? "<br>" + taskLink(f.fix_task_id) : "") + "</td><td>" + esc(f.text.split("\n")[0]) + "</td></tr>").join("") + "</table>";
   if (t.children.length) h += "<h2>Under it</h2>" + t.children.map(c => "<div>" + taskLink(c.id, c.id + " " + c.title) + " " + pill(c.stage, c.kind) + "</div>").join("");
   if (t.waits.length) h += "<h2>Waits on</h2>" + t.waits.map(w => "<div>" + taskLink(w.id, w.id + " " + w.title) + " <span class='muted'>" + esc(w.stage) + "</span></div>").join("");
   if (t.runs.length) h += "<h2>Sessions</h2><table><tr><th>Started</th><th>Kind</th><th>Role</th><th>Ended</th><th>Peak</th><th>Cost</th><th></th></tr>" + t.runs.map(r => "<tr><td class='mono'>" + when(r.started_at) + "</td><td>" + esc(r.kind) + "</td><td>" + esc(r.role) + "</td><td>" + esc(r.ended_as || (r.ended_at ? "ended" : "running")) + "</td><td>" + (r.context_peak ? Number(r.context_peak).toLocaleString() : "") + "</td><td>" + money(r.cost_usd) + "</td><td>" + (r.log ? '<button data-showlog="' + esc(r.id) + '">Log</button>' : "") + "</td></tr>").join("") + "</table><div id='drawerlog'></div>";
+  const typed = {}, picks = [...dr.querySelectorAll("[data-put] input[type=radio]:checked")].map(x => [x.name, x.value]);
+  dr.querySelectorAll("textarea[id^=ans-]").forEach(x => { typed[x.id] = x.value; });       // what George had begun, kept across a redraw
   dr.innerHTML = h; dr.classList.add("open");
+  dr.querySelectorAll("textarea[id^=ans-]").forEach(x => { if (typed[x.id]) x.value = typed[x.id]; });
+  picks.forEach(([name, value]) => dr.querySelectorAll("[data-put] input[type=radio]").forEach(x => { if (x.name === name && x.value === value) x.checked = true; }));
   if (state.drawerLog) showLog(state.drawerLog, $("#drawerlog"));
 }
 
@@ -750,8 +768,10 @@ async function refresh(force) {
         const caret = ae && ae.id === "filter" ? ae.selectionStart : null, row = ae && ae.dataset ? ae.dataset.row : null;
         const scroll = m.scrollTop, answers = {};
         m.querySelectorAll("textarea[id^=ans-]").forEach(x => { answers[x.id] = x.value; });
+        const picks = [...m.querySelectorAll("[data-put] input[type=radio]:checked")].map(x => [x.name, x.value]);
         m.innerHTML = h; m.scrollTop = scroll;
         Object.keys(answers).forEach(id => { const x = document.getElementById(id); if (x) x.value = answers[id]; });
+        picks.forEach(([name, value]) => m.querySelectorAll("[data-put] input[type=radio]").forEach(x => { if (x.name === name && x.value === value) x.checked = true; }));
         if (caret !== null) { const f = $("#filter"); if (f) { f.focus(); f.setSelectionRange(caret, caret); } }
         if (row) { const el = m.querySelector('[data-row="' + CSS.escape(row) + '"]'); if (el) el.focus({preventScroll: true}); }
         if ($("#canvas")) { if (state.cams[state.arg]) { holdAnchor(); camera(); } else fit(false); }
@@ -787,7 +807,18 @@ document.addEventListener("click", async e => {
   if (d.cmd) return act(words(d.cmd));
   if (d.reword) { const text = prompt("The rule in your words. It comes into force as you write it.", ((state.proposals || []).find(r => r.id === d.reword) || {}).text || ""); if (text && text.trim()) return act(["rule", "accept", d.reword, "--text", text.trim()], "board rule accept " + d.reword + " --text ..."); return; }
   if (d.flag) { const why = prompt("Why is it flagged? It can't start until the flag is cleared."); if (why && why.trim()) return act(["flag", d.flag].concat(words(why))); return; }
-  if (d.answer) { const box = document.getElementById("ans-" + d.answer); const text = box ? box.value.trim() : ""; if (!text) return box && box.focus(); return act(["answer", d.answer, "--text", text], "board answer " + d.answer + " --text ..."); }
+  if (d.answer) {
+    const card = el.closest(".card") || document, box = card.querySelector("textarea[id^=ans-]"), text = box ? box.value.trim() : "";
+    if (!text) return box && box.focus();
+    const argv = ["answer", d.answer, "--text", text], undecided = [];
+    card.querySelectorAll("[data-put]").forEach(p => {
+      if (!p.querySelector("input[type=radio]")) return;                  // decided already: nothing to choose
+      const pick = p.querySelector("input[type=radio]:checked");
+      if (pick) argv.push("--" + pick.value, p.dataset.put); else undecided.push(p.dataset.put);
+    });
+    if (undecided.length) { fillToast(toast("board answer " + d.answer, ""), "Choose accept, refuse or leave waiting for " + undecided.join(", ") + " first: your answer decides each.", true); return card.querySelector('[data-put="' + undecided[0] + '"] input').focus(); }
+    return act(argv, ["board answer", d.answer, "--text ..."].concat(argv.slice(4)).join(" "));
+  }
   if (d.save) { const v = document.querySelector('[data-setting="' + d.save + '"]').value.trim(); return act(["settings", d.save, v]); }
   if (d.showlog) return showLog(d.showlog, $("#drawerlog"));
   if (d.before) { try { const b = await get("/api/before?id=" + d.before); fillToast(toast("what " + d.before + " said before it was reworded", ""), b.title + "\n\n" + b.body, false); } catch (x) {} return; }

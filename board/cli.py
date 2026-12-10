@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import argparse, json, os, signal, subprocess, sys, threading, uuid
 
-from board import context, importer, landing, locks, migrations, reviews, questions, records, roster, runlog, runner, session, tasks, tree, usage, workspace
+from board import context, importer, landing, locks, messages, migrations, reviews, questions, records, roster, runlog, runner, session, tasks, tree, usage, workspace
 from board.store import Refused, Store
 
 
@@ -75,17 +75,23 @@ def c_done(s, a):
 def c_ask(s, a):
     if a.rules:
         print(questions.__doc__.split("\n\n", 1)[1].strip() + "\n\nThe sections, in order: " + ", ".join(questions.SECTIONS)
-              + ".\nPlain English; task ids, paths and code only on a last References line; about 150 to 400 words.\n\n" + questions.TEMPLATE)
+              + ".\nPlain English; task ids, paths and code only on a last References line; about 150 to 400 words.\n"
+              + "A question may put proposals waiting for George to him with --proposal <rule>, and must put each its References line names: "
+              + "his answer accepts, refuses or leaves each.\n\n" + questions.TEMPLATE)
         return
     if not a.title: raise Refused("the question's title is missing (--title)")
-    q = questions.ask(s, a.task, a.title, _body(a) or "")
+    q = questions.ask(s, a.task, a.title, _body(a) or "", a.proposal)
     print("%s  asked. George answers on the board; the answer will be in this task's next session." % q)
 
 def c_answer(s, a):
     text = a.text
     if a.file:
         with open(a.file, encoding="utf-8") as f: text = f.read()
-    t = questions.answer(s, a.question, text)
+    got = questions.answer(s, a.question, text, a.accept, a.refuse, a.leave); t = got["task"]
+    for key, said in (("in force", "In force: %s"), ("on landing", "Accepted, in force when its task lands: %s"), ("refused", "Refused: %s"),
+                      ("left", "Left waiting for you: %s"), ("decided before", "Decided before this answer, and left as it is: %s")):
+        if got[key]: print(said % ", ".join(got[key]))
+    for note in got["notes"]: print(note)
     tasks.keep_queue(s)                            # answered, it goes back to the queue's head, as whoever started it
     b = tasks.Board(s); order = b.queue()
     if t in order: print("Answered. %s is back in the queue, at its head after any review fixes: %d of %d." % (t, order.index(t) + 1, len(order)))
@@ -103,6 +109,12 @@ def c_show(s, a):
         q = s.one("SELECT * FROM questions WHERE id = %s", i)
         if not q: raise Refused("there is no question %s" % i)
         print("%s  %s\nholds %s; %s; asked %s by %s\n\n%s" % (q["id"], q["title"], q["task_id"], q["state"], q["asked_at"], q["asked_by"], q["body"]))
+        from board import rules
+        put = questions.proposals_of(s, q)
+        if put: print("\nThe proposals it puts to George, which his answer decides:")
+        for r in put:
+            print("- %s  %s (%s)%s" % (r["id"], rules.label(r), questions.standing(r),
+                                     "\n    replaces %s: %s" % (r["replaces"], rules.get(s, r["replaces"])["text"]) if r["replaces"] else ""))
         if q["answer"]: print("\nGeorge's answer (%s):\n%s" % (q["answered_at"], q["answer"]))
         return
     if i.startswith("p-"):
@@ -203,7 +215,8 @@ def c_rule(s, a):
     if os.environ.get("BOARD_RUN"):                # inside a session: every rule it writes is a proposal, waiting for George
         run = s.one("SELECT role FROM runs WHERE id = %s", os.environ["BOARD_RUN"]); role = run["role"] if run else ""
         task = tasks._session_task(None)
-        if a.action in ("accept", "refuse"): raise Refused("accepting or refusing a proposal is George's")
+        if a.action in ("accept", "refuse"):
+            raise Refused(messages.PUT_IT_TO_GEORGE)
         if a.action == "add": raise Refused("a rule a session writes is in force only once George accepts its words: board rule propose")
         if a.action == "retire":
             area = rules.get(s, a.id or "")["area"]
@@ -532,8 +545,13 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("ask", c_ask, "Ask George a question that a task must wait for. The question is checked against his rules.")
     c.add_argument("task", nargs="?"); c.add_argument("--title", help="one plain question ending in '?'"); body(c)
     c.add_argument("--rules", action="store_true", help="print the question rules and the template")
-    c = cmd("answer", c_answer, "George answers a question. The answer is stored, and the task goes back to the queue's head, after review fixes, as whoever started it.")
+    c.add_argument("--proposal", action="append", metavar="RULE", help="a proposal waiting for George that this question puts to him: "
+                   "his answer accepts, refuses or leaves it (once for each)")
+    c = cmd("answer", c_answer, "George answers a question. The answer is stored, it accepts, refuses or leaves waiting each proposal the question puts to him, and the task goes back to the queue's head, after review fixes, as whoever started it.")
     c.add_argument("question"); c.add_argument("--text"); c.add_argument("--file")
+    for verb, what in (("accept", "accepts, as worded"), ("refuse", "refuses, which drops it"), ("leave", "leaves waiting for you")):
+        c.add_argument("--" + verb, action="append", metavar="RULE", help="a proposal the question puts to you that your answer %s; "
+                       "'all' for every one not given otherwise (once for each)" % what)
     cmd("questions", c_questions, "List the questions waiting for George.")
     c = cmd("show", c_show, "Show one task, question, page or decision in full."); c.add_argument("id")
     c.add_argument("--before", action="store_true", help="what a task said before it was last reworded")

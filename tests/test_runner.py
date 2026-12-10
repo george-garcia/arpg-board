@@ -1182,9 +1182,12 @@ class TheSchema(RunnerCase):
         cur.execute("INSERT INTO decisions (id, decided_on, title, words, created_at) VALUES ('d-1', '2026-12-01', 'Old', 'Old words.', NOW())")
         cur.execute("INSERT INTO rules (id, text, decision_id, set_at) VALUES ('r-old1', 'An old rule.', 'd-1', NOW())")
         cur.execute("DROP TABLE ledger_entries")                              # no ledger was records before schema 9
+        cur.execute("ALTER TABLE questions DROP COLUMN proposals")            # no question put proposals to George before schema 14
         cur.execute("DELETE FROM settings WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 1)
-        self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(self.store.one("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = DATABASE() "
+                                        "AND table_name = 'questions' AND column_name = 'proposals'")["n"], 1)
         t = self.task("Tidy a skill", repo="board"); self.assertEqual(self.row(t)["repo"], "board")
         from board import balance
         self.assertEqual(balance.add(self.store, "Bosses hit harder", "x", "bosses", t), "BL-" + t[2:])
@@ -1207,7 +1210,7 @@ class TheSchema(RunnerCase):
         for rid, t, kind in (("a", root, "work"), ("b", rest, "work"), ("c", fix, "work"), ("d", root, "review")):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at) VALUES (%s, %s, %s, 'qa', 'george', NOW())", (rid, t, kind))
         cur.execute("UPDATE settings SET value = '11' WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
-        self.assertEqual(migrations.migrate(self.store), [12, 13])
+        self.assertEqual(migrations.migrate(self.store), [12, 13, 14])
         self.assertEqual({r["id"]: r["task_kind"] for r in self.store.all("SELECT id, task_kind FROM runs")}, {"a": "new", "b": "rest", "c": "fix", "d": None})
 
     def test_migration_7_adds_the_queue_to_a_schema_6_store_and_puts_a_review_fix_in_it(self):
@@ -1227,7 +1230,7 @@ class TheSchema(RunnerCase):
         cur.execute("ALTER TABLE runs ADD CONSTRAINT run_ended_as CHECK (ended_as IS NULL OR ended_as IN ('done', 'split', 'asking', 'badly', 'crashed', 'stopped'))")
         cur.execute("UPDATE settings SET value = '6' WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 6)
-        self.assertEqual(migrations.migrate(self.store), [7, 8, 9, 10, 11, 12, 13]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), [7, 8, 9, 10, 11, 12, 13, 14]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         col = self.store.one("SELECT column_default AS d, is_nullable AS n FROM information_schema.columns "
                              "WHERE table_schema = DATABASE() AND table_name = 'tasks' AND column_name = 'kept_out'")
         self.assertEqual(col["n"], "NO"); self.assertIn(str(col["d"]).lower(), ("0", "false"))
@@ -1260,7 +1263,7 @@ class TheCommands(RunnerCase):
         self.assertIn("kept  %s  (its task is not closed)" % os.path.join(self.workspaces, t), self.run_("tidy", "--dry-run")[1])
         self.assertEqual(self.run_("watch")[1].strip(), "Nothing has crashed.")
         code, _, err = self.run_("start", t, "--here"); self.assertEqual(code, 1); self.assertIn("can't start: it is in review", err)
-        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 13.")
+        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 14.")
 
     def test_start_refuses_autopilot_before_anything_goes_to_the_background(self):
         """spec: runner 1.6"""

@@ -254,6 +254,44 @@ class InTheBrowser(PageCase):
         tab.wait_for_function("() => !document.querySelector('#main [data-proposal=\"%s\"]')" % q)
         self.assertEqual(rules.get(self.store, q)["status"], "dropped")
 
+    def test_george_decides_the_rules_a_question_puts_to_him_beside_his_answer(self):
+        """spec: page 3.13"""
+        from board import rules
+        t = self.task(owner="lighting")
+        old = rules.add(self.store, "Lanterns hang still.", "lighting", why="w")
+        a = rules.propose(self.store, t, "Candles stay low.", "lighting", why="PoE2's candles."); b = rules.propose(self.store, t, "Lanterns sway.", "lighting", why="w", replaces=old)
+        q = questions.ask(self.store, t, TITLE, GOOD.replace("References: t-4k2m", "References: t-4k2m, %s, %s" % (a, b)), [a, b])
+        item = [i for i in self.call("GET", "/api/needs")[1]["items"] if i["what"] == "question"][0]
+        self.assertEqual([(p["id"], p["waiting"], p["standing"]) for p in item["proposals"]], [(a, True, "waiting for George"), (b, True, "waiting for George")])
+        self.assertEqual((item["proposals"][0]["why"], item["proposals"][1]["replaces"]["id"]), ("PoE2's candles.", old))
+        tab = self.browser.new_page(viewport={"width": 1280, "height": 900}); self.addCleanup(tab.close)
+        tab.goto("http://127.0.0.1:%d/#v=needs" % self.port); tab.wait_for_selector('#main [data-put="%s"]' % a)
+        self.assertIn("Candles stay low.", tab.locator('#main [data-put="%s"]' % a).inner_text())
+        self.assertIn("replaces %s: Lanterns hang still." % old, tab.locator('#main [data-put="%s"]' % b).inner_text())
+        tab.fill("#ans-" + q, "The candles, not the lanterns.")
+        tab.check('#main [data-put="%s"] input[value=accept]' % a)
+        tab.locator('#main [data-answer="%s"]' % q).click()                  # one rule still without a choice: nothing is sent
+        tab.wait_for_selector(".toast >> text=Choose accept, refuse or leave waiting for %s" % b)
+        self.assertEqual(self.store.one("SELECT state FROM questions WHERE id = %s", q)["state"], "open")
+        tab.check('#main [data-put="%s"] input[value=refuse]' % b)
+        tab.locator('#main [data-answer="%s"]' % q).click()
+        tab.wait_for_function("() => !document.querySelector('#main [data-answer=\"%s\"]')" % q)
+        self.assertEqual((rules.get(self.store, a)["status"], rules.get(self.store, b)["status"]), ("in force", "dropped"))
+        self.assertEqual(self.store.one("SELECT answer FROM questions WHERE id = %s", q)["answer"], "The candles, not the lanterns.")
+        d = self.call("GET", "/api/task?id=" + t)[1]
+        self.assertEqual([p["standing"] for p in d["questions"][0]["proposals"]], ["in force", "dropped"])
+        tab.goto("http://127.0.0.1:%d/#v=page:%s&t=%s" % (self.port, tasks.get(self.store, t)["page_id"], t)); tab.reload(); tab.wait_for_selector("#drawer.open h1")
+        self.assertIn("now: in force", tab.locator('#drawer [data-put="%s"]' % a).inner_text())
+        self.assertEqual(tab.locator("#drawer [data-put] input").count(), 0)               # answered: nothing left to choose
+        c = rules.propose(self.store, t, "Braziers smoke.", "lighting", why="w")
+        q2 = questions.ask(self.store, t, TITLE, GOOD.replace("References: t-4k2m", "References: t-4k2m, " + c), [c])
+        tab.reload(); tab.wait_for_selector('#drawer [data-put="%s"] input' % c)            # the same choice, in the task's drawer
+        tab.fill("#drawer #ans-" + q2, "Leave the braziers for now.")
+        tab.check('#drawer [data-put="%s"] input[value=leave]' % c)
+        tab.locator('#drawer [data-answer="%s"]' % q2).click()
+        tab.wait_for_function("() => !document.querySelector('#drawer [data-answer=\"%s\"]')" % q2)
+        self.assertEqual((rules.get(self.store, c)["status"], self.store.one("SELECT state FROM questions WHERE id = %s", q2)["state"]), ("proposed", "answered"))
+
     def test_the_costs_screen_shows_a_tasks_review_and_its_cost_with_the_reviews(self):
         """spec: page 3.11"""
         t = self.task(); self.run_task(t, [{"sh": "echo x > x.txt && git add -A && git commit -qm x && board check -- true"}, {"sh": "board done --outcome In."}])

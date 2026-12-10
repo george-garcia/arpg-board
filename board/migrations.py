@@ -101,6 +101,9 @@ MIGRATIONS = [
     (13, "a session's rule waits for George to accept it", [
         "ALTER TABLE rules ADD COLUMN accepted_at DATETIME",
     ]),
+    (14, "a question puts proposals to George, and his answer decides them", [
+        "ALTER TABLE questions ADD COLUMN proposals VARCHAR(1000)",
+    ]),
 ]
 CURRENT = MIGRATIONS[-1][0]
 
