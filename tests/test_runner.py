@@ -1,6 +1,6 @@
 """The runner: starting, workspaces, what a session is given, what it may do, and what happens after it exits.
 Spec: docs/reference/specs/runner.md. Claude Code and gh are stand-ins (tests/fake_claude.py, tests/fake_gh.py)."""
-import datetime, json, os, shlex, signal, subprocess, sys, time
+import datetime, json, os, re, shlex, signal, subprocess, sys, tempfile, time
 from unittest import mock
 
 from board import cli, hooks, locks, messages, migrations, questions, records, roster, runner, tasks, workspace
@@ -162,24 +162,42 @@ class Starting(RunnerCase):
 
     def test_autopilot_runs_every_two_minutes_on_a_timer(self):
         """spec: runner 1.9"""
-        units = os.path.join(ROOT, "service")
-        with open(os.path.join(units, "arpg-board-autopilot.timer")) as f: timer = f.read()
-        with open(os.path.join(units, "arpg-board-autopilot.service")) as f: service = f.read()
-        self.assertIn("\nOnUnitActiveSec=2min\n", timer); self.assertRegex(service, r"\nExecStart=\S*/bin/board autopilot\n")
+        self.verify_units("arpg-board-autopilot.timer")
+        timer, service = self.unit("arpg-board-autopilot.timer"), self.unit("arpg-board-autopilot.service")
+        self.assertEqual(timer["Timer"].get("OnUnitActiveSec"), ["2min"])        # in [Timer], where systemd reads it
+        self.assertRegex(service["Service"].get("ExecStart", [""])[0], r"^\S*/bin/board autopilot$")
+
+    def unit(self, name: str) -> dict:
+        """A unit file of service/ as systemd reads it: each section's directives, by section, in order."""
+        out, section = {}, None
+        with open(os.path.join(ROOT, "service", name)) as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith(("#", ";")): continue
+                if line.startswith("[") and line.endswith("]"): section = out.setdefault(line[1:-1], {}); continue
+                k, eq, v = line.partition("=")
+                self.assertTrue(eq and section is not None, "%s: %r is no directive of a section" % (name, line))
+                section.setdefault(k.strip(), []).append(v.strip())
+        return out
+
+    def verify_units(self, timer: str) -> None:
+        """systemd's own parser passes the timer and the service it starts without a word: no key it would ignore, no
+        section out of place, no service it would refuse. The service's command is pointed at this checkout's bin/board."""
+        target = self.unit(timer).get("Timer", {}).get("Unit", [timer.rsplit(".", 1)[0] + ".service"])[0]
+        board = os.path.join(ROOT, "bin", "board")
+        with tempfile.TemporaryDirectory() as d:
+            for name in (timer, target):
+                with open(os.path.join(ROOT, "service", name)) as f: text = f.read()
+                with open(os.path.join(d, name), "w") as f: f.write(re.sub(r"(?m)^(ExecStart=)\S*/bin/board\b", lambda m: m.group(1) + board, text))
+            v = subprocess.run(["systemd-analyze", "verify", "--man=no", os.path.join(d, timer)], capture_output=True, text=True, timeout=60)
+        self.assertEqual((v.returncode, v.stdout + v.stderr), (0, ""))
 
     def fire(self, timer: str) -> subprocess.CompletedProcess:
         """Fire a timer as systemd does: start the service it names (Unit=, or its own name's .service), with that
         service's Environment= lines and its ExecStart= command, run from this checkout instead of George's."""
-        units = os.path.join(ROOT, "service")
-        def keys(name):
-            out = {}
-            with open(os.path.join(units, name)) as f:
-                for line in f:
-                    k, eq, v = line.strip().partition("=")
-                    if eq and not k.startswith(("#", ";")): out.setdefault(k, []).append(v)
-            return out
-        target = keys(timer).get("Unit", [timer.rsplit(".", 1)[0] + ".service"])[0]
-        service = keys(target)
+        self.verify_units(timer)
+        target = self.unit(timer).get("Timer", {}).get("Unit", [timer.rsplit(".", 1)[0] + ".service"])[0]
+        service = self.unit(target).get("Service", {})                # only what systemd reads: the [Service] section's
         self.assertEqual(service.get("Type"), ["oneshot"])           # each firing is one pass, over before the next
         env = dict(os.environ, BOARD_STARTS="inline")                  # its starts run in the pass, so a launch is seen at once
         for e in service.get("Environment", []):
@@ -202,7 +220,7 @@ class Starting(RunnerCase):
         fired = self.fire("arpg-board-autopilot.timer")
         self.assertEqual(fired.returncode, 0, fired.stderr)
         self.assertEqual(fired.stdout.splitlines()[0], "%s started by autopilot: Second" % b)
-        self.assertEqual([r["task_id"] for r in self.store.all("SELECT task_id FROM runs WHERE started_by = 'autopilot' ORDER BY started_at, id")][:1], [b])
+        self.assertEqual(sorted(r["task_id"] for r in self.store.all("SELECT task_id FROM runs WHERE started_by = 'autopilot'")), sorted([a, b]))
         self.assertEqual(self.row(b)["status"], "closed")
 
     def during_prepare(self, then, once=False):
