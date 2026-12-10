@@ -446,6 +446,24 @@ class Workspaces(RunnerCase):
         with self.assertRaises(Refused) as r: workspace.pre_commit(self.game, "game")
         self.assertIn("core.hooksPath", str(r.exception))
 
+    def test_the_board_sees_a_sessions_commits_and_keeps_the_repos_own_post_commit_hook(self):
+        """spec: runner 2.9
+        line: workspace.py POST_COMMIT_HOOK"""
+        hooks = os.path.join(self.game, ".git", "hooks")
+        with open(os.path.join(hooks, "post-commit"), "w") as f: f.write('#!/bin/sh\necho own >> "$(git rev-parse --git-common-dir)/own-hook-ran"\n')
+        os.chmod(os.path.join(hooks, "post-commit"), 0o755)
+        t = self.task(); out = self.run_task(t, [{"context": 30000}, {"sh": COMMIT}, {"sh": DONE}])
+        self.assertEqual(out["ended"], "done", self.shell_log(out))
+        with open(os.path.join(hooks, "post-commit")) as f: self.assertIn(workspace.PRE_COMMIT_MARK, f.read())
+        with open(os.path.join(hooks, workspace.POST_COMMIT_KEPT)) as f: self.assertIn("echo own", f.read())
+        with open(os.path.join(self.game, ".git", "own-hook-ran")) as f: self.assertEqual(f.read(), "own\n")    # it still runs
+        sh(self.game, "echo x > x.txt && git add x.txt && git commit -qm x")                                          # George's own commit: not noted
+        seen = os.path.join(sh(os.path.join(self.workspaces, t), "git rev-parse --absolute-git-dir"), workspace.COMMITS_SEEN)
+        with open(seen) as f: self.assertEqual([json.loads(line)["run"] for line in f], [out["run"]])
+        self.assertFalse(os.path.exists(os.path.join(self.game, ".git", workspace.COMMITS_SEEN)))
+        workspace.post_commit(self.game)                                                    # again: nothing changes
+        with open(os.path.join(hooks, workspace.POST_COMMIT_KEPT)) as f: self.assertIn("echo own", f.read())
+
     def test_tidy_removes_a_closed_tasks_workspace_and_keeps_only_commits_that_are_not_on_github(self):
         """spec: runner 2.4"""
         landed = self.task("Landed"); self.run_task(landed, [{"sh": COMMIT}, {"sh": DONE}])
@@ -812,6 +830,16 @@ class AfterItExits(RunnerCase):
         quiet = self.kind_of(self.task("Nothing committed"), "split", rest)
         r = self.run_row(self.run_task(quiet, [{"context": 160000}, {"sh": "echo git commit -m x"}, {"sh": "git commit -qm none; git log -1"}, {"sh": DONE}]))
         self.assertEqual((r["commits_after_warn"], r["handoff_tokens"]), (0, None))
+
+    def test_a_commit_is_put_to_the_call_that_made_it_while_other_calls_run_and_end_beside_it(self):
+        """spec: runner 5.8, 5.9"""
+        rest = self.kind_of(self.task("The rest"), "split", self.task("The whole"))
+        out = self.run_task(rest, [{"context": 40000}, {"bg": "sleep 1.5 && echo a > a.txt && git add a.txt && git commit -qm a"},   # asked for before the warning
+                                   {"context": 160000}, {"sh": "sleep 3"},                     # ends after the first commits
+                                   {"context": 170000}, {"sh": "echo b > b.txt && git add b.txt && git commit -qm b"}, {"sh": DONE}])
+        self.assertEqual(sh(os.path.join(self.workspaces, rest), "git log --format=%s -2"), "b\na")
+        r = self.run_row(out)
+        self.assertEqual((r["warn_turn"], r["commits_after_warn"], r["handoff_tokens"]), (3, 1, 40000))
 
     def test_board_sizes_groups_the_runs_by_role_and_by_kind_of_task(self):
         """spec: runner 5.10; line: sizes.py LIMITS"""

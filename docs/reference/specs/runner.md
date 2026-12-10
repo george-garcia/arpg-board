@@ -70,7 +70,9 @@ task is decided by the runner, after the session has exited.
 - 2.9 Every commit in either repo runs that repo's prose check first, and git refuses the commit while it fails. The
   board puts the pre-commit hook into the repo's git folder, which George's checkout and every workspace share, when
   it makes a workspace. It never overwrites a hook that is not its own, and refuses to start while one is there or
-  while core.hooksPath would hide its hook. A session may not commit with the hook skipped.
+  while core.hooksPath would hide its hook. A session may not commit with the hook skipped. Beside it the board puts
+  a post-commit hook that notes each commit a task's session makes (5.8); a post-commit hook of the repo's own is kept
+  and run after the board's.
 
 ## 3. The session
 
@@ -127,8 +129,10 @@ task is decided by the runner, after the session has exited.
   task filed from another), the warning and stop sizes in force, and its number of turns, a turn being one reply of
   its own session. It records the turn at which it first reached the warning size and how many commits it made from
   that turn on, and the turn at which it first reached the stop size and how many tool calls the budget hook refused
-  past it. A commit is one that git's log of HEAD records in its workspace, put to the shell call of its own session
-  that made it, whatever that call's words or its exit status; a call that only names git commit makes none.
+  past it. A commit is one git makes in its workspace and its log of HEAD records as a commit, as the post-commit hook
+  sees it made, put to the shell call of its own session whose process made it and so to the reply that asked for
+  that call: whatever that call's words or its exit status, and whatever other calls run beside it or end while it
+  runs. A call that only names git commit makes none.
 - 5.9 A run of the rest of a split records the context size of the reply that made its first commit: what the
   handoff cost. A run that made no commit records none.
 - 5.10 `board sizes` groups the finished work runs by role and by kind of task: how many, the typical and the

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import ctypes, datetime, json, os, signal, subprocess, sys, threading, time, uuid
 
-from board import context, hooks, locks, messages, records, reviews, roster, session, tasks, usage, workspace
+from board import context, locks, messages, records, reviews, roster, session, tasks, usage, workspace
 from board.store import Refused, Store, now
 
 ROOT = session.ROOT
@@ -121,7 +121,7 @@ def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder
                                       records.setting(store, "max_turns"), records.setting(store, "task_spend_cap"), git_folder is not None,
                                       mcp if os.path.isfile(mcp := os.path.join(folder, ".mcp.json")) else None,
                                       back["session"] if back else None)}
-    _usage(run, 0); hooks.note_commits(d, folder)      # the commits made before the session are not its own
+    _usage(run, 0)
     admit = locks.hold(locks.ADMIT, 30, task=task["id"], what="admitting")     # one claim at a time: the limit is counted by one
     if admit is None: raise Refused("%s did not start: another task's start held the board for 30 seconds; try again" % task["id"])
     try: _claim(store, task, run, role_name, folder, branch, by, queued)
@@ -172,7 +172,7 @@ def fresh_seen() -> dict:
 
 def _measure(run: dict, seen: dict, ev: dict) -> int:
     """One event of the session's own stream: a reply counts its turn, notes when it reached the warning and the
-    stop, and notes each shell call it makes with its size, for the commits the budget hook puts down to the call. A
+    stop, and notes each shell call it makes with its size, for the commits made in the call. A
     reply is one message, however many events carry it. Returns the reply's size (0 for any other event)."""
     if ev.get("type") != "assistant" or ev.get("parent_tool_use_id"): return 0     # a helper's size is not this session's
     msg = ev.get("message") or {}
@@ -192,23 +192,50 @@ def _measure(run: dict, seen: dict, ev: dict) -> int:
     return size
 
 
+def _call_of(starts: list[int], begun: list[tuple[int, str]]) -> str | None:
+    """The shell call a commit was made in: the last call noted before the first of the commit's processes that began
+    after the session's first call. Each process from git up to the session is one, each with when it began; the
+    session's own and those above it began before any call. Calls made side by side in one reply may be put to each
+    other; they are one turn."""
+    if not begun: return None
+    root = min((s for s in starts if s >= begun[0][0]), default=None)
+    if root is None: return None                              # made by no call of this session
+    before = [call for at, call in begun if at <= root]
+    return before[-1] if before else None
+
+
+def commits_seen(run: dict) -> list[str]:
+    """The shell calls of the run's commits, one per commit, as the post-commit hook saw them in its workspace (None
+    for one no call of its session made)."""
+    try:
+        with open(os.path.join(run["dir"], "calls.jsonl")) as f: begun = sorted((c["at"], c["call"]) for c in map(json.loads, filter(str.strip, f)))
+    except (OSError, ValueError, KeyError, TypeError): begun = []
+    try:
+        path = os.path.join(workspace.git(run["folder"], "rev-parse", "--absolute-git-dir"), workspace.COMMITS_SEEN)
+        with open(path) as f: lines = [line for line in f if line.strip()]
+    except (OSError, workspace.GitFailed): return []
+    out = []
+    for line in lines:
+        try: c = json.loads(line)
+        except ValueError: continue                           # cut off as its hook died
+        if isinstance(c, dict) and c.get("run") == run.get("id"): out.append(_call_of([s for s in c.get("starts") or [] if isinstance(s, int)], begun))
+    return out
+
+
 def measures(run: dict, seen: dict) -> dict:
-    """What the run records of how close it came to the limits, once its session has exited. A commit is one git's
-    log of HEAD recorded in the workspace, put down by the budget hook to the shell call of this session that made
-    it; the size of the reply that asked for the first is what a split's rest used before it."""
+    """What the run records of how close it came to the limits, once its session has exited. A commit is one the
+    post-commit hook saw git make in the workspace, put to the shell call of this session whose process made it, and
+    so to the reply that asked for that call; the size of the reply that asked for the first is what a split's rest
+    used before it."""
     try:
         with open(os.path.join(run["dir"], "refused")) as f: refused = int(f.read().strip() or 0)    # counted by the budget hook
     except (OSError, ValueError): refused = 0
-    hooks.note_commits(run["dir"], run["folder"])            # what the last call made, when no hook saw it end
     first, after = None, 0
-    try:
-        with open(os.path.join(run["dir"], "commits")) as f: made = [json.loads(line) for line in f if line.strip()]
-    except (OSError, ValueError): made = []
-    for m in made:
-        call = seen["calls"].get(m.get("call"))
-        if call is None or not m.get("commits"): continue     # a helper's call, not this session's
+    for made in commits_seen(run):
+        call = seen["calls"].get(made)
+        if call is None: continue                            # a helper's call, or no call of this session's
         if first is None: first = call["size"]
-        if call["warned"]: after += m["commits"]
+        if call["warned"]: after += 1
     return {"turns": seen["turns"], "warn_turn": seen["warn_turn"], "commits_after_warn": after if seen["warn_turn"] is not None else None,
             "stop_turn": seen["stop_turn"], "refused": refused, "handoff_tokens": first if run.get("task_kind") == "rest" else None}
 
@@ -218,7 +245,7 @@ def recovered(row: dict) -> tuple[int | None, dict | None]:
     hooks kept. (None, None) when they can't be: its threshold status is not known."""
     d = os.path.join(locks.state_dir("runs"), row["id"])
     if row.get("warn_limit") is None or row.get("stop_limit") is None or not row.get("workspace"): return None, None
-    run = {"dir": d, "folder": row["workspace"], "warn": row["warn_limit"], "stop": row["stop_limit"], "task_kind": row.get("task_kind")}
+    run = {"id": row["id"], "dir": d, "folder": row["workspace"], "warn": row["warn_limit"], "stop": row["stop_limit"], "task_kind": row.get("task_kind")}
     seen = fresh_seen()
     try:
         with open(os.path.join(d, "stream.jsonl")) as f:

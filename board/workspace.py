@@ -53,6 +53,46 @@ echo "This branch is from before the prose check ran at each commit ($hook is mi
 """
 
 
+POST_COMMIT_HOOK = """#!/bin/sh
+%s In a task's session it notes each commit, with when each process that made
+# it began, for the run's record; then it runs the hook kept beside it from before the board's.
+if [ -n "$BOARD_RUN" ]; then
+  case "$(git reflog -1 --format=%%gs HEAD 2>/dev/null)" in
+  commit*)
+    starts=$(p=$$; while [ -r "/proc/$p/stat" ]; do
+               s=$(cat "/proc/$p/stat") || break; set -- ${s##*) }; printf '%%s,' "${20}"
+               [ "$2" -gt 0 ] 2>/dev/null || break; p=$2
+             done)
+    printf '{"run": "%%s", "starts": [%%s]}\\n' "$BOARD_RUN" "${starts%%,}" >> "$(git rev-parse --absolute-git-dir)/board-commits.jsonl" 2>/dev/null ;;
+  esac
+fi
+before="$(dirname "$0")/post-commit.before-board"
+if [ -x "$before" ]; then exec "$before" "$@"; fi
+"""
+POST_COMMIT_KEPT = "post-commit.before-board"
+COMMITS_SEEN = "board-commits.jsonl"     # in a workspace's own git folder: the commits its sessions made, as the hook saw them
+
+
+def post_commit(repo: str) -> None:
+    """Make sure a session's commits are seen as git makes them: a post-commit hook in the repo's git folder, which
+    notes each commit a task's session makes and does nothing for anyone else's. A post-commit hook of the repo's own
+    (Git LFS puts one there) is kept beside it, and run after it, never overwritten."""
+    hooks = os.path.join(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"), "hooks")
+    path, want = os.path.join(hooks, "post-commit"), POST_COMMIT_HOOK % PRE_COMMIT_MARK
+    try:
+        with open(path) as f: now = f.read()
+    except OSError: now = None
+    if now == want: return
+    os.makedirs(hooks, exist_ok=True)
+    if now is not None and PRE_COMMIT_MARK not in now:
+        if os.path.exists(os.path.join(hooks, POST_COMMIT_KEPT)):
+            raise Refused("%s has a post-commit hook of its own (%s) and one already kept beside the board's (%s); merge "
+                          "them into the second and remove the first" % (repo, path, POST_COMMIT_KEPT))
+        os.rename(path, os.path.join(hooks, POST_COMMIT_KEPT))
+    with open(path, "w") as f: f.write(want)
+    os.chmod(path, 0o755)
+
+
 def pre_commit(repo: str, name: str) -> None:
     """Make sure every commit in a repo runs its prose check first: a pre-commit hook in the repo's git folder, which
     George's checkout and every workspace made from it share. The board writes and updates its own hook and never
@@ -109,7 +149,7 @@ def game_main(store: Store) -> str:
 def prepare(store: Store, board, task: dict) -> tuple[str, str]:
     """Make, or find again, the folder and branch a task's session works in. Returns (folder, branch)."""
     repo = repo_of(store, task)
-    pre_commit(repo, task.get("repo") or "game")
+    pre_commit(repo, task.get("repo") or "game"); post_commit(repo)
     owner = branch_task(board, task["id"])
     branch = store.one("SELECT branch FROM tasks WHERE id = %s", owner["id"])["branch"] or "task/" + owner["id"]
     try:
