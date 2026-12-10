@@ -362,7 +362,7 @@ class Answers(ReviewCase):
         tasks.new(self.store, "Made by George", "Not a session's.", "qa")                  # George's own: not given
         self.answers(CLEAN); reviews.review(self.store, t); said = self.asked()[0]["prompt"]
         self.assertIn(reviews.RECORDS.split("{prose}")[0], said)
-        self.assertIn(reviews.RECORD_TASK.format(id=found, how="filed", title="Stun lasts a frame too long", body="Seen in the combo test."), said)
+        self.assertIn(reviews.RECORD_TASK.format(id=found, how="filed", repo=reviews.RECORD_REPO["game"], title="Stun lasts a frame too long", body="Seen in the combo test."), said)
         rule = self.store.one("SELECT id FROM rules WHERE code = 'CB09'")["id"]
         self.assertIn(reviews.RECORD_RULE.format(id=rule, area="combat", enforced=reviews.NOT_NAMED, text="A stun lasts 0.4 s.", why="The combo needs it."), said)
         self.assertNotIn("Made by George", said)
@@ -372,6 +372,98 @@ class Answers(ReviewCase):
         self.assertIn(reviews.RECORD_QUESTION.format(id=q["id"], title=TITLE, body=GOOD.strip()), reviews.prompt(self.store, tasks.get(self.store, asking), True))
         alone = self.pushed("Add the stagger assertion"); self.answers(CLEAN); reviews.review(self.store, alone)
         self.assertNotIn("## What its sessions wrote on the board", self.asked()[0]["prompt"])
+
+    PROSE = ("# Prose\n\nThe head.\n\n## 1. One home for each kind of statement\n\n| 1.8 | A piece of work | The task on the board |\n\n"
+             "## 2. Rules\n\n- **2.7 Hand-written pages carry no ids from retired tools,** no decision numbers and no task ids.\n\n"
+             "## 3. Not for the reviewer\n\nThe tail.\n")
+    SECTIONS = PROSE[PROSE.index("## 1."):PROSE.index("## 3.")].strip()
+    BRANCH = PROSE.replace("no decision numbers", "no decision numbers, nor any line of a retired page")     # the branch's own rule text
+    BRANCH_SECTIONS = BRANCH[BRANCH.index("## 1."):BRANCH.index("## 3.")].strip()
+    MARKED = "Done when each line of Docs/Rendering/Lighting.md is marked replaced, naming D-798."
+
+    def game_prose(self, repo):
+        with open(os.path.join(repo, "Docs", "Prose.md"), "w") as f: f.write(self.PROSE)
+        sh(repo, "git add -A && git commit -qm prose && git push -q origin main")
+
+    def filing(self, title, repo_flag="", change=COMMIT):
+        return [{"sh": change}, {"sh": "board file --title %s --owner qa --body %s%s" % (shlex.quote(title), shlex.quote(self.MARKED), repo_flag)},
+                {"sh": CHECK}, {"sh": DONE}]
+
+    def filed(self, title):
+        return self.store.one("SELECT id FROM tasks WHERE title = %s", title)["id"]
+
+    def test_a_review_of_game_work_judges_it_and_its_filed_tasks_by_the_games_prose_page_which_outranks_the_task(self):
+        """spec: reviews 2.19; spec: reviews 2.20; line: reviews.py ASK, RECORDS, PROSE_BOARD, PROSE_GAME, GAME_PROSE, GAME_PROSE_HERE, RECORD_TASK"""
+        self.game_prose(self.game)                       # main has one rule text, the branch another: the branch's is the one judged by
+        t = self.task("Rewrite the lighting page")
+        reword = "printf %s > Docs/Prose.md && " % shlex.quote(self.BRANCH) + COMMIT
+        self.run_task(t, self.filing("Mark the lighting lines", change=reword))
+        filed = self.filed("Mark the lighting lines")
+        self.answers(CLEAN); reviews.review(self.store, t); said = self.asked()[0]["prompt"]
+        page = reviews.GAME_PROSE.format(page="Docs/Prose.md", where=reviews.GAME_PROSE_HERE, text=self.BRANCH_SECTIONS)
+        self.assertIn(page, said); self.assertNotIn("The tail.", said); self.assertNotIn("The head.", said)
+        self.assertNotIn(self.SECTIONS, said)            # main's text is not given in its place
+        prose = reviews.PROSE_GAME.format(page=reviews.BOARD_PAGE, game="Docs/Prose.md")
+        self.assertIn("judged\nagainst what was asked and against %s." % prose, said)
+        self.assertIn("The prose rules outrank the wording of what was asked: a change that\nbreaks them is a finding even when its task asked for it.", said)
+        records = reviews.RECORDS.format(prose=prose, list=reviews.RECORD_TASK.format(
+            id=filed, how="filed", repo=reviews.RECORD_REPO["game"], title="Mark the lighting lines", body=self.MARKED))
+        self.assertIn(records, said)                     # the filed task that asks for a decision number, beside the page's rule 2.7
+        self.assertIn("a task whose words ask for what they forbid is a finding on that task", said)
+
+    def test_a_game_branch_without_the_prose_page_is_judged_by_mains_and_without_either_it_is_not_reviewed(self):
+        """spec: reviews 2.19; line: reviews.py GAME_PROSE_GONE"""
+        self.game_prose(self.game)
+        t = self.task("Move the prose page")
+        self.run_task(t, self.filing("Mark the lighting lines", change="git rm -q Docs/Prose.md && " + COMMIT))
+        self.answers(CLEAN); reviews.review(self.store, t); said = self.asked()[0]["prompt"]
+        gone = reviews.GAME_PROSE_GONE.format(page="Docs/Prose.md")
+        self.assertIn(reviews.GAME_PROSE.format(page="Docs/Prose.md", where=gone, text=self.SECTIONS), said)
+        self.assertIn(reviews.PROSE_GAME.format(page=reviews.BOARD_PAGE, game="Docs/Prose.md"), said)   # the game's rules are still the measure
+        # a branch that keeps section 1 but drops section 2 has lost the rules too: main's whole sections are given, not its half
+        half = self.BRANCH[:self.BRANCH.index("## 2.")] + self.BRANCH[self.BRANCH.index("## 3."):]
+        cut = self.task("Trim the prose page")
+        self.run_task(cut, self.filing("Mark the shadow lines", change="printf %s > Docs/Prose.md && " % shlex.quote(half) + COMMIT))
+        self.answers(CLEAN); reviews.review(self.store, cut); said = self.asked()[-1]["prompt"]
+        self.assertIn(reviews.GAME_PROSE.format(page="Docs/Prose.md", where=gone, text=self.SECTIONS), said)
+        self.assertNotIn("nor any line of a retired page", said); self.assertNotIn(reviews.GAME_PROSE_HERE + " has them", said)
+        sh(self.game, "git rm -q Docs/Prose.md && git commit -qm gone && git push -q origin main")            # main has lost it too
+        other = self.task("Lose it again")
+        self.run_task(other, [{"sh": "echo other > other.txt && git add -A && git commit -qm other"}, {"sh": "board check -- test -f other.txt"}, {"sh": DONE}])
+        self.answers(CLEAN)
+        with self.assertRaisesRegex(Refused, "has no sections 1 and 2 on .* or at main"): reviews.review(self.store, other)
+        self.assertEqual(self.store.one("SELECT COUNT(*) AS n FROM events WHERE kind = 'review.start' AND task_id = %s", other)["n"], 0)
+
+    def test_a_review_of_board_work_is_given_the_games_prose_page_only_for_a_game_task_its_sessions_wrote(self):
+        """spec: reviews 2.19; spec: reviews 2.20; line: reviews.py PROSE_BOARD, GAME_PROSE_MAIN, RECORD_TASK"""
+        records.set_setting(self.store, "board_repo", self.game); self.game_prose(self.game)     # the board's checkout has the page: it is not the board's
+        alone = self.pushed("Change the hooks", repo="board", file="a.txt")
+        self.answers(CLEAN); reviews.review(self.store, alone); said = self.asked()[0]["prompt"]
+        self.assertNotIn("## Where each kind of statement belongs in the game's repo", said); self.assertNotIn("Docs/Prose.md", said)
+        self.assertIn("judged\nagainst what was asked and against %s." % reviews.PROSE_BOARD.format(page=reviews.BOARD_PAGE), said)
+        self.assertIn("The prose rules outrank the wording of what was asked", said)
+        board_task = self.task("File board work", repo="board")
+        self.run_task(board_task, self.filing("Mark the hook lines"))                              # filed in the board's repo, as its task is
+        self.answers(CLEAN); reviews.review(self.store, board_task); said = self.asked()[0]["prompt"]
+        self.assertIn(reviews.RECORDS.format(prose=reviews.PROSE_BOARD.format(page=reviews.BOARD_PAGE), list="")[:-2], said)
+        self.assertNotIn("Docs/Prose.md", said)
+        # a game branch in flight carries other rule text: a board review reads the game's main, not it
+        sh(self.game, "git checkout -q -b elsewhere && printf %s > Docs/Prose.md && git commit -qam elsewhere && git push -q origin elsewhere && git checkout -q main"
+           % shlex.quote(self.BRANCH))
+        both = self.task("File work in both repos", repo="board")
+        self.run_task(both, [{"sh": COMMIT},
+                             {"sh": "board file --title 'Mark the hook lines again' --owner qa --body %s" % shlex.quote(self.MARKED)},
+                             {"sh": "board file --title 'Mark the lighting lines' --owner qa --body %s --repo game" % shlex.quote(self.MARKED)},
+                             {"sh": CHECK}, {"sh": DONE}])
+        self.answers(CLEAN); reviews.review(self.store, both); said = self.asked()[0]["prompt"]
+        self.assertIn(reviews.GAME_PROSE.format(page="Docs/Prose.md", where=reviews.GAME_PROSE_MAIN, text=self.SECTIONS), said)
+        self.assertNotIn(self.BRANCH_SECTIONS, said)
+        prose = reviews.PROSE_GAME.format(page=reviews.BOARD_PAGE, game="Docs/Prose.md")
+        self.assertIn(reviews.RECORDS.format(prose=prose, list="\n\n".join([          # each filed task says which repo, so which page, it answers to
+            reviews.RECORD_TASK.format(id=self.filed("Mark the hook lines again"), how="filed", repo=reviews.RECORD_REPO["board"],
+                                       title="Mark the hook lines again", body=self.MARKED),
+            reviews.RECORD_TASK.format(id=self.filed("Mark the lighting lines"), how="filed", repo=reviews.RECORD_REPO["game"],
+                                       title="Mark the lighting lines", body=self.MARKED)])), said)
 
     def test_a_fixing_session_answers_each_finding_by_its_id_before_it_is_done(self):
         """spec: reviews 2.12; line: messages.py ANSWER_FINDINGS, NO_SPLIT_CHILDREN"""

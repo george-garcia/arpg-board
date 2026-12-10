@@ -6,7 +6,7 @@ description: Recorded checks, the review of every pull request, what a review se
 | | |
 |---|---|
 | Status | In force |
-| Last verified | 2026-12-09 |
+| Last verified | 2026-12-10 |
 | Implementation | `board/reviews.py`, `board/landing.py`, `board/batch.py`, `board/update.py`, `board/tasks.py` (`check`) |
 | Design | `engdocs/design/board.md`, section 5.4 |
 
@@ -75,6 +75,15 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   for each turn, agy's usage), input not cached, cached input and output, at the list prices of the setting
   `codex_prices` or `neon_prices`, in dollars per million tokens. A reviewer that reports no tokens leaves the cost
   unknown.
+- 2.19 The reviewer is told to judge the change, and the records of 2.15, by where each kind of statement belongs:
+  as sections 1 and 2 of the board's prose spec say, and, when the work is in the game's repo or a task its sessions
+  filed, made or reworded is, as sections 1 and 2 of the game's `Docs/Prose.md` say. Those sections are given in
+  full: from the branch under review for game work, and from the board's copy of the game at main for board work. A
+  game branch whose page is gone or lacks either section is judged by main's, which the prompt says is main's and why; when main has none
+  either, the review refuses to start. A review of board work whose sessions wrote no task in the game's repo is given
+  no part of the game's page. Each task of 2.15 is shown with the repo it is to be worked in.
+- 2.20 The reviewer is told that the prose rules outrank a task's wording: a change that breaks them is a finding
+  even when its task asked for it, and a task its sessions wrote whose words ask for it is a finding on that task.
 
 ## 3. Landing
 
