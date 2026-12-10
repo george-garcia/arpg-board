@@ -480,6 +480,10 @@ def c_serve(s, a):
     try: httpd.serve_forever()
     except KeyboardInterrupt: pass
 
+def c_sizes(s, a):
+    from board import sizes
+    print("\n".join(sizes.render(sizes.view(s, a.days))))
+
 def c_migrate(s, a):
     if migrations.version(s) > migrations.CURRENT:     # its code expects tables this code does not make
         raise Refused("the store is at schema %d, newer than this code's %d: run the code that migrated it" % (migrations.version(s), migrations.CURRENT))
@@ -588,6 +592,8 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--by", choices=["george", "autopilot"], default="george", help=argparse.SUPPRESS); c.add_argument("--note", help=argparse.SUPPRESS)
     c.add_argument("--queued", help=argparse.SUPPRESS)
     c = cmd("stop", c_stop, "Stop a task's session. The task is open again, flagged as stopped, and its workspace is kept."); c.add_argument("task")
+    c = cmd("sizes", c_sizes, "Show how close the finished work sessions came to the context limits, by role and by kind of task: how many, the typical and the largest peak, the share that reached context_warn and context_stop, how they ended, and what a split's rest used before its first commit.")
+    c.add_argument("--days", type=int, help="only the sessions started in the last this many days")
     cmd("status", c_status, "Show what is running: each seat, the Unity Editor and batch Unity, each session's size, and the queue in order.")
     c = cmd("log", c_log, "Print what a task's latest session did."); c.add_argument("task")
     c.add_argument("--follow", "-f", action="store_true", help="keep printing while the session runs"); c.add_argument("--run", help="an earlier session, by the start of its id")

@@ -434,6 +434,18 @@ Stop a task's session. The task is open again, flagged as stopped, and its works
 board stop [-h] task
 ```
 
+## board sizes
+
+Show how close the finished work sessions came to the context limits, by role and by kind of task: how many, the typical and the largest peak, the share that reached context_warn and context_stop, how they ended, and what a split's rest used before its first commit.
+
+```
+board sizes [-h] [--days DAYS]
+```
+
+| Argument | What it is |
+|---|---|
+| `--days` | only the sessions started in the last this many days |
+
 ## board status
 
 Show what is running: each seat, the Unity Editor and batch Unity, each session's size, and the queue in order.

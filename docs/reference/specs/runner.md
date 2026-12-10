@@ -123,6 +123,17 @@ task is decided by the runner, after the session has exited.
 - 5.6 The run records how it ended, its peak size and its cost. Every lock it held is free.
 - 5.7 When the push or the pull request fails, the task is open and flagged "not pushed", and `board push`
   finishes the job.
+- 5.8 A work run records the kind of task it ran (new work, a review fix, the rest of a split, or a follow-up: a
+  task filed from another), the warning and stop sizes in force, and its number of turns, a turn being one reply of
+  its own session. It records the turn at which it first reached the warning size and how many commits it made from
+  that turn on, and the turn at which it first reached the stop size and how many tool calls the budget hook refused
+  past it. A commit is a shell call of its own session that runs git commit and does not fail.
+- 5.9 A run of the rest of a split records the context size of the reply that made its first commit: what the
+  handoff cost. A run that made no commit records none.
+- 5.10 `board sizes` groups the finished work runs by role and by kind of task: how many, the typical and the
+  largest peak, the share that reached the warning and the stop, the turns and commits after the warning, the
+  refusals, how they ended, and the splits and their handoffs. A run from before these were recorded reached a
+  size when its peak did.
 
 ## 6. Stopping and crashes
 

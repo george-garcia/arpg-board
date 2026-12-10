@@ -761,6 +761,79 @@ class AfterItExits(RunnerCase):
         ev = self.store.one("SELECT actor, details FROM events WHERE kind = 'run.end'")
         self.assertEqual(json.loads(ev["details"])["ended"], "done")
 
+    def kind_of(self, t, origin, parent):
+        with self.store.change("test") as (cur, _):         # as a split or board file makes it, without waiting on its parent
+            cur.execute("UPDATE tasks SET origin = %s, parent_id = %s, split_why = 'Size.', split_checked = 'Tests.' WHERE id = %s", (origin, parent, t))
+        return t
+
+    def test_a_run_records_its_turns_and_when_it_reached_the_warning_and_the_stop(self):
+        """spec: runner 5.8"""
+        hook = "echo '{\"hook_event_name\": \"PreToolUse\", \"tool_name\": \"Edit\"}' | %s %s budget" % (sys.executable, os.path.join(ROOT, "board", "hooks.py"))
+        t = self.task()
+        out = self.run_task(t, [{"context": 100000, "id": "m1"}, {"context": 100500, "id": "m1"}, {"context": 150000}, {"sh": COMMIT},
+                                {"context": 160000}, {"context": 200000}, {"sh": hook}, {"sh": hook}, {"sh": DONE}])
+        self.assertEqual(out["ended"], "done", self.shell_log(out)); r = self.run_row(out)
+        self.assertEqual([self.shell_log(out)[i]["out"].count("deny") for i in (1, 2)], [1, 1])        # the hook refused both calls
+        self.assertEqual({k: r[k] for k in ("task_kind", "warn_limit", "stop_limit", "turns", "warn_turn", "commits_after_warn", "stop_turn", "refused", "handoff_tokens")},
+                         {"task_kind": "new", "warn_limit": 150000, "stop_limit": 200000, "turns": 8, "warn_turn": 2, "commits_after_warn": 1,
+                          "stop_turn": 5, "refused": 2, "handoff_tokens": None})
+        quiet = self.run_row(self.run_task(self.task("Small"), [{"context": 40000}, {"sh": DONE}]))
+        self.assertEqual((quiet["turns"], quiet["warn_turn"], quiet["commits_after_warn"], quiet["stop_turn"], quiet["refused"]), (2, None, None, None, 0))
+        found = self.kind_of(self.task("Found on the way"), "found", t)
+        self.assertEqual(self.run_row(self.run_task(found, [{"sh": DONE}]))["task_kind"], "follow")
+        self.assertEqual(set(runner.TASK_KINDS), {"root", "split", "found", "review"})       # every origin a task has
+        self.assertEqual(runner.TASK_KINDS["review"], "fix")
+
+    def test_the_rest_of_a_split_records_what_it_used_before_its_first_commit(self):
+        """spec: runner 5.9"""
+        parent = self.task("The whole")
+        rest = self.kind_of(self.task("The rest"), "split", parent)
+        r = self.run_row(self.run_task(rest, [{"context": 30000}, {"context": 45000}, {"sh": COMMIT}, {"context": 52000}, {"sh": "echo more > more.txt && git add -A && git commit -qm more"}, {"context": 60000}, {"sh": DONE}]))
+        self.assertEqual((r["task_kind"], r["handoff_tokens"]), ("rest", 45000))
+        last = self.kind_of(self.task("Its last piece"), "split", parent)          # its first reply commits
+        self.assertEqual(self.run_row(self.run_task(last, [{"context": 38000}, {"sh": COMMIT}, {"sh": DONE}]))["handoff_tokens"], 38000)
+        idle = self.kind_of(self.task("Nothing to commit"), "split", parent)
+        self.assertIsNone(self.run_row(self.run_task(idle, [{"context": 30000}, {"sh": "git commit -qm nothing"}, {"sh": DONE}]))["handoff_tokens"])   # a commit that failed
+        new = self.run_row(self.run_task(self.task("Not a split"), [{"context": 30000}, {"sh": COMMIT}, {"context": 31000}, {"sh": DONE}]))
+        self.assertIsNone(new["handoff_tokens"])
+
+    def test_board_sizes_groups_the_runs_by_role_and_by_kind_of_task(self):
+        """spec: runner 5.10"""
+        t = self.task()
+        rows = [  # role, kind, ended, peak, turns, warn_turn, commits after, stop_turn, refused, handoff
+            ("engineering", "new", "done", 90000, 40, None, None, None, 0, None),
+            ("engineering", "new", "split", 170000, 80, 60, 2, None, 0, None),
+            ("engineering", "rest", "done", 120000, 50, None, None, None, 0, 40000),
+            ("engineering", "rest", "done", 210000, 90, 50, 1, 85, 3, 70000),
+            ("qa", "fix", "badly", 60000, 20, None, None, None, 0, None)]
+        with self.store.change("test") as (cur, _):
+            for i, (role, kind, ended, peak, turns, wt, ca, st, rf, ho) in enumerate(rows):
+                cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_at, ended_as, context_peak, task_kind, turns, warn_limit, stop_limit, "
+                            "warn_turn, commits_after_warn, stop_turn, refused, handoff_tokens) VALUES (%s, %s, 'work', %s, 'george', NOW(), NOW(), %s, %s, %s, %s, 150000, 200000, %s, %s, %s, %s, %s)",
+                            ("r%d" % i, t, role, ended, peak, kind, turns, wt, ca, st, rf, ho))
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_at, ended_as, context_peak) "     # from before these were recorded
+                        "VALUES ('old', %s, 'work', 'qa', 'george', NOW(), NOW(), 'done', 155000)", (t,))
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at) VALUES ('live', %s, 'work', 'qa', 'george', NOW())", (t,))
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_at, context_peak) VALUES ('rev', %s, 'review', 'qa', 'george', NOW(), NOW(), 500000)", (t,))
+        from board import sizes
+        v = sizes.view(self.store); self.assertEqual(v["runs"], 6)
+        eng = {g["name"]: g for g in v["roles"]}["engineering"]
+        self.assertEqual({k: eng[k] for k in ("runs", "typical_peak", "largest_peak", "typical_turns", "warned", "stopped", "refused", "turns_after_warn", "commits_after_warn", "splits", "handoffs", "typical_handoff", "largest_handoff")},
+                         {"runs": 4, "typical_peak": 145000, "largest_peak": 210000, "typical_turns": 65, "warned": 2, "stopped": 1, "refused": 3, "turns_after_warn": 30,
+                          "commits_after_warn": 3, "splits": 1, "handoffs": 2, "typical_handoff": 55000, "largest_handoff": 70000})
+        self.assertEqual((eng["warned_share"], eng["stopped_share"]), (0.5, 0.25))
+        self.assertEqual(eng["ended"], [{"as": "done", "runs": 3}, {"as": "split", "runs": 1}])
+        qa = {g["name"]: g for g in v["roles"]}["qa"]
+        self.assertEqual((qa["runs"], qa["warned"], qa["stopped"], qa["ended"]), (2, 1, 0, [{"as": "done", "runs": 1}, {"as": "badly", "runs": 1}]))  # the old run's peak passed the warning
+        self.assertEqual([(g["name"], g["runs"]) for g in v["kinds"]], [("new work", 2), ("review fix", 1), ("rest of a split", 2), ("not known", 1)])
+        self.assertEqual(sizes.view(self.store, days=1)["runs"], 6)
+        import contextlib, io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf): self.assertEqual(cli.main(["sizes"]), 0)
+        printed = buf.getvalue()
+        for text in ("context_warn 150,000, context_stop 200,000", "By role", "By kind of task", "rest of a split", "done 3, split 1"):
+            self.assertIn(text, printed)
+
     def test_a_push_that_fails_leaves_the_task_flagged_and_board_push_finishes_it(self):
         """spec: runner 5.7"""
         os.environ["FAKE_GH_FAIL"] = "1"
@@ -844,7 +917,7 @@ class TheSchema(RunnerCase):
         cur.execute("DROP TABLE ledger_entries")                              # no ledger was records before schema 9
         cur.execute("DELETE FROM settings WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 1)
-        self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         t = self.task("Tidy a skill", repo="board"); self.assertEqual(self.row(t)["repo"], "board")
         from board import balance
         self.assertEqual(balance.add(self.store, "Bosses hit harder", "x", "bosses", t), "BL-" + t[2:])
@@ -853,6 +926,22 @@ class TheSchema(RunnerCase):
         with self.store.change("test") as (cur, _):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_as) VALUES ('r', %s, 'work', 'qa', 'george', NOW(), 'stopped')", (t,))
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_as, session) VALUES ('r2', %s, 'work', 'qa', 'george', NOW(), 'usage', 'r')", (t,))
+
+    def test_migration_12_gives_the_earlier_work_runs_their_kind_of_task(self):
+        """spec: runner 7.1"""
+        root = self.task("Root"); rest = self.task("Rest"); fix = self.task("Fix")
+        with self.store.change("test") as (cur, _):
+            cur.execute("UPDATE tasks SET origin = 'split', parent_id = %s, split_why = 'Size.', split_checked = 'Tests.' WHERE id = %s", (root, rest))
+            cur.execute("UPDATE tasks SET origin = 'review', parent_id = %s WHERE id = %s", (root, fix))
+        cur = self.store.conn.cursor()                                         # make it the store as schema 11 left it
+        cur.execute("ALTER TABLE runs DROP CONSTRAINT run_task_kind")
+        for col in ("task_kind", "turns", "warn_limit", "stop_limit", "warn_turn", "commits_after_warn", "stop_turn", "refused", "handoff_tokens"):
+            cur.execute("ALTER TABLE runs DROP COLUMN " + col)
+        for rid, t, kind in (("a", root, "work"), ("b", rest, "work"), ("c", fix, "work"), ("d", root, "review")):
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at) VALUES (%s, %s, %s, 'qa', 'george', NOW())", (rid, t, kind))
+        cur.execute("UPDATE settings SET value = '11' WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
+        self.assertEqual(migrations.migrate(self.store), [12])
+        self.assertEqual({r["id"]: r["task_kind"] for r in self.store.all("SELECT id, task_kind FROM runs")}, {"a": "new", "b": "rest", "c": "fix", "d": None})
 
     def test_migration_7_adds_the_queue_to_a_schema_6_store_and_puts_a_review_fix_in_it(self):
         """spec: runner 7.1"""
@@ -871,7 +960,7 @@ class TheSchema(RunnerCase):
         cur.execute("ALTER TABLE runs ADD CONSTRAINT run_ended_as CHECK (ended_as IS NULL OR ended_as IN ('done', 'split', 'asking', 'badly', 'crashed', 'stopped'))")
         cur.execute("UPDATE settings SET value = '6' WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 6)
-        self.assertEqual(migrations.migrate(self.store), [7, 8, 9, 10, 11]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), [7, 8, 9, 10, 11, 12]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         col = self.store.one("SELECT column_default AS d, is_nullable AS n FROM information_schema.columns "
                              "WHERE table_schema = DATABASE() AND table_name = 'tasks' AND column_name = 'kept_out'")
         self.assertEqual(col["n"], "NO"); self.assertIn(str(col["d"]).lower(), ("0", "false"))
@@ -904,7 +993,7 @@ class TheCommands(RunnerCase):
         self.assertIn("kept  %s  (its task is not closed)" % os.path.join(self.workspaces, t), self.run_("tidy", "--dry-run")[1])
         self.assertEqual(self.run_("watch")[1].strip(), "Nothing has crashed.")
         code, _, err = self.run_("start", t, "--here"); self.assertEqual(code, 1); self.assertIn("can't start: it is in review", err)
-        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 11.")
+        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 12.")
 
     def test_start_refuses_autopilot_before_anything_goes_to_the_background(self):
         """spec: runner 1.6"""

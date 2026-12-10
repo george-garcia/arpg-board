@@ -49,3 +49,5 @@ The page reads the store, and every button runs a board command. It decides noth
 - 3.10 A task's needs show in its drawer as a choice of each need, and changing the choice runs `board needs`.
   Once the task has ever started the choice can't be changed, nor Unity chosen for a task in the board's repo.
   Changes are saved one at a time in order, so the last choice made is the one kept.
+- 3.11 The Costs view shows the finished work sessions grouped by role and by kind of task, as `board sizes` does
+  (runner 5.10).

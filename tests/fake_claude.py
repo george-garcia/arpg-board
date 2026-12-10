@@ -2,8 +2,9 @@
 """A stand-in for Claude Code in the tests. It prints the stream a headless session prints and carries out the
 steps a test gives it (the file named by FAKE_CLAUDE_STEPS), so the runner is tested with no model and no cost.
 
-A step is one of: {"context": N} a reply at that size ({"helper": true} marks it as a helper's);
-{"sh": "..."} a shell command run in the session's folder; {"sleep": S}; {"exit": N} end with no result;
+A step is one of: {"context": N} a reply at that size ({"helper": true} marks it as a helper's; {"id": "..."} gives
+its message an id, and replies with one id are parts of one message, as Claude Code streams them);
+{"sh": "..."} a shell command run in the session's folder, as a Bash call and its result; {"sleep": S}; {"exit": N} end with no result;
 {"subtype": "..."} the result's subtype (success if not given); {"rate": {...}} a rate_limit_event carrying that
 rate_limit_info; {"refused": {...}} a refusal for usage as Claude Code writes it, in the stream and the conversation,
 carrying that rate_limit_info; {"quiet_refusal": {...}} the same written only to the conversation;
@@ -45,16 +46,20 @@ def interrupted(signum, frame):
     sys.exit(1)
 emit({"type": "system", "subtype": "init", "session_id": sid, "model": "fake"})
 keep({"type": "user", "sessionId": sid, "message": {"role": "user", "content": "first message"}})
-subtype = "success"; extra = {}; cost = 0.42
+subtype = "success"; extra = {}; cost = 0.42; calls = 0
 signal.signal(signal.SIGINT, interrupted)
 for s in steps:
     if "context" in s:
         emit({"type": "assistant", "parent_tool_use_id": "toolu_helper" if s.get("helper") else None,
-              "message": {"content": [{"type": "text", "text": "Working."}], "usage": {"input_tokens": 10, "cache_read_input_tokens": s["context"] - 10}}})
+              "message": dict({"content": [{"type": "text", "text": "Working."}], "usage": {"input_tokens": 10, "cache_read_input_tokens": s["context"] - 10}},
+                              **({"id": s["id"]} if "id" in s else {}))})
         keep({"type": "assistant", "sessionId": sid, "message": {"content": [{"type": "text", "text": "Working."}]}})
     if "sh" in s:
-        emit({"type": "assistant", "parent_tool_use_id": None, "message": {"content": [{"type": "tool_use", "name": "Bash", "input": {"command": s["sh"]}}]}})
+        calls += 1
+        emit({"type": "assistant", "parent_tool_use_id": None, "message": {"content": [{"type": "tool_use", "id": "toolu_%d" % calls, "name": "Bash", "input": {"command": s["sh"]}}]}})
         r = subprocess.run(s["sh"], shell=True, capture_output=True, text=True)
+        emit({"type": "user", "parent_tool_use_id": None, "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "toolu_%d" % calls, "content": (r.stdout + r.stderr)[-2000:], "is_error": r.returncode != 0}]}})
         with open(os.path.join(d, "sh.log"), "a") as f: f.write(json.dumps({"sh": s["sh"], "code": r.returncode, "out": r.stdout + r.stderr}) + "\n")
     if "rate" in s: emit({"type": "rate_limit_event", "rate_limit_info": s["rate"], "session_id": sid})
     for k in ("refused", "quiet_refusal"):

@@ -7,7 +7,7 @@ Spec: docs/reference/specs/runner.md.
 """
 from __future__ import annotations
 
-import ctypes, datetime, json, os, signal, subprocess, sys, threading, time, uuid
+import ctypes, datetime, json, os, re, signal, subprocess, sys, threading, time, uuid
 
 from board import context, locks, messages, records, reviews, roster, session, tasks, usage, workspace
 from board.store import Refused, Store, now
@@ -113,7 +113,8 @@ def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder
         folder, reads, role.get("commands", ()), git_folder, records.setting(store, "sandbox_sockets") == "open"), indent=1))
     run = {"id": run_id, "task": task["id"], "role": role_name, "folder": folder, "branch": branch, "dir": d, "by": by,
            "session": back["session"] if back else run_id, "resumed": bool(back),
-           "queued": queued, "convo_from": os.path.getsize(session.transcript(folder, back["session"])) if back else 0,     # what the earlier runs wrote
+           "queued": queued, "task_kind": TASK_KINDS[task["origin"]],
+           "convo_from": os.path.getsize(session.transcript(folder, back["session"])) if back else 0,     # what the earlier runs wrote
            "warn": int(records.setting(store, "context_warn")), "stop": int(records.setting(store, "context_stop")),
            "helper_cap": int(records.setting(store, "helper_sessions")), "sandbox": git_folder is not None,
            "command": session.command(run_id, d, records.setting(store, "model." + role_name), records.setting(store, "effort." + role_name),
@@ -132,8 +133,9 @@ def _claim(store: Store, task: dict, run: dict, role_name: str, folder: str, bra
     run_id = run["id"]; limit = wip_limit(store)  # read before the claim's transaction opens
     with store.change("run.start", task["id"], run=run_id, role=role_name, by=by, folder=folder) as (cur, _):
         answered = task["id"] in tasks.Board(tasks._Reading(cur)).answered     # read before this run is recorded, which would hide it
-        cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, workspace, session) VALUES (%s, %s, 'work', %s, %s, %s, %s, %s)",
-                    (run_id, task["id"], role_name, by, now(), folder, run["session"]))
+        cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, workspace, session, task_kind, warn_limit, stop_limit) "
+                    "VALUES (%s, %s, 'work', %s, %s, %s, %s, %s, %s, %s, %s)",
+                    (run_id, task["id"], role_name, by, now(), folder, run["session"], run["task_kind"], run["warn"], run["stop"]))
         now_board = tasks.Board(tasks._Reading(cur))     # the board as this claim's own transaction sees it
         why = now_board.not_ready(task["id"])      # flagged, asked about or made to wait while its workspace was made: it does not start
         if why: raise Refused("%s can't start: %s" % (task["id"], "; ".join(why)))
@@ -159,6 +161,49 @@ def _claim(store: Store, task: dict, run: dict, role_name: str, folder: str, bra
             cur.execute("UPDATE tasks SET kept_out = FALSE WHERE id = %s", (task["id"],))
 
 
+TASK_KINDS = {"root": "new", "found": "follow", "review": "fix", "split": "rest"}   # a task's origin, as the kind of task a run ran
+
+
+COMMIT = re.compile(r"\bgit\s+(?:-\S+\s+(?:\S+\s+)?)*?commit\b")    # a shell command that commits
+
+
+def _measure(run: dict, seen: dict, ev: dict, size: int) -> None:
+    """One reply of the session's own: count its turn, note when it reached the warning and the stop, and hold each
+    commit it asks for until its result says whether it ran. A reply is one message, however many events carry it."""
+    msg = ev.get("message") or {}
+    if msg.get("id") is None or msg["id"] != seen["message"]:
+        seen["turns"] += 1; seen["message"] = msg.get("id")
+    if size:
+        seen["last"] = size
+        if size >= run["warn"] and seen["warn_turn"] is None: seen["warn_turn"] = seen["turns"]
+        if size >= run["stop"] and seen["stop_turn"] is None: seen["stop_turn"] = seen["turns"]
+    for c in msg.get("content") or []:
+        if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("name") == "Bash" and COMMIT.search((c.get("input") or {}).get("command") or ""):
+            seen["committing"][c.get("id")] = {"size": seen["last"], "warned": seen["warn_turn"] is not None}
+
+
+def _committed(seen: dict, ev: dict) -> None:
+    """A tool's result in the session's own stream: a commit that ran is counted, after the warning or before it, and
+    the first one fixes what a split's rest used before it (the size of the reply that asked for it)."""
+    for c in (ev.get("message") or {}).get("content") or []:
+        if not (isinstance(c, dict) and c.get("type") == "tool_result" and c.get("tool_use_id") in seen["committing"]): continue
+        asked = seen["committing"].pop(c["tool_use_id"])
+        if c.get("is_error"): continue
+        if seen["first_commit"] is None: seen["first_commit"] = asked["size"]
+        if asked["warned"]: seen["commits_after_warn"] += 1
+
+
+def measures(run: dict, seen: dict) -> dict:
+    """What the run records of how close it came to the limits, once its session has exited."""
+    try:
+        with open(os.path.join(run["dir"], "refused")) as f: refused = int(f.read().strip() or 0)    # counted by the budget hook
+    except (OSError, ValueError): refused = 0
+    return {"turns": seen.get("turns", 0), "warn_turn": seen.get("warn_turn"),
+            "commits_after_warn": seen.get("commits_after_warn") if seen.get("warn_turn") is not None else None,
+            "stop_turn": seen.get("stop_turn"), "refused": refused,
+            "handoff_tokens": seen.get("first_commit") if run.get("task_kind") == "rest" else None}
+
+
 def _usage(run: dict, context_now: int) -> None:
     _write(os.path.join(run["dir"], "usage.json"), json.dumps(
         {"context": context_now, "warn": run["warn"], "stop": run["stop"], "helper_cap": run["helper_cap"], "sandbox": run["sandbox"]}))
@@ -179,7 +224,8 @@ def follow(store: Store, run: dict) -> dict:
                PATH=os.path.join(ROOT, "bin") + os.pathsep + session.tool_path(os.environ.get("PATH", "")))
     env.pop("BOARD_ACTOR", None)
     if run["sandbox"]: env.update(session.git_ignores(run["dir"]))
-    seen = {"result": None, "peak": 0, "stopped": False, "exit": None, "usage": False, "refused": None}
+    seen = {"result": None, "peak": 0, "stopped": False, "exit": None, "usage": False, "refused": None,
+            "turns": 0, "message": None, "last": 0, "warn_turn": None, "stop_turn": None, "committing": {}, "first_commit": None, "commits_after_warn": 0}
     try: told = _usage_asked.is_set() or usage.state(store)["stopped"]      # the stop began while its workspace was made
     except Exception: told = _usage_asked.is_set()
     if told:
@@ -214,11 +260,14 @@ def follow(store: Store, run: dict) -> dict:
                 if ev.get("type") == "assistant" and not ev.get("parent_tool_use_id"):     # a helper's size is not this session's
                     u = (ev.get("message") or {}).get("usage") or {}
                     size = (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0)
+                    if (ev.get("message") or {}).get("model") != "<synthetic>": _measure(run, seen, ev, size)   # a refusal is no reply
                     if size:
                         seen["peak"] = max(seen["peak"], size); _usage(run, size)
                     limit = (ev.get("apiErrorParams") or {}).get("rate_limit_info") or {}
                     if ev.get("error") == "rate_limit" and (ev.get("apiError") == "usage_limit_reached" or limit.get("status") == "rejected"):
                         seen["refused"] = seen["refused"] or limit       # the plan's refusal, not a short throttle Claude Code retries
+                elif ev.get("type") == "user" and not ev.get("parent_tool_use_id"):
+                    _committed(seen, ev)
                 elif ev.get("type") == "result":
                     seen["result"] = ev
                 elif ev.get("type") == "rate_limit_event":          # the plan's usage, as of this session's last call
@@ -302,7 +351,8 @@ def finish(store: Store, run: dict, seen: dict) -> dict:
     if cost is not None and run.get("resumed"):    # Claude Code's total takes in what its conversation carried, which leaves out an interrupted run's last request
         cost = max(0.0, float(cost) - session.carried(run["folder"], run["session"], run.get("convo_from", 0)))
     was = ("running", "open") if out["ended"] in ("done", "split") else ("running",)    # an answer mid-session leaves it open
-    _end(store, run["id"], task["id"], out["ended"], seen["peak"], cost, sets, was, commit=out.get("commit"), answers=out["ended"] in ("done", "split"))
+    _end(store, run["id"], task["id"], out["ended"], seen["peak"], cost, sets, was, commit=out.get("commit"), answers=out["ended"] in ("done", "split"),
+         measured=measures(run, seen))
     if out["ended"] == "usage":
         place = store.one("SELECT MIN(started_at) AS t FROM runs WHERE session = %s OR id = %s", run["session"], run["session"])["t"]   # when its session started
         if run.get("queued"): place = min(place, datetime.datetime.fromisoformat(str(run["queued"])))     # or its place in the queue before, if earlier
@@ -321,11 +371,14 @@ class _Unchanged(Exception):
     """A guarded change that matched no row: rolled back, so no event says it happened."""
 
 
-def _end(store: Store, run_id: str, task_id: str, ended: str, peak, cost, sets: dict, was=("running",), commit: str | None = None, answers: bool = False) -> None:
+def _end(store: Store, run_id: str, task_id: str, ended: str, peak, cost, sets: dict, was=("running",), commit: str | None = None, answers: bool = False,
+         measured: dict | None = None) -> None:
     said = {k: v for k, v in sets.items() if k in ("flag", "pull_request")}
     if commit: said["commit"] = commit             # the commit it pushed: landing asks whether a merge took it
     with store.change("run.end", task_id, run=run_id, ended=ended, **said) as (cur, _):
         cur.execute("UPDATE runs SET ended_at = %s, ended_as = %s, context_peak = %s, cost_usd = %s WHERE id = %s", (now(), ended, peak or None, cost, run_id))
+        if measured:
+            cur.execute("UPDATE runs SET %s WHERE id = %%s" % ", ".join(k + " = %s" for k in measured), (*measured.values(), run_id))
         if answers: tasks.apply_answers(cur, run_id)   # the ending is accepted: what the session answered with it stands now
         if sets:                                   # only a task still running is ours to move: George may have closed it by hand
             cur.execute("UPDATE tasks SET %s WHERE id = %%s AND status IN (%s)" % (", ".join(k + " = %s" for k in sets), ", ".join("'%s'" % w for w in was)),

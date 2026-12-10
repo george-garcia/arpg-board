@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The two hooks Claude Code runs inside a task's session. Both only nudge; the runner decides how a session ended.
 
-    hooks.py budget    before and after every tool call: the size budget, and the cap on helper sessions
+    hooks.py budget    before and after every tool call: the size budget, and the cap on helper sessions; it counts
+                       each call it refuses past the stop size, for the run's record
     hooks.py stop      when the agent tries to stop: a reminder while the run has declared no ending
 
 Spec: docs/reference/specs/runner.md, 3.5 to 3.8. A hook that can't read what it needs says nothing and lets the
@@ -45,6 +46,7 @@ def budget(inp: dict, run_dir: str) -> dict | None:
     def deny(reason): return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}}
     if event == "PreToolUse":
         if u["context"] >= u["stop"] and not winding_up(tool, inp.get("tool_input")):
+            _count(os.path.join(run_dir, "refused"), 1 << 30)       # the runner records how many were refused
             return deny(messages.PAST_STOP.format(context=u["context"], limit=u["stop"]))
         if tool in HELPER_TOOLS and not _count(os.path.join(run_dir, "helpers"), u["helper_cap"]):
             return deny(messages.HELPER_CAP.format(cap=u["helper_cap"]))
