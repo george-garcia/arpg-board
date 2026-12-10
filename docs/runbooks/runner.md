@@ -61,6 +61,8 @@ next free seat, and `board status` shows the task running once its session has s
 
 The day's spend is the cost recorded for every run, of any kind, that ended since midnight by this machine's clock.
 A run in progress counts once it ends, so a pass under the cap can start a task that takes the day over it.
+A review counts too: its reviewer reports tokens, not dollars, so its cost is those tokens at the prices in the
+settings `codex_prices` and `neon_prices`. Set them to what the reviewer's model costs at list prices.
 
 ## When usage runs out
 
@@ -86,6 +88,7 @@ board show t-4k2m           # its findings, each with its grade, and where it st
 board review t-4k2m         # run a review by hand: after a failed one, or when you want another
 board land                  # what the two-minute timer runs: closes merged tasks, reopens unmerged ones
 board settings reviewer neon    # use the backup reviewer
+board settings codex_prices "2 0.10 10"   # dollars per million tokens, input, cached input, output: what a review costs
 board settings batch off        # the board lands nothing; you merge every pull request yourself
 board settings batch_takes autopilot   # the board lands only what autopilot started
 ```

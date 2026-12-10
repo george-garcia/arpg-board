@@ -15,6 +15,8 @@ SETTINGS = {
     "review_rounds":    ("5", "review rounds before a task is flagged for George", lambda v: v.isdigit() and 1 <= int(v) <= 20),
     "ci_fixes":         ("2", "fix tasks a pull request whose CI fails, on its own or alone in a batch, is sent before it waits for George", lambda v: v.isdigit() and int(v) <= 10),
     "reviewer":         ("codex", "which reviewer reads pull requests: codex or neon", lambda v: v in ("codex", "neon")),
+    "codex_prices":     ("2 0.10 10", "what codex's model costs at list prices, in dollars per million tokens: input, cached input and output, with spaces between. A review's cost is its tokens at these prices", lambda v: _is_prices(v)),
+    "neon_prices":      ("3 0.15 15", "what neon's model costs at list prices, in dollars per million tokens: input, cached input and output, with spaces between", lambda v: _is_prices(v)),
     "autopilot":        ("off", "whether autopilot may start tasks: on or off", lambda v: v in ("on", "off")),
     "day_spend_cap":    ("none", "dollars, at list prices, the day's runs may cost before autopilot starts nothing more that day (the day as this machine's clock has it); or none", lambda v: v == "none" or (_is_number(v) and float(v) > 0)),
     "batch":            ("on", "whether the board lands reviewed pull requests itself, in batches: on or off", lambda v: v in ("on", "off")),
@@ -62,6 +64,11 @@ def _is_inside(v: str) -> bool: return bool(v.strip()) and not v.startswith(("/"
 def _is_number(v: str) -> bool:
     try: float(v); return True
     except ValueError: return False
+
+
+def _is_prices(v: str) -> bool:
+    p = v.split()
+    return len(p) == 3 and all(_is_number(x) and float(x) >= 0 for x in p)
 
 
 def path_setting(store: Store, name: str) -> str | None:

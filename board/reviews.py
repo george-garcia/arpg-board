@@ -165,7 +165,32 @@ NO_OUTCOME = "(nothing recorded)"
 
 
 class ReviewFailed(Exception):
-    """The reviewer could not be run, or did not answer in the form."""
+    """The reviewer could not be run, or did not answer in the form. usage: the tokens it reported, if it ran."""
+    def __init__(self, why: str, usage: dict | None = None):
+        super().__init__(why); self.usage = usage
+
+
+def _usage(reviewer: str, out: str) -> dict | None:
+    """The tokens a reviewer's output reports, as {input, cached, output}: input takes in what was cached, output what
+    it thought. codex --json writes one event a line, a turn.completed with its usage for each turn; agy one object."""
+    got = {"input": 0, "cached": 0, "output": 0}; seen = False
+    for line in (out or "").splitlines() if reviewer != "neon" else [out or ""]:
+        try: e = json.loads(line)
+        except ValueError: continue
+        if not isinstance(e, dict) or not isinstance(e.get("usage"), dict): continue
+        if reviewer != "neon" and e.get("type") != "turn.completed": continue
+        u = e["usage"]; seen = True
+        got["input"] += int(u.get("input_tokens") or 0); got["output"] += int(u.get("output_tokens") or 0)
+        got["cached"] += int(u.get("cached_input_tokens" if reviewer != "neon" else "cache_read_tokens") or 0)
+    return got if seen else None
+
+
+def cost(store: Store, reviewer: str, usage: dict | None) -> float | None:
+    """What a review's tokens cost at its reviewer's list prices (the setting <reviewer>_prices), in dollars; None
+    when the reviewer reported none."""
+    if not usage: return None
+    fresh, cached, out = (float(x) for x in records.setting(store, reviewer + "_prices").split())
+    return (max(0, usage["input"] - usage["cached"]) * fresh + usage["cached"] * cached + usage["output"] * out) / 1e6
 
 
 def rounds(store: Store, task_id: str) -> int:
@@ -271,8 +296,8 @@ def parse(text: str, known: set[str]) -> dict:
     return d
 
 
-def ask(folder: str, text: str, reviewer: str) -> str:
-    """Run the reviewer on a folder, read-only, and return its answer."""
+def ask(folder: str, text: str, reviewer: str) -> tuple[str, dict | None]:
+    """Run the reviewer on a folder, read-only, and return its answer and the tokens it reported using."""
     with tempfile.TemporaryDirectory(prefix="board-review-") as d:
         schema, out = os.path.join(d, "schema.json"), os.path.join(d, "answer.json")
         with open(schema, "w") as f: json.dump(SCHEMA, f)
@@ -280,15 +305,16 @@ def ask(folder: str, text: str, reviewer: str) -> str:
             cmd = [os.environ.get("BOARD_NEON", "agy"), "--mode", "plan", "--output-format", "json", "--json-schema", schema, "--print=" + text]
         else:
             cmd = [os.environ.get("BOARD_CODEX", "codex"), "exec", "-C", folder, "-s", "read-only", "--ephemeral",
-                   "--output-schema", schema, "-o", out, text]
+                   "--json", "--output-schema", schema, "-o", out, text]
         try: p = subprocess.run(cmd, cwd=folder, capture_output=True, text=True, timeout=1800)
         except (OSError, subprocess.TimeoutExpired) as e: raise ReviewFailed("the reviewer could not be run: %s" % e)
+        usage = _usage(reviewer, p.stdout)
         if reviewer == "neon":
             try: answer = json.loads(p.stdout); answer = answer.get("structured_output") or answer.get("result") or answer
-            except ValueError: raise ReviewFailed("the reviewer's output is not JSON: %s" % (p.stdout or p.stderr)[-300:])
-            return answer if isinstance(answer, str) else json.dumps(answer)
-        if not os.path.exists(out): raise ReviewFailed("the reviewer wrote no answer (exit %s): %s" % (p.returncode, (p.stderr or p.stdout).strip()[-300:]))
-        with open(out) as f: return f.read()
+            except ValueError: raise ReviewFailed("the reviewer's output is not JSON: %s" % (p.stdout or p.stderr)[-300:], usage)
+            return (answer if isinstance(answer, str) else json.dumps(answer)), usage
+        if not os.path.exists(out): raise ReviewFailed("the reviewer wrote no answer (exit %s): %s" % (p.returncode, (p.stderr or p.stdout).strip()[-300:]), usage)
+        with open(out) as f: return f.read(), usage
 
 
 def _text(f: dict) -> str:
@@ -319,16 +345,19 @@ def review(store: Store, task_id: str) -> dict:
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, workspace) VALUES (%s, %s, 'review', %s, %s, %s, %s)",
                         (run_id, task["id"], reviewer, task["started_by"] or "george", now(), folder))
         commit = workspace.git(folder, "rev-parse", "HEAD")       # what exactly is being read: a later commit is not covered by this review
+        usage = None
         try:
-            answer = parse(ask(folder, text, reviewer), known)
+            said, usage = ask(folder, text, reviewer)
+            answer = parse(said, known)
         except ReviewFailed as e:
-            with store.change("review.failed", task["id"], run=run_id, why=str(e)[:300]) as (cur, _):
-                cur.execute("UPDATE runs SET ended_at = %s, ended_as = 'badly' WHERE id = %s", (now(), run_id))
-            return {"task": task["id"], "round": n, "failed": str(e)}
+            usage = usage or e.usage; spent = cost(store, reviewer, usage)
+            with store.change("review.failed", task["id"], run=run_id, why=str(e)[:300], usage=usage) as (cur, _):
+                cur.execute("UPDATE runs SET ended_at = %s, ended_as = 'badly', cost_usd = %s WHERE id = %s", (now(), spent, run_id))
+            return {"task": task["id"], "round": n, "failed": str(e), "cost": spent}
         merge = _merged(store, task)              # GitHub asked now, after the reading: it may have merged meanwhile
         covered = True if merge is None else workspace.in_merge(       # what merged is fetched first: this folder may never have seen it
             folder, commit, workspace.merge_head(folder, task["pull_request"], merge.get("headRefOid") or None))
-        out = _apply(store, task, run_id, n, answer, commit, merged=merge is not None, covered=covered)
+        out = _apply(store, task, run_id, n, answer, commit, merged=merge is not None, covered=covered, usage=usage, spent=cost(store, reviewer, usage))
         _comment(store, task, out, answer)
         return out
     finally:
@@ -350,13 +379,13 @@ def _merged(store: Store, task: dict) -> dict | None:
 
 
 def _apply(store: Store, task: dict, run_id: str, n: int, answer: dict, commit: str | None = None,
-           merged: bool = False, covered: bool | None = True) -> dict:
+           merged: bool = False, covered: bool | None = True, usage: dict | None = None, spent: float | None = None) -> dict:
     """Record a review's answer. merged: the pull request has merged; covered: what was read is in what merged (or
-    nothing has), None when that can't be told. A finding is resolved only by a commit shown to be in what merged:
+    nothing has), None when that can't be told; usage and spent: the tokens the reviewer reported and what they cost. A finding is resolved only by a commit shown to be in what merged:
     one read past the merge is not, nor one that can't be checked."""
     limit = int(records.setting(store, "review_rounds")); first = n == 1
-    out = {"task": task["id"], "round": n, "new": len(answer["findings"]), "fix_task": None, "follow_up": None, "stuck": False}
-    with store.change("review.done", task["id"], run=run_id, round=n, commit=commit) as (cur, d):
+    out = {"task": task["id"], "round": n, "new": len(answer["findings"]), "fix_task": None, "follow_up": None, "stuck": False, "cost": spent}
+    with store.change("review.done", task["id"], run=run_id, round=n, commit=commit, usage=usage) as (cur, d):
         resolved = [e["id"] for e in answer["earlier"] if e["state"] == "resolved"] if covered is True else []
         for i in resolved: cur.execute("UPDATE findings SET state = 'fixed' WHERE id = %s AND task_id = %s", (i, task["id"]))
         d["resolved"] = resolved
@@ -374,7 +403,7 @@ def _apply(store: Store, task: dict, run_id: str, n: int, answer: dict, commit: 
             if closed:                             # closed while it was read: what it found goes where landing puts a merged task's
                 from board import landing           # said to have merged only when GitHub says so
                 out["follow_up"] = landing._left_open(store, cur, task, merged=merged)
-            cur.execute("UPDATE runs SET ended_at = %s, ended_as = 'done' WHERE id = %s", (now(), run_id))
+            cur.execute("UPDATE runs SET ended_at = %s, ended_as = 'done', cost_usd = %s WHERE id = %s", (now(), spent, run_id))
             cur.execute("SELECT COUNT(*) AS n FROM findings WHERE task_id = %s AND state = 'open'", (task["id"],))
             out.update(merged=merged, closed=closed, still_open=cur.fetchone()["n"])
             out["sends_back"] = []; d.update(follow_up=out["follow_up"], fix_task=None, stuck=False, sends_back=[]); d.pop("by", None); d.pop("task", None)
@@ -393,7 +422,7 @@ def _apply(store: Store, task: dict, run_id: str, n: int, answer: dict, commit: 
             cur.execute("UPDATE findings SET fix_task_id = %%s, answer = NULL, answer_note = NULL WHERE id IN (%s)" % ", ".join(["%s"] * len(back)),
                         (out["fix_task"], *[f["id"] for f in back]))
             tasks.queue_fix(store, cur, out["fix_task"], task["started_by"] or "george")
-        cur.execute("UPDATE runs SET ended_at = %s, ended_as = 'done' WHERE id = %s", (now(), run_id))
+        cur.execute("UPDATE runs SET ended_at = %s, ended_as = 'done', cost_usd = %s WHERE id = %s", (now(), spent, run_id))
         out["sends_back"] = [f["id"] for f in back]
         d.update(fix_task=out["fix_task"], follow_up=out["follow_up"], stuck=out["stuck"], sends_back=out["sends_back"]); d.pop("by", None); d.pop("task", None)
     return out

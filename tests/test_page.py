@@ -129,7 +129,19 @@ class Showing(PageCase):
         work = [r for r in d["runs"] if r["kind"] == "work"][0]
         self.assertEqual((work["context_peak"], work["cost_usd"], work["log"]), (30000, 0.42, True))
         self.assertEqual([c["title"] for c in d["children"]], ["Fix review round 1 of: Add the stun assertion"])
-        self.assertEqual(self.call("GET", "/api/costs")[1]["days"][0]["cost"], 0.42)
+        self.assertAlmostEqual(self.call("GET", "/api/costs")[1]["days"][0]["cost"], 0.42 + 0.136)    # the session's and its review's
+
+    def test_the_costs_take_in_the_reviews_by_day_by_role_or_reviewer_and_in_their_tasks_cost(self):
+        """spec: page 3.11"""
+        t = self.task(); self.run_task(t, [{"sh": "echo x > x.txt && git add -A && git commit -qm x && board check -- true"}, {"sh": "board done --outcome In."}])
+        self.answers_clean(t)                                   # the stand-in codex reports tokens that cost 0.136
+        c = self.call("GET", "/api/costs")[1]
+        day, task = c["days"][0], [x for x in c["tasks"] if x["task_id"] == t][0]
+        for row in (day, task):
+            self.assertEqual((row["sessions"], row["reviews"]), (1, 1))
+            self.assertAlmostEqual(row["cost"], 0.556); self.assertAlmostEqual(row["review_cost"], 0.136)
+        self.assertEqual({r["role"]: (r["sessions"], r["reviews"]) for r in c["roles"]}, {self.row(t)["owner"]: (1, 0), "codex": (0, 1)})
+        self.assertAlmostEqual([r for r in c["roles"] if r["role"] == "codex"][0]["cost"], 0.136)
 
     def test_a_sessions_log_is_read_a_piece_at_a_time(self):
         """spec: page 3.4"""
