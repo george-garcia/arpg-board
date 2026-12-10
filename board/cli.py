@@ -86,10 +86,12 @@ def c_answer(s, a):
     if a.file:
         with open(a.file, encoding="utf-8") as f: text = f.read()
     t = questions.answer(s, a.question, text)
-    tasks.keep_queue(s)                            # answered, it goes back to the queue's head, as whoever started it
-    b = tasks.Board(s); order = b.queue()
-    if t in order: print("Answered. %s is back in the queue, at its head after any review fixes: %d of %d." % (t, order.index(t) + 1, len(order)))
-    else: print("Answered. %s is now: %s. It is not queued." % (t, b.stage_of(t)))
+    b = tasks.Board(s); order = b.queue()          # marked by George, or under standing orders that are on: at the queue's head
+    if t in order:
+        held = next(x["held"] for x in runner.queue_view(s, b) if x["task"] == t)
+        print("Answered. %s is back in the queue, at its head after any review fixes: %d of %d.%s" % (t, order.index(t) + 1, len(order),
+              " Passed over now: %s." % held if held else ""))
+    else: print("Answered. %s is now: %s. It is not queued: start it, or queue it, when you want it to go on." % (t, b.stage_of(t)))
     for line in runner.started(runner.dispatch(s)): print(line)
 
 def c_questions(s, a):
@@ -131,11 +133,14 @@ def c_show(s, a):
           + ("    repo: the board's" if t["repo"] == "board" else ""))
     why = b.not_ready(i)
     if why and t["status"] != "closed": print("can't start: " + "; ".join(why))
-    if t["status"] != "closed": print("autopilot: " + ("may start it" if b.autopilot_may(i) else
+    if t["status"] != "closed": print("autopilot: " + ("may start it (standing orders %s)" % b.inherited(i, "orders") if b.autopilot_may(i) else
                                                     "may start it with its review's loop (standing orders off)" if t["origin"] == "review" else
                                                     "won't start it (standing orders off)"))
     order = b.queue()
     if t["id"] in order: print("queue: %d of %d" % (order.index(t["id"]) + 1, len(order)))
+    elif t["queued_at"] is not None and t["status"] != "closed":     # running, asking or in review: out of the queue for now
+        print("queue: marked by George" + ("; it goes back in once you answer" if t["status"] == "asking" or i in b.asking else
+                                           "; if it asks, it goes back in once you answer" if t["status"] == "running" else ""))
     if t["source"]: print("came from: " + t["source"])
     if t["origin"] == "split": print("split because: %s\nchecked: %s" % (t["split_why"], t["split_checked"]))
     print("\n" + (t["body"] or "(no body)"))
@@ -181,7 +186,9 @@ def c_move(s, a):
 
 def c_owner(s, a): tasks.set_owner(s, a.task, a.role); print("%s now belongs to %s." % (a.task, a.role))
 
-def c_orders(s, a): tasks.set_orders(s, a.target, None if a.value == "inherit" else a.value); print("Set.")
+def c_orders(s, a):
+    tasks.set_orders(s, a.target, None if a.value == "inherit" else a.value); print("Set.")
+    for line in runner.started(runner.dispatch(s)): print(line)      # switched on: what it lets start may start now
 
 def c_priority(s, a):
     if a.value != "none" and not a.value.isdigit(): raise Refused("a priority is 0 (first) to 4, or 'none' to remove the line")
@@ -200,19 +207,20 @@ def c_decide(s, a): print(records.decide(s, a.title, a.words, a.reason, a.on))
 def c_rule(s, a):
     from board import rules
     task = None
-    if os.environ.get("BOARD_RUN"):                # inside a session: its own role's areas directly, any other by proposal
+    if os.environ.get("BOARD_RUN"):                # inside a session: every rule it writes is a proposal, waiting for George
         run = s.one("SELECT role FROM runs WHERE id = %s", os.environ["BOARD_RUN"]); role = run["role"] if run else ""
         task = tasks._session_task(None)
-        if a.action == "accept": raise Refused("accepting a proposal is George's")
-        if a.action in ("add", "retire"):
-            area = (a.area or rules.DIRECTION) if a.action == "add" else rules.get(s, a.id or "")["area"]
-            if a.action == "add" and a.replaces and rules.get(s, a.replaces)["area"] != area: raise Refused("a rule can only replace one in its own area")
+        if a.action in ("accept", "refuse"): raise Refused("accepting or refusing a proposal is George's")
+        if a.action == "add": raise Refused("a rule a session writes is in force only once George accepts its words: board rule propose")
+        if a.action == "retire":
+            area = rules.get(s, a.id or "")["area"]
             if not rules.own(role, area):
-                raise Refused("%s's sessions change the rules of %s directly; a %s rule is %s. Use board rule propose for it"
+                raise Refused("%s's sessions retire the rules of %s; a %s rule is %s"
                               % (role, ", ".join(rules.areas_of(role)[1:]) or "no area", area, "George's" if area == rules.DIRECTION else "another role's"))
     if a.action == "show":
         r = rules.get(s, a.id or "")
-        print(rules.label(r)); print("%s  status %s%s%s" % (r["id"], r["status"], "; by " + r["task_id"] if r["task_id"] else "", "; replaces " + r["replaces"] if r["replaces"] else ""))
+        print(rules.label(r)); print("%s  status %s%s%s%s" % (r["id"], r["status"], "; accepted by George" if r["status"] == "proposed" and r["accepted_at"] else "",
+                                                          "; by " + r["task_id"] if r["task_id"] else "", "; replaces " + r["replaces"] if r["replaces"] else ""))
         if r["section"]: print("section: " + r["section"])
         print("applies to: " + r["applies_to"])
         print("why: " + (r["why"] or "set by " + str(r["decision_id"])))
@@ -220,13 +228,19 @@ def c_rule(s, a):
         return
     if a.action in ("add", "propose"):
         fields = dict(text=a.text, area=a.area or rules.DIRECTION, why=a.why, code=a.code, section=a.section, enforced=a.enforced,
-                      applies_to=a.role or "all", replaces=a.replaces)
-        if a.action == "add": print(rules.add(s, decision_id=a.decision, task_id=task, **fields))
+                      applies_to=a.role or "all", replaces=a.replaces, decision_id=a.decision)
+        if a.action == "add": print(rules.add(s, **fields))
         else: print(rules.propose(s, task or tasks._session_task(a.from_task), **fields))
         return
     if a.action == "accept":
         if not a.id and not a.task: raise Refused("which proposal? board rule accept <rule>, or --task <task> for all of a task's")
-        done = rules.accept(s, a.id, a.task); print("In force: " + ", ".join(done))
+        done = rules.accept(s, a.id, a.task, a.text)
+        if done["in force"]: print("In force: " + ", ".join(done["in force"]))
+        if done["on landing"]: print("Accepted, in force when its task lands: " + ", ".join(done["on landing"]))
+        return
+    if a.action == "refuse":
+        if not a.id: raise Refused("which proposal? board rule refuse <rule>")
+        still = rules.refuse(s, a.id); print("Refused." + (" " + still + "." if still else ""))
         return
     if not a.id: raise Refused("which rule? board rule retire <rule>")
     rules.retire(s, a.id, task); print("Retired.")
@@ -242,7 +256,8 @@ def c_rules(s, a):
     if a.proposed:
         rs = rules.proposals(s)
         if not rs: print("No rule is proposed.")
-        for r in rs: print("%s  %s  (proposed by %s%s)" % (r["id"], rules.label(r), r["task_id"] or "George", "; replaces " + r["replaces"] if r["replaces"] else ""))
+        for r in rs: print("%s  %s  (proposed by %s%s%s)" % (r["id"], rules.label(r), r["task_id"] or "George", "; replaces " + r["replaces"] if r["replaces"] else "",
+                                                          "; accepted, in force when its task lands" if r["accepted_at"] else "; waits for George"))
         return
     rs = rules.in_force(s, role=a.role, area=a.area)
     if not rs: print("No rule is in force."); return
@@ -347,7 +362,7 @@ def c_start(s, a):
         print(text, flush=True)
         if a.note:
             with open(a.note, "a") as f: f.write(text + "\n")
-    try: out = runner.start(s, a.task, a.by, say, a.queued)
+    try: out = runner.start(s, a.task, a.by, say, a.queued, orders=a.orders)
     except Refused as e:
         if a.note: say("refused: %s" % e)
         raise
@@ -377,9 +392,14 @@ def c_status(s, a):
     q = runner.queue_view(s, b)
     print("Queue: %s" % ("empty" if not q else "%d, in the order they start" % len(q)))
     for n, x in enumerate(q, 1):
-        who = "fixes %s" % x["fixes"] if x["kind"] == "fix" else ("answered; " if x["answered"] else "") + "queued by %s" % x["kind"]
+        who = "fixes %s" % x["fixes"] if x["kind"] == "fix" else ("answered; " if x["answered"] else "") + WHY_QUEUED[x["kind"]] % x
         line = "none" if x["priority"] is None else "P%d" % x["priority"]
         print("  %d  %s  %s  (%s; %s)%s" % (n, x["task"], x["title"][:70], line, who, "  passed over: " + x["held"] if x["held"] else ""))
+
+STILL = {"fix": "a review's fix goes on with its task's review loop; board flag holds it",
+         "usage": "paused for usage, it resumes as whoever started it; board flag holds it",
+         "orders": "standing orders %(orders)s let it start; board orders off, or board flag, holds it"}
+WHY_QUEUED = {"george": "queued by george", "orders": "standing orders %(orders)s", "usage": "paused for usage"}
 
 def _last_run(s, task, run=None):
     rows = s.all("SELECT * FROM runs WHERE task_id = %s ORDER BY started_at", task)
@@ -449,24 +469,32 @@ def c_push(s, a): print("Pushed. %s is in review, pull request %d." % (a.task, r
 def c_autopilot(s, a):
     if a.switch:
         records.set_setting(s, "autopilot", a.switch)
-        if a.switch == "off": print("Autopilot is off: it starts nothing more of its own, and a start of its own still making its workspace is refused."); return
+        if a.switch == "off": print("Autopilot is off: standing orders start nothing more, and a start of theirs still making its workspace is refused. Your picks and review fixes still start."); return
         print("Autopilot is on.")
     why = runner.autopilot_stopped(s)
     if records.setting(s, "autopilot") != "on":
-        print("Autopilot is off: what standing orders queue waits. Switch it on with: board autopilot on")
+        print("Autopilot is off: what standing orders would start waits; your picks and review fixes still start. Switch it on with: board autopilot on")
     elif why: print("Autopilot starts nothing of its own: %s. Raise it with: board settings day_spend_cap <dollars>" % why)
     did = runner.started(runner.dispatch(s))
     print("\n".join(did) if did else "Nothing to start.")
 
 def c_queue(s, a):
-    done = tasks.queue(s, a.target); order = [q["task"] for q in runner.queue_view(s)]
-    if not done: print("Nothing more to queue: %s has no ready task that is not queued already, or George's own." % a.target); return
-    for t in done: print("%s  queued, %d of %d" % (t, order.index(t) + 1 if t in order else 0, len(order)))
+    done = tasks.queue(s, a.target); b = tasks.Board(s); order = [q["task"] for q in runner.queue_view(s, b)]
+    if not done: print("Nothing more to queue: every open task of %s is queued already, or George's own." % a.target); return
+    for t in done: print("%s  queued, %d of %d" % (t, order.index(t) + 1, len(order)) if t in order else "%s  queued; it goes in when it can start: %s" % (t, b.stage_of(t)))
     for line in runner.started(runner.dispatch(s)): print(line)
 
 def c_unqueue(s, a):
-    done = tasks.unqueue(s, a.target)
-    print("\n".join("%s  out of the queue" % t for t in done) if done else "Nothing of %s is queued." % a.target)
+    done = tasks.unqueue(s, a.target); still = tasks.still_queued(s, a.target, done); b = tasks.Board(s)
+    left = {t for t, _ in still}
+    if not done and not still: print("Nothing of %s is queued." % a.target); return
+    for t in done:                                 # running, asking or in review: not in the queue now, and not after an answer
+        if t in left: continue
+        st = b.tasks[t]["status"]
+        print("%s  out of the queue" % t if st in ("open", "deferred") else
+              "%s  mark taken off: %s now%s" % (t, b.stage_of(t), "; after an answer it waits for you" if st in ("running", "asking") else ""))
+    for t, why in still:                           # no mark keeps these in
+        print("%s  still in the queue: %s" % (t, STILL[why] % {"orders": b.inherited(t, "orders")}))
 
 def c_watch(s, a):
     found = runner.watch(s)
@@ -524,7 +552,7 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("ask", c_ask, "Ask George a question that a task must wait for. The question is checked against his rules.")
     c.add_argument("task", nargs="?"); c.add_argument("--title", help="one plain question ending in '?'"); body(c)
     c.add_argument("--rules", action="store_true", help="print the question rules and the template")
-    c = cmd("answer", c_answer, "George answers a question. The answer is stored, and the task goes back to the queue's head, after review fixes, as whoever started it.")
+    c = cmd("answer", c_answer, "George answers a question. The answer is stored. The task goes back to the queue's head, after review fixes, while his mark is on it or its standing orders are on; otherwise it waits for him to start it.")
     c.add_argument("question"); c.add_argument("--text"); c.add_argument("--file")
     cmd("questions", c_questions, "List the questions waiting for George.")
     c = cmd("show", c_show, "Show one task, question, page or decision in full."); c.add_argument("id")
@@ -545,8 +573,8 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("role"); c.add_argument("--in", dest="where", choices=["board", "game", "here"], default="board", help="the folder it opens in: the board's checkout (the usual one), the game's, or this one")
     c.add_argument("--work", choices=["copy", "design"], help="also give it the copy-work or design-work page")
     c = cmd("owner", c_owner, "Give a task to another role."); c.add_argument("task"); c.add_argument("role")
-    c = cmd("orders", c_orders, "Set standing orders on a page or a task's tree."); c.add_argument("target", help="a page or a task")
-    c.add_argument("value", choices=["off", "copy", "design", "inherit"])
+    c = cmd("orders", c_orders, "Set standing orders on a page or a task's tree: off, or run, copy or design, each of which lets its tasks start by themselves once ready while autopilot is on; copy and design also give its sessions that kind of work. inherit makes a task read its parent's again."); c.add_argument("target", help="a page or a task")
+    c.add_argument("value", choices=["off", "run", "copy", "design", "inherit"])
     c = cmd("priority", c_priority, "Set a priority line, 0 (first) to 4, on a page or a task and everything under it.")
     c.add_argument("target", help="a page or a task"); c.add_argument("value", help="0 to 4, or none")
     c = cmd("work", c_work, "Set which PoE2 work page a task's sessions get, apart from standing orders.")
@@ -560,16 +588,16 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("decide", c_decide, "Record a decision: George's words, the date and the reason.")
     c.add_argument("--title", required=True); c.add_argument("--words", required=True, help="what George said"); c.add_argument("--reason")
     c.add_argument("--on", help="the date, as 2026-12-07 (today if not given)")
-    c = cmd("rule", c_rule, "Add, propose, accept, retire or show a rule. A rule added is in force at once: George's anywhere, a session's in its own role's areas. A proposal comes into force when its task lands.")
-    c.add_argument("action", choices=["add", "propose", "accept", "retire", "show"]); c.add_argument("id", nargs="?", help="the rule (or its code), for accept, retire and show")
-    c.add_argument("--text", help="what the rule says: one thing, true or false on its own"); c.add_argument("--area", help="the area it belongs to: direction (the default), or one a role reads, such as lighting")
+    c = cmd("rule", c_rule, "Add, propose, accept, refuse, retire or show a rule. A rule George adds is in force at once. A rule a session writes, in any area, is a proposal until George accepts its words, as they are or reworded; once accepted, it comes into force at once, or, when its test or what it retires is still in its open task's work, when that task lands.")
+    c.add_argument("action", choices=["add", "propose", "accept", "refuse", "retire", "show"]); c.add_argument("id", nargs="?", help="the rule (or its code), for accept, refuse, retire and show")
+    c.add_argument("--text", help="what the rule says: one thing, true or false on its own; for accept, George's own words for it"); c.add_argument("--area", help="the area it belongs to: direction (the default), or one a role reads, such as lighting")
     c.add_argument("--why", help="why it holds: its evidence or reason"); c.add_argument("--decision", help="the decision that set it, instead of --why")
     c.add_argument("--code", help="a short code, such as LT18"); c.add_argument("--section", help="the section of its area's page it sits in")
     c.add_argument("--enforced", help="how it is enforced: test:<test name>, zone:<zone check> or judged")
     c.add_argument("--replaces", help="a rule in force this one replaces"); c.add_argument("--for", dest="role", help="one role; everyone if not given")
     c.add_argument("--task", help="for accept: every proposal of this task"); c.add_argument("--from", dest="from_task", metavar="TASK", help="for propose outside a session: the task it belongs to")
     c = cmd("rules", c_rules, "List the rules in force, by area and section."); c.add_argument("--for", dest="role", help="the rules one role's sessions are given")
-    c.add_argument("--area"); c.add_argument("--proposed", action="store_true", help="the proposals waiting to come into force")
+    c.add_argument("--area"); c.add_argument("--proposed", action="store_true", help="the proposals: those waiting for George, and those he accepted whose task has not landed")
     c.add_argument("--check", action="store_true", help="check the rules against the game repo's tests")
     c = cmd("balance", c_balance, "Add, rewrite, show or list the balance log's entries: one for each change to a balance number or a maths page. An entry belongs to its task, and the batch that carries the task writes it into the game's Docs/BalanceLog/; George's own go in the next batch. The board writes the folder once George has imported the game's own entries (import), or begun the log empty where the game has none (begin).")
     c.add_argument("action", choices=["add", "rewrite", "show", "list", "import", "begin"]); c.add_argument("code", nargs="?", help="the entry, as BL-<task>, for rewrite and show")
@@ -591,7 +619,7 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("start", c_start, "Start a task: one fresh session as its owner's role, in its own workspace. Only a ready task starts. When no seat is free, the work-in-progress limit is reached or what it needs is busy, it is queued and its place is said.")
     c.add_argument("task"); c.add_argument("--here", action="store_true", help="run in this terminal until the session ends, instead of in the background")
     c.add_argument("--by", choices=["george", "autopilot"], default="george", help=argparse.SUPPRESS); c.add_argument("--note", help=argparse.SUPPRESS)
-    c.add_argument("--queued", help=argparse.SUPPRESS)
+    c.add_argument("--queued", help=argparse.SUPPRESS); c.add_argument("--orders", action="store_true", help=argparse.SUPPRESS)
     c = cmd("stop", c_stop, "Stop a task's session. The task is open again, flagged as stopped, and its workspace is kept."); c.add_argument("task")
     c = cmd("sizes", c_sizes, "Show how close the finished work sessions came to the context limits, by role and by kind of task: how many, the typical and the largest peak, the share that reached context_warn and context_stop, how they ended, and what a split's rest used before its first commit.")
     c.add_argument("--days", type=int, help="only the sessions started in the last this many days")
@@ -607,11 +635,11 @@ def parser() -> argparse.ArgumentParser:
     c = cmd("tidy", c_tidy, "Remove the workspaces of closed tasks whose work is safe on GitHub. Anything else is kept, with the reason.")
     c.add_argument("--dry-run", action="store_true", help="say what would be removed and remove nothing")
     c = cmd("push", c_push, "Push a finished task's branch and open its pull request, when the runner could not."); c.add_argument("task")
-    c = cmd("autopilot", c_autopilot, "One pass of the queue: queue the ready tasks whose standing orders are on, then, while a seat is free and fewer tasks than the work-in-progress limit are in flight, start the queue's tasks in order, passing over one whose needs are busy. A review's fixes go first. Never a task George owns. What autopilot queued starts only while it is on and the day's runs have cost less than the day_spend_cap setting.")
+    c = cmd("autopilot", c_autopilot, "One pass of the queue, worked out live: a review's fixes, then the tasks answered, then by priority line George's picks before what standing orders start. While a seat is free and fewer tasks than the work-in-progress limit are in flight (a P0 may go over it, one at a time), it starts them in that order, passing over one whose needs are busy. Never a task George owns. What standing orders start starts only while autopilot is on and the day's runs have cost less than the day_spend_cap setting; George's picks and review fixes start either way.")
     c.add_argument("switch", nargs="?", choices=["on", "off"], help="on switches autopilot on, then runs a pass; off switches it off at once and runs none")
-    c = cmd("queue", c_queue, "Queue every ready task of a page, or of a task's tree, in priority order. Each starts when a seat is free and its turn comes. George's own are never queued.")
+    c = cmd("queue", c_queue, "Mark every open task of a page, or of a task's tree, as one of George's picks, ready or not, in priority order. Each starts once it is ready and its turn comes, and goes on after an answer. A split's rest and a review's fix carry the mark. George's own are never queued.")
     c.add_argument("target", help="a page or a task")
-    c = cmd("unqueue", c_unqueue, "Take every queued task of a page, or of a task's tree, out of the queue, a review's fix included. One already running carries on.")
+    c = cmd("unqueue", c_unqueue, "Take George's mark off every task of a page, or of a task's tree. One already running carries on; what standing orders let start still starts, and a review's fix goes on with its loop.")
     c.add_argument("target", help="a page or a task")
     cmd("watch", c_watch, "Find tasks whose session and runner are gone, and set them open and flagged as crashed.")
     c = cmd("serve", c_serve, "Serve the board's page on this machine: every page, task and question, and buttons that run these commands.", store=False)

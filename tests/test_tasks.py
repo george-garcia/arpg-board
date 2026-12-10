@@ -104,7 +104,7 @@ class Tasks(StoreCase):
         tasks.move(self.store, child, other)                                    # a moved task reads from its new page
         self.assertEqual((look(grand, "orders"), look(grand, "priority")), ("off", None))
         self.assertIn("0 (first) to 4", self.refused(tasks.set_priority, t, 5))
-        self.assertIn("off, copy or design", self.refused(tasks.set_orders, t, "on"))
+        self.assertIn("off, run, copy or design", self.refused(tasks.set_orders, t, "on"))
 
     def test_the_work_page(self):
         """spec: store 4.3"""
@@ -114,6 +114,7 @@ class Tasks(StoreCase):
         tasks.set_orders(self.store, page, "copy"); self.assertEqual(work(), "copy")
         tasks.set_work(self.store, t, "design"); self.assertEqual(work(), "design")
         tasks.set_orders(self.store, page, "off"); self.assertEqual(work(), "design")
+        tasks.set_work(self.store, t, None); tasks.set_orders(self.store, page, "run"); self.assertIsNone(work())     # run names no kind of work
 
     def test_ready_only_when_nothing_holds_it(self):
         """spec: store 5.1"""
