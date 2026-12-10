@@ -117,15 +117,23 @@ class TheTaskIsFinishedOnlyWhenTheSkillAndTheGameAreChanged(unittest.TestCase):
         git("commit", "-q", "--allow-empty", "-m", "main"); git("update-ref", "refs/remotes/origin/main", "HEAD")
         return d
 
-    def test_it_is_not_finished_today_and_is_once_both_hold(self):
-        left = D.finished(game=self.game(None))
+    def skill(self, text: str) -> str:
+        d = tempfile.mkdtemp(prefix="skill-"); self.addCleanup(lambda: subprocess.run(["rm", "-rf", d]))
+        with open(os.path.join(d, "SKILL.md"), "w", encoding="utf-8") as f: f.write(text)
+        return d
+
+    def test_it_is_not_finished_until_both_hold_and_is_once_they_do(self):
+        """Minor point f-zccn: the unfinished case reads a fixed skill, never the checked-in one, which changes as the
+        skill comes to cite the records."""
+        part = self.skill("(%s) and %sb, not a citation" % (R.RECORDS[0][0], R.RECORDS[1][0]))
+        left = D.finished(skill=part, game=self.game(None))
         self.assertEqual(len(left), 2)
         self.assertTrue(left[0].startswith("the skill cites 1 of %d records by code" % len(R.RECORDS)), left[0])
         self.assertIn("has no Docs/Rules/lighting.md", left[1])
-        with contextlib.redirect_stdout(io.StringIO()) as out: self.assertEqual(D.main(["--finished", "--game", self.game(None)]), 1)
-        self.assertIn("not finished:", out.getvalue()); self.assertNotIn("ok:", out.getvalue())
-        skill = tempfile.mkdtemp(prefix="skill-"); self.addCleanup(lambda: subprocess.run(["rm", "-rf", skill]))
-        with open(os.path.join(skill, "SKILL.md"), "w", encoding="utf-8") as f: f.write(" ".join("(%s)" % c for c, *_ in R.RECORDS))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(D.main(["--finished", "--skill", part, "--game", self.game(None)]), 1)
+        self.assertIn("not finished: the skill cites 1 of", out.getvalue()); self.assertNotIn("ok:", out.getvalue())
+        skill = self.skill(" ".join("(%s)" % c for c, *_ in R.RECORDS))
         page = "".join("**%s.** %s\n" % (c, t) for c, _s, t, *_ in R.RECORDS)
         self.assertEqual(D.finished(skill=skill, game=self.game(page)), [])
         short = D.finished(skill=skill, game=self.game(page.replace("**ME10.**", "**ME10**")))
