@@ -1,34 +1,39 @@
-"""Where every rule row of the lighting sort went: a record, a proposal, or a pointer to a game page that says all of it.
+"""Where every rule row of the lighting sort went: a record or a proposal, never a pointer (George, 9 Dec 2026).
 
     python3 migration/lighting-sort/disposition.py                          # read-only: reconcile and check, write nothing
     python3 migration/lighting-sort/disposition.py --write                  # also write disposition.md
-    python3 migration/lighting-sort/disposition.py --apply --from t-b3t7    # also add the records and proposals, then read them back
-    python3 migration/lighting-sort/disposition.py --finished [--game ~/dev/ARPG]   # is t-b3t7's "Done when" met?
+    python3 migration/lighting-sort/disposition.py --apply --from t-4nu5    # also add the records and proposals, then read them back
+    python3 migration/lighting-sort/disposition.py --finished [--game ~/dev/ARPG]   # is the skill and the game's page done?
 
 Reconciles the parsed rows against the sort's own counts (the README's total and each file's summary tables). Fails when
-a rule row is in no place; when a row is left to its default pointer (the page its sort row names) without being listed
-in records.HELD as read and found to hold all of it, or a row so listed is one the sort found on no page or only partly
-on one; when a judged row is not a record marked judged; when a record's enforcement is not one the board takes; or
-when a record names a row that isn't a rule row of the sort. --apply refuses before any write when it has no task for
-the proposals, when that task is not one board show finds or is closed (it is resolved to its own id first), or, inside a
-board session, when it is named another task than the session's (board rule propose would give them to the session's).
-It makes the proposals before it adds a record, stops at the first board command that fails, and succeeds only when
-every record and proposal reads back from the board as written. A rule counts as there, before a write and after, only
-when board rule show gives every field the import supplies: its line, status, task, section, why and whom it applies to
-(every role: a rule scoped to one role is not inherited by lighting's sessions). The proposals it looks at are the
-receiving task's alone: another task's proposal with the same line is that task's and is left alone. A record that
-differs is added again, which retires the one in force under its code; a proposal that differs refuses the import before
-any write.
+a rule row is in no record and no proposal: a game page that says a rule is no place for it, since a rule lives in one
+place; when a judged row is not a record marked judged, or a measured row's records name no zone check; when a record's
+enforcement is not one the board takes; when a code is used twice or records.GEORGE names no record; or when a record
+names a row that isn't a rule row of the sort.
 
---finished checks what t-b3t7's "Done when" asks beyond the placing, which its split left to t-4nu5 (review round 4,
-f-7a6k): that the skill cites every record by its code in a skill file one of the record's rows came from, as it will
-once each rule statement is replaced by its record or pointer, and that the game's main carries Docs/Rules/lighting.md
+--apply writes a record in George's own words (records.GEORGE) to lighting with board rule add, and proposes every other
+record, in lighting with its code, section and enforcement, for George to approve line by line, as it proposes the rules
+for other areas. It refuses before any write when it has no task for the proposals, when that task is not one board show
+finds or is closed (it is resolved to its own id first), or, inside a board session, when it is named another task than
+the session's (board rule propose would give them to the session's). It makes the proposals before it adds a record,
+stops at the first board command that fails, and succeeds only when every record and proposal reads back from the board
+as written. A rule counts as there, before a write and after, only when board rule show gives every field the import
+supplies: its line, status, task, section, why and whom it applies to (every role: a rule scoped to one role is not
+inherited by lighting's sessions). The proposals it looks at are the receiving task's alone: another task's proposal with
+the same line is that task's and is left alone. A coded rule is found by its area and code, whatever its wording, an
+uncoded one by its line (review round 1 of t-4nu5, f-sdrc). A record that differs is added again, which retires the one
+in force under its code; a proposal that differs, and two proposals under one code, refuse the import before any write,
+since a proposal made beside a stale one would leave two versions under the code.
+
+--finished checks what t-b3t7's "Done when" asks beyond the placing (review round 4, f-7a6k): that the skill cites every
+record by its code in a skill file one of the record's rows came from, as it will once each rule statement is replaced
+by its record, and that the game's main carries Docs/Rules/lighting.md
 with every record on it once, in its section, with the text, why and enforcement the board's export writes from
 records.py. A citation is the code inside the skill's own prose: a paragraph, list item or table row with at least CITING
 words of its own (the page's path and every code left out) for each code it names, so a list of codes, bare or under a
 short heading, cites nothing (review round 1 of t-8wgk, f-cucn). It prints what is left and fails until both hold, so
 neither the task nor its split is finished before. That a citing sentence is real prose, taking the copies out of the
-skill, and citing each pointer's page in their place, are judged in review.
+skill, are judged in review.
 """
 from __future__ import annotations
 
@@ -126,35 +131,19 @@ def place() -> tuple[dict, dict, list[str]]:
         for r in rs: where[r].append("record " + code); enforced.setdefault(r, []).append(e)
     for area, _t, _w, rs in R.PROPOSALS:
         for r in rs: where[r].append("proposal (" + area + ")")
-    for target, rs in R.POINTERS:
-        for r in rs: where[r].append("pointer: " + target)
     for r in where:
         if r not in rows: bad.append("%s is named but is not a rule row of the sort" % r)
-    held = set(R.HELD)
-    for r in R.HELD:
-        if r not in rows: bad.append("%s is held but is not a rule row of the sort" % r)
-        elif rows[r]["state"] != "same": bad.append("%s is held, but the sort found its page %s" % (r, rows[r]["game"][:120]))
-        elif where.get(r): bad.append("%s is held and also placed: %s" % (r, "; ".join(where[r])))
-    for c, k in collections.Counter(R.HELD).items():
-        if k > 1: bad.append("%s is held %d times" % (c, k))
     for r, row in rows.items():
         if not where.get(r):
-            if r in held and row["state"] == "same":
-                where[r].append("pointer: " + row["game"].split(":", 1)[-1].strip())
-            elif row["state"] == "same":
-                bad.append("%s (same, %s) has no record and no pointer, and its page is not shown to hold all of it (HELD)" % (r, row["enforced"]))
-            else:
-                bad.append("%s (%s, %s) has no record and no pointer" % (r, row["state"], row["enforced"]))
-        kinds = {w.split(" ")[0] for w in where[r]}
+            bad.append("%s (%s, %s) is in no record and no proposal" % (r, row["state"], row["enforced"])); continue
         if row["enforced"] == "judged" and R.J not in enforced.get(r, []):
             bad.append("%s is judged but no record of it is marked judged" % r)
         if row["enforced"] == "measured" and r in enforced and not any(e and (e == R.J or e.startswith("zone:")) for e in enforced[r]):
             bad.append("%s is measured but no record of it names a zone check" % r)
-        if row["state"] == "missing" and kinds == {"pointer:"}:
-            bad.append("%s is on no game page but only points" % r)
     codes = [c for c, *_ in R.RECORDS]
     for c, k in collections.Counter(codes).items():
         if k > 1: bad.append("code %s is used %d times" % (c, k))
+    for c in sorted(set(R.GEORGE) - set(codes)): bad.append("%s is listed as George's words but is no record" % c)
     texts = [t[:60] for _a, t, *_ in R.PROPOSALS]
     for t, k in collections.Counter(texts).items():
         if k > 1: bad.append("two proposals start %r" % t)
@@ -164,19 +153,22 @@ def place() -> tuple[dict, dict, list[str]]:
 def write(rows, where) -> str:
     fate = collections.Counter(); by_state = collections.Counter()
     for r, row in rows.items():
-        k = where[r][0].split(" ")[0].rstrip(":")
+        k = where[r][0].split(" ")[0]
         fate[k] += 1; by_state[(row["state"], k)] += 1
+    george = sum(1 for c, *_ in R.RECORDS if c in R.GEORGE)
     out = ["# The lighting sort's rule rows, and where each went", "",
-           "Written by `disposition.py --write` from `records.py` (task t-b3t7). A row is its sort file and its place among "
-           "that file's table rows. A record is a rule in force in the board's `lighting` area, written to the game's "
-           "`Docs/Rules/lighting.md` by the next batch; a proposal is a rule for another role's area, in force when the "
-           "task lands; a pointer is a rule a game page already holds in full, read and found so (`records.HELD` for a row's own "
-           "page, `records.POINTERS` for another), which the skill cites instead of restating.", "",
-           "%d rule rows, as the sort's README counts. %d went first to a record, %d to a proposal and %d to a pointer; they "
-           "make %d records and %d proposals." % (len(rows), fate["record"], fate["proposal"], fate["pointer"], len(R.RECORDS), len(R.PROPOSALS)), "",
-           "| In the game before | record | proposal | pointer |", "|---|---:|---:|---:|"]
-    for s in ("missing", "part", "same", "differs"):
-        out.append("| %s | %d | %d | %d |" % ({"part": "same in part"}.get(s, s), by_state[(s, "record")], by_state[(s, "proposal")], by_state[(s, "pointer")]))
+           "Written by `disposition.py --write` from `records.py` (tasks t-b3t7 and t-4nu5). A row is its sort file and its "
+           "place among that file's table rows. Every row is a record or a proposal, never a pointer to a game page: a rule "
+           "lives in one place. A record is a rule of the board's `lighting` area, written to the game's "
+           "`Docs/Rules/lighting.md` by the batch that carries it: one in George's own words is added at once, and every "
+           "other is proposed, for George to approve line by line, its why naming the game page line that states it today. "
+           "A proposal for another area is a rule for another role's area. A proposal comes into force once George accepts it and its task lands.", "",
+           "%d rule rows, as the sort's README counts. %d went first to a record and %d to a proposal for another area; they "
+           "make %d records (%d in George's own words, %d proposed) and %d proposals for other areas."
+           % (len(rows), fate["record"], fate["proposal"], len(R.RECORDS), george, len(R.RECORDS) - george, len(R.PROPOSALS)), "",
+           "| In the game before | record | proposal |", "|---|---:|---:|"]
+    for s_ in ("missing", "part", "same", "differs"):
+        out.append("| %s | %d | %d |" % ({"part": "same in part"}.get(s_, s_), by_state[(s_, "record")], by_state[(s_, "proposal")]))
     judged = [r for r in rows if rows[r]["enforced"] == "judged"]
     out += ["", "%d rows are judged, and each is in a record marked judged." % len(judged), "",
             "| Row | Where in the skill | Before | Now |", "|---|---|---|---|"]
@@ -201,29 +193,52 @@ def _how(e: str | None) -> str:
 
 
 def expected(task: str) -> tuple[list[dict], list[dict]]:
-    """What board rule show must give for each record and proposal: its line in board rules --area lighting or board
-    rules --proposed, less the id, and the stored fields that line leaves out (its status, task, section, why and whom it
-    applies to: every role, as board rule add and propose store it when given no --for)."""
+    """What board rule show must give for each record added (those in George's own words, R.GEORGE) and each proposal
+    (every other record, in lighting with its code, and the proposals for other areas): its line in board rules --area
+    lighting or board rules --proposed, less the id, and the stored fields that line leaves out (its status, task,
+    section, why and whom it applies to: every role, as board rule add and propose store it when given no --for)."""
     recs = [dict(label="%s. %s  [%s; enforced by %s]" % (code, text, R.L, _how(e)), status="in force", section=section or None,
-                 why=why.strip(), replaces=None, applies_to="all") for code, section, text, why, e, _r in R.RECORDS]
-    props = [dict(label="%s  [%s; enforced by not yet named]" % (text, area), status="proposed", task=task, section=None,
-                  why=why.strip(), replaces=None, applies_to="all") for area, text, why, _r in R.PROPOSALS]
+                 why=why.strip(), replaces=None, applies_to="all") for code, section, text, why, e, _r in R.RECORDS if code in R.GEORGE]
+    props = [dict(label="%s. %s  [%s; enforced by %s]" % (code, text, R.L, _how(e)), status="proposed", task=task,
+                  section=section or None, why=why.strip(), replaces=None, applies_to="all")
+             for code, section, text, why, e, _r in R.RECORDS if code not in R.GEORGE]
+    props += [dict(label="%s  [%s; enforced by not yet named]" % (text, area), status="proposed", task=task, section=None,
+                   why=why.strip(), replaces=None, applies_to="all") for area, text, why, _r in R.PROPOSALS]
     return recs, props
 
 
-PROPOSER = re.compile(r"  \(proposed by ([^;)]*)(?:; replaces [^)]*)?\)$")
+def commands(task: str) -> tuple[list[list[str]], list[list[str]]]:
+    """The board command that writes each record added and each proposal, in expected()'s order."""
+    def fields(code, section, text, why, e):
+        return ["--area", R.L, "--code", code, "--section", section, "--text", text, "--why", why] + (["--enforced", e] if e else [])
+    adds = [["rule", "add"] + fields(c, s, t, w, e) for c, s, t, w, e, _r in R.RECORDS if c in R.GEORGE]
+    props = [["rule", "propose"] + fields(c, s, t, w, e) + ["--from", task] for c, s, t, w, e, _r in R.RECORDS if c not in R.GEORGE]
+    props += [["rule", "propose", "--area", area, "--text", text, "--why", why, "--from", task] for area, text, why, _r in R.PROPOSALS]
+    return adds, props
 
 
-def _listed(out: str, task: str | None = None) -> dict[str, list[str]]:
-    """board rules output: the ids of the rules on each line, by the line without its id. Given a task (board rules
-    --proposed), only that task's proposals: another task's with the same line is no candidate for this import."""
-    by: dict[str, list[str]] = collections.defaultdict(list)
+PROPOSER = re.compile(r"  \(proposed by ([^;)]*)(?:; replaces [^;)]*)?(?:; [^;)]*)?\)$")
+LABEL = re.compile(r"^([A-Z]{1,4}[0-9]{1,3}[a-z]?)\. .*  \[([^;\]]+); enforced by [^\]]*\]$", re.S)
+
+
+def _key(label: str) -> tuple[str, str] | str:
+    """What one version of a rule is matched by: a coded rule's area and code, which a change of wording keeps (review
+    round 1 of t-4nu5, f-sdrc), an uncoded one's whole line."""
+    m = LABEL.match(label)
+    return (m.group(2), m.group(1)) if m else label
+
+
+def _listed(out: str, task: str | None = None) -> dict:
+    """board rules output: the ids of the rules on each line, by _key of the line without its id, so every version under
+    one code is found whatever its wording. Given a task (board rules --proposed), only that task's proposals: another
+    task's with the same line is no candidate for this import."""
+    by: dict = collections.defaultdict(list)
     for line in out.splitlines():
         if line.startswith("    r-") or line.startswith("r-"):
             rid, label = line.strip().split("  ", 1)
             m = PROPOSER.search(label)
             if task is not None and (not m or m.group(1) != task): continue
-            by[label[:m.start()] if m else label].append(rid)
+            by[_key(label[:m.start()] if m else label)].append(rid)
     return by
 
 
@@ -277,7 +292,7 @@ def receiver(task: str, call) -> str:
 def apply(task: str | None, board: list[str] | None = None, run=None, say=print) -> dict:
     """Make the proposals not yet made and add the records not yet in force as written, then read both back. Nothing is
     written until the proposals' task is resolved and shown open, and the proposals go first: a record is in force the
-    moment it is added, a proposal only when its task lands, so a refusal leaves no record in force."""
+    moment it is added, a proposal only once George accepts it, so a refusal leaves no record in force."""
     board = board or ["board"]; run = run or _run
     task = owner(task)
 
@@ -296,28 +311,29 @@ def apply(task: str | None, board: list[str] | None = None, run=None, say=print)
         return good, off
 
     task = receiver(task, call)
-    recs, props = expected(task)
+    recs, props = expected(task); adds, proposes = commands(task)
     have = _listed(call("rules", "--area", R.L)); proposed = _listed(call("rules", "--proposed"), task)
     todo, stale, done = [], [], collections.Counter()
-    for (area, text, why, _rows), want in zip(R.PROPOSALS, props):
-        good, off = stored(want, proposed.get(want["label"], []))
-        stale += ["proposal %s: %s" % (o, text[:80]) for o in off]
+    for want, args in zip(props, proposes):
+        good, off = stored(want, proposed.get(_key(want["label"]), []))
+        stale += ["proposal %s: %s" % (o, want["label"][:80]) for o in off]
+        stale += ["proposals %s are one twice: %s" % (", ".join(good), want["label"][:80])] if len(good) > 1 else []
         if good: done["proposal kept"] += 1
-        else: todo.append(["rule", "propose", "--area", area, "--text", text, "--why", why, "--from", task])
+        else: todo.append(args)
     if stale:
-        raise Failed("%d proposals already made differ from records.py in what board rule show gives (nothing is written; "
-                     "another proposal would sit beside the stale one, not replace it): %s" % (len(stale), "; ".join(stale[:3])))
+        raise Failed("%d proposals already made differ from records.py, or are there twice, in what board rule show gives "
+                     "(nothing is written; another proposal would sit beside the stale one under its code, not replace it): %s"
+                     % (len(stale), "; ".join(stale[:3])))
     for args in todo: call(*args); done["proposal made"] += 1
-    for (code, section, text, why, e, _rows), want in zip(R.RECORDS, recs):
-        good, off = stored(want, have.get(want["label"], []))
+    for want, args in zip(recs, adds):
+        good, off = stored(want, have.get(_key(want["label"]), []))
         if good and not off: done["record kept"] += 1; continue
-        args = ["rule", "add", "--area", R.L, "--code", code, "--section", section, "--text", text, "--why", why]
-        if e: args += ["--enforced", e]
         call(*args); done["record replaced" if off else "record added"] += 1     # an add retires the rule in force under its code
     have = _listed(call("rules", "--area", R.L)); proposed = _listed(call("rules", "--proposed"), task)
     missing = []
     for want, listed in [(w, have) for w in recs] + [(w, proposed) for w in props]:
-        ids = listed.get(want["label"], []); good, off = stored(want, ids)
+        ids = listed.get(_key(want["label"]), []); good, off = stored(want, ids)
+        if len(good) > 1: off.append("%s are one twice" % ", ".join(good))
         if not good or off: missing.append(want["label"][:160] + (": " + "; ".join(off) if off else ""))
     if missing: raise Failed("%d rules don't read back as written, the first: %s" % (len(missing), missing[0][:300]))
     say("; ".join("%d %s" % (n, k) for k, n in sorted(done.items())))

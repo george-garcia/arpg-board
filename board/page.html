@@ -578,7 +578,7 @@ async function viewPage(id) {
   const trees = d.roots.filter(r => r.children.length || r.finished), singles = d.roots.filter(r => !r.children.length && !r.finished);
   const p = d.page, fin = d.finished;
   return "<h1>" + esc(p.title) + '</h1><div class="sub">' + esc(p.id) + " &middot; standing orders " + esc(p.orders) + (p.priority !== null ? " &middot; priority line P" + p.priority : "") + "</div>" +
-    '<div class="toolbar"><button data-cmd="queue ' + esc(p.id) + '">Queue its ready tasks</button><button data-cmd="unqueue ' + esc(p.id) + '">Take them out of the queue</button></div>' +
+    '<div class="toolbar"><button data-cmd="queue ' + esc(p.id) + '">Queue its open tasks</button><button data-cmd="unqueue ' + esc(p.id) + '">Take them out of the queue</button></div>' +
     (p.description ? '<details><summary>What this page is for</summary>' + md(p.description) + "</details>" : "") +
     '<div class="toolbar"><input type="search" id="filter" placeholder="Filter this page by title, id, role or stage" value="' + esc(state.filter) + '" aria-label="Filter tasks"><span class="note" id="hits"></span>' +
     '<label><input type="checkbox" id="showdone"' + (state.showDone ? " checked" : "") + "> show finished work</label>" +
@@ -593,8 +593,8 @@ async function viewRunning() {
   let h = "<h1>Running</h1><div class='sub'>Seats, shared locks and batches in CI</div><table><tr><th>Seat</th><th>Task</th><th>Role</th><th>Size</th><th>Last output</th></tr>";
   for (const x of s.seats) h += "<tr><td>" + x.seat + "</td><td>" + (x.task ? taskLink(x.task, x.task + " " + (x.title || "")) : '<span class="muted">free</span>') + "</td><td>" + esc(x.role || "") + "</td><td>" + (x.context ? Number(x.context).toLocaleString() + " tokens" : "") + "</td><td>" + (x.silent !== undefined ? x.silent + " s ago" : "") + "</td></tr>";
   h += "</table>";
-  h += "<h2>Queue</h2><div class='sub'>" + s.in_flight + " of " + s.wip_limit + " tasks in flight. The queue starts in this order while a seat is free: a review's fixes first, then the tasks you answered, then by priority line, then by when each was queued.</div>";
-  h += s.queue.length ? "<table><tr><th>#</th><th>Task</th><th>Line</th><th>Why it is here</th><th>Passed over</th></tr>" + s.queue.map((q, i) => "<tr><td>" + (i + 1) + "</td><td>" + taskLink(q.task, q.task + " " + q.title) + "</td><td>" + (q.priority === null ? "" : "P" + q.priority) + "</td><td>" + (q.kind === "fix" ? "fixes " + esc(q.fixes) : (q.answered ? "answered; " : "") + "queued by " + esc(q.kind)) + "</td><td>" + esc(q.held || "") + "</td></tr>").join("") + "</table>" : '<div class="empty">The queue is empty.</div>';
+  h += "<h2>Queue</h2><div class='sub'>" + s.in_flight + " of " + s.wip_limit + " tasks in flight. The queue starts in this order while a seat is free: a review's fixes first, then the tasks you answered, then by priority line: your picks before what standing orders start, then the oldest. It is worked out afresh each time.</div>";
+  h += s.queue.length ? "<table><tr><th>#</th><th>Task</th><th>Line</th><th>Why it is here</th><th>Passed over</th></tr>" + s.queue.map((q, i) => "<tr><td>" + (i + 1) + "</td><td>" + taskLink(q.task, q.task + " " + q.title) + "</td><td>" + (q.priority === null ? "" : "P" + q.priority) + "</td><td>" + (q.kind === "fix" ? "fixes " + esc(q.fixes) : (q.answered ? "answered; " : "") + (q.kind === "orders" ? "standing orders " + esc(q.orders) : q.kind === "usage" ? "paused for usage" : "queued by " + esc(q.kind))) + "</td><td>" + esc(q.held || "") + "</td></tr>").join("") + "</table>" : '<div class="empty">The queue is empty.</div>';
   if (s.batches.length) h += "<h2>Batches in CI</h2>" + s.batches.map(b => '<div class="card"><a href="' + esc(b.url || "#") + '" target="_blank" rel="noopener">Pull request ' + b.pr + "</a> &middot; " + esc(b.branch) + " &middot; try " + b.tries + "<div>" + b.members.map(m => taskLink(m)).join(", ") + "</div></div>").join("");
   for (const x of s.seats.filter(x => x.task && x.run)) h += "<h2>" + esc(x.task) + " live</h2>" + '<div class="log" data-log="' + esc(x.run) + '"></div>';
   return h;
@@ -627,11 +627,17 @@ async function viewSettings() {
       s.efforts.map(e => "<option" + (e === r.effort ? " selected" : "") + ">" + e + "</option>").join("") + "</select></td><td class='muted'>" + (r.model_own || r.effort_own ? "its own" : "") + "</td></tr>").join("") + "</table>";
 }
 async function viewRules() {
-  const d = await get("/api/rules" + (state.arg ? "?area=" + encodeURIComponent(state.arg) : ""));
+  const d = await get("/api/rules" + (state.arg ? "?area=" + encodeURIComponent(state.arg) : "")); state.proposals = d.proposals;
   const how = r => r.enforced_kind === "test" ? "test " + esc(r.enforced_name) : r.enforced_kind === "zone" ? "zone check " + esc(r.enforced_name) : r.enforced_kind === "judged" ? "judged" : '<span class="why">not yet named</span>';
   let h = "<h1>Rules</h1><div class='sub'>One record per rule. Each batch writes them into the game repo as Docs/Rules/&lt;area&gt;.md.</div><div class='actions'>" +
     '<a href="#" data-go="rules">every area</a>' + d.areas.map(a => ' &middot; <a href="#" data-go="rules:' + esc(a.area) + '">' + esc(a.area) + " (" + a.rules + ")</a>").join("") + "</div>";
-  if (d.proposals.length) h += "<h2>Proposed, waiting to come into force</h2><table><tr><th>Rule</th><th>Area</th><th>Proposed by</th><th></th></tr>" + d.proposals.map(r => "<tr><td><b>" + esc(r.code || r.id) + "</b> " + esc(r.text) + (r.replaces ? '<div class="muted">replaces ' + esc(r.replaces) + "</div>" : "") + "</td><td>" + esc(r.area) + "</td><td>" + (r.task_id ? taskLink(r.task_id) : "") + '</td><td><button data-cmd="rule accept ' + esc(r.id) + '">Accept</button></td></tr>').join("") + "</table>";
+  if (d.proposals.length) h += "<h2>Rules waiting for you</h2><div class='sub'>A rule a session writes is in force only once you accept its words. Accept it, reword it, or refuse it.</div>" +
+    "<table class='proposals'><tr><th>Rule</th><th>Area and section</th><th>Why, or the decision it rests on</th><th>Proposed by</th><th></th></tr>" + d.proposals.map(r => "<tr data-proposal='" + esc(r.id) + "'><td><b>" + esc(r.code || r.id) + "</b> " + esc(r.text) +
+      (r.replaces ? '<div class="muted">replaces ' + esc(r.replaces) + "</div>" : "") + '<div class="muted">enforced by ' + how(r) + "</div>" +
+      (r.returned ? '<div class="returned">You accepted it, and it came back to you: ' + esc(r.returned) + "</div>" : "") + "</td><td>" + esc(r.area) + (r.section ? '<div class="muted">' + esc(r.section) + "</div>" : "") + "</td><td>" +
+      (r.why ? esc(r.why) : "") + (r.decision ? '<div class="decision"><b>' + esc(r.decision.id) + " " + esc(r.decision.title) + "</b>, " + esc(r.decision.on) + "<blockquote>" + esc(r.decision.words) + "</blockquote></div>" : "") +
+      "</td><td>" + (r.task_id ? taskLink(r.task_id) : "") + "</td><td>" + (r.accepted ? '<div class="muted">accepted; in force when its task lands</div>' : '<button class="primary" data-cmd="rule accept ' + esc(r.id) + '">Accept</button>') +
+      ' <button data-reword="' + esc(r.id) + '">Reword</button> <button class="danger" data-cmd="rule refuse ' + esc(r.id) + '">Refuse</button></td></tr>').join("") + "</table>";
   let section = null, area = null;
   h += "<h2>In force" + (state.arg ? ": " + esc(state.arg) : "") + "</h2>";
   if (!d.rules.length) h += "<div class='empty'>No rule is in force" + (state.arg ? " in this area" : "") + ".</div>";
@@ -763,7 +769,7 @@ async function refresh(force) {
 
 document.addEventListener("click", async e => {
   if (state.dragged) { state.dragged = false; if (e.target.closest("#canvas")) return; }
-  const el = e.target.closest("[data-hit],[data-searchall],[data-go],[data-task],[data-row],[data-unfold],[data-refold],[data-zoom],[data-cmd],[data-answer],[data-close],[data-flag],[data-save],[data-showlog],[data-before]");
+  const el = e.target.closest("[data-hit],[data-searchall],[data-go],[data-task],[data-row],[data-unfold],[data-refold],[data-zoom],[data-cmd],[data-answer],[data-close],[data-flag],[data-save],[data-showlog],[data-before],[data-reword]");
   if (!el) return;
   const d = el.dataset;
   if (d.hit !== undefined) { e.preventDefault(); return openHit(Number(d.hit)); }
@@ -779,6 +785,7 @@ document.addEventListener("click", async e => {
   if (d.row || d.task) { state.drawerLog = null; return go(state.view, state.arg, d.row || d.task); }
   if (d.close !== undefined) { state.drawerLog = null; return go(state.view, state.arg, null); }
   if (d.cmd) return act(words(d.cmd));
+  if (d.reword) { const text = prompt("The rule in your words. It comes into force as you write it.", ((state.proposals || []).find(r => r.id === d.reword) || {}).text || ""); if (text && text.trim()) return act(["rule", "accept", d.reword, "--text", text.trim()], "board rule accept " + d.reword + " --text ..."); return; }
   if (d.flag) { const why = prompt("Why is it flagged? It can't start until the flag is cleared."); if (why && why.trim()) return act(["flag", d.flag].concat(words(why))); return; }
   if (d.answer) { const box = document.getElementById("ans-" + d.answer); const text = box ? box.value.trim() : ""; if (!text) return box && box.focus(); return act(["answer", d.answer, "--text", text], "board answer " + d.answer + " --text ..."); }
   if (d.save) { const v = document.querySelector('[data-setting="' + d.save + '"]').value.trim(); return act(["settings", d.save, v]); }

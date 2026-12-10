@@ -11,7 +11,7 @@ CREATE TABLE pages (
   source      VARCHAR(200),
   created_at  DATETIME     NOT NULL,
   CONSTRAINT page_title    CHECK (CHAR_LENGTH(TRIM(title)) > 0),
-  CONSTRAINT page_orders   CHECK (orders IN ('off', 'copy', 'design')),
+  CONSTRAINT page_orders   CHECK (orders IN ('off', 'run', 'copy', 'design')),
   CONSTRAINT page_priority CHECK (priority IS NULL OR priority BETWEEN 0 AND 4)
 );
 
@@ -39,8 +39,6 @@ CREATE TABLE tasks (
   branch            VARCHAR(200),
   pull_request      INT,
   queued_at         DATETIME(6),
-  queued_by         VARCHAR(10),
-  kept_out          BOOLEAN      NOT NULL DEFAULT FALSE,
   source            VARCHAR(200),
   created_by        VARCHAR(80)  NOT NULL,
   created_at        DATETIME     NOT NULL,
@@ -56,10 +54,9 @@ CREATE TABLE tasks (
   CONSTRAINT flag_on_unstarted   CHECK (flag IS NULL OR status IN ('open', 'deferred')),
   CONSTRAINT task_work           CHECK (work IS NULL OR work IN ('copy', 'design')),
   CONSTRAINT task_repo           CHECK (repo IN ('game', 'board')),
-  CONSTRAINT task_orders         CHECK (orders IS NULL OR orders IN ('off', 'copy', 'design')),
+  CONSTRAINT task_orders         CHECK (orders IS NULL OR orders IN ('off', 'run', 'copy', 'design')),
   CONSTRAINT task_priority       CHECK (priority IS NULL OR priority BETWEEN 0 AND 4),
   CONSTRAINT task_started_by     CHECK (started_by IS NULL OR started_by IN ('george', 'autopilot')),
-  CONSTRAINT task_queued_by      CHECK ((queued_at IS NULL AND queued_by IS NULL) OR (queued_at IS NOT NULL AND queued_by IN ('george', 'autopilot'))),
   CONSTRAINT task_parent FOREIGN KEY (parent_id) REFERENCES tasks (id),
   CONSTRAINT task_page   FOREIGN KEY (page_id)   REFERENCES pages (id)
 );
@@ -166,6 +163,7 @@ CREATE TABLE rules (
   replaces      VARCHAR(12),
   set_at        DATETIME     NOT NULL,
   retired_at    DATETIME,
+  accepted_at   DATETIME,      -- George accepted a session's rule: it is in force, or comes into force when its task lands
   CONSTRAINT rule_text     CHECK (CHAR_LENGTH(TRIM(text)) > 0),
   CONSTRAINT rule_reason   CHECK (decision_id IS NOT NULL OR (why IS NOT NULL AND CHAR_LENGTH(TRIM(why)) > 0)),
   CONSTRAINT rule_status   CHECK (status IN ('proposed', 'in force', 'retired', 'dropped')),
@@ -222,4 +220,4 @@ CREATE TABLE events (
 );
 
 -- The number of this schema. board/migrations.py brings an older store up to it.
-INSERT INTO settings (name, value, changed_at) VALUES ('schema', '12', NOW());
+INSERT INTO settings (name, value, changed_at) VALUES ('schema', '14', NOW());

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json, os, re, subprocess, time
 
-from board import balance, ledgers, locks, records, reviews, tasks, workspace
+from board import balance, ledgers, locks, records, reviews, rules as rulebook, tasks, workspace
 from board.store import Refused, Store
 
 GENERATED = "generate"                             # the folder, among the workspaces, of the game checkout the generators run in
@@ -120,6 +120,13 @@ def step(store: Store, board, repo: str, repo_name: str, waiting: list[dict], pr
             if can: did.append("no batch of pull requests is built while the pages the board writes from its records (%s) fail CI alone "
                                "(pull request %s): a batch would fail for them, not for its pull requests; a record they come from changing frees it" % (" and ".join(pages), st.get("aside_pages_pr")))
             _save(repo, st); return did
+        if not first and repo_name == "game":      # one waiting for George is out before the batch is counted: it holds no place
+            for t in list(can):
+                waiting = _unaccepted(store, repo, t)
+                if waiting:
+                    can.remove(t)
+                    did.append("%s is left out of this batch: a test on it enforces a rule George has not accepted yet (%s); it waits for him to accept or refuse it"
+                               % (t["id"], ", ".join(r["code"] or r["id"] for r in waiting)))
         if first:                                  # record changes waiting: they go alone first; the halves wait their turn
             did += _build(store, repo, repo_name, st, [])
         elif halves:
@@ -225,17 +232,48 @@ def _ledgers_edited(store: Store, repo: str, main: str, head: str) -> list[str]:
     return ledgers.edited([c for c in changed if c], store)
 
 
-def _carried(store: Store, repo: str, want: list[dict], heads: dict[str, str]) -> list[str]:
-    """The tasks whose balance log entries a batch of these members writes: each member, and the review fixes on its
-    branch whose work the head it merges holds (balance.fixes_in), as its landing will publish them."""
-    out = []
+def _fixes(store: Store, repo: str, t: dict, head: str) -> list[str]:
+    """The review fixes on t's branch whose work the head a batch merges holds (balance.fixes_in), as its landing will
+    take them: the batch admits, writes the pages of and lands these and no others."""
     cur = store.conn.cursor()
-    try:
-        for t in want:
-            if t["id"] in heads: out += [t["id"]] + balance.fixes_in(cur, repo, t, heads[t["id"]])
+    try: return balance.fixes_in(cur, repo, t, head)
     finally:
         cur.close(); store.conn.rollback()
-    return out
+
+
+def _carried(store: Store, repo: str, want: list[dict], heads: dict[str, str]) -> list[str]:
+    """The tasks whose rules and balance log entries a batch of these members writes: each member, and the review
+    fixes on its branch whose work the head it merges holds (_fixes), as its landing will publish them."""
+    return [x for t in want if t["id"] in heads for x in [t["id"]] + _fixes(store, repo, t, heads[t["id"]])]
+
+
+def _unruled(store: Store, repo: str, main: str, head: str, carried: list[str]) -> tuple[list[dict], dict[str, list[str]]]:
+    """The rules a branch's tests name, in the markers it adds since it left main, that would be on none of its batch's
+    pages: the proposals of its tasks George has not accepted yet, and every other rule not in force nor accepted (one
+    he refused, say) with the files that name it."""
+    from board import export, rulecheck
+    base = workspace.git(repo, "merge-base", main, head).strip()
+    marks = rulecheck.added(repo, base, head)
+    if not marks: return [], {}
+    paged = rulebook.in_force(store, extra=carried, accepted=True)
+    known = {export.ref(r) for r in paged} | {r["id"] for r in paged}
+    waiting = [r for r in rulebook.proposals(store, carried, accepted=False) if export.ref(r) in marks and export.ref(r) not in known]
+    told = {export.ref(r) for r in waiting}
+    return waiting, {c: sorted(set(f)) for c, f in marks.items() if c not in known and c not in told}
+
+
+def _unaccepted(store: Store, repo: str, t: dict) -> list[dict]:
+    """The proposals of t and the fixes its head carries that a test on its branch names and George has not accepted
+    yet: while there are any, no batch can carry it, so it takes no place in one."""
+    head = _head(repo, "refs/remotes/origin/" + t["branch"])
+    if not head: return []                         # not pushed: the batch leaves it out for that
+    return _unruled(store, repo, workspace.MAIN, head, [t["id"]] + _fixes(store, repo, t, head))[0]
+
+
+def _on_main(repo: str, sha: str) -> bool:
+    """Is this commit on the game's main as last fetched: main at it, or past it?"""
+    head = _head(repo, workspace.MAIN)
+    return bool(head) and subprocess.run(["git", "merge-base", "--is-ancestor", sha, head], cwd=repo, capture_output=True).returncode == 0
 
 
 def strays(store: Store, repo: str, commit: str) -> list[str]:
@@ -260,12 +298,12 @@ def edited(store: Store, repo: str, head: str) -> list[str]:
 
 
 def _records(store: Store, repo: str, tree: str, members: list[str], carried: list[str] | None = None) -> tuple[str, list[str]]:
-    """The tree with the pages the board writes from its records, for a batch of these members: the rules pages, the
-    PoE2 ledgers, and the balance log with the entries of the tasks carried (_carried). Returns it, and which of them it
-    changed."""
+    """The tree with the pages the board writes from its records, for a batch of these members: the rules pages, with
+    the accepted proposals of the tasks carried (_carried), the PoE2 ledgers, and the balance log with those tasks'
+    entries. Returns it, and which of them it changed."""
     from board import export
     main = _head(repo, workspace.MAIN)
-    ruled = export.tree_with(repo, tree, export.pages(store, members))
+    ruled = export.tree_with(repo, tree, export.pages(store, members if carried is None else carried))
     ledgered = export.tree_with(repo, ruled, ledgers.pages(store, lambda p: _show(repo, main, p), members), ())
     log = balance.files(store, carried or [])     # none until the log is begun: the folder is left as it is
     final = export.tree_with(repo, ledgered, log, (balance.FOLDER,)) if log is not None else ledgered
@@ -301,6 +339,20 @@ def _build(store: Store, repo: str, repo_name: str, st: dict, want: list[dict], 
                 left.append((t["id"], "it edits %s by hand; %s" % (", ".join(hand), "a task to take that out is filed" if fix else
                              "it has been sent back %s times, so it waits for George" % records.setting(store, "ci_fixes"))))
                 continue
+        if repo_name == "game":                    # a test on the branch names a rule on none of the batch's pages: CI would fail
+            _, stray = _unruled(store, repo, main, head, [t["id"]] + _fixes(store, repo, t, head))     # one waiting for George never comes (step)
+            if stray:
+                refused = {r["code"] or r["id"] for r in store.all("SELECT code, id FROM rules WHERE status = 'dropped'")}
+                said = "; ".join("rule: %s in %s (%s)" % (c, ", ".join(f), "George refused it" if c in refused else "it is not a rule in force")
+                                 for c, f in sorted(stray.items()))
+                fix = _aside(store, st, t, head, "Take the markers of rules not in force out of its tests: ",
+                             "Pull request %s for %s adds tests that name rules on no rules page: %s. The game's rule check fails a test "
+                             "that names a rule not in force, so no batch can carry the branch while they do.\n\nTake each of those markers "
+                             "out of the branch's tests, or name a rule in force instead.\n\nDone when no test the branch changes names a rule "
+                             "that is not in force." % (t["pull_request"], t["id"], said), rules=sorted(stray))
+                left.append((t["id"], "a test on it names %s, on no rules page; %s" % (", ".join(sorted(stray)), "a task to take the marker out is filed" if fix else
+                             "it has been sent back %s times, so it waits for George" % records.setting(store, "ci_fixes"))))
+                continue
         own = strays(store, repo, head) if repo_name == "game" else []
         hand = edited(store, repo, head) if repo_name == "game" else []
         if own or hand:                            # the folder changed by hand: the batch would delete or overwrite it
@@ -330,7 +382,7 @@ def _build(store: Store, repo: str, repo_name: str, st: dict, want: list[dict], 
         if c.returncode != 0: raise workspace.GitFailed("git commit-tree: %s" % c.stderr.strip()[-200:])
         acc = c.stdout.strip(); members.append(t["id"]); heads[t["id"]] = head
     did = ["%s is left out of this batch: %s" % x for x in left]
-    pages_tree, generated, wrote = None, False, []
+    pages_tree, generated, wrote, carried = None, False, [], list(members)
     if repo_name == "game":                        # one generated commit: what the game's generators write, the rules pages, the ledgers and the balance log
         base = workspace.git(repo, "rev-parse", acc + "^{tree}"); tree = base
         if members:                                # the generators only run on a batch that changes the game
@@ -352,7 +404,8 @@ def _build(store: Store, repo: str, repo_name: str, st: dict, want: list[dict], 
                 if not fix: return did + ["%s makes the generators fail by itself, again; it has been sent back %s times, so it waits for George" % (t["id"], records.setting(store, "ci_fixes"))]
                 return did + ["%s makes the generators fail by itself; a task to fix it is filed, and it is left out until its branch changes" % t["id"]]
             if how == "tree": tree = got; generated = tree != base
-        final, wrote = _records(store, repo, tree, members, _carried(store, repo, want, heads))
+        carried = _carried(store, repo, want, heads)
+        final, wrote = _records(store, repo, tree, members, carried)
         if final != tree: pages_tree = final
         if final != base:
             made = "Generated by the board: " + " and ".join(x for x in (generated and "what %s writes" % records.setting(store, "game_generate"),
@@ -372,7 +425,7 @@ def _build(store: Store, repo: str, repo_name: str, st: dict, want: list[dict], 
     url = workspace.git(repo, "pr", "create", "--head", branch, "--base", "main", "--title", title, "--body", body, tool="gh")
     number = int(re.search(r"/pull/(\d+)", url).group(1))
     st["batch"] = {"members": members, "heads": heads, "sha": acc, "base": main, "branch": branch, "pr": number, "tries": 1, "since": int(time.time()),
-                   "pages": pages_tree, "wrote": wrote}
+                   "pages": pages_tree, "wrote": wrote, "carried": carried}
     with store.change("batch.start", members=members, pull_request=number, commit=acc[:12], pages=bool(pages_tree), generated=generated): pass
     if not members: what = " and ".join(wrote) + " alone"
     else:
@@ -387,10 +440,19 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
     def drop(why):
         try: workspace.git(repo, "push", "--quiet", "origin", "--delete", b["branch"])
         except workspace.GitFailed: pass
-        st.pop("batch"); return ["batch %s is dropped and will be built again: %s" % (b["branch"], why)]
-    if _head(repo, workspace.MAIN) == b["sha"]:
-        if repo_name == "game": balance.wrote(store, repo, b["sha"])
-        st.pop("batch"); return []                                         # it has landed; the pass closes its tasks
+        st.pop("batch"); _save(repo, st)            # at once: a batch marked as pushing no longer holds George's edits
+        return ["batch %s is dropped and will be built again: %s" % (b["branch"], why)]
+    if _on_main(repo, b["sha"]):                                           # it has landed (its push was not seen through): the pass closes its tasks
+        # Marked as pushing before main moved, so no proposal it carries has changed since its pages were checked: they are main's words
+        if repo_name == "game":
+            held = locks.hold(rulebook.LOCK, rulebook.LOCK_WAIT, what="bringing a landed batch's rules into force")
+            if not held: return []                                         # George is changing a rule: look again next pass
+            try:
+                with store.change("batch.landed", members=b["members"], pull_request=b["pr"], commit=b["sha"][:12]) as (cur, d):
+                    d["rules"] = rulebook.landed(store, cur, b.get("carried", b["members"]))
+            finally: held.release()
+            balance.wrote(store, repo, b["sha"])
+        st.pop("batch"); return []
     if _head(repo, workspace.MAIN) != b["base"]: return drop("main moved under it")
     for tid, head in b["heads"].items():
         t = waiting.get(tid)
@@ -399,11 +461,29 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
     checks = landing.ci(pr.get("statusCheckRollup"), required(store, repo_name))
     if checks == "pending": return []
     if checks == "green":
-        try: workspace.git(repo, "push", "--quiet", "origin", "%s:refs/heads/main" % b["sha"])
-        except workspace.GitFailed as e: return drop("GitHub would not move main to it (%s)" % str(e)[:120])
-        workspace.git(repo, "fetch", "--quiet", "origin", "main")
-        if _head(repo, workspace.MAIN) != b["sha"]: return drop("main is not at the tested commit after the push")
-        with store.change("batch.landed", members=b["members"], pull_request=b["pr"], commit=b["sha"][:12]): pass
+        from board import export
+        held = locks.hold(rulebook.LOCK, rulebook.LOCK_WAIT, what="moving the game's main to a batch") if repo_name == "game" else None
+        if repo_name == "game" and not held: return []            # George is changing a rule: look again next pass
+        try:
+            carried = b.get("carried", b["members"])
+            if repo_name == "game":                # its rules pages as the store has them now: a rule changed since it was built is not pushed
+                tree = workspace.git(repo, "rev-parse", b["sha"] + "^{tree}").strip()
+                if export.tree_with(repo, tree, export.pages(store, carried)) != tree: return drop("the rules it carries changed since it was built")
+                b["pushing"] = True; _save(repo, st)   # kept on disk before main moves: should the pass stop before its rules are in force,
+                                                       # George's edits of them still wait (rules.py _pushing) until the next pass brings them in
+            try: workspace.git(repo, "push", "--quiet", "origin", "%s:refs/heads/main" % b["sha"])
+            except workspace.GitFailed as e:       # the push may have moved main and failed only in its answer: main is read back first
+                try: workspace.git(repo, "fetch", "--quiet", "origin", "main")
+                except workspace.GitFailed:        # not known: it stays marked as pushing, so George's edits wait, and the next pass reads main
+                    return ["batch %s: GitHub answered its push to main with an error (%s) and main could not be read back; "
+                            "it is looked at again next pass" % (b["branch"], str(e)[:120])]
+                if not _on_main(repo, b["sha"]): return drop("GitHub would not move main to it (%s)" % str(e)[:120])
+            with store.change("batch.landed", members=b["members"], pull_request=b["pr"], commit=b["sha"][:12]) as (cur, d):
+                if repo_name == "game": d["rules"] = rulebook.landed(store, cur, carried)    # on main now: in force, and no longer George's to change
+        finally:                                   # held from the check of its pages until its rules are in force: no edit between
+            if held: held.release()
+        try: workspace.git(repo, "fetch", "--quiet", "origin", "main")
+        except workspace.GitFailed: pass           # main is at it on GitHub, which the push said: the next fetch reads it
         if repo_name == "game": balance.wrote(store, repo, b["sha"])          # what main holds of the log now is the board's
         st.pop("batch")
         if b.get("pages"): st.pop("aside_pages", None); st.pop("aside_pages_pr", None); st.pop("aside_pages_what", None)           # the generated pages reached main
