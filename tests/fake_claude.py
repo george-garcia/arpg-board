@@ -4,7 +4,8 @@ steps a test gives it (the file named by FAKE_CLAUDE_STEPS), so the runner is te
 
 A step is one of: {"context": N} a reply at that size ({"helper": true} marks it as a helper's; {"id": "..."} gives
 its message an id, and replies with one id are parts of one message, as Claude Code streams them);
-{"sh": "..."} a shell command run in the session's folder, as a Bash call and its result; {"sleep": S}; {"exit": N} end with no result;
+{"sh": "..."} a shell command run in the session's folder, as a Bash call and its result, with the settings' hooks
+run before it and, when it succeeds, after it (a refusal by the first means it does not run); {"sleep": S}; {"exit": N} end with no result;
 {"subtype": "..."} the result's subtype (success if not given); {"rate": {...}} a rate_limit_event carrying that
 rate_limit_info; {"refused": {...}} a refusal for usage as Claude Code writes it, in the stream and the conversation,
 carrying that rate_limit_info; {"quiet_refusal": {...}} the same written only to the conversation;
@@ -47,6 +48,20 @@ def interrupted(signum, frame):
 emit({"type": "system", "subtype": "init", "session_id": sid, "model": "fake"})
 keep({"type": "user", "sessionId": sid, "message": {"role": "user", "content": "first message"}})
 subtype = "success"; extra = {}; cost = 0.42; calls = 0
+hooks = {}
+if "--settings" in argv:
+    with open(argv[argv.index("--settings") + 1]) as f: hooks = json.load(f).get("hooks") or {}
+def hook(event, command, call):
+    """Run the settings' hooks for one event of a Bash call, as Claude Code does; what the PreToolUse ones decide."""
+    out = {}
+    for m in hooks.get(event, []):
+        if m.get("matcher") not in (None, "*", "Bash"): continue
+        for h in m.get("hooks", []):
+            p = subprocess.run(h["command"], shell=True, capture_output=True, text=True, input=json.dumps(
+                {"hook_event_name": event, "tool_name": "Bash", "tool_input": {"command": command}, "tool_use_id": call, "cwd": os.getcwd()}))
+            try: out.update(json.loads(p.stdout).get("hookSpecificOutput") or {})
+            except ValueError: pass
+    return out
 signal.signal(signal.SIGINT, interrupted)
 for s in steps:
     if "context" in s:
@@ -57,7 +72,12 @@ for s in steps:
     if "sh" in s:
         calls += 1
         emit({"type": "assistant", "parent_tool_use_id": None, "message": {"content": [{"type": "tool_use", "id": "toolu_%d" % calls, "name": "Bash", "input": {"command": s["sh"]}}]}})
-        r = subprocess.run(s["sh"], shell=True, capture_output=True, text=True)
+        said = hook("PreToolUse", s["sh"], "toolu_%d" % calls)
+        if said.get("permissionDecision") == "deny":         # refused: it does not run, and no hook sees it end
+            r = subprocess.CompletedProcess(s["sh"], None, "", said.get("permissionDecisionReason", ""))
+        else:
+            r = subprocess.run(s["sh"], shell=True, capture_output=True, text=True)
+            if r.returncode == 0: hook("PostToolUse", s["sh"], "toolu_%d" % calls)     # a call that failed: PostToolUseFailure, which the board does not hook
         emit({"type": "user", "parent_tool_use_id": None, "message": {"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": "toolu_%d" % calls, "content": (r.stdout + r.stderr)[-2000:], "is_error": r.returncode != 0}]}})
         with open(os.path.join(d, "sh.log"), "a") as f: f.write(json.dumps({"sh": s["sh"], "code": r.returncode, "out": r.stdout + r.stderr}) + "\n")

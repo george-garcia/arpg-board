@@ -591,11 +591,12 @@ async function viewCosts() {
     viewSizes(c.sizes);
 }
 function viewSizes(z) {
-  const n = v => (v === null || v === undefined) ? "" : Number(v).toLocaleString(), pc = v => Math.round(100 * v) + "%";
-  const table = (title, groups) => "<h2>" + title + "</h2><table><tr><th></th><th>Sessions</th><th>Typical peak</th><th>Largest peak</th><th>Typical turns</th><th>Reached the warning</th><th>Turns after it</th><th>Commits after it</th><th>Reached the stop</th><th>Refused</th><th>Ended</th><th>Splits</th><th>Handoff, typical</th><th>Handoff, largest</th></tr>" +
-    groups.map(g => "<tr><td>" + esc(g.name) + "</td><td>" + g.runs + "</td><td>" + n(g.typical_peak) + "</td><td>" + n(g.largest_peak) + "</td><td>" + n(g.typical_turns) + "</td><td>" + pc(g.warned_share) + "</td><td>" + n(g.turns_after_warn) + "</td><td>" + g.commits_after_warn + "</td><td>" + pc(g.stopped_share) + "</td><td>" + g.refused + "</td><td>" +
+  const n = v => (v === null || v === undefined) ? "" : Number(v).toLocaleString(), pc = v => (v === null || v === undefined) ? "" : Math.round(100 * v) + "%";
+  const table = (title, groups) => "<h2>" + title + "</h2><table><tr><th></th><th>Sessions</th><th>Not known</th><th>Typical peak</th><th>Largest peak</th><th>Typical turns</th><th>Reached the warning</th><th>Turns after it</th><th>Commits after it</th><th>Reached the stop</th><th>Refused</th><th>Ended</th><th>Splits</th><th>Handoff, typical</th><th>Handoff, largest</th></tr>" +
+    groups.map(g => "<tr><td>" + esc(g.name) + "</td><td>" + g.runs + "</td><td>" + g.unknown + "</td><td>" + n(g.typical_peak) + "</td><td>" + n(g.largest_peak) + "</td><td>" + n(g.typical_turns) + "</td><td>" + pc(g.warned_share) + "</td><td>" + n(g.turns_after_warn) + "</td><td>" + g.commits_after_warn + "</td><td>" + pc(g.stopped_share) + "</td><td>" + g.refused + "</td><td>" +
       g.ended.map(e => esc(e.as) + " " + e.runs).join(", ") + "</td><td>" + g.splits + "</td><td>" + n(g.typical_handoff) + "</td><td>" + n(g.largest_handoff) + "</td></tr>").join("") + "</table>";
-  return "<h2>Context sizes</h2><div class='sub'>Finished work sessions against context_warn " + n(z.warn) + " and context_stop " + n(z.stop) + " tokens. Peaks are in tokens; a handoff is what the rest of a split used before its first commit.</div>" +
+  return "<h2>Context sizes</h2><div class='sub'>Finished work sessions. Now context_warn " + n(z.warn) + " and context_stop " + n(z.stop) + " tokens; " + esc(z.limits) +
+    " Not known: runs whose runner died and whose stream could not be read again, left out of the shares. Peaks are in tokens; a handoff is what the rest of a split used before its first commit.</div>" +
     (z.runs ? table("Sizes by role", z.roles) + table("Sizes by kind of task", z.kinds) : '<div class="empty">No work session has finished yet.</div>');
 }
 async function viewSettings() {

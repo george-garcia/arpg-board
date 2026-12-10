@@ -7,9 +7,9 @@ Spec: docs/reference/specs/runner.md.
 """
 from __future__ import annotations
 
-import ctypes, datetime, json, os, re, signal, subprocess, sys, threading, time, uuid
+import ctypes, datetime, json, os, signal, subprocess, sys, threading, time, uuid
 
-from board import context, locks, messages, records, reviews, roster, session, tasks, usage, workspace
+from board import context, hooks, locks, messages, records, reviews, roster, session, tasks, usage, workspace
 from board.store import Refused, Store, now
 
 ROOT = session.ROOT
@@ -121,7 +121,7 @@ def open_run(store: Store, board, task: dict, role_name: str, role: dict, folder
                                       records.setting(store, "max_turns"), records.setting(store, "task_spend_cap"), git_folder is not None,
                                       mcp if os.path.isfile(mcp := os.path.join(folder, ".mcp.json")) else None,
                                       back["session"] if back else None)}
-    _usage(run, 0)
+    _usage(run, 0); hooks.note_commits(d, folder)      # the commits made before the session are not its own
     admit = locks.hold(locks.ADMIT, 30, task=task["id"], what="admitting")     # one claim at a time: the limit is counted by one
     if admit is None: raise Refused("%s did not start: another task's start held the board for 30 seconds; try again" % task["id"])
     try: _claim(store, task, run, role_name, folder, branch, by, queued)
@@ -164,13 +164,22 @@ def _claim(store: Store, task: dict, run: dict, role_name: str, folder: str, bra
 TASK_KINDS = {"root": "new", "found": "follow", "review": "fix", "split": "rest"}   # a task's origin, as the kind of task a run ran
 
 
-COMMIT = re.compile(r"\bgit\s+(?:-\S+\s+(?:\S+\s+)?)*?commit\b")    # a shell command that commits
+def fresh_seen() -> dict:
+    """What a run has seen of its session before it starts."""
+    return {"result": None, "peak": 0, "stopped": False, "exit": None, "usage": False, "refused": None,
+            "turns": 0, "message": None, "last": 0, "warn_turn": None, "stop_turn": None, "calls": {}}
 
 
-def _measure(run: dict, seen: dict, ev: dict, size: int) -> None:
-    """One reply of the session's own: count its turn, note when it reached the warning and the stop, and hold each
-    commit it asks for until its result says whether it ran. A reply is one message, however many events carry it."""
+def _measure(run: dict, seen: dict, ev: dict) -> int:
+    """One event of the session's own stream: a reply counts its turn, notes when it reached the warning and the
+    stop, and notes each shell call it makes with its size, for the commits the budget hook puts down to the call. A
+    reply is one message, however many events carry it. Returns the reply's size (0 for any other event)."""
+    if ev.get("type") != "assistant" or ev.get("parent_tool_use_id"): return 0     # a helper's size is not this session's
     msg = ev.get("message") or {}
+    u = msg.get("usage") or {}
+    size = (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0)
+    if size: seen["peak"] = max(seen["peak"], size)
+    if msg.get("model") == "<synthetic>": return size                              # a refusal is no reply
     if msg.get("id") is None or msg["id"] != seen["message"]:
         seen["turns"] += 1; seen["message"] = msg.get("id")
     if size:
@@ -178,35 +187,53 @@ def _measure(run: dict, seen: dict, ev: dict, size: int) -> None:
         if size >= run["warn"] and seen["warn_turn"] is None: seen["warn_turn"] = seen["turns"]
         if size >= run["stop"] and seen["stop_turn"] is None: seen["stop_turn"] = seen["turns"]
     for c in msg.get("content") or []:
-        if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("name") == "Bash" and COMMIT.search((c.get("input") or {}).get("command") or ""):
-            seen["committing"][c.get("id")] = {"size": seen["last"], "warned": seen["warn_turn"] is not None}
-
-
-def _committed(seen: dict, ev: dict) -> None:
-    """A tool's result in the session's own stream: a commit that ran is counted, after the warning or before it, and
-    the first one fixes what a split's rest used before it (the size of the reply that asked for it)."""
-    for c in (ev.get("message") or {}).get("content") or []:
-        if not (isinstance(c, dict) and c.get("type") == "tool_result" and c.get("tool_use_id") in seen["committing"]): continue
-        asked = seen["committing"].pop(c["tool_use_id"])
-        if c.get("is_error"): continue
-        if seen["first_commit"] is None: seen["first_commit"] = asked["size"]
-        if asked["warned"]: seen["commits_after_warn"] += 1
+        if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("name") == "Bash" and c.get("id"):
+            seen["calls"][c["id"]] = {"size": seen["last"], "warned": seen["warn_turn"] is not None}
+    return size
 
 
 def measures(run: dict, seen: dict) -> dict:
-    """What the run records of how close it came to the limits, once its session has exited."""
+    """What the run records of how close it came to the limits, once its session has exited. A commit is one git's
+    log of HEAD recorded in the workspace, put down by the budget hook to the shell call of this session that made
+    it; the size of the reply that asked for the first is what a split's rest used before it."""
     try:
         with open(os.path.join(run["dir"], "refused")) as f: refused = int(f.read().strip() or 0)    # counted by the budget hook
     except (OSError, ValueError): refused = 0
-    return {"turns": seen.get("turns", 0), "warn_turn": seen.get("warn_turn"),
-            "commits_after_warn": seen.get("commits_after_warn") if seen.get("warn_turn") is not None else None,
-            "stop_turn": seen.get("stop_turn"), "refused": refused,
-            "handoff_tokens": seen.get("first_commit") if run.get("task_kind") == "rest" else None}
+    hooks.note_commits(run["dir"], run["folder"])            # what the last call made, when no hook saw it end
+    first, after = None, 0
+    try:
+        with open(os.path.join(run["dir"], "commits")) as f: made = [json.loads(line) for line in f if line.strip()]
+    except (OSError, ValueError): made = []
+    for m in made:
+        call = seen["calls"].get(m.get("call"))
+        if call is None or not m.get("commits"): continue     # a helper's call, not this session's
+        if first is None: first = call["size"]
+        if call["warned"]: after += m["commits"]
+    return {"turns": seen["turns"], "warn_turn": seen["warn_turn"], "commits_after_warn": after if seen["warn_turn"] is not None else None,
+            "stop_turn": seen["stop_turn"], "refused": refused, "handoff_tokens": first if run.get("task_kind") == "rest" else None}
+
+
+def recovered(row: dict) -> tuple[int | None, dict | None]:
+    """A run whose runner is gone: its peak and measures, read again from the stream it saved and the counts its
+    hooks kept. (None, None) when they can't be: its threshold status is not known."""
+    d = os.path.join(locks.state_dir("runs"), row["id"])
+    if row.get("warn_limit") is None or row.get("stop_limit") is None or not row.get("workspace"): return None, None
+    run = {"dir": d, "folder": row["workspace"], "warn": row["warn_limit"], "stop": row["stop_limit"], "task_kind": row.get("task_kind")}
+    seen = fresh_seen()
+    try:
+        with open(os.path.join(d, "stream.jsonl")) as f:
+            for line in f:
+                try: ev = json.loads(line)
+                except ValueError: continue                   # its last line, cut off as it died
+                if isinstance(ev, dict): _measure(run, seen, ev)
+        return seen["peak"], measures(run, seen)
+    except Exception:                                         # no stream, or one that can't be read
+        return None, None
 
 
 def _usage(run: dict, context_now: int) -> None:
     _write(os.path.join(run["dir"], "usage.json"), json.dumps(
-        {"context": context_now, "warn": run["warn"], "stop": run["stop"], "helper_cap": run["helper_cap"], "sandbox": run["sandbox"]}))
+        {"context": context_now, "warn": run["warn"], "stop": run["stop"], "helper_cap": run["helper_cap"], "sandbox": run["sandbox"], "folder": run["folder"]}))
 
 
 def _die_with_parent() -> None:
@@ -224,8 +251,7 @@ def follow(store: Store, run: dict) -> dict:
                PATH=os.path.join(ROOT, "bin") + os.pathsep + session.tool_path(os.environ.get("PATH", "")))
     env.pop("BOARD_ACTOR", None)
     if run["sandbox"]: env.update(session.git_ignores(run["dir"]))
-    seen = {"result": None, "peak": 0, "stopped": False, "exit": None, "usage": False, "refused": None,
-            "turns": 0, "message": None, "last": 0, "warn_turn": None, "stop_turn": None, "committing": {}, "first_commit": None, "commits_after_warn": 0}
+    seen = fresh_seen()
     try: told = _usage_asked.is_set() or usage.state(store)["stopped"]      # the stop began while its workspace was made
     except Exception: told = _usage_asked.is_set()
     if told:
@@ -258,16 +284,11 @@ def follow(store: Store, run: dict) -> dict:
                 except ValueError: continue
                 if not isinstance(ev, dict): continue
                 if ev.get("type") == "assistant" and not ev.get("parent_tool_use_id"):     # a helper's size is not this session's
-                    u = (ev.get("message") or {}).get("usage") or {}
-                    size = (u.get("input_tokens") or 0) + (u.get("cache_read_input_tokens") or 0) + (u.get("cache_creation_input_tokens") or 0)
-                    if (ev.get("message") or {}).get("model") != "<synthetic>": _measure(run, seen, ev, size)   # a refusal is no reply
-                    if size:
-                        seen["peak"] = max(seen["peak"], size); _usage(run, size)
+                    size = _measure(run, seen, ev)
+                    if size: _usage(run, size)
                     limit = (ev.get("apiErrorParams") or {}).get("rate_limit_info") or {}
                     if ev.get("error") == "rate_limit" and (ev.get("apiError") == "usage_limit_reached" or limit.get("status") == "rejected"):
                         seen["refused"] = seen["refused"] or limit       # the plan's refusal, not a short throttle Claude Code retries
-                elif ev.get("type") == "user" and not ev.get("parent_tool_use_id"):
-                    _committed(seen, ev)
                 elif ev.get("type") == "result":
                     seen["result"] = ev
                 elif ev.get("type") == "rate_limit_event":          # the plan's usage, as of this session's last call
@@ -415,7 +436,9 @@ def _start(store: Store, board, task: dict, role_name: str, role: dict, held: li
             if run["sandbox"]: session.stand_ins(folder, remove=True)
             out = finish(store, run, seen)
         except BaseException as e:                 # the runner itself failed: leave the task where George will see it
-            try: _end(store, run["id"], task["id"], "crashed", None, None, {"status": "open", "flag": "crashed: the runner failed: %s" % str(e)[:200]})
+            peak, measured = recovered({"id": run["id"], "workspace": run["folder"], "task_kind": run["task_kind"], "warn_limit": run["warn"], "stop_limit": run["stop"]})
+            try:
+                _end(store, run["id"], task["id"], "crashed", peak, None, {"status": "open", "flag": "crashed: the runner failed: %s" % str(e)[:200]}, measured=measured)
             except Exception: pass
             raise
         finally:
@@ -464,12 +487,13 @@ def watch(store: Store) -> list[str]:
         mine = locks.take(locks.task(found["task_id"]), task=found["task_id"], what="watching")
         if mine is None: continue                  # its runner is alive: the run is its to end
         try:
-            for r in store.all("SELECT r.id, r.task_id, r.declared, t.status FROM runs r JOIN tasks t ON t.id = r.task_id "
-                               "WHERE r.ended_at IS NULL AND r.kind = 'work' AND r.task_id = %s", found["task_id"]):
+            for r in store.all("SELECT r.id, r.task_id, r.declared, r.workspace, r.task_kind, r.warn_limit, r.stop_limit, t.status FROM runs r "
+                               "JOIN tasks t ON t.id = r.task_id WHERE r.ended_at IS NULL AND r.kind = 'work' AND r.task_id = %s", found["task_id"]):
                 ended = "asking" if r["declared"] == "asking" and r["status"] == "asking" else "crashed"
                 # running, or open again because its question was answered while its session ran: either way the session is gone
                 sets = {"status": "open", "flag": "crashed: its session ended with nothing left running it"} if r["status"] in ("running", "open") else {}
-                _end(store, r["id"], r["task_id"], ended, None, None, sets, was=("running", "open"))
+                peak, measured = recovered(r)          # what its stream and its hooks kept, or nothing: not known
+                _end(store, r["id"], r["task_id"], ended, peak, None, sets, was=("running", "open"), measured=measured)
                 if sets: crashed.append(r["task_id"])
         finally:
             mine.release()

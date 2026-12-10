@@ -127,13 +127,16 @@ task is decided by the runner, after the session has exited.
   task filed from another), the warning and stop sizes in force, and its number of turns, a turn being one reply of
   its own session. It records the turn at which it first reached the warning size and how many commits it made from
   that turn on, and the turn at which it first reached the stop size and how many tool calls the budget hook refused
-  past it. A commit is a shell call of its own session that runs git commit and does not fail.
+  past it. A commit is one that git's log of HEAD records in its workspace, put to the shell call of its own session
+  that made it, whatever that call's words or its exit status; a call that only names git commit makes none.
 - 5.9 A run of the rest of a split records the context size of the reply that made its first commit: what the
   handoff cost. A run that made no commit records none.
 - 5.10 `board sizes` groups the finished work runs by role and by kind of task: how many, the typical and the
   largest peak, the share that reached the warning and the stop, the turns and commits after the warning, the
-  refusals, how they ended, and the splits and their handoffs. A run from before these were recorded reached a
-  size when its peak did.
+  refusals, how they ended, and the splits and their handoffs. It names the sizes in force now as now's: a measured
+  run reached a size by the sizes it recorded, and a run from before these were recorded reached one when its peak
+  reached the size now. A run with neither turns nor a peak is counted as not known and left out of the shares.
+  `--days` counts back from now in UTC, as the runs are stamped.
 
 ## 6. Stopping and crashes
 
@@ -143,6 +146,9 @@ task is decided by the runner, after the session has exited.
   workspace; so is a task whose question was answered while its session ran, once its runner is gone. Each ends a
   run only while it holds the run's task lock, reading the run and its task again then: a run its runner ended
   meanwhile, as asking or any other way, is left as the runner ended it.
+- 6.3 A run ended as crashed, by `board watch` or by its runner's own failure, records the peak and the measures of
+  5.8 and 5.9 read again from the stream its session left and the counts its hooks kept; when they can't be read, it
+  records neither turns nor a peak.
 
 ## 7. The schema
 
