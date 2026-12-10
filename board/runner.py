@@ -8,6 +8,7 @@ Spec: docs/reference/specs/runner.md.
 from __future__ import annotations
 
 import ctypes, datetime, json, os, signal, subprocess, sys, threading, time, uuid
+from typing import NamedTuple
 
 from board import context, locks, messages, records, reviews, roster, session, tasks, usage, workspace
 from board.store import Refused, Store, now
@@ -642,10 +643,12 @@ def queue_view(store: Store, board=None) -> list[dict]:
 
 
 def _making(board) -> set[str]:
-    """The queued new tasks whose runner is making their workspace now: each will be in flight once it claims its task.
-    A fix being made is not one: it is part of its task's flight, which is counted already."""
+    """The queued new tasks whose runner holds them now: making their workspace, or running already, claimed since the
+    board was read, so the board still has them queued and does not count them in flight. A lock held whose note is
+    being rewritten says nothing yet, and counts too. A fix being made is not one: it is part of its task's flight,
+    which is counted already."""
     return {i for i in board.queue() if board.tasks[i]["origin"] != "review"
-            and (locks.holder(locks.task(i)) or {}).get("what") == "starting"}
+            and (h := locks.holder(locks.task(i))) is not None and h.get("what") in (None, "starting", "running")}
 
 
 def _next(store: Store, board, limit: int, tried: set) -> str | None:
@@ -672,9 +675,9 @@ def dispatch(store: Store) -> list[dict]:
     flight; a fix of a task in flight is part of that task's flight. A task autopilot queued starts only while the
     autopilot setting is on and the day's runs have cost less than the day's spend cap. With BOARD_STARTS=off it starts nothing; while another pass runs, this one does nothing.
     A runner in the background is waited for only until it holds its seat, not while it makes its workspace; a task
-    being made counts as in flight. Returns each start tried: {task, lines} for one started, {task, lines, pending}
-    for one still making its workspace or whose runner has not said it holds a seat by the launch deadline, which ends
-    the pass, and {task, refused} for one refused."""
+    being made counts as in flight. Returns each start tried: {task, lines} for one started, {task, lines, pending,
+    attempt} for one still making its workspace or whose runner has not said it holds a seat by the launch deadline, which ends
+    the pass, and {task, refused} for one refused. Its attempt is what confirm waits on."""
     mode = os.environ.get("BOARD_STARTS", "unit")
     if mode == "off": return []
     mine = locks.take(locks.DISPATCH, what="starting from the queue")
@@ -695,21 +698,21 @@ def dispatch(store: Store) -> list[dict]:
             by = _by(board, tid); place = str(t["queued_at"])     # its place: the runner claims it only while it holds it
             try:
                 preflight(store, tid, by)
-                if mode == "inline": start(store, tid, by, queued=place); lines = ["started %s" % tid]
-                else: lines = launch(tid, by, place)
+                if mode == "inline": start(store, tid, by, queued=place); lines, attempt = ["started %s" % tid], None
+                else: lines, attempt = launch(tid, by, place)
             except Refused as e:
                 did.append({"task": tid, "refused": str(e)}); continue
             if lines[-1].startswith("refused: "):
                 did.append({"task": tid, "refused": lines[-1][9:]}); continue
             if lines[-1] == UNSEATED:                # its runner has not said it holds a seat: which seats are free is not known now
-                did.append({"task": tid, "lines": lines, "pending": True, "said": "%s's runner has not said within %d seconds that it "
+                did.append({"task": tid, "lines": lines, "pending": True, "attempt": attempt, "said": "%s's runner has not said within %d seconds that it "
                             "holds a seat, so it is not known to be making its workspace: board status shows whether it starts" % (tid, LAUNCH_WAIT)})
                 break
             if not lines[-1].startswith("started"):      # its runner holds its seat and is making its workspace: on to the next seat
                 said = ("%s is making its workspace: it fixes what was sent back on %s" % (tid, t["parent_id"]) if fix else
                         "%s is making its workspace for autopilot: %s" % (tid, t["title"]) if by == "autopilot" else
                         "%s is making its workspace, from the queue: %s" % (tid, t["title"]))
-                did.append({"task": tid, "lines": lines, "pending": True, "said": said + ". It has not started yet: board status shows when it does"})
+                did.append({"task": tid, "lines": lines, "pending": True, "attempt": attempt, "said": said + ". It has not started yet: board status shows when it does"})
                 continue
             said = ("%s started on its own: it fixes what was sent back on %s" % (tid, t["parent_id"]) if fix else
                     "%s started by autopilot: %s" % (tid, t["title"]) if by == "autopilot" else "%s started from the queue: %s" % (tid, t["title"]))
@@ -733,7 +736,7 @@ def request(store: Store, task_id: str, by: str = "george") -> dict:
     did = dispatch(store); mine = next((d for d in did if d["task"] == tid), {})
     out = {"started": [d["said"] for d in did if d.get("said") and d["task"] != tid]}
     if mine.get("pending"):                        # the pass went on to other seats; this command waits for its own start
-        try: mine["lines"] = confirm(tid)
+        try: mine["lines"] = confirm(mine["attempt"])
         except Refused as e: mine = {"task": tid, "refused": str(e)}
     if mine.get("lines"): return dict(out, lines=mine["lines"])
     view = queue_view(store); order = [q["task"] for q in view]
@@ -749,66 +752,93 @@ def request(store: Store, task_id: str, by: str = "george") -> dict:
     return dict(out, place=order.index(tid) + 1, of=len(order), why=why)
 
 
-def _note(task_id: str) -> str: return os.path.join(locks.state_dir("starts"), task_id)
+class Attempt(NamedTuple):
+    """One background launch of a task's runner: its systemd unit and the progress note only that runner writes. A
+    retry of the same task is another attempt, with a unit and a note of its own, so what one says is never read as
+    the other's."""
+    task: str
+    unit: str
+    note: str
 
 
-def _said(task_id: str) -> list[str]:
+def _said(note: str) -> list[str]:
     try:
-        with open(_note(task_id)) as f: return f.read().splitlines()
+        with open(note) as f: return f.read().splitlines()
     except OSError: return []
 
 
 def _final(lines: list[str]) -> bool: return bool(lines) and lines[-1].startswith(("started", "refused"))
 
 
+def _drop(note: str) -> None:
+    try: os.unlink(note)
+    except OSError: pass
+
+
+NOTE_DAYS = 1                                      # a note no one confirmed is dropped by a launch this many days on
 LAUNCH_WAIT = 120                                  # the seconds a launch waits for its runner to hold its seat, or be refused
 UNSEATED = "the runner has not said it holds a seat yet"
 
 
-def launch(task_id: str, by: str = "george", queued: str | None = None, wait: float | None = None) -> list[str]:
+def launch(task_id: str, by: str = "george", queued: str | None = None, wait: float | None = None) -> tuple[list[str], Attempt]:
     """Start a task's runner in the background, as its own systemd unit, so it outlives this terminal, and wait only
     until the runner holds its seat or is refused: making the workspace can take minutes, and a pass does not wait for
-    it before it starts the next task. Returns the runner's progress lines: the last says it started, why it was
-    refused, or, while its workspace is made, not yet started (confirm waits for that); UNSEATED alone when the runner
-    has said nothing by the deadline. Queued names its place."""
-    note = _note(task_id)
-    try: os.unlink(note)
-    except OSError: pass
-    unit = "board-run-%s-%d" % (task_id, int(time.time()))
+    it before it starts the next task. Returns the runner's progress lines and the attempt: the last line says it
+    started, why it was refused, or, while its workspace is made, not yet started (confirm waits for that, given the
+    attempt); UNSEATED alone when the runner has said nothing by the deadline. Queued names its place."""
+    starts = locks.state_dir("starts")
+    for n in os.listdir(starts):                   # notes of attempts no one confirmed, long over
+        try:
+            if time.time() - os.path.getmtime(os.path.join(starts, n)) > NOTE_DAYS * 86400: os.unlink(os.path.join(starts, n))
+        except OSError: pass
+    unit = "board-run-%s-%d" % (task_id, time.time_ns())          # one of its own for each attempt, a retry in the same second too
+    a = Attempt(task_id, unit, os.path.join(starts, unit))
     keep = [k for k in os.environ if k.startswith("BOARD_") or k in ("PATH", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "LANG")]
     cmd = ["systemd-run", "--user", "--collect", "--quiet", "--unit", unit, "--working-directory", ROOT,
            "-p", "KillMode=mixed", "-p", "TimeoutStopSec=60", "-p", "EnvironmentFile=-" + ENV_FILE,
            *["--setenv=%s=%s" % (k, os.environ[k]) for k in keep],
-           sys.executable, "-m", "board.cli", "start", task_id, "--here", "--by", by, "--note", note,
+           sys.executable, "-m", "board.cli", "start", task_id, "--here", "--by", by, "--note", a.note,
            *(["--queued", queued] if queued else [])]
     try: p = subprocess.run(cmd, capture_output=True, text=True)
     except OSError as e: raise Refused("systemd-run is not here (%s). Start it in this terminal with --here" % e) from e
     if p.returncode != 0: raise Refused("the runner could not be started in the background: %s" % p.stderr.strip()[-300:])
     end = time.time() + (LAUNCH_WAIT if wait is None else wait)     # the runner's first line comes once it holds its locks, or is refused
     while time.time() < end:
-        lines = _said(task_id)
-        if lines: return lines
-        if subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit]).returncode != 0:
+        lines = _said(a.note)
+        if lines:
+            if _final(lines): _drop(a.note)
+            return lines, a
+        if not _active(unit):
             time.sleep(0.5)                        # it has ended: one last look at what it said
-            if (lines := _said(task_id)): return lines
+            lines = _said(a.note); _drop(a.note)
+            if lines: return lines, a
             raise Refused("the runner ended before the session started. journalctl --user -u %s shows why" % unit)
         time.sleep(0.3)
-    return [UNSEATED]
+    return [UNSEATED], a
 
 
-def confirm(task_id: str, wait: float = 900) -> list[str]:
-    """Wait for a background runner launch left making its workspace to start its session or be refused. Returns its
-    progress lines, the last of which says it started; refused, raises Refused."""
+def _active(unit: str) -> bool:
+    return subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit]).returncode == 0
+
+
+def confirm(a: Attempt, wait: float = 900) -> list[str]:
+    """Wait for a background launch left making its workspace, or not yet seated, to start its session or be refused.
+    Only that attempt's own unit and note are read: a retry of the same task started meanwhile is another attempt.
+    Returns its progress lines, the last of which says it started; refused, or ended without saying either, raises
+    Refused."""
     end = time.time() + wait                       # a new workspace of the whole game can take minutes
     while time.time() < end:
-        lines = _said(task_id)
-        if not _final(lines) and lines and not locks.live(task_id):
-            time.sleep(0.5); lines = _said(task_id)     # it has ended: one last look at what it said
-            if not _final(lines): raise Refused("the runner of %s ended before the session started. journalctl --user shows why" % task_id)
+        lines = _said(a.note)
+        if not _final(lines) and not _active(a.unit):
+            time.sleep(0.5); lines = _said(a.note)      # it has ended: one last look at what it said
+            if not _final(lines):
+                _drop(a.note)
+                raise Refused("the runner of %s ended before the session started. journalctl --user -u %s shows why" % (a.task, a.unit))
         if _final(lines):
+            _drop(a.note)
             if lines[-1].startswith("refused: "): raise Refused(lines[-1][9:])
             return lines
         time.sleep(0.3)
-    lines = _said(task_id)
+    lines = _said(a.note)
     return lines + (["still making the workspace: board status shows when it starts"] if lines else
                     ["its runner has not said it holds a seat yet: board status shows whether it starts"])
