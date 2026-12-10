@@ -86,7 +86,8 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   where it is. A fix task whose work was not finished, or whose pushed commit is not
   in what merged, closes as not done, and the board shows it as Closed, not done. A fix whose pushed commit the
   board did not keep is taken to have pushed what the branch's history in the board's checkout says it pointed at
-  when the fix's session ended, and never the branch's head now; what merged is the head GitHub reports, or else the
+  when the fix's session ended, and never the branch's head now; when that history moved in the second the end was
+  kept in, and so can't tell which commit came before it, the fix's commit is not known; what merged is the head GitHub reports, or else the
   one it keeps on the pull request's ref, fetched before anything is checked against it. A fix whose commit, or what
   merged, can't be found, and that main does not hold, closes as not known if done, and the board shows it as Closed,
   not known if done. A task merged while its review
