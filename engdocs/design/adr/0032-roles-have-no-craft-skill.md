@@ -1,4 +1,4 @@
-# 0031. Roles have no craft skill; quality comes from rules, the game's pages and its loops
+# 0032. Roles have no craft skill; quality comes from rules, the game's pages and its loops
 
 | | |
 |---|---|
