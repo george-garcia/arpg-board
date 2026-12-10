@@ -2,7 +2,7 @@
 Spec: docs/reference/specs/runner.md, 2 and 5."""
 from __future__ import annotations
 
-import datetime, json, os, re, subprocess
+import contextlib, datetime, fcntl, json, os, re, subprocess
 
 from board import locks, records
 from board.store import Refused, Store
@@ -54,20 +54,23 @@ echo "This branch is from before the prose check ran at each commit ($hook is mi
 
 
 POST_COMMIT_HOOK = """#!/bin/sh
-%s In a task's session it notes each commit, with when each process that made
-# it began, for the run's record; then it runs the hook kept beside it from before the board's.
+%s In a task's session it notes each commit, with the process session git ran in
+# (each shell call of a session is its own, kept by whatever the call leaves running), the process namespace, and
+# when each process that made it began, for the run's record; then it runs the hook kept beside it from before the board's.
 if [ -n "$BOARD_RUN" ]; then
   case "$(git reflog -1 --format=%%gs HEAD 2>/dev/null)" in
   commit*)
+    s=$(cat /proc/$$/stat 2>/dev/null); set -- ${s##*) }; sid=${4:-null}
+    ns=$(readlink /proc/self/ns/pid 2>/dev/null)
     starts=$(p=$$; while [ -r "/proc/$p/stat" ]; do
                s=$(cat "/proc/$p/stat") || break; set -- ${s##*) }; printf '%%s,' "${20}"
                [ "$2" -gt 0 ] 2>/dev/null || break; p=$2
              done)
-    printf '{"run": "%%s", "starts": [%%s]}\\n' "$BOARD_RUN" "${starts%%,}" >> "$(git rev-parse --absolute-git-dir)/board-commits.jsonl" 2>/dev/null ;;
+    printf '{"run": "%%s", "sid": %%s, "ns": "%%s", "starts": [%%s]}\\n' "$BOARD_RUN" "$sid" "$ns" "${starts%%,}" >> "$(git rev-parse --absolute-git-dir)/board-commits.jsonl" 2>/dev/null ;;
   esac
 fi
 before="$(dirname "$0")/post-commit.before-board"
-if [ -x "$before" ]; then exec "$before" "$@"; fi
+if [ -x "$before" ] && ! grep -qF "%s" "$before"; then exec "$before" "$@"; fi
 """
 POST_COMMIT_KEPT = "post-commit.before-board"
 COMMITS_SEEN = "board-commits.jsonl"     # in a workspace's own git folder: the commits its sessions made, as the hook saw them
@@ -76,21 +79,45 @@ COMMITS_SEEN = "board-commits.jsonl"     # in a workspace's own git folder: the 
 def post_commit(repo: str) -> None:
     """Make sure a session's commits are seen as git makes them: a post-commit hook in the repo's git folder, which
     notes each commit a task's session makes and does nothing for anyone else's. A post-commit hook of the repo's own
-    (Git LFS puts one there) is kept beside it, and run after it, never overwritten."""
-    hooks = os.path.join(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"), "hooks")
-    path, want = os.path.join(hooks, "post-commit"), POST_COMMIT_HOOK % PRE_COMMIT_MARK
-    try:
-        with open(path) as f: now = f.read()
-    except OSError: now = None
-    if now == want: return
+    (Git LFS puts one there) is kept beside it, and run after it, never overwritten. Two tasks starting in one repo put
+    it there one at a time, and the hook is never missing or half written meanwhile."""
+    common = git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    hooks = os.path.join(common, "hooks")
+    path, want = os.path.join(hooks, "post-commit"), POST_COMMIT_HOOK % (PRE_COMMIT_MARK, PRE_COMMIT_MARK)
     os.makedirs(hooks, exist_ok=True)
-    if now is not None and PRE_COMMIT_MARK not in now:
-        if os.path.exists(os.path.join(hooks, POST_COMMIT_KEPT)):
-            raise Refused("%s has a post-commit hook of its own (%s) and one already kept beside the board's (%s); merge "
-                          "them into the second and remove the first" % (repo, path, POST_COMMIT_KEPT))
-        os.rename(path, os.path.join(hooks, POST_COMMIT_KEPT))
-    with open(path, "w") as f: f.write(want)
-    os.chmod(path, 0o755)
+    with _hooks_lock(common):
+        try:
+            with open(path) as f: now = f.read()
+        except OSError: now = None
+        if now == want: return
+        if now is not None and PRE_COMMIT_MARK not in now:
+            kept = os.path.join(hooks, POST_COMMIT_KEPT)
+            if os.path.lexists(kept):
+                raise Refused("%s has a post-commit hook of its own (%s) and one already kept beside the board's (%s); merge "
+                              "them into the second and remove the first" % (repo, path, POST_COMMIT_KEPT))
+            os.link(path, kept)                    # kept, and still in place until the board's replaces it
+        _publish(path, want)
+
+
+@contextlib.contextmanager
+def _hooks_lock(common: str):
+    """Held while the board changes a repo's hooks: one change at a time for every checkout sharing its git folder."""
+    fd = os.open(os.path.join(common, "board-hooks.lock"), os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX); yield
+    finally:
+        os.close(fd)
+
+
+def _publish(path: str, text: str) -> None:
+    """Put a hook in place whole: written beside it, then moved over it in one step."""
+    tmp = "%s.board-%d" % (path, os.getpid())
+    try:
+        with open(tmp, "w") as f: f.write(text)
+        os.chmod(tmp, 0o755)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp): os.remove(tmp)
 
 
 def pre_commit(repo: str, name: str) -> None:
@@ -100,18 +127,19 @@ def pre_commit(repo: str, name: str) -> None:
     if _has_config(repo, "core.hooksPath"):
         raise Refused("%s sets core.hooksPath, so the pre-commit hook that runs the prose check would not run; unset it "
                       "(git config --unset core.hooksPath) or have the hooks there run %s" % (repo, PRE_COMMIT[name]))
-    hooks = os.path.join(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir"), "hooks")
+    common = git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    hooks = os.path.join(common, "hooks")
     path, want = os.path.join(hooks, "pre-commit"), PRE_COMMIT_HOOK % (PRE_COMMIT_MARK, PRE_COMMIT[name])
-    try:
-        with open(path) as f: now = f.read()
-    except OSError: now = None
-    if now == want: return
-    if now is not None and PRE_COMMIT_MARK not in now:
-        raise Refused("%s already has a pre-commit hook of its own (%s), so the board can't put the prose check there; have "
-                      "it also run %s, or move it aside" % (repo, path, PRE_COMMIT[name]))
     os.makedirs(hooks, exist_ok=True)
-    with open(path, "w") as f: f.write(want)
-    os.chmod(path, 0o755)
+    with _hooks_lock(common):
+        try:
+            with open(path) as f: now = f.read()
+        except OSError: now = None
+        if now == want: return
+        if now is not None and PRE_COMMIT_MARK not in now:
+            raise Refused("%s already has a pre-commit hook of its own (%s), so the board can't put the prose check there; have "
+                          "it also run %s, or move it aside" % (repo, path, PRE_COMMIT[name]))
+        _publish(path, want)
 
 
 def _has_config(repo: str, key: str) -> bool:

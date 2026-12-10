@@ -72,7 +72,7 @@ task is decided by the runner, after the session has exited.
   it makes a workspace. It never overwrites a hook that is not its own, and refuses to start while one is there or
   while core.hooksPath would hide its hook. A session may not commit with the hook skipped. Beside it the board puts
   a post-commit hook that notes each commit a task's session makes (5.8); a post-commit hook of the repo's own is kept
-  and run after the board's.
+  and run after the board's. Tasks starting side by side put the hooks there one at a time, each written whole.
 
 ## 3. The session
 
@@ -131,8 +131,8 @@ task is decided by the runner, after the session has exited.
   that turn on, and the turn at which it first reached the stop size and how many tool calls the budget hook refused
   past it. A commit is one git makes in its workspace and its log of HEAD records as a commit, as the post-commit hook
   sees it made, put to the shell call of its own session whose process made it and so to the reply that asked for
-  that call: whatever that call's words or its exit status, and whatever other calls run beside it or end while it
-  runs. A call that only names git commit makes none.
+  that call: whatever that call's words or its exit status, whatever other calls run beside it or end while it
+  runs, and whether the call's own shell has ended before the commit. A call that only names git commit makes none.
 - 5.9 A run of the rest of a split records the context size of the reply that made its first commit: what the
   handoff cost. A run that made no commit records none.
 - 5.10 `board sizes` groups the finished work runs by role and by kind of task: how many, the typical and the

@@ -43,13 +43,15 @@ def started() -> int | None:
 
 
 def note_call(run_dir: str, call: str | None) -> None:
-    """A shell call about to start: when its hook began, which is before the call's own process does. The runner puts
-    each commit the post-commit hook saw to the last call noted before that commit's process began. Best-effort: a
-    failure here only loses a count."""
+    """A shell call about to start: its hook's process id and when it began, both before the call's own process is
+    made, and the process namespace it runs in. The runner puts each commit the post-commit hook saw to the call whose
+    process session it was made in. Best-effort: a failure here only loses a count."""
     at = started()
     if not call or at is None: return
+    try: ns = os.readlink("/proc/self/ns/pid")
+    except OSError: ns = None
     try:
-        with open(os.path.join(run_dir, "calls.jsonl"), "a") as f: f.write(json.dumps({"call": call, "at": at}) + "\n")
+        with open(os.path.join(run_dir, "calls.jsonl"), "a") as f: f.write(json.dumps({"call": call, "at": at, "pid": os.getpid(), "ns": ns}) + "\n")
     except OSError:
         pass
 

@@ -4,8 +4,9 @@ steps a test gives it (the file named by FAKE_CLAUDE_STEPS), so the runner is te
 
 A step is one of: {"context": N} a reply at that size ({"helper": true} marks it as a helper's; {"id": "..."} gives
 its message an id, and replies with one id are parts of one message, as Claude Code streams them);
-{"sh": "..."} a shell command run in the session's folder, as a Bash call and its result, with the settings' hooks
-run before it and, when it succeeds, after it (a refusal by the first means it does not run); {"bg": "..."} the same
+{"sh": "..."} a shell command run in the session's folder, as a Bash call and its result, in a process session of its
+own as Claude Code runs each, with the settings' hooks run before it and, when it succeeds, after it (a refusal by the
+first means it does not run); {"bg": "..."} the same
 run in the background, as Claude Code runs one: its hook after it runs as it starts, and it carries on beside the
 steps after it, which the session waits for before it ends; {"sleep": S}; {"exit": N} end with no result;
 {"subtype": "..."} the result's subtype (success if not given); {"rate": {...}} a rate_limit_event carrying that
@@ -78,7 +79,7 @@ for s in steps:
         if said.get("permissionDecision") == "deny":         # refused: it does not run, and no hook sees it end
             r = subprocess.CompletedProcess(s["sh"], None, "", said.get("permissionDecisionReason", ""))
         else:
-            r = subprocess.run(s["sh"], shell=True, capture_output=True, text=True)
+            r = subprocess.run(s["sh"], shell=True, capture_output=True, text=True, start_new_session=True)
             if r.returncode == 0: hook("PostToolUse", s["sh"], "toolu_%d" % calls)     # a call that failed: PostToolUseFailure, which the board does not hook
         emit({"type": "user", "parent_tool_use_id": None, "message": {"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": "toolu_%d" % calls, "content": (r.stdout + r.stderr)[-2000:], "is_error": r.returncode != 0}]}})
@@ -87,7 +88,7 @@ for s in steps:
         calls += 1; call = "toolu_%d" % calls
         emit({"type": "assistant", "parent_tool_use_id": None, "message": {"content": [{"type": "tool_use", "id": call, "name": "Bash", "input": {"command": s["bg"], "run_in_background": True}}]}})
         if hook("PreToolUse", s["bg"], call).get("permissionDecision") != "deny":
-            background.append(subprocess.Popen(s["bg"], shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            background.append(subprocess.Popen(s["bg"], shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True))
             hook("PostToolUse", s["bg"], call)
         emit({"type": "user", "parent_tool_use_id": None, "message": {"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": call, "content": "Running in the background.", "is_error": False}]}})

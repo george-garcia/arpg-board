@@ -192,24 +192,37 @@ def _measure(run: dict, seen: dict, ev: dict) -> int:
     return size
 
 
-def _call_of(starts: list[int], begun: list[tuple[int, str]]) -> str | None:
-    """The shell call a commit was made in: the last call noted before the first of the commit's processes that began
-    after the session's first call. Each process from git up to the session is one, each with when it began; the
-    session's own and those above it began before any call. Calls made side by side in one reply may be put to each
-    other; they are one turn."""
-    if not begun: return None
-    root = min((s for s in starts if s >= begun[0][0]), default=None)
-    if root is None: return None                              # made by no call of this session
-    before = [call for at, call in begun if at <= root]
-    return before[-1] if before else None
+def _call_of(made: dict, begun: list[dict]) -> str | None:
+    """The shell call a commit was made in. Claude Code runs each shell call as its own process session, whose id is
+    the process id of the call's shell, and whatever the call starts keeps it, even after the call's shell has ended.
+    Process ids are handed out in turn, so the call is the one whose hook's id comes last before the session's id,
+    among the calls noted before the commit. A commit made in a process namespace of its own (the sandbox's, which
+    ends with the call) is put to the last call noted before the first of its processes that began after the session's
+    first call. Calls made side by side in one reply may be put to each other; they are one turn."""
+    starts = [s for s in made.get("starts") or [] if isinstance(s, int)]
+    if not begun or not starts: return None
+    if made.get("ns") != begun[0].get("ns"):                 # made inside the sandbox: its processes end with the call
+        root = min((s for s in starts if s >= begun[0]["at"]), default=None)
+        before = [b["call"] for b in begun if root is not None and b["at"] <= root]
+        return before[-1] if before else None
+    sid = made.get("sid")
+    if not isinstance(sid, int): return None
+    for i, b in enumerate(begun):
+        if b["at"] > starts[0]: break                         # noted after the commit
+        nxt = begun[i + 1]["pid"] if i + 1 < len(begun) else None
+        if nxt is None: return b["call"] if sid > b["pid"] else None    # the last call: its ids run on, past those of an earlier one only once they wrap
+        if b["pid"] < sid < nxt if b["pid"] <= nxt else (sid > b["pid"] or sid < nxt): return b["call"]   # (they wrapped round between the two)
+    return None
 
 
 def commits_seen(run: dict) -> list[str]:
     """The shell calls of the run's commits, one per commit, as the post-commit hook saw them in its workspace (None
     for one no call of its session made)."""
     try:
-        with open(os.path.join(run["dir"], "calls.jsonl")) as f: begun = sorted((c["at"], c["call"]) for c in map(json.loads, filter(str.strip, f)))
-    except (OSError, ValueError, KeyError, TypeError): begun = []
+        with open(os.path.join(run["dir"], "calls.jsonl")) as f:
+            begun = sorted((c for c in map(json.loads, filter(str.strip, f)) if isinstance(c.get("pid"), int) and isinstance(c.get("at"), int)),
+                           key=lambda c: (c["at"], c["pid"]))
+    except (OSError, ValueError, AttributeError): begun = []
     try:
         path = os.path.join(workspace.git(run["folder"], "rev-parse", "--absolute-git-dir"), workspace.COMMITS_SEEN)
         with open(path) as f: lines = [line for line in f if line.strip()]
@@ -218,7 +231,7 @@ def commits_seen(run: dict) -> list[str]:
     for line in lines:
         try: c = json.loads(line)
         except ValueError: continue                           # cut off as its hook died
-        if isinstance(c, dict) and c.get("run") == run.get("id"): out.append(_call_of([s for s in c.get("starts") or [] if isinstance(s, int)], begun))
+        if isinstance(c, dict) and c.get("run") == run.get("id"): out.append(_call_of(c, begun))
     return out
 
 
