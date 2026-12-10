@@ -480,7 +480,10 @@ def _start(store: Store, board, task: dict, role_name: str, role: dict, held: li
     try:
         say("making the workspace")
         folder, branch = workspace.prepare(store, board, task)
-        run = open_run(store, board, task, role_name, role, folder, branch, by, queued)
+        try: run = open_run(store, board, task, role_name, role, folder, branch, by, queued)
+        except BaseException:                      # refused at its claim, or failed before it: the editor's folder is cleared all the same
+            if task["needs_editor"]: _leave(store, board, task, folder)
+            raise
         mine, seat = held[1], held[2]              # held[0] is the board's code, shared
         mine.say(task=task["id"], run=run["id"], what="running", role=role_name, folder=folder, since=int(time.time()))
         say("started %s as %s in seat %s (run %s)" % (task["id"], role_name, seat.name.split("-")[1], run["id"][:8]))
@@ -497,13 +500,17 @@ def _start(store: Store, board, task: dict, role_name: str, role: dict, held: li
             raise
         finally:
             if run["sandbox"]: session.stand_ins(folder, remove=True)
-            if task["needs_editor"]:               # the session is over: clear the editor's folder before its lock is freed
-                try: workspace.leave(store, folder)
-                except Exception: pass             # the next editor task's start does it instead
+            if task["needs_editor"]: _leave(store, board, task, folder)    # the session is over: clear the editor's folder before its lock is freed
     finally:
         for l in held: l.release()
     if out.get("review"): reviews.begin(store, out["review"])     # pushed work, or a fix round ended: the review takes the task's lock itself
     return out
+
+
+def _leave(store: Store, board, task: dict, folder: str) -> None:
+    """Clear the editor's folder before its lock is freed, what is uncommitted saved under the task whose branch it is."""
+    try: workspace.leave(store, folder, workspace.branch_task(board, task["id"])["id"])
+    except Exception: pass                         # the next editor task's start does it instead
 
 
 def push(store: Store, task_id: str) -> int:

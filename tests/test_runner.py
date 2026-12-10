@@ -135,6 +135,18 @@ class Starting(RunnerCase):
         self.assertEqual(runner.started(runner.dispatch(self.store)), [])                       # no seat free: it waits
         self.assertEqual((self.row(a)["status"], self.row(b)["status"]), ("open", "open"))
 
+    def test_each_seat_takes_the_highest_priority_as_it_stands_when_that_seat_is_filled(self):
+        """spec: runner 1.7"""
+        page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
+        top = self.task("P0", page=page); mid = self.task("P1", page=page); low = self.task("P3", page=page)
+        for t, p in ((top, 0), (mid, 1), (low, 3)): tasks.set_priority(self.store, t, p)
+        self.autopilot_inline()
+        def reorder(): tasks.set_priority(self.store, low, 0); tasks.set_priority(self.store, mid, 4)
+        self.during_prepare(reorder, once=True)             # while the P0 task's workspace is made
+        did = runner.started(runner.dispatch(self.store))
+        self.assertEqual([d.split()[0] for d in did], [top, low, mid])
+        self.assertEqual(sorted(self.started()), sorted([top, low, mid]))
+
     def test_autopilot_never_starts_a_task_george_owns(self):
         """spec: runner 1.8"""
         page = tasks.new_page(self.store, "Combat")
@@ -154,6 +166,44 @@ class Starting(RunnerCase):
         with open(os.path.join(units, "arpg-board-autopilot.timer")) as f: timer = f.read()
         with open(os.path.join(units, "arpg-board-autopilot.service")) as f: service = f.read()
         self.assertIn("\nOnUnitActiveSec=2min\n", timer); self.assertRegex(service, r"\nExecStart=\S*/bin/board autopilot\n")
+
+    def fire(self, timer: str) -> subprocess.CompletedProcess:
+        """Fire a timer as systemd does: start the service it names (Unit=, or its own name's .service), with that
+        service's Environment= lines and its ExecStart= command, run from this checkout instead of George's."""
+        units = os.path.join(ROOT, "service")
+        def keys(name):
+            out = {}
+            with open(os.path.join(units, name)) as f:
+                for line in f:
+                    k, eq, v = line.strip().partition("=")
+                    if eq and not k.startswith(("#", ";")): out.setdefault(k, []).append(v)
+            return out
+        target = keys(timer).get("Unit", [timer.rsplit(".", 1)[0] + ".service"])[0]
+        service = keys(target)
+        self.assertEqual(service.get("Type"), ["oneshot"])           # each firing is one pass, over before the next
+        env = dict(os.environ, BOARD_STARTS="inline")                  # its starts run in the pass, so a launch is seen at once
+        for e in service.get("Environment", []):
+            for pair in shlex.split(e): k, _, v = pair.partition("="); env[k] = v
+        command = shlex.split(service["ExecStart"][0])
+        self.assertTrue(command[0].endswith("/bin/board"), command)
+        return subprocess.run([os.path.join(ROOT, "bin", "board")] + command[1:], env=env, capture_output=True, text=True, timeout=120)
+
+    def test_each_firing_of_the_timer_is_one_pass_that_starts_nothing_while_orders_are_off(self):
+        """spec: runner 1.9"""
+        page = tasks.new_page(self.store, "Combat")
+        a = self.task("First", page=page); b = self.task("Second", page=page); tasks.set_priority(self.store, b, 0)
+        records.set_setting(self.store, "autopilot", "on"); self.steps([{"sh": DONE}])
+        for _ in range(3):                                             # orders off on the page: every firing leaves the ready tasks be
+            fired = self.fire("arpg-board-autopilot.timer")
+            self.assertEqual(fired.returncode, 0, fired.stderr); self.assertEqual(fired.stdout.strip(), "Nothing to start.")
+            self.assertEqual((self.row(a)["status"], self.row(b)["status"], self.row(a)["queued_at"], self.row(b)["queued_at"]), ("open", "open", None, None))
+            self.assertEqual(self.store.all("SELECT id FROM runs"), [])
+        tasks.set_orders(self.store, page, "copy")
+        fired = self.fire("arpg-board-autopilot.timer")
+        self.assertEqual(fired.returncode, 0, fired.stderr)
+        self.assertEqual(fired.stdout.splitlines()[0], "%s started by autopilot: Second" % b)
+        self.assertEqual([r["task_id"] for r in self.store.all("SELECT task_id FROM runs WHERE started_by = 'autopilot' ORDER BY started_at, id")][:1], [b])
+        self.assertEqual(self.row(b)["status"], "closed")
 
     def during_prepare(self, then, once=False):
         """Run then() while a start is making its workspace, as George might at that moment; once, only the first time."""
@@ -382,6 +432,25 @@ class Workspaces(RunnerCase):
         sh(editor, "echo stray > stray.txt")                                    # loose work on no task's branch is saved too
         self.run_task(self.task("A third bake", needs=["editor"]), [{"sh": DONE}])
         self.assertEqual(len([p for p in workspace.parked(editor) if p.startswith("unknown-")]), 1)
+
+    def test_an_editor_task_refused_at_its_claim_leaves_the_folder_cleared_and_its_work_saved(self):
+        """spec: runner 2.5, 1.6"""
+        editor = self.editor(); page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
+        t = self.task("Light the culverts", needs=["editor"], page=page)
+        sh(editor, "git checkout -q -b task/%s origin/main && echo half > half.txt" % t)       # work saved for it before it ever ran
+        self.assertEqual(workspace.leave(self.store, editor, t), t); self.assertIsNone(self.row(t)["branch"])
+        Starting.autopilot_inline(self)
+        Starting.during_prepare(self, lambda: tasks.set_orders(self.store, page, "off"), once=True)
+        with self.assertRaises(Refused) as r: self.run_task(t, by="autopilot")
+        self.assertIn("standing orders were switched off", str(r.exception))
+        self.assertEqual(sh(editor, "git status --porcelain"), "")              # what it put back is not left for the next task
+        self.assertEqual(sh(editor, "git rev-parse --abbrev-ref HEAD"), "HEAD")  # nor the task's branch
+        self.assertEqual(workspace.parked(editor), [t])                         # saved under its task, though it never recorded its branch
+        self.assertEqual(sh(editor, "git show refs/board/parked/%s:half.txt" % t), "half")
+        self.assertIsNone(locks.holder(locks.EDITOR))
+        tasks.set_orders(self.store, page, "copy")
+        said = self.shell_log(self.run_task(t, [{"sh": "cat half.txt"}, {"sh": DONE}], by="autopilot"))[0]["out"]
+        self.assertEqual(said.strip(), "half")                                  # and it gets it back when it does start
 
     def test_a_task_in_the_boards_repo_works_in_a_folder_made_from_it(self):
         """spec: runner 2.7"""
