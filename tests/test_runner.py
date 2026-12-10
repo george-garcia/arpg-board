@@ -834,7 +834,7 @@ class TheSchema(RunnerCase):
         cur.execute("ALTER TABLE findings DROP COLUMN answer"); cur.execute("ALTER TABLE findings DROP COLUMN answer_note")
         cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_queued_by")
         for col in ("queued_at", "queued_by", "kept_out"): cur.execute("ALTER TABLE tasks DROP COLUMN " + col)
-        cur.execute("ALTER TABLE runs DROP COLUMN session")
+        cur.execute("ALTER TABLE runs DROP COLUMN session"); cur.execute("ALTER TABLE runs DROP COLUMN answers")
         cur.execute("DROP TABLE balance_entries"); cur.execute("DROP TABLE rules")      # the rules table as Phase 1 made it
         cur.execute("CREATE TABLE rules (id VARCHAR(12) NOT NULL PRIMARY KEY, text MEDIUMTEXT NOT NULL, decision_id VARCHAR(12) NOT NULL, applies_to VARCHAR(40) NOT NULL DEFAULT 'all', "
                     "active BOOLEAN NOT NULL DEFAULT TRUE, set_at DATETIME NOT NULL, retired_at DATETIME, CONSTRAINT rule_text CHECK (CHAR_LENGTH(TRIM(text)) > 0), "
@@ -844,7 +844,7 @@ class TheSchema(RunnerCase):
         cur.execute("DROP TABLE ledger_entries")                              # no ledger was records before schema 9
         cur.execute("DELETE FROM settings WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 1)
-        self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5, 6, 7, 8, 9, 10]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         t = self.task("Tidy a skill", repo="board"); self.assertEqual(self.row(t)["repo"], "board")
         from board import balance
         self.assertEqual(balance.add(self.store, "Bosses hit harder", "x", "bosses", t), "BL-" + t[2:])
@@ -867,10 +867,11 @@ class TheSchema(RunnerCase):
         for col in ("queued_at", "queued_by", "kept_out"): cur.execute("ALTER TABLE tasks DROP COLUMN " + col)
         cur.execute("DROP TABLE balance_entries"); cur.execute("DROP TABLE ledger_entries")
         cur.execute("ALTER TABLE runs DROP COLUMN session"); cur.execute("ALTER TABLE runs DROP CONSTRAINT run_ended_as")      # and before migration 8
+        cur.execute("ALTER TABLE runs DROP COLUMN answers")                                                                     # and 11
         cur.execute("ALTER TABLE runs ADD CONSTRAINT run_ended_as CHECK (ended_as IS NULL OR ended_as IN ('done', 'split', 'asking', 'badly', 'crashed', 'stopped'))")
         cur.execute("UPDATE settings SET value = '6' WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 6)
-        self.assertEqual(migrations.migrate(self.store), [7, 8, 9, 10]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), [7, 8, 9, 10, 11]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         col = self.store.one("SELECT column_default AS d, is_nullable AS n FROM information_schema.columns "
                              "WHERE table_schema = DATABASE() AND table_name = 'tasks' AND column_name = 'kept_out'")
         self.assertEqual(col["n"], "NO"); self.assertIn(str(col["d"]).lower(), ("0", "false"))
@@ -903,7 +904,7 @@ class TheCommands(RunnerCase):
         self.assertIn("kept  %s  (its task is not closed)" % os.path.join(self.workspaces, t), self.run_("tidy", "--dry-run")[1])
         self.assertEqual(self.run_("watch")[1].strip(), "Nothing has crashed.")
         code, _, err = self.run_("start", t, "--here"); self.assertEqual(code, 1); self.assertIn("can't start: it is in review", err)
-        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 10.")
+        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 11.")
 
     def test_start_refuses_autopilot_before_anything_goes_to_the_background(self):
         """spec: runner 1.6"""

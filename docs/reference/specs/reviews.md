@@ -68,6 +68,9 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   that sent work back: the findings it sent, what the review after it said of each, resolved or still open and why,
   the task that now holds one a split-off task took, and what that round's fix said it did. The fix
   of a first round is given none.
+- 2.17 A fixing session's answers (2.12) are held with how it means to end, and change a finding only when the
+  runner accepts that ending as done or split. A session stopped, crashed or ended any other way first leaves each
+  finding as it was: still open on the reviewed task, unanswered, and sent to the fix task's next session.
 
 ## 3. Landing
 

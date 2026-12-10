@@ -1,7 +1,7 @@
 """Tasks, pages and waits: every way a task is made, arranged and ended. Spec: docs/reference/specs/store.md."""
 from __future__ import annotations
 
-import datetime, os, re
+import datetime, json, os, re
 
 from board import roster
 from board.store import Refused, Store, now
@@ -346,11 +346,14 @@ def _session_task(from_task: str | None) -> str:
     return t
 
 
-def _declare(cur, task_id: str, what: str) -> None:
-    """Inside a session, note how it means to end, for the runner to read after it exits."""
+def _declare(cur, task_id: str, what: str, answers=()) -> None:
+    """Inside a session, note how it means to end, for the runner to read after it exits, with its answers to the
+    findings it was sent. Those are staged here and stored only when the runner accepts the ending (apply_answers): a
+    session stopped before then leaves every finding as it was, for its retry to answer."""
     run = os.environ.get("BOARD_RUN")
     if run and os.environ.get("BOARD_TASK") == task_id:
-        cur.execute("UPDATE runs SET declared = %s WHERE id = %s AND task_id = %s", (what, run, task_id))
+        cur.execute("UPDATE runs SET declared = %s, answers = %s WHERE id = %s AND task_id = %s",
+                    (what, json.dumps([list(a) for a in answers]) if answers else None, run, task_id))
 
 
 def _committed(store: Store, task_id: str) -> None:
@@ -445,10 +448,10 @@ def split(store: Store, title: str, body: str, why: str, checked: str, from_task
     answered = answers_to(store, parent, answers, required=bool(in_run) and parent["origin"] == "review")
     _committed(store, parent["id"]); _merges(store, parent["id"]); _checked(store, parent["id"])
     with store.change("task.split", by=actor(), parent=parent["id"], **({"answers": [list(a) for a in answered]} if answered else {})) as (cur, d):
-        _answer(cur, answered)
+        if not in_run: _answer(cur, answered)
         tid = _insert(store, cur, d, title=title, body=body, owner=parent["owner"], origin="split", parent=parent["id"],
                       needs=needs, why=why, checked=checked, wait_on_parent=True, repo=parent["repo"])
-        _declare(cur, parent["id"], "split")
+        _declare(cur, parent["id"], "split", answered)
         return tid
 
 
@@ -509,6 +512,13 @@ def _answer(cur, answers) -> None:
             cur.execute("UPDATE findings SET answer = %s, answer_note = %s WHERE id = %s", (what, note, fid))
 
 
+def apply_answers(cur, run_id: str) -> None:
+    """Store the answers a run's session staged with its ending, once the runner has accepted that ending."""
+    cur.execute("SELECT answers FROM runs WHERE id = %s", (run_id,))
+    row = cur.fetchone()
+    if row and row["answers"]: _answer(cur, [tuple(a) for a in json.loads(row["answers"])])
+
+
 def done(store: Store, task_id: str | None, outcome: str, answers=()) -> str:
     """Record a task's outcome. Inside a session the runner finishes the job; otherwise the task closes now. A session
     fixing a review's findings answers each of them (answers_to)."""
@@ -520,11 +530,11 @@ def done(store: Store, task_id: str | None, outcome: str, answers=()) -> str:
     answered = answers_to(store, t, answers, required=bool(in_run) and t["origin"] == "review")
     if in_run: _committed(store, t["id"]); _merges(store, t["id"]); _checked(store, t["id"])
     with store.change("task.done", t["id"], closed=not in_run, **({"answers": [list(a) for a in answered]} if answered else {})) as (cur, d):
-        _answer(cur, answered)
         if in_run:
             cur.execute("UPDATE tasks SET outcome = %s WHERE id = %s", (outcome, t["id"]))
-            _declare(cur, t["id"], "done")
+            _declare(cur, t["id"], "done", answered)
             return "recorded"
+        _answer(cur, answered)
         cur.execute("UPDATE tasks SET outcome = %s, status = 'closed', flag = NULL, closed_at = %s WHERE id = %s", (outcome, now(), t["id"]))
         from board import balance
         balance.closed_alone(cur, t["id"])
