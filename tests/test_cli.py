@@ -65,6 +65,15 @@ class Commands(StoreCase):
         _, out, _ = self.run_("show", t); self.assertIn("George's answer: Stop at the wall.", out)
         _, out, _ = self.run_("ask", "--rules"); self.assertIn("The problem.", out)
 
+    def test_needs_sets_a_filed_tasks_needs_and_none_clears_them(self):
+        """spec: store 6.7"""
+        _, out, _ = self.run_("new", "--title", "Editor trial", "--owner", "qa", "--body", "Body."); t = out.split()[0]
+        code, out, _ = self.run_("needs", t, "editor", "saves"); self.assertEqual((code, out.strip()), (0, "%s now needs editor, saves." % t))
+        self.assertIn("needs: editor, saves", self.run_("show", t)[1])
+        self.assertEqual(self.run_("needs", t, "none", "editor")[0], 1)
+        with self.assertRaises(SystemExit): self.run_("needs", t, "the-moon")
+        code, out, _ = self.run_("needs", t, "none"); self.assertEqual((code, out.strip()), (0, "%s now needs nothing." % t))
+
     def test_arranging(self):
         """spec: store 4.1, 4.2"""
         _, out, _ = self.run_("new", "--title", "Root", "--owner", "qa", "--body", "Body."); t = out.split()[0]
