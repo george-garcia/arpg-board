@@ -1006,6 +1006,8 @@ open(%r, "w").write(said)
             os.remove(seen); code, _, err = self.run_("as", "game-design")
             self.assertEqual(code, 1); self.assertIn("being brought up to main", err)
             self.assertFalse(os.path.exists(seen))
+            code, _, err = self.run_("as", "no-such-role")                          # the lock comes before the roster is read
+            self.assertEqual(code, 1); self.assertIn("being brought up to main", err)
         finally:
             locks.CODE_WAIT = wait; mine.release()
 
