@@ -1211,7 +1211,7 @@ class TheSchema(RunnerCase):
         self.assertEqual(self.store.one("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = DATABASE() "
                                         "AND table_name = 'questions' AND column_name = 'proposals'")["n"], 1)
         said = [json.loads(e["details"])["what"] for e in self.store.all("SELECT details FROM events WHERE kind = 'schema.migrate' ORDER BY id")]
-        self.assertEqual(said[-2:], ["a session's rule waits for George to accept it", "a question puts proposals to George, and his answer decides them"])
+        self.assertEqual(said[-2:], ["standing orders can be run; the queue is only George's mark, worked out live each pass", "a question puts proposals to George, and his answer decides them"])
         t = self.task("Tidy a skill", repo="board"); self.assertEqual(self.row(t)["repo"], "board")
         from board import balance
         self.assertEqual(balance.add(self.store, "Bosses hit harder", "x", "bosses", t), "BL-" + t[2:])
