@@ -11,3 +11,8 @@ disagree with one, 157 are on none.
 
 The readers marked the lines saying whose decision something is as process. They stay in the skill, as craft
 (decision record 0011).
+
+Every rule row becomes a rule record, never a pointer to a game page that says it: a rule lives in one place (George,
+9 Dec 2026). A record in George's own words goes to lighting at once; every other, its words a session's, is proposed for
+George to approve line by line, its why naming the game page line that states it today. `records.py` holds them,
+`disposition.py` fails a row that is in no record, and `disposition.md` lists where each row went.
