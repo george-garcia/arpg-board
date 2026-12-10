@@ -5,7 +5,7 @@ import contextlib, io, os, shutil, signal, sys, threading, time
 from unittest import mock
 
 from board import cli, locks, questions, records, runner, tasks
-from board.store import Refused
+from board.store import Refused, Store
 from tests.support import RunnerCase
 from tests.test_questions import GOOD, TITLE
 
@@ -222,10 +222,27 @@ class WhatTheQueueHolds(QueueCase):
         os.environ["BOARD_STARTS"] = "inline"     # the runner itself: it has read the task's place in the queue already
         from board import workspace
         real = workspace.prepare
-        def prepare(store, board, task):           # the orders go off while it makes the workspace, before its claim
-            out = real(store, board, task); tasks.set_orders(store, page, "off"); return out
-        workspace.prepare = prepare; self.addCleanup(setattr, workspace, "prepare", real)
+        committed, go = threading.Event(), threading.Event()
+        class Paused(Store):                       # set_orders pauses as soon as its orders commit, before any work after it
+            @contextlib.contextmanager
+            def change(self, kind, *args, **details):
+                with super().change(kind, *args, **details) as yielded: yield yielded
+                if kind == "orders.set":
+                    committed.set()
+                    if not go.wait(60): raise AssertionError("the orders thread was never let go: the claim did not come within 60 seconds")
+        s = self.store; failed = []
+        def switch_off():                          # whatever goes wrong in the thread fails the test once it is joined
+            try: tasks.set_orders(Paused(s.host, s.port, s.database), page, "off")
+            except BaseException as e: failed.append(e)
+        off = threading.Thread(target=switch_off, daemon=True)
+        def let_go():                              # released and joined even when dispatch raises
+            go.set()
+            if off.is_alive(): off.join(60)
+        def prepare(store, board, task):           # the orders go off while it makes the workspace, and the claim goes on
+            out = real(store, board, task); off.start(); self.assertTrue(committed.wait(60)); return out   # the moment they commit
+        workspace.prepare = prepare; self.addCleanup(setattr, workspace, "prepare", real); self.addCleanup(let_go)
         did = runner.dispatch(self.store)
+        let_go(); self.assertFalse(off.is_alive()); self.assertEqual(failed, [])
         self.assertEqual(did, [{"task": t, "refused": "%s was taken out of the queue while its workspace was made: it does not start" % t}])
         self.assertEqual((self.queue(), tasks.get(self.store, t)["status"]), ([], "open")); self.assertFalse(locks.live(t))
         self.assertEqual(self.store.one("SELECT COUNT(*) AS n FROM runs WHERE task_id = %s", t)["n"], 0)
