@@ -10,7 +10,7 @@ from board.store import Refused, Store, now
 
 FOLDER = "Docs/Reference/PoE2/"
 SUFFIX = "-ledger.md"
-ID = r"[A-Z][A-Z0-9]{0,3}-[0-9]+[a-z]*"
+ID = r"[A-Z][A-Z0-9]{0,3}-(?:[0-9a-z]{4}-[0-9]+|[0-9]+[a-z]*)"   # a new entry's name (R-qcnn-1, R-2abc-1), or a line written by hand (R-001i)
 ROW_ID = re.compile(r"^\|\s*(%s)\b([^|]*)\|" % ID)              # a table row whose first cell starts with its line's id, and may name more
 ITEM_ID = re.compile(r"^[-*] \*\*(%s)\b(.*?)\*\*" % ID)          # a list item that does, in its bold
 IDS = re.compile(r"\b(%s)\b" % ID)
@@ -110,12 +110,15 @@ def _ensure(store: Store, ledger: str, read) -> None:
 
 
 def _from_main(store: Store):
+    """A reader of the game's main, which brings the board's copy of the game up to main only when it first reads, so
+    an add that needs nothing of main never waits on the checkout."""
     import os
     from board import workspace
-    folder = workspace.game_main(store)
+    folder = []
     def read(rel):
+        if not folder: folder.append(workspace.game_main(store))
         try:
-            with open(os.path.join(folder, rel), encoding="utf-8") as f: return f.read()
+            with open(os.path.join(folder[0], rel), encoding="utf-8") as f: return f.read()
         except OSError: return None
     return read
 
@@ -142,10 +145,15 @@ def add(store: Store, ledger: str, kind: str, text: str, task_id: str, about: st
     kind = " ".join((kind or "").split()); text = " ".join((text or "").split())
     if not kind or len(kind) > 40: raise Refused("an entry has a kind (--kind) of a few words, such as bug, read PoE2 or closed")
     tasks._text("the entry's text (--text)", text)
+    read = read or _from_main(store)
+    if about is not None: about = about.strip()
+    page = []                                      # main's page, read before the ledger is held: reading it may wait on
+    if not imported(store, ledger) or (about is not None and about not in names(store, ledger)):    # the game's checkout,
+        page.append(read(path(ledger)))           # and an add that holds the ledger meanwhile would keep every other add waiting
     with held(store, ledger):
-        _ensure(store, ledger, read or _from_main(store))
-        if about is not None:
-            about = about.strip()
+        _ensure(store, ledger, lambda _: page[0] if page else None)                       # imported already: nothing read
+        if about is not None and about not in names(store, ledger):
+            if page and about in IDS.findall(page[0] or ""): _reconcile(store, ledger, page[0])    # a line landed on main since
             if about not in names(store, ledger): raise Refused("the %s ledger has no line %s to be about" % (ledger, about))
         return _add(store, ledger, kind, text, t, owner, about)
 
@@ -169,18 +177,21 @@ def reconcile(store: Store, ledger: str, text: str | None) -> bool:
     something else: a batch built before the ledger was records (or any change outside the board) landed after it was
     imported. The page's rows replace the imported ones, and the tasks' entries keep their order after them. Returns
     whether it changed anything."""
+    with held(store, ledger): return _reconcile(store, ledger, text)
+
+
+def _reconcile(store: Store, ledger: str, text: str | None) -> bool:
     from board import export
     if not text or not text.strip() or text.startswith(export.LEDGER_HEADER) or not imported(store, ledger): return False
-    with held(store, ledger):
-        rows = store.all("SELECT * FROM ledger_entries WHERE ledger = %s ORDER BY place", ledger)
-        if "".join(r["text"] for r in rows if r["task_id"] is None) == text: return False
-        new = blocks(text); kept = [r for r in rows if r["task_id"] is not None]
-        with store.change("ledger.reimport", ledger=ledger, rows=len(new), was=len(rows) - len(kept)) as (cur, _):
-            cur.execute("DELETE FROM ledger_entries WHERE ledger = %s", (ledger,))
-            cur.executemany("INSERT INTO ledger_entries (ledger, place, name, text, added_at) VALUES (%s, %s, %s, %s, %s)",
-                            [(ledger, i + 1, n, t, now()) for i, (n, t) in enumerate(new)])
-            cur.executemany("INSERT INTO ledger_entries (ledger, place, name, about, kind, text, task_id, added_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-                            [(ledger, len(new) + i + 1, r["name"], r["about"], r["kind"], r["text"], r["task_id"], r["added_at"]) for i, r in enumerate(kept)])
+    rows = store.all("SELECT * FROM ledger_entries WHERE ledger = %s ORDER BY place", ledger)
+    if "".join(r["text"] for r in rows if r["task_id"] is None) == text: return False
+    new = blocks(text); kept = [r for r in rows if r["task_id"] is not None]
+    with store.change("ledger.reimport", ledger=ledger, rows=len(new), was=len(rows) - len(kept)) as (cur, _):
+        cur.execute("DELETE FROM ledger_entries WHERE ledger = %s", (ledger,))
+        cur.executemany("INSERT INTO ledger_entries (ledger, place, name, text, added_at) VALUES (%s, %s, %s, %s, %s)",
+                        [(ledger, i + 1, n, t, now()) for i, (n, t) in enumerate(new)])
+        cur.executemany("INSERT INTO ledger_entries (ledger, place, name, about, kind, text, task_id, added_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                        [(ledger, len(new) + i + 1, r["name"], r["about"], r["kind"], r["text"], r["task_id"], r["added_at"]) for i, r in enumerate(kept)])
     return True
 
 
