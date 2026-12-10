@@ -1,5 +1,5 @@
 """How close the work sessions came to the context limits, grouped by role and by kind of task: what board sizes and
-the page's Costs view show. Spec: docs/reference/specs/runner.md, 5.10, and page.md, 3.11."""
+the page's Costs view show. Spec: docs/reference/specs/runner.md, 5.10, and page.md, 3.12."""
 from __future__ import annotations
 
 import datetime, statistics
