@@ -85,6 +85,8 @@ class RunnerCase(StoreCase):
         sh(self.tmp, "git init -q --bare -b main origin.git && git init -q -b main game")
         os.makedirs(os.path.join(self.game, "Docs", "Reference"))
         with open(os.path.join(self.game, "Docs", "Reference", "PoE2CopyWork.md"), "w") as f: f.write("# Copy work\n\nCopy PoE2 exactly.\n")
+        with open(os.path.join(self.game, "Docs", "Prose.md"), "w") as f:      # a review of game work is given its sections 1 and 2
+            f.write("# Prose\n\n## 1. Homes\n\nA task is on the board.\n\n## 2. Rules\n\n- 2.1 A statement appears once.\n")
         sh(self.game, "git add -A && git commit -qm start && git remote add origin %s && git push -q -u origin main" % self.origin)
         records.set_setting(self.store, "game_repo", self.game)
         records.set_setting(self.store, "workspaces", self.workspaces)

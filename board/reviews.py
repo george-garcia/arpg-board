@@ -139,9 +139,10 @@ Sections 1 and 2 of the game's {page}, as {where} has them:
 """
 GAME_PROSE_HERE = "this branch"
 GAME_PROSE_MAIN = "the game's main"
+GAME_PROSE_GONE = GAME_PROSE_MAIN + ", for this branch has no {page}: that the change moved or deleted it is judged with the rest"
 
 RECORD_TASK = """\
-### Task {id}, {how}: {title}
+### Task {id}, {how}, to be worked in {repo}: {title}
 
 {body}"""
 
@@ -163,6 +164,7 @@ RECORD_ENTRY = """\
 {text}"""
 
 RECORD_HOW = {"task.file": "filed", "task.new": "made", "task.rewrite": "reworded"}
+RECORD_REPO = {"game": "the game's repo", "board": "the board's repo"}
 NOT_NAMED = "nothing named yet"
 
 KEEP = """
@@ -278,7 +280,7 @@ def written(store: Store, task_ids: list[str]) -> tuple[list[str], bool]:
             t = store.one("SELECT id, title, body, repo FROM tasks WHERE id = %s", d.get("task") or e["task_id"])
             if t and t["id"] not in seen:
                 seen.add(t["id"]); game = game or t["repo"] == "game"
-                items.append(RECORD_TASK.format(id=t["id"], how=RECORD_HOW[e["kind"]], title=t["title"], body=t["body"].strip()))
+                items.append(RECORD_TASK.format(id=t["id"], how=RECORD_HOW[e["kind"]], repo=RECORD_REPO[t["repo"]], title=t["title"], body=t["body"].strip()))
     from board import rules as rulebook
     for r in rulebook.proposals(store, task_ids):
         enforced = r["enforced_kind"] if r["enforced_kind"] in (None, "judged") else "%s %s" % (r["enforced_kind"], r["enforced_name"])
@@ -293,7 +295,8 @@ def prompt(store: Store, task: dict, first: bool, folder: str | None = None) -> 
     """The review prompt for a task's pull request, read in folder (its review folder unless given, when it has a branch). The change and
     the records its sessions wrote are judged by the board's prose spec, and by the game's prose page when the work, or
     a task its sessions wrote, is in the game's repo: read from the branch under review for game work, and from the
-    board's copy of the game at main for board work."""
+    board's copy of the game at main for board work or a game branch that has lost the page, said so. Refused when
+    neither has the page, for the game's rules can't then be given."""
     fixes = store.all("SELECT id, title, outcome FROM tasks WHERE parent_id = %s AND origin = 'review' ORDER BY created_at", task["id"])
     recorded = checks(store, [task["id"]] + [f["id"] for f in fixes])
     lines = [CHECK.format(result="passed" if c["exit"] == 0 else CHECK_FAILED.format(exit=c["exit"]), command=c["command"], commit=c["commit"][:8])
@@ -317,12 +320,16 @@ def prompt(store: Store, task: dict, first: bool, folder: str | None = None) -> 
     own = rulebook.in_force(store, role=role, extra=[task["id"]] + [f["id"] for f in fixes])
     rules = KEEP.format(rules=context.rule_list(own)) if own else ""
     items, game_records = written(store, [task["id"]] + [f["id"] for f in fixes])
-    page, where = None, GAME_PROSE_HERE
-    if task["repo"] == "game" and (folder or task["branch"]):
-        page = prose_sections(folder or workspace.review_folder(store, tasks.Board(store), task))
-    elif task["repo"] == "game" or game_records:             # no branch to read it on yet: the game's main has it
-        page, where = prose_sections(workspace.game_main(store)), GAME_PROSE_MAIN
     game_page = os.path.join(*GAME_PAGE)
+    page, where = None, GAME_PROSE_MAIN
+    if task["repo"] == "game" and (folder or task["branch"]):
+        page, where = prose_sections(folder or workspace.review_folder(store, tasks.Board(store), task)), GAME_PROSE_HERE
+        if page is None: where = GAME_PROSE_GONE.format(page=game_page)
+    if (task["repo"] == "game" or game_records) and page is None:   # no branch to read it on, or the branch lost it: main has it
+        page = prose_sections(workspace.game_main(store))
+        if page is None:
+            raise Refused("the game's %s has no sections 1 and 2 on %s or at main, so %s can't be judged by them: it is not reviewed"
+                          % (game_page, task["branch"] or "a branch", task["id"]))
     prose = PROSE_GAME.format(page=BOARD_PAGE, game=game_page) if page else PROSE_BOARD.format(page=BOARD_PAGE)
     return ASK.format(qa=os.path.join(ROOT, "skills", "qa", "references", "review-method.md"), id=task["id"], title=task["title"],
                       body=task["body"].strip(), outcome=(task["outcome"] or NO_OUTCOME).strip(),
