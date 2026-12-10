@@ -37,7 +37,7 @@ Each goal has a test that passes or fails. Phase verification runs these.
 | G8 | Ask George in full, and wait without holding a seat | A question refuses to file when it breaks the question rules; its session ends; its answer is in the task's next prompt |
 | G9 | Share the machine safely | Of three tasks started together, one needing the editor, one batch Unity and one neither, all run; a second editor task waits |
 | G10 | Keep behaviour out of prose | The prose gate fails on a skill that contains a board command |
-| G11 | Create no bookkeeping | Every record in the store is one of the eleven kinds in section 4.1. Nothing else exists to filter out |
+| G11 | Create no bookkeeping | Every record in the store is one of the twelve kinds in section 4.1. Nothing else exists to filter out |
 | G12 | Survive a crash | Killing a session, or the runner that owns it, frees its seat and locks at once; within 5 minutes the task shows as crashed, is back to open and flagged, its workspace is intact, and George is alerted |
 | G13 | Show the true stage of every task | For each stage in section 4.5, a task put in that situation shows that stage on the board; no stage is stored |
 
@@ -69,6 +69,7 @@ the history shows who changed what. A timer pushes it to GitHub.
 | **finding** | One point from a review | id, review run, task, severity P0 to P3, text, state, the fixing session's answer |
 | **decision** | Why something was decided: George's words, the date, the reason | id, date, words, reason |
 | **rule** | One rule of the game or of George's direction (`adr/0016`) | id, area, code, section, text, why or decision, how it is enforced, applies to, status (proposed, in force, retired, dropped), the task that proposed it, what it replaces |
+| **balance entry** | One entry of the game's balance log: a change to a balance number or a maths page (`adr/0027`) | id, code (BL-&lt;task&gt;), title, date, slug, body, the task that made it |
 | **ledger entry** | One row of a PoE2 ledger in the game (`adr/0026`) | ledger, place, name or the line it is about, kind, text, the task that added it |
 | **setting** | One configurable value | key, value |
 | **event** | The log: one row per command, hook or script action | time, actor, kind, task, details |
@@ -381,7 +382,7 @@ Every number is a setting, and each is enforced by code.
 | Pull requests in one batch | 4 | Batch queue |
 | Session silent before it counts as stalled | 10 minutes | Watch script |
 | Crash to alert | 5 minutes at most | Watch script |
-| Records that aren't one of the eleven kinds | 0 | The schema has no place for them |
+| Records that aren't one of the twelve kinds | 0 | The schema has no place for them |
 | Rules without enforcing code | 0 | Prose gate |
 
 Measured: a task's session starts at about 16,000 tokens with its skill and task in context (8 Dec 2026).

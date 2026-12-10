@@ -330,6 +330,9 @@ def _end(store: Store, run_id: str, task_id: str, ended: str, peak, cost, sets: 
         if sets:                                   # only a task still running is ours to move: George may have closed it by hand
             cur.execute("UPDATE tasks SET %s WHERE id = %%s AND status IN (%s)" % (", ".join(k + " = %s" for k in sets), ", ".join("'%s'" % w for w in was)),
                         (*sets.values(), task_id))
+            if sets.get("status") == "closed":     # closed with nothing to merge: its balance log entries go in the next batch
+                from board import balance
+                balance.closed_alone(cur, task_id)
 
 
 def start(store: Store, task_id: str, by: str = "george", say=lambda text: None, queued: str | None = None) -> dict:

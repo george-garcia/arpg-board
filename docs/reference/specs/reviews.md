@@ -61,7 +61,8 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   judges it (2.6). A finding sent back again carries no answer until its next fix answers it.
 - 2.15 The reviewer is given what the sessions of the task and of its fixes wrote to the board's store, which no pull
   request holds: the tasks they filed, made or reworded, as they read now, the questions they asked, and the rules
-  they proposed. It judges them as it judges the change's files, and a finding on one names the record. Records
+  they proposed, and their balance log entries as they read now, each with its record's id and the file the batch
+  writes it as (`balance.md`). It judges them as it judges the change's files, and a finding on one names the record. Records
   George writes are not given; a task whose sessions wrote none is given no such section.
 - 2.16 A fix task's session is given, in its first message, each earlier round of the review of the task it fixes
   that sent work back: the findings it sent, what the review after it said of each, resolved or still open and why,
@@ -108,9 +109,9 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   log, and is left out until its branch changes.
 - 3.8 A batch is dropped and built again when main moves under it, or a member's branch changes or closes.
 - 3.9 A batch in the game repo carries one commit the board generates, on top of its merges: what the
-  `game_generate` command writes when it is run on the merged result, the rules pages (`rules.md`, 4.1) and the PoE2
-  ledgers (`ledgers.md`, 3.1). The command runs in a game checkout the board keeps for it, cleaned before each
-  batch, and only on a batch that merges a pull request.
+  `game_generate` command writes when it is run on the merged result, the rules pages (`rules.md`, 4.1), the PoE2
+  ledgers (`ledgers.md`, 3.1) and the balance log (`balance.md`, 3.1). The command runs in a game checkout the board
+  keeps for it, cleaned before each batch, and only on a batch that merges a pull request.
 - 3.10 The command holds batch Unity while it runs. While anything else holds it, the batch waits.
 - 3.11 When the command fails on a batch, the batch is split in half and each half tried, as at 3.7, without
   waiting for CI. The pull request it fails with alone gets a fix task naming the command and its output, and is left
@@ -123,6 +124,10 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   as the ci_fixes setting says; then none is filed and it waits for George, shown as CI failed. One set aside from
   batches whose branch has not changed since, because its fix changed nothing or none was sent, shows CI failed in
   a batch, and waits for George. When the rules pages alone fail CI, that waits for George too.
+- 3.17 The changes to the pages the board writes from its records (3.9) that come from no pull request waiting,
+  George's rules and balance log entries, a PoE2 ledger's first import, and those of tasks landed or closed since, go
+  to main in a batch of their own, before any batch of pull requests. While they fail CI alone, no batch of pull
+  requests is built and none is sent back for them; a rule or an entry changing tries them again.
 - 3.12 A pass over the pull requests runs every two minutes on a timer: `service/arpg-board-land.timer` starts the
   unit that runs `board land`.
 
