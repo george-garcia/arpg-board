@@ -503,6 +503,24 @@ class InTheBrowser(PageCase):
         self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), [])
         self.assertEqual(tab.eval_on_selector_all("#drawer [data-needs]:checked", "es => es.length"), 0)
 
+    def test_a_needs_choice_refused_because_the_task_started_shows_what_was_saved(self):
+        """spec: page 3.10"""
+        t = self.task("Editor trial"); page_id = tasks.get(self.store, t)["page_id"]
+        tab = self.open(page_id); tab.click('[data-row="%s"]' % t); tab.wait_for_selector("#drawer.open h1")
+        box = '#drawer [data-needs="%s"][value="editor"]' % t
+        def start_first(route):                    # it starts from another terminal before the drawer's save lands
+            if json.loads(route.request.post_data)["argv"][0] == "needs":
+                with self.store.change("test") as (cur, _):
+                    cur.execute("UPDATE tasks SET status = 'running', started_by = 'george', branch = %s WHERE id = %s", ("task/" + t, t))
+            route.continue_()
+        tab.route("**/api/do", start_first)
+        tab.check(box); tab.wait_for_selector(".toast.bad >> text=only a task that has never started")
+        tab.wait_for_selector(box + ":disabled", state="attached")
+        self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), [])
+        self.assertFalse(tab.eval_on_selector(box, "e => e.checked"))
+        tab.wait_for_timeout(1500)                 # and a poll after it keeps it so
+        self.assertFalse(tab.eval_on_selector(box, "e => e.checked"))
+
     def test_a_search_goes_to_the_task_on_its_page_and_shows_it(self):
         """spec: page 3.8"""
         here = self.task("Monsters D3b"); page_id = tasks.get(self.store, here)["page_id"]

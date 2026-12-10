@@ -617,12 +617,24 @@ def _unstarted(t: dict, what: str) -> None:
 
 
 def set_repo(store: Store, task_id: str, repo: str) -> None:
-    """Which repo a task's session works in: the game's, or the board's own (for the board's code and the skills)."""
-    t = get(store, task_id); _unstarted(t, "moved to another repo")
+    """Which repo a task's session works in: the game's, or the board's own (for the board's code and the skills).
+    Made under the lock set_needs and a start's claim take, and checked again in its transaction, so a needs edit
+    or a start either comes before it and is seen, or comes after it."""
+    from board import locks
+    tid = get(store, task_id)["id"]
     if repo not in REPOS: raise Refused("a task works in the game's repo or the board's (game or board), not %r" % repo)
-    if t["branch"]: raise Refused("%s already has work on branch %s in the %s repo" % (task_id, t["branch"], t["repo"]))
-    if repo == "board" and (t["needs_editor"] or t["needs_batch_unity"]): raise Refused("%s needs Unity, which belongs to the game's repo" % task_id)
-    _set(store, "task.repo", task_id, "UPDATE tasks SET repo = %s WHERE id = %s", repo, repo=repo, was=t["repo"])
+    admit = locks.hold(locks.ADMIT, 30, task=tid, what="moving it to another repo")
+    if admit is None: raise Refused("%s was not moved: a task's start held the board for 30 seconds; try again" % tid)
+    try:
+        with store.change("task.repo", tid, repo=repo) as (cur, d):
+            t = _Reading(cur).one("SELECT * FROM tasks WHERE id = %s", tid); _unstarted(t, "moved to another repo")
+            if t["branch"]: raise Refused("%s already has work on branch %s in the %s repo" % (tid, t["branch"], t["repo"]))
+            if repo == "board" and (t["needs_editor"] or t["needs_batch_unity"]): raise Refused("%s needs Unity, which belongs to the game's repo" % tid)
+            d["was"] = t["repo"]
+            cur.execute("UPDATE tasks SET repo = %s WHERE id = %s AND status IN ('open', 'deferred') AND branch IS NULL"
+                        + (" AND NOT needs_editor AND NOT needs_batch_unity" if repo == "board" else ""), (repo, tid))
+            if cur.rowcount != 1 and t["repo"] != repo: raise Refused("%s changed while it was being moved: it stays in the %s repo" % (tid, t["repo"]))
+    finally: admit.release()
 
 
 def ever_started(store, t: dict) -> str | None:

@@ -154,16 +154,17 @@ async function get(path) {
   if (!r.ok) throw new Error(d.error || r.statusText); return d;
 }
 // A task's needs are saved one change at a time, in order: while one is on its way the latest choice waits, and is sent
-// when it lands, so an earlier choice can never be the one that lands last.
+// when it lands, so an earlier choice can never be the one that lands last. A choice that has landed, saved or
+// refused, stops showing before the drawer is drawn again, so it shows what was saved; a newer one still shows.
 const needsSave = {};
 async function saveNeeds(tid, on) {
   const s = needsSave[tid] = needsSave[tid] || {busy: false, want: null};
   s.want = on; if (s.busy) return; s.busy = true;
   try {
-    while (s.want) { const w = s.want; await act(["needs", tid].concat(w.length ? w : ["none"])); if (s.want === w) s.want = null; }
+    while (s.want) { const w = s.want; await act(["needs", tid].concat(w.length ? w : ["none"]), null, () => { if (s.want === w) s.want = null; }); }
   } finally { s.busy = false; s.want = null; }
 }
-async function act(argv, label) {
+async function act(argv, label, landed) {
   const t = toast(label || "board " + argv.join(" "), "running...");
   try {
     const r = await fetch("/api/do", {method: "POST", headers: {"Content-Type": "application/json", "X-Board": "1"}, body: JSON.stringify({argv: argv})});
@@ -171,6 +172,7 @@ async function act(argv, label) {
     const text = r.ok ? ((d.out || "") + (d.err || "")).trim() : d.error;
     fillToast(t, text || (d.code === 0 ? "done" : "no output"), !r.ok || d.code !== 0);
   } catch (e) { fillToast(t, String(e), true); }
+  if (landed) landed();
   await refresh(true);
 }
 function toast(cmd, text) {
