@@ -157,8 +157,8 @@ class Board:
 
     def queued_as(self, task_id: str) -> str | None:
         """Why a task is in the queue, worked out live and never stored: 'fix', a review's fix of a task in review;
-        'george', George's mark is on it; 'usage', its session was stopped for usage and it resumes as George started
-        it; 'orders', standing orders that are not off let it start by itself, or let a task autopilot started resume.
+        'george', George's mark is on it; 'usage', its session was stopped for usage and it resumes as whoever started
+        it, whatever its standing orders now; 'orders', standing orders that are not off let it start by itself.
         None when it is in no queue: closed, running, asking or in review, its session not yet ended, George's own, or
         ready with nothing to start it. A task George marked is in the queue whether it is ready or not, and waits
         there; one under standing orders only once it is ready, or waits only for an area another task holds."""
@@ -167,15 +167,29 @@ class Board:
         if t["origin"] == "review": return "fix" if self.is_fix(task_id) and t["status"] == "open" else None
         if t["queued_at"] is not None: return "george"
         if t["status"] != "open" or self.not_ready(task_id, areas=False): return None
-        if task_id in self.usage_paused and self.started_by(task_id) == "george": return "usage"
+        if task_id in self.usage_paused: return "usage"
         return "orders" if self.autopilot_may(task_id) else None
 
     def starts_as(self, task_id: str) -> str:
-        """Whom a task in the queue starts as: a fix as whoever started the task it fixes; George's pick, and a task
-        paused for usage that he started, as George; what standing orders start, as autopilot."""
+        """Whom a task in the queue starts as: a fix as whoever started the task it fixes; George's pick as George; a
+        task paused for usage, or answered, as whoever started it; the rest of what standing orders start as autopilot.
+        Who started a task decides who merges it, so an answer or a pause never turns George's start into autopilot's."""
         t = self.tasks[task_id]; why = self.queued_as(task_id)
         if why == "fix": return self.tasks[t["parent_id"]]["started_by"] or "george"
-        return "autopilot" if why == "orders" else "george"
+        if why == "george": return "george"
+        if why == "usage": return self.started_by(task_id)
+        if task_id in self.answered:               # as it, or the nearest task above it, was started; autopilot when none was
+            up = t
+            while up:
+                if up["started_by"]: return up["started_by"]
+                up = self.tasks.get(up["parent_id"]) if up["parent_id"] else None
+        return "autopilot"
+
+    def waits_for_autopilot(self, task_id: str) -> bool:
+        """Whether a task in the queue starts only while the autopilot setting is on and the day's cap not reached:
+        what standing orders start, and a task autopilot started that resumes after a usage pause."""
+        why = self.queued_as(task_id)
+        return why == "orders" or (why == "usage" and self.starts_as(task_id) == "autopilot")
 
     def queue(self) -> list[str]:
         """The queue, worked out live in the order it is started from: first the fixes of tasks in review, oldest
@@ -726,23 +740,36 @@ def inherit_mark(cur, child: str, parent: str) -> None:
         cur.execute("UPDATE tasks SET queued_at = %s WHERE id = %s AND owner <> 'george'", (row["queued_at"], child))
 
 
-def enqueue(store: Store, task_id: str) -> bool:
+def enqueue(store: Store, task_id: str, once: bool = False) -> bool:
     """Put George's queue mark on one task, ready or not: it starts once it is ready and its turn comes. One marked
-    already keeps its place. Returns whether it was marked now."""
+    already keeps its place. Once: the mark only lets a board start wait its turn, and its claim takes it off again
+    (claimed). Returns whether it was marked now."""
     t = get(store, task_id)
     if t["owner"] == "george": raise Refused("%s is George's own to do: it is never queued" % t["id"])
     if t["status"] == "closed": raise Refused("%s is closed: there is nothing to queue" % t["id"])
     if t["queued_at"] is not None: return False
-    with store.change("queue.add", t["id"]) as (cur, _):
-        cur.execute("UPDATE tasks SET queued_at = %s WHERE id = %s AND queued_at IS NULL", (_stamps(1)[0], t["id"]))
+    at = _stamps(1)[0]
+    with store.change("queue.add", t["id"], at=str(at), once=once) as (cur, _):
+        cur.execute("UPDATE tasks SET queued_at = %s WHERE id = %s AND queued_at IS NULL", (at, t["id"]))
     return True
 
 
-def drop_mark(store: Store, task_id: str, at) -> None:
-    """Take off a queue mark put on only so that a board start could wait its turn, once that start has claimed the
-    task: started by hand, it is not one of George's picks. A mark put on again since is left."""
-    with store.change("queue.remove", task_id, started=True) as (cur, _):
-        cur.execute("UPDATE tasks SET queued_at = NULL WHERE id = %s AND queued_at = %s", (task_id, at))
+def once(reader, task_id: str, at) -> bool:
+    """Whether the mark on a task, put on at 'at', was put on only for a board start: the last record of that mark
+    says so. A mark George put on with board queue, or kept with it since, is his."""
+    if at is None: return False
+    for e in reader.all("SELECT details FROM events WHERE kind = 'queue.add' AND task_id = %s ORDER BY id DESC", task_id):
+        d = json.loads(e["details"] or "{}")
+        if d.get("at") == str(at): return bool(d.get("once"))
+    return False
+
+
+def claimed(cur, task_id: str) -> None:
+    """Inside a start's claim: take off a mark put on only for a board start. Started by hand, the task is not one of
+    George's picks, and after a question it waits for him."""
+    cur.execute("SELECT queued_at FROM tasks WHERE id = %s", (task_id,))
+    at = (cur.fetchone() or {}).get("queued_at")
+    if once(_Reading(cur), task_id, at): cur.execute("UPDATE tasks SET queued_at = NULL WHERE id = %s AND queued_at = %s", (task_id, at))
 
 
 def queue(store: Store, target: str) -> list[str]:
@@ -751,13 +778,24 @@ def queue(store: Store, target: str) -> list[str]:
     table, row = _target(store, target); board = Board(store)
     if table == "tasks" and row["owner"] == "george": raise Refused("%s is George's own to do: it is never queued" % row["id"])
     ids = board.tree_of(row["id"]) if table == "tasks" else board.on_page(row["id"])
+    keep = [i for i in ids if _markable(board.tasks[i]) and once(store, i, board.tasks[i]["queued_at"])]
+    for i in keep:                                 # waiting for a board start: his now, at the place it holds
+        with store.change("queue.add", i, at=str(board.tasks[i]["queued_at"]), once=False): pass
     todo = sorted((i for i in ids if _markable(board.tasks[i]) and board.tasks[i]["queued_at"] is None),
                   key=lambda i: (board.line(i), board.tasks[i]["created_at"], i))
-    if not todo: return []
+    if not todo: return keep
     with store.change("queue.add", None, target=row["id"], tasks=todo) as (cur, _):
         for i, at in zip(todo, _stamps(len(todo))):
             cur.execute("UPDATE tasks SET queued_at = %s WHERE id = %s AND queued_at IS NULL", (at, i))
-    return todo
+    return keep + todo
+
+
+def still_queued(store: Store, target: str) -> list[tuple[str, str]]:
+    """What stays in the queue of a page, or of a task's tree, with no mark of George's on it: a review's fix, and a
+    task paused for usage, each with why it is there."""
+    table, row = _target(store, target); board = Board(store)
+    ids = board.tree_of(row["id"]) if table == "tasks" else board.on_page(row["id"])
+    return [(i, w) for i in ids if (w := board.queued_as(i)) in ("fix", "usage")]
 
 
 def unqueue(store: Store, target: str) -> list[str]:

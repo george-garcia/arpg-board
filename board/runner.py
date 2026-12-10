@@ -23,7 +23,8 @@ def preflight(store: Store, task_id: str, by: str = "george", queueing: bool = F
     """Refuse a task that can't start. Returns (the board, the task, the role its session runs as, that role). Queueing,
     what only makes it wait is not refused: an area another task holds, or the work-in-progress limit reached."""
     task = tasks.get(store, task_id); board = tasks.Board(store)
-    if by == "autopilot" and task["origin"] != "review" and not board.autopilot_may(task["id"]):   # a review's fix goes on with its loop
+    if by == "autopilot" and task["origin"] != "review" and not board.autopilot_may(task["id"]) and task["id"] not in board.usage_paused:
+        # a review's fix goes on with its loop, and a task autopilot started resumes after a usage pause
         raise Refused("autopilot may not start %s: its standing orders are off. George can start it, or switch its tree or "
                       "page on with: board orders <task or page> run" % task["id"])
     if by == "autopilot" and task["owner"] == "george":                   # George's own work, whatever its orders or priority
@@ -150,7 +151,7 @@ def _claim(store: Store, task: dict, run: dict, role_name: str, folder: str, bra
         if by == "autopilot" and task["origin"] != "review":      # switched off while the workspace was made: it starts nothing
             why = autopilot_stopped(tasks._Reading(cur))         # switched off, or the day's cap reached, meanwhile
             if why: raise Refused("autopilot may not start %s: %s while its workspace was made" % (task["id"], why))
-            if not now_board.autopilot_may(task["id"]):     # its orders switched off meanwhile: it does not start
+            if not now_board.autopilot_may(task["id"]) and task["id"] not in now_board.usage_paused:     # its orders switched off meanwhile: it does not start
                 raise Refused("autopilot may not start %s: its standing orders were switched off while its workspace was made" % task["id"])
         _within_wip(limit, now_board, task)        # counted as this claim sees the board: a start elsewhere meanwhile counts
         cur.execute("SELECT * FROM tasks WHERE id = %s", (task["id"],))       # its locks and folder were chosen by the needs read before
@@ -162,6 +163,7 @@ def _claim(store: Store, task: dict, run: dict, role_name: str, folder: str, bra
         cur.execute("UPDATE tasks SET status = 'running', started_by = %s, branch = %s WHERE id = %s AND status = 'open' AND owner = %s",
                     (by, branch, task["id"], task["owner"]))      # the owner its role was worked out from: reassigned meanwhile, it does not start
         if cur.rowcount != 1: raise Refused("%s changed while its workspace was being made: it is no longer open, or no longer %s's" % (task["id"], task["owner"]))
+        tasks.claimed(cur, task["id"])             # a mark put on only so that a board start could wait comes off
 
 
 TASK_KINDS = {"root": "new", "found": "follow", "review": "fix", "split": "rest"}   # a task's origin, as the kind of task a run ran
@@ -621,7 +623,7 @@ def queue_view(store: Store, board=None) -> list[dict]:
     board = board or tasks.Board(store); stopped = autopilot_stopped(store); out = []; spent = usage.held(store) or _goes_first(store)
     for tid in board.queue():
         t = board.tasks[tid]; kind = board.queued_as(tid); fix = kind == "fix"; held = _held(board, tid)
-        if not held and kind == "orders" and stopped: held = stopped
+        if not held and board.waits_for_autopilot(tid) and stopped: held = stopped
         if not held and spent: held = spent
         out.append({"task": tid, "title": t["title"], "kind": kind, "by": board.starts_as(tid), "answered": not fix and tid in board.answered,
                     "fixes": t["parent_id"] if fix else None, "orders": board.inherited(tid, "orders") if kind == "orders" else None,
@@ -649,7 +651,7 @@ def _next(store: Store, board, limit: int, tried: set) -> str | None:
         kind = board.queued_as(tid)
         if kind != "fix" and full and tid not in flying and not expedite(board, tid, flying, limit): continue
         if tid in tried or _held(board, tid): continue
-        if kind == "orders":
+        if board.waits_for_autopilot(tid):
             if auto is None: auto = autopilot_stopped(store) is None
             if not auto: continue
         return tid
@@ -718,18 +720,13 @@ def started(did: list[dict]) -> list[str]:
 
 def request(store: Store, task_id: str, by: str = "george") -> dict:
     """board start, in the background: George's mark goes on the task and a pass runs at once, so it starts now if it
-    is the next that can, and otherwise waits its turn in the queue. A mark put on only for this start comes off once
-    it has started: started by hand, it is not one of his picks, and after a question it waits for him. Returns
+    is the next that can, and otherwise waits its turn in the queue. A mark put on only for this start comes off at its
+    claim, whichever pass starts it: started by hand, it is not one of his picks, and after a question it waits for him. Returns
     {lines} when it started, else {place, of, why}."""
     preflight(store, task_id, by, queueing=True)   # what can be refused at once is refused here; what only makes it wait, waits
+    if by != "george": raise Refused("only a pass of the queue starts a task as autopilot: board start without --here starts it as George")
     tid = tasks.get(store, task_id)["id"]
-    marked = tasks.enqueue(store, tid); at = tasks.get(store, tid)["queued_at"]
-    out = _request(store, tid)
-    if marked and out.get("lines") and out["lines"][-1].startswith("started"): tasks.drop_mark(store, tid, at)
-    return out
-
-
-def _request(store: Store, tid: str) -> dict:
+    tasks.enqueue(store, tid, once=True)           # its claim takes the mark off again, however long it waits
     did = dispatch(store); mine = next((d for d in did if d["task"] == tid), {})
     out = {"started": [d["said"] for d in did if d.get("said") and d["task"] != tid]}
     if mine.get("pending"):                        # the pass went on to other seats; this command waits for its own start

@@ -391,6 +391,7 @@ def c_status(s, a):
         line = "none" if x["priority"] is None else "P%d" % x["priority"]
         print("  %d  %s  %s  (%s; %s)%s" % (n, x["task"], x["title"][:70], line, who, "  passed over: " + x["held"] if x["held"] else ""))
 
+STILL = {"fix": "a review's fix goes on with its task's review loop", "usage": "paused for usage, it resumes as whoever started it"}
 WHY_QUEUED = {"george": "queued by george", "orders": "standing orders %(orders)s", "usage": "paused for usage"}
 
 def _last_run(s, task, run=None):
@@ -479,6 +480,8 @@ def c_queue(s, a):
 def c_unqueue(s, a):
     done = tasks.unqueue(s, a.target)
     print("\n".join("%s  out of the queue" % t for t in done) if done else "Nothing of %s is queued." % a.target)
+    for t, why in tasks.still_queued(s, a.target):  # no mark keeps these in: flag one to hold it
+        print("%s  still in the queue: %s; board flag holds it" % (t, STILL[why]))
 
 def c_watch(s, a):
     found = runner.watch(s)

@@ -335,7 +335,7 @@ class ItsSecondReview(UsageCase):
         os.kill(os.getpid(), signal.SIGUSR1); time.sleep(0.2)
         self.assertFalse(runner._usage_asked.is_set())
 
-    def test_a_task_autopilot_started_resumes_after_a_usage_pause_only_while_its_orders_are_on(self):
+    def test_a_task_autopilot_started_resumes_after_a_usage_pause_as_autopilots_whatever_its_orders_now(self):
         """spec: runner 9.4"""
         records.set_setting(self.store, "autopilot", "on")
         page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "run"); t = self.task(page=page)
@@ -343,8 +343,12 @@ class ItsSecondReview(UsageCase):
         self.assertEqual(out["ended"], "usage"); self.assertIsNone(self.row(t)["queued_at"])
         self.assertFalse(self.store.one("SELECT 1 AS x FROM events WHERE kind = 'queue.add' AND task_id = %s", t))     # nothing is written into the queue
         b = tasks.Board(self.store); self.assertEqual((b.queue(), b.starts_as(t)), ([t], "autopilot"))
-        tasks.set_orders(self.store, page, "off")
-        b = tasks.Board(self.store); self.assertEqual(b.queue(), []); self.assertIn(t, b.in_flight())     # it keeps its place, and waits for George
+        tasks.set_orders(self.store, page, "off")  # it was in flight already: it resumes, as autopilot's
+        b = tasks.Board(self.store); self.assertEqual((b.queue(), b.starts_as(t)), ([t], "autopilot")); self.assertIn(t, b.in_flight())
+        records.set_setting(self.store, "autopilot", "off")
+        self.assertEqual(runner.queue_view(self.store)[0]["held"], "autopilot is off in settings")
+        out = self.run_("unqueue", t)[1]
+        self.assertIn("%s  still in the queue: paused for usage, it resumes as whoever started it; board flag holds it" % t, out)
 
     def test_needs_you_says_raise_the_stop_only_when_the_plan_did_not_refuse(self):
         """spec: runner 9.7"""

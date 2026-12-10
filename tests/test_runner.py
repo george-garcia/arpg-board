@@ -1236,16 +1236,20 @@ class TheSchema(RunnerCase):
         """spec: runner 7.1"""
         page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
         mine = self.task("George's", page=page); auto = self.task("Autopilot's", page=page); plain = self.task("Not queued")
+        answered = self.task("Put back by the board")
         cur = self.store.conn.cursor()                                         # make it the store as schema 13 left it
         cur.execute("ALTER TABLE pages DROP CONSTRAINT page_orders"); cur.execute("ALTER TABLE pages ADD CONSTRAINT page_orders CHECK (orders IN ('off', 'copy', 'design'))")
         cur.execute("ALTER TABLE tasks DROP CONSTRAINT task_orders"); cur.execute("ALTER TABLE tasks ADD CONSTRAINT task_orders CHECK (orders IS NULL OR orders IN ('off', 'copy', 'design'))")
         cur.execute("ALTER TABLE tasks ADD COLUMN queued_by VARCHAR(10)"); cur.execute("ALTER TABLE tasks ADD COLUMN kept_out BOOLEAN NOT NULL DEFAULT FALSE")
         cur.execute("UPDATE tasks SET queued_at = NOW(6), queued_by = 'george' WHERE id = %s", (mine,))
         cur.execute("UPDATE tasks SET queued_at = NOW(6), queued_by = 'autopilot', kept_out = TRUE WHERE id = %s", (auto,))
+        cur.execute("UPDATE tasks SET queued_at = NOW(6), queued_by = 'george' WHERE id = %s", (answered,))     # as keep_queue put an answered task back
+        cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_at, ended_as) VALUES ('ra', %s, 'work', 'qa', 'george', NOW(), NOW(), 'asking')", (answered,))
         cur.execute("ALTER TABLE tasks ADD CONSTRAINT task_queued_by CHECK ((queued_at IS NULL AND queued_by IS NULL) OR (queued_at IS NOT NULL AND queued_by IN ('george', 'autopilot')))")
         cur.execute("UPDATE settings SET value = '13' WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.migrate(self.store), [14])
         self.assertIsNotNone(self.row(mine)["queued_at"]); self.assertIsNone(self.row(auto)["queued_at"]); self.assertIsNone(self.row(plain)["queued_at"])
+        self.assertIsNone(self.row(answered)["queued_at"])
         self.assertEqual(tasks.get_page(self.store, page)["orders"], "copy")
         b = tasks.Board(self.store); self.assertEqual((b.queued_as(mine), b.queued_as(auto), b.queued_as(plain)), ("george", "orders", None))
         tasks.set_orders(self.store, page, "run"); self.assertEqual(tasks.get_page(self.store, page)["orders"], "run")

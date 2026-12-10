@@ -111,6 +111,10 @@ MIGRATIONS = [
         # what autopilot queued was standing orders' eligibility, worked out live now; and a fix starts as a fix whatever
         # its mark: only George's own marks stay. Run again after queued_by is gone, it is skipped
         "UPDATE tasks SET queued_at = NULL WHERE queued_by = 'autopilot' OR (origin = 'review' AND queued_by IS NOT NULL)",
+        # the board put an answered task, and one paused for usage, back as whoever started it: no pick of George's
+        "UPDATE tasks SET queued_at = NULL WHERE queued_by IS NOT NULL AND id IN (SELECT r.task_id FROM runs r WHERE r.kind = 'work' "
+        "AND r.ended_as IN ('asking', 'usage') AND NOT EXISTS (SELECT 1 FROM runs l WHERE l.task_id = r.task_id AND l.kind = 'work' "
+        "AND l.started_at > r.started_at))",
         "ALTER TABLE tasks DROP COLUMN queued_by",
         "ALTER TABLE tasks DROP COLUMN kept_out",
     ]),
@@ -120,7 +124,7 @@ CURRENT = MIGRATIONS[-1][0]
 
 def _gone(e: Exception) -> bool:
     """A statement failed because a column it names is not there (MySQL's unknown column, Dolt's not found)."""
-    return (e.args and e.args[0] == 1054) or "could not be found" in str(e) or "Unknown column" in str(e)
+    return (e.args and e.args[0] == 1054) or any(s in str(e) for s in ("could not be found", "Unknown column", "does not have column"))
 
 
 def version(store: Store) -> int:

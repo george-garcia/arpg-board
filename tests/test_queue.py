@@ -23,6 +23,7 @@ class QueueCase(RunnerCase):
                 cur.execute("UPDATE tasks SET status = 'running', started_by = %s "          # George's mark stays on it
                             "WHERE id = %s AND status = 'open' AND (%s IS NULL OR queued_at = %s)", (by, tid, queued, queued))
                 claimed = cur.rowcount == 1
+                if claimed: tasks.claimed(cur, tid)
                 if claimed: cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at) VALUES (%s, %s, 'work', 'qa', %s, NOW())",
                                         ("run-%s-%d" % (tid, len(self.launched)), tid, by))
             if not claimed:
@@ -101,6 +102,29 @@ class TheQueue(QueueCase):
         records.set_setting(self.store, "seats", "2")
         self.assertEqual(runner.wip_limit(self.store), 1); records.set_setting(self.store, "wip_limit", "seats")
         self.assertEqual(runner.wip_limit(self.store), 2)                            # by default, as many as there are seats
+
+    def test_a_board_start_that_waits_loses_its_mark_when_a_later_pass_starts_it_and_board_queue_meanwhile_keeps_it(self):
+        """spec: runner 8.3"""
+        records.set_setting(self.store, "seats", "1"); seat = locks.take_seat(1, task="t-else")
+        a = self.task("Started by hand"); b = self.task("Then queued")
+        self.run_("start", a); self.run_("start", b)                               # no seat: both wait, marked
+        self.assertIsNotNone(tasks.get(self.store, a)["queued_at"])
+        self.assertEqual(self.run_("queue", b)[1].splitlines(), ["%s  queued, 2 of 2" % b])   # George queues it while it waits: his now
+        seat.release()
+        self.assertEqual(runner.started(runner.dispatch(self.store)), ["%s started from the queue: Started by hand" % a])
+        self.assertIsNone(tasks.get(self.store, a)["queued_at"])                  # its claim took the start's mark off
+        self.ends(a, "closed")
+        self.assertEqual(runner.started(runner.dispatch(self.store)), ["%s started from the queue: Then queued" % b])
+        self.assertIsNotNone(tasks.get(self.store, b)["queued_at"])               # his pick: the mark stays
+
+    def test_board_start_as_autopilot_is_refused_outside_the_runner(self):
+        """spec: runner 8.3"""
+        records.set_setting(self.store, "autopilot", "on")
+        page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "run"); records.set_setting(self.store, "seats", "1")
+        seat = locks.take_seat(1, task="t-else"); self.addCleanup(seat.release); t = self.task(page=page)
+        code, _, err = self.run_("start", t, "--by", "autopilot")
+        self.assertEqual(code, 1); self.assertIn("only a pass of the queue starts a task as autopilot", err)
+        self.assertIsNone(tasks.get(self.store, t)["queued_at"])
 
     def test_a_p0_starts_over_the_work_in_progress_limit_with_a_seat_free_and_a_second_p0_does_not(self):
         """spec: runner 8.1"""
@@ -317,7 +341,9 @@ class WhatTheQueueHolds(QueueCase):
         seat = locks.take_seat(1, task="t-else"); self.addCleanup(seat.release)
         new = self.task("New work"); tasks.set_priority(self.store, new, 0); self.run_("start", new)
         fix = self.fix_of(first); self.assertEqual(self.queue(), [fix, new])
-        self.assertIn("Nothing of %s is queued" % fix, self.run_("unqueue", fix)[1])     # no mark to take off: it is its task's review loop
+        out = self.run_("unqueue", fix)[1]         # no mark to take off: it is its task's review loop
+        self.assertIn("Nothing of %s is queued" % fix, out)
+        self.assertIn("%s  still in the queue: a review's fix goes on with its task's review loop; board flag holds it" % fix, out)
         self.assertEqual(self.queue(), [fix, new])
         tasks.flag(self.store, fix, "not yet")     # a flag holds it
         seat.release()
@@ -397,6 +423,20 @@ class WhatTheQueueHoldsStill(QueueCase):
         self.assertEqual(runner.dispatch(self.store), []); self.assertEqual(tasks.Board(self.store).stage_of(a), "Ready")
         out = self.run_("answer", qb, "--text", "Yes.")[1]                         # the orders are on: its answer's pass starts it
         self.assertIn("%s started by autopilot: Under orders" % b, out); self.assertEqual(self.launched, [b, a, b])
+    def test_an_answered_task_george_started_under_orders_that_are_on_starts_again_as_his_while_autopilot_is_on(self):
+        """spec: runner 8.2, 8.5"""
+        records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "3")
+        page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "run")
+        a = self.task("By hand", page=page); self.assertIn("started %s" % a, self.run_("start", a)[1])     # autopilot off: George starts it
+        q = questions.ask(self.store, a, TITLE, GOOD); self.ends(a, None, ended="asking")
+        self.run_("answer", q, "--text", "Stop at the wall.")
+        self.assertEqual((self.queue(), self.launched), ([a], [a]))               # back through its orders, which wait for autopilot
+        self.assertIn("passed over: autopilot is off in settings", self.run_("status")[1])
+        records.set_setting(self.store, "autopilot", "on")
+        self.assertEqual(tasks.Board(self.store).starts_as(a), "george")          # as he started it: never autopilot's to merge
+        self.assertEqual(runner.started(runner.dispatch(self.store)), ["%s started from the queue: By hand" % a])
+        self.assertEqual(tasks.get(self.store, a)["started_by"], "george")
+
     def test_an_answer_that_comes_while_its_session_runs_queues_it_once_the_session_exits(self):
         """spec: runner 8.1, 8.5"""
         records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "1")
