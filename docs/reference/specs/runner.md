@@ -212,7 +212,8 @@ task is decided by the runner, after the session has exited.
   started only once its runner says the session started. A runner that has not said it holds a seat by the launch's
   deadline is said to be not yet known to hold one, not to be making its workspace, and the pass starts nothing more.
   A fix whose runner is making its workspace is part of its task's flight, not a place of its own. `board start`
-  waits for its own task's runner to say it started or was refused, or to end without saying either.
+  waits for its own launch's runner to say it started or was refused, or to end without saying either; another launch
+  of the same task, started meanwhile, is not its own, and what that one says is never read as its.
 
 ## 9. The usage stop
 

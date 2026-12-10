@@ -27,8 +27,8 @@ class QueueCase(RunnerCase):
                                         ("run-%s-%d" % (tid, len(self.launched)), tid, by))
             if not claimed:
                 for l in self.held.pop(tid): l.release()
-                return ["making the workspace", "refused: %s was taken out of the queue while its workspace was made: it does not start" % tid]
-            return ["making the workspace", "started %s" % tid]
+                return ["making the workspace", "refused: %s was taken out of the queue while its workspace was made: it does not start" % tid], None
+            return ["making the workspace", "started %s" % tid], None
         self.preparing = lambda tid: None
         real = runner.launch; runner.launch = launch; self.addCleanup(setattr, runner, "launch", real)
         self.addCleanup(lambda: [l.release() for ls in self.held.values() for l in ls if l])
@@ -646,14 +646,24 @@ class StartsInTheBackground(RunnerCase):
 
     def let_go(self, tid): os.remove(os.path.join(self.hold, tid))
 
+    def said(self, tid):
+        """What the latest runner of tid has said in its note."""
+        starts = locks.state_dir("starts"); mine = sorted(n for n in os.listdir(starts) if n.startswith("board-run-%s-" % tid))
+        return runner._said(os.path.join(starts, mine[-1])) if mine else []
+
+    def kill(self, unit):
+        with open(os.path.join(self.units, unit)) as f: os.killpg(int(f.read()), signal.SIGKILL)
+        while runner._active(unit): time.sleep(0.1)
+
     def test_a_slow_workspace_does_not_hold_up_the_next_seat_and_a_start_still_making_one_is_not_said_started(self):
         """spec: runner 8.8"""
         records.set_setting(self.store, "seats", "2"); page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "copy")
         first = self.task("P0 work", page=page); second = self.task("P1 work", page=page)
         tasks.set_priority(self.store, first, 0); tasks.set_priority(self.store, second, 1)
         records.set_setting(self.store, "autopilot", "on"); self.held(first, second)
-        said = []; t0 = time.time()
-        p = threading.Thread(target=lambda: said.extend(runner.started(runner.dispatch(self.store))), daemon=True); p.start(); p.join(60)
+        did = []; t0 = time.time()
+        p = threading.Thread(target=lambda: did.extend(runner.dispatch(self.store)), daemon=True); p.start(); p.join(60)
+        said = runner.started(did); tried = {d["task"]: d["attempt"] for d in did}
         self.assertFalse(p.is_alive(), "the pass waited while a workspace was made")
         self.assertLess(time.time() - t0, 60)
         self.assertEqual(said, ["%s is making its workspace for autopilot: P0 work. It has not started yet: board status shows when it does" % first,
@@ -661,11 +671,11 @@ class StartsInTheBackground(RunnerCase):
         self.assertTrue(locks.live(first) and locks.live(second))                    # each runner holds its task and a seat
         self.assertEqual(runner.dispatch(self.store), [])                            # both seats are taken: nothing more is tried
         self.let_go(first)
-        self.assertTrue(runner.confirm(first, wait=60)[-1].startswith("started %s as qa" % first))
+        self.assertTrue(runner.confirm(tried[first], wait=60)[-1].startswith("started %s as qa" % first))
         self.assertEqual(tasks.get(self.store, first)["status"], "running")
         tasks.unqueue(self.store, second)                                            # taken out while its workspace is made
         self.let_go(second)
-        with self.assertRaises(Refused) as e: runner.confirm(second, wait=60)
+        with self.assertRaises(Refused) as e: runner.confirm(tried[second], wait=60)
         self.assertIn("taken out of the queue while its workspace was made", str(e.exception))
         self.assertEqual(tasks.get(self.store, second)["status"], "open")
 
@@ -677,7 +687,7 @@ class StartsInTheBackground(RunnerCase):
         did = runner.dispatch(self.store)
         self.assertEqual([(d["task"], d.get("pending")) for d in did], [(first, True)])     # later waits: first is as good as in flight
         self.assertEqual(self.queue(), [first, later])
-        self.let_go(first); self.assertTrue(runner.confirm(first, wait=60)[-1].startswith("started %s" % first))
+        self.let_go(first); self.assertTrue(runner.confirm(did[0]["attempt"], wait=60)[-1].startswith("started %s" % first))
         self.assertEqual(runner.dispatch(self.store), []); self.assertEqual(self.queue(), [later])
 
     def test_board_start_waits_for_its_own_start_to_be_confirmed(self):
@@ -685,9 +695,9 @@ class StartsInTheBackground(RunnerCase):
         t = self.task(); self.held(t); said = []
         p = threading.Thread(target=lambda: said.append(QueueCase.run_(self, "start", t)), daemon=True); p.start()
         for _ in range(300):                       # until its runner holds its seat and is making its workspace
-            if (locks.holder(locks.seat(1)) or {}).get("task") == t and runner._said(t) == ["making the workspace"]: break
+            if (locks.holder(locks.seat(1)) or {}).get("task") == t and self.said(t) == ["making the workspace"]: break
             time.sleep(0.1)
-        self.assertEqual(runner._said(t), ["making the workspace"])
+        self.assertEqual(self.said(t), ["making the workspace"])
         time.sleep(1); self.assertTrue(p.is_alive(), "board start returned before its start was confirmed")
         self.let_go(t); p.join(60); self.assertFalse(p.is_alive())
         code, out, _ = said[0]
@@ -707,7 +717,7 @@ class StartsInTheBackground(RunnerCase):
                                                "making its workspace: board status shows whether it starts" % first])
         self.assertNotIn("making its workspace for", did[0]["said"])
         code.release()
-        self.assertTrue(runner.confirm(first, wait=60)[-1].startswith("started %s" % first))
+        self.assertTrue(runner.confirm(did[0]["attempt"], wait=60)[-1].startswith("started %s" % first))
 
     def test_a_runner_that_ends_before_it_says_anything_is_reported_at_once_not_after_the_confirmation_deadline(self):
         """spec: runner 8.8"""
@@ -720,10 +730,45 @@ class StartsInTheBackground(RunnerCase):
             if not n.endswith(".log"):
                 with open(os.path.join(self.units, n)) as f: os.killpg(int(f.read()), signal.SIGKILL)
         t0 = time.time()
-        with self.assertRaises(Refused) as e: runner.confirm(first, wait=60)
+        with self.assertRaises(Refused) as e: runner.confirm(did[0]["attempt"], wait=60)
         self.assertLess(time.time() - t0, 30)
         self.assertIn("the runner of %s ended before the session started" % first, str(e.exception))
         self.assertIn("journalctl --user -u board-run-%s-" % first, str(e.exception))
+
+    def test_a_retry_started_while_an_attempt_is_confirmed_is_not_read_as_that_attempt(self):
+        """spec: runner 8.8"""
+        first = self.task("First"); tasks.queue(self.store, first)
+        code = locks.take(locks.CODE)              # attempt A's runner waits before it takes a seat, and says nothing
+        wait = runner.LAUNCH_WAIT; runner.LAUNCH_WAIT = 1; self.addCleanup(setattr, runner, "LAUNCH_WAIT", wait)
+        a = runner.dispatch(self.store)[0]["attempt"]
+        self.kill(a.unit)                          # A ends having written nothing; first is still queued
+        code.release(); self.held(first)           # another pass starts attempt B, which makes its workspace
+        did = runner.dispatch(self.store)
+        self.assertEqual([(d["task"], d.get("pending")) for d in did], [(first, True)])
+        b = did[0]["attempt"]
+        self.assertNotEqual((a.unit, a.note), (b.unit, b.note))
+        self.assertEqual(runner._said(b.note), ["making the workspace"])
+        with self.assertRaises(Refused) as e: runner.confirm(a, wait=60)     # A is reported as A: ended, with its own unit
+        self.assertIn("the runner of %s ended before the session started. journalctl --user -u %s shows why" % (first, a.unit), str(e.exception))
+        self.let_go(first)
+        self.assertTrue(runner.confirm(b, wait=60)[-1].startswith("started %s" % first))
+
+    def test_a_retry_that_says_it_started_during_an_attempts_last_look_is_not_that_attempts_start(self):
+        """spec: runner 8.8"""
+        first = self.task("First"); tasks.queue(self.store, first)
+        code = locks.take(locks.CODE)
+        wait = runner.LAUNCH_WAIT; runner.LAUNCH_WAIT = 1; self.addCleanup(setattr, runner, "LAUNCH_WAIT", wait)
+        a = runner.dispatch(self.store)[0]["attempt"]
+        self.kill(a.unit); code.release(); self.held(first)
+        b = runner.dispatch(self.store)[0]["attempt"]
+        self.let_go(first)
+        for _ in range(600):                       # B says it started
+            if runner._final(runner._said(b.note)): break
+            time.sleep(0.1)
+        self.assertTrue(runner._said(b.note)[-1].startswith("started %s" % first))
+        with self.assertRaises(Refused) as e: runner.confirm(a, wait=60)     # B's start is not A's
+        self.assertIn("journalctl --user -u %s" % a.unit, str(e.exception))
+        self.assertNotEqual(a.unit, b.unit)
 
     def test_a_fix_being_made_is_part_of_its_tasks_flight_and_takes_no_place_of_its_own(self):
         """spec: runner 8.1, 8.8"""
