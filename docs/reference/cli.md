@@ -342,6 +342,23 @@ board rules [-h] [--for ROLE] [--area AREA] [--proposed] [--check]
 | `--proposed` | the proposals waiting to come into force |
 | `--check` | check the rules against the game repo's tests |
 
+## board ledger
+
+Add an entry to a PoE2 ledger, for a task. The board names it and writes it into the ledger's page in the game when the task lands; no task edits a ledger's page.
+
+```
+board ledger [-h] --kind KIND --text TEXT [--about ABOUT] [--from TASK]
+                    {add} ledger
+```
+
+| Argument | What it is |
+|---|---|
+| `ledger` | which ledger: rendering, monsters, zone-generation or player (the setting ledgers) |
+| `--kind` | what kind of line it is, in a few words: bug, read PoE2, closed ... |
+| `--text` | what it says |
+| `--about` | the id of an earlier line this one is about, to close or move it; its row carries that id |
+| `--from` | outside a session: the task it belongs to |
+
 ## board settings
 
 Show the settings, or change one. A role's own model or effort is model.<role> or effort.<role>.
