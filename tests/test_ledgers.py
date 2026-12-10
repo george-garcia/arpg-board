@@ -5,7 +5,7 @@ from unittest import mock
 
 from markdown_it import MarkdownIt
 
-from board import export, landing, ledgers, records, reviews, tasks
+from board import batch, export, landing, ledgers, records, reviews, tasks, workspace
 from board.store import Refused, Store
 from tests.support import sh
 from tests.test_reviews import CLEAN, GREEN, ReviewCase
@@ -120,6 +120,42 @@ class WhatAnEntryIs(LedgerCase):
         written = export.ledger_page("rendering", "R", ledgers.entries(self.store, "rendering"))
         self.assertEqual(export.without_ledger_head(written), page)                              # its page as it was
 
+    def test_a_page_the_board_wrote_is_imported_again_keeping_its_new_entries_names_in_full(self):
+        """spec: ledgers 2.1, 2.3"""
+        rows = [{"task_id": None, "text": PAGE}] + [dict(task_id="t-" + x, title="Read " + x, name="R-%s-1" % x, about=None, kind="bug", text="x")
+                                                   for x in ("qcnn", "2abc")]
+        written = export.ledger_page("rendering", "R", rows)
+        self.assertEqual([ledgers.ids(t) for _, t in ledgers.blocks(written) if _ and "-1 " in t], [["R-qcnn-1"], ["R-2abc-1"]])
+        ledgers.import_page(self.store, "rendering", written)
+        self.assertTrue({"R-qcnn-1", "R-2abc-1", "R-001i", "R-120"} <= ledgers.names(self.store, "rendering"))
+        self.assertNotIn("R-2abc", ledgers.names(self.store, "rendering"))
+        t = self.task("Read the fog", owner="technical-art")
+        for line in ("R-qcnn-1", "R-2abc-1"):
+            self.assertEqual(ledgers.add(self.store, "rendering", "closed", "Closed.", t, about=line), line)
+
+    def test_the_page_is_written_back_to_its_last_newline(self):
+        """spec: ledgers 2.1"""
+        t = {"task_id": "t-qcnn", "title": "Read the fog", "name": "R-qcnn-1", "about": None, "kind": "bug", "text": "x"}
+        for end in ("", "\n", "\n\n\n"):
+            text = PAGE.rstrip("\n") + end
+            page = export.ledger_page("rendering", "R", [{"task_id": None, "text": text}])
+            self.assertEqual(export.without_ledger_head(page), text)                          # no new entries: as it was
+            page = export.ledger_page("rendering", "R", [{"task_id": None, "text": text}, t])
+            self.assertTrue(export.without_ledger_head(page).startswith(text))
+            self.assertRegex(page, r"judged\.\n\n+## Read the fog")                             # a blank line at least before the entries
+            self.assertTrue(page.endswith("| R-qcnn-1 | bug | x |\n"))
+
+    def test_an_add_that_needs_nothing_of_main_does_not_wait_on_the_games_checkout(self):
+        """spec: ledgers 2.3, 2.4"""
+        ledgers.import_page(self.store, "rendering", PAGE)
+        t = self.task("Read the fog", owner="technical-art")
+        def busy(store): raise Refused("the board's copy of the game is being read by a check that has not finished")
+        with mock.patch.object(workspace, "game_main", busy):
+            self.assertEqual(ledgers.add(self.store, "rendering", "bug", "Seen.", t), "R-%s-1" % t[2:])
+            self.assertEqual(ledgers.add(self.store, "rendering", "closed", "Fixed.", t, about="R-120"), "R-120")
+            with self.assertRaisesRegex(Refused, "being read by a check"):                    # a line it does not know: main is read
+                ledgers.add(self.store, "rendering", "closed", "Fixed.", t, about="R-838")
+
     def test_adds_from_two_sessions_at_once_take_their_places_one_after_the_other(self):
         """spec: ledgers 2.4"""
         ledgers.import_page(self.store, "rendering", PAGE)
@@ -191,12 +227,14 @@ class InTheGame(LedgerCase):
         ledgers.add(self.store, "rendering", "bug", "The fog reads its height.", t)            # imports main's page as it is now
         later = PAGE.replace("| R-002 | fixed in D1 |\n", "| R-002 | fixed in D1 |\n| R-831 | closed by an older batch |\n")
         self.on_main(later)                                                                      # a batch built before the import lands
+        self.assertEqual(ledgers.add(self.store, "rendering", "closed", "Closed before the next batch.", t, about="R-831"), "R-831")
         tasks.done(self.store, t, "Read; nothing to merge.")
         did = landing.land(self.store); self.assertIn("started with the ledgers alone", " ".join(did))
         page = self.batch_page()
         self.assertIn(later, page)                                                               # the landed row is not written over
         self.assertIn("| R-%s-1 | bug | The fog reads its height. |" % t[2:], page)
-        self.assertEqual(self.store.all("SELECT name FROM ledger_entries WHERE task_id IS NOT NULL"), [{"name": "R-%s-1" % t[2:]}])
+        self.assertIn("| R-831 | closed | Closed before the next batch. |", page)
+        self.assertEqual(self.store.all("SELECT name FROM ledger_entries WHERE task_id IS NOT NULL"), [{"name": "R-%s-1" % t[2:]}, {"name": None}])
         self.assertIn("R-831", ledgers.names(self.store, "rendering"))
         self.landed()
         self.assertEqual([x for x in landing.land(self.store) if "started" in x], [])           # the board's page is not hand-written: no change
@@ -231,3 +269,8 @@ class InTheGame(LedgerCase):
         self.assertNotIn(fix_id, self.batch_page())
         self.landed()
         self.assertEqual(self.row(t)["status"], "closed")
+
+    def test_a_ledger_renamed_within_its_folder_is_an_edit_by_hand(self):
+        """spec: ledgers 3.2"""
+        sh(self.game, "git checkout -qb renames && git mv %s %s && git commit -qm moved" % (ledgers.path("rendering"), ledgers.FOLDER + "rendering-ledger-old.md"))
+        self.assertEqual(batch._ledgers_edited(self.store, self.game, "main", "renames"), [ledgers.path("rendering")])
