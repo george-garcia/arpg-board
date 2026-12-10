@@ -583,6 +583,35 @@ class WhatTheQueueHoldsAfterARunnerDies(QueueCase):
         self.assertEqual(self.launched, [first, fix])
 
 
+class TheLimitWhileATaskIsClaimed(QueueCase):
+    def claim(self, tid):
+        """What a runner does between a pass's read of the board and its read of the locks: it takes its task's lock
+        and a seat, claims the task, and says it is running."""
+        self.held[tid] = [locks.take(locks.task(tid), task=tid, what="starting"), locks.take_seat(2, task=tid)]
+        with self.store.change("test.claim", tid) as (cur, _):
+            cur.execute("UPDATE tasks SET status = 'running', started_by = 'george', queued_at = NULL, queued_by = NULL WHERE id = %s", (tid,))
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at) VALUES (%s, %s, 'work', 'qa', 'george', NOW())", ("run-" + tid, tid))
+        return self.held[tid][0]
+
+    def test_a_task_claimed_after_the_pass_read_the_board_still_counts_against_the_limit(self):
+        """spec: runner 8.8"""
+        records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "1")
+        first = self.task("First"); later = self.task("Later"); tasks.queue(self.store, first); tasks.queue(self.store, later)
+        board = tasks.Board(self.store)            # the pass reads the board: first is queued, not in flight
+        self.claim(first).say(task=first, what="running")
+        self.assertIsNone(runner._next(self.store, board, 1, set()))      # first is in flight: later waits
+        self.assertIsNone(runner._next(self.store, tasks.Board(self.store), 1, set()))
+
+    def test_a_lock_whose_note_is_being_rewritten_still_counts_against_the_limit(self):
+        """spec: runner 8.8"""
+        records.set_setting(self.store, "seats", "2"); records.set_setting(self.store, "wip_limit", "1")
+        first = self.task("First"); later = self.task("Later"); tasks.queue(self.store, first); tasks.queue(self.store, later)
+        board = tasks.Board(self.store)
+        os.ftruncate(self.claim(first).fd, 0)      # say() empties the note before it writes the new one
+        self.assertEqual(locks.holder(locks.task(first)), {})
+        self.assertIsNone(runner._next(self.store, board, 1, set()))
+
+
 class StartsInTheBackground(RunnerCase):
     """Real runners in the background: systemd-run and systemctl are stand-ins (tests/fake_systemd.py) that run
     board start --here as a process of its own, and git is a wrapper that holds a workspace's worktree add while the
@@ -679,6 +708,22 @@ class StartsInTheBackground(RunnerCase):
         self.assertNotIn("making its workspace for", did[0]["said"])
         code.release()
         self.assertTrue(runner.confirm(first, wait=60)[-1].startswith("started %s" % first))
+
+    def test_a_runner_that_ends_before_it_says_anything_is_reported_at_once_not_after_the_confirmation_deadline(self):
+        """spec: runner 8.8"""
+        first = self.task("First"); tasks.queue(self.store, first)
+        code = locks.take(locks.CODE); self.addCleanup(code.release)      # its runner waits before it takes a seat, and says nothing
+        wait = runner.LAUNCH_WAIT; runner.LAUNCH_WAIT = 1; self.addCleanup(setattr, runner, "LAUNCH_WAIT", wait)
+        did = runner.dispatch(self.store)
+        self.assertEqual(did[0]["lines"], [runner.UNSEATED])
+        for n in os.listdir(self.units):           # its unit dies, having written no note
+            if not n.endswith(".log"):
+                with open(os.path.join(self.units, n)) as f: os.killpg(int(f.read()), signal.SIGKILL)
+        t0 = time.time()
+        with self.assertRaises(Refused) as e: runner.confirm(first, wait=60)
+        self.assertLess(time.time() - t0, 30)
+        self.assertIn("the runner of %s ended before the session started" % first, str(e.exception))
+        self.assertIn("journalctl --user -u board-run-%s-" % first, str(e.exception))
 
     def test_a_fix_being_made_is_part_of_its_tasks_flight_and_takes_no_place_of_its_own(self):
         """spec: runner 8.1, 8.8"""

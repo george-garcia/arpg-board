@@ -208,11 +208,11 @@ task is decided by the runner, after the session has exited.
   task it fixes, and, when it is passed over, why.
 - 8.8 A pass that starts a task's runner in the background waits only until that runner holds its seat, not while it
   makes the task's workspace, and goes on to the next free seat. A queued task whose runner is making its workspace
-  counts as in flight. The pass says such a task is making its workspace and has not started yet; it says a task
+  counts as in flight, and goes on counting while the runner claims it. The pass says such a task is making its workspace and has not started yet; it says a task
   started only once its runner says the session started. A runner that has not said it holds a seat by the launch's
   deadline is said to be not yet known to hold one, not to be making its workspace, and the pass starts nothing more.
   A fix whose runner is making its workspace is part of its task's flight, not a place of its own. `board start`
-  waits for its own task's runner to say it started or was refused.
+  waits for its own task's runner to say it started or was refused, or to end without saying either.
 
 ## 9. The usage stop
 

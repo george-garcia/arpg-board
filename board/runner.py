@@ -642,10 +642,12 @@ def queue_view(store: Store, board=None) -> list[dict]:
 
 
 def _making(board) -> set[str]:
-    """The queued new tasks whose runner is making their workspace now: each will be in flight once it claims its task.
-    A fix being made is not one: it is part of its task's flight, which is counted already."""
+    """The queued new tasks whose runner holds them now: making their workspace, or running already, claimed since the
+    board was read, so the board still has them queued and does not count them in flight. A lock held whose note is
+    being rewritten says nothing yet, and counts too. A fix being made is not one: it is part of its task's flight,
+    which is counted already."""
     return {i for i in board.queue() if board.tasks[i]["origin"] != "review"
-            and (locks.holder(locks.task(i)) or {}).get("what") == "starting"}
+            and (h := locks.holder(locks.task(i))) is not None and h.get("what") in (None, "starting", "running")}
 
 
 def _next(store: Store, board, limit: int, tried: set) -> str | None:
@@ -775,6 +777,7 @@ def launch(task_id: str, by: str = "george", queued: str | None = None, wait: fl
     try: os.unlink(note)
     except OSError: pass
     unit = "board-run-%s-%d" % (task_id, int(time.time()))
+    _write(note + ".unit", unit)                   # confirm looks at it while the runner has said nothing
     keep = [k for k in os.environ if k.startswith("BOARD_") or k in ("PATH", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "LANG")]
     cmd = ["systemd-run", "--user", "--collect", "--quiet", "--unit", unit, "--working-directory", ROOT,
            "-p", "KillMode=mixed", "-p", "TimeoutStopSec=60", "-p", "EnvironmentFile=-" + ENV_FILE,
@@ -788,7 +791,7 @@ def launch(task_id: str, by: str = "george", queued: str | None = None, wait: fl
     while time.time() < end:
         lines = _said(task_id)
         if lines: return lines
-        if subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit]).returncode != 0:
+        if not _active(unit):
             time.sleep(0.5)                        # it has ended: one last look at what it said
             if (lines := _said(task_id)): return lines
             raise Refused("the runner ended before the session started. journalctl --user -u %s shows why" % unit)
@@ -796,15 +799,23 @@ def launch(task_id: str, by: str = "george", queued: str | None = None, wait: fl
     return [UNSEATED]
 
 
+def _active(unit: str) -> bool:
+    return subprocess.run(["systemctl", "--user", "is-active", "--quiet", unit]).returncode == 0
+
+
 def confirm(task_id: str, wait: float = 900) -> list[str]:
     """Wait for a background runner launch left making its workspace to start its session or be refused. Returns its
     progress lines, the last of which says it started; refused, raises Refused."""
     end = time.time() + wait                       # a new workspace of the whole game can take minutes
+    try:
+        with open(_note(task_id) + ".unit") as f: unit = f.read().strip() or None
+    except OSError: unit = None                    # started by hand with --here: only its lock says it lives
     while time.time() < end:
         lines = _said(task_id)
-        if not _final(lines) and lines and not locks.live(task_id):
+        if not _final(lines) and ((lines and not locks.live(task_id)) or (unit and not _active(unit))):
             time.sleep(0.5); lines = _said(task_id)     # it has ended: one last look at what it said
-            if not _final(lines): raise Refused("the runner of %s ended before the session started. journalctl --user shows why" % task_id)
+            if not _final(lines): raise Refused("the runner of %s ended before the session started. journalctl --user%s shows why"
+                                                % (task_id, " -u " + unit if unit else ""))
         if _final(lines):
             if lines[-1].startswith("refused: "): raise Refused(lines[-1][9:])
             return lines
