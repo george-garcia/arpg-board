@@ -266,7 +266,8 @@ class QueueingAPage(QueueCase):
         """spec: runner 8.2"""
         records.set_setting(self.store, "seats", "1"); records.set_setting(self.store, "wip_limit", "3"); seat = locks.take_seat(1, task="t-else")
         page = tasks.new_page(self.store, "Combat")
-        old = self.task("Older", page=page); new = self.task("Newer", page=page); tasks.queue(self.store, page)
+        old = self.task("Older", page=page); new = self.task("Newer", page=page)
+        tasks.enqueue(self.store, old); tasks.enqueue(self.store, new)          # marked in this order: made in the same second, they tie
         self.assertEqual(self.queue(), [old, new])
         tasks.set_priority(self.store, new, 1)     # nothing is stored for the queue: the next pass reads the new line
         self.assertEqual(self.queue(), [new, old])
