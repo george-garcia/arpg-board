@@ -2,7 +2,7 @@
 
 Written by `disposition.py --write` from `records.py` (tasks t-b3t7 and t-4nu5). A row is its sort file and its place among that file's table rows. Every row is a record or a proposal, never a pointer to a game page: a rule lives in one place. A record is a rule of the board's `lighting` area, written to the game's `Docs/Rules/lighting.md` by the batch that carries it: one in George's own words is added at once, and every other is proposed, for George to approve line by line, its why naming the game page line that states it today. A proposal for another area is a rule for another role's area. A proposal comes into force when its task lands.
 
-493 rule rows, as the sort's README counts. 480 went first to a record and 13 to a proposal for another area; they make 243 records (0 in George's own words, 243 proposed) and 9 proposals for other areas.
+493 rule rows, as the sort's README counts. 480 went first to a record and 13 to a proposal for another area; they make 246 records (0 in George's own words, 246 proposed) and 9 proposals for other areas.
 
 | In the game before | record | proposal |
 |---|---:|---:|
@@ -54,7 +54,7 @@ Written by `disposition.py --write` from `records.py` (tasks t-b3t7 and t-4nu5).
 | A83 | rig.md RG5a 1 | same | record LT18h |
 | A84 | rig.md RG5a 2 | part | record LT18g |
 | A85 | rig.md RG5a 3 | differs | record LT18c |
-| A86 | rig.md RG5a 3 | same | record LT18f |
+| A86 | rig.md RG5a 3 | same | record LT18j |
 | A87 | rig.md RG5a 3 | same | record LT18a |
 | A88 | rig.md RG5a 4 | same | record LT18a |
 | A89 | rig.md RG5a | same | record LT18i |
@@ -352,7 +352,7 @@ Written by `disposition.py --write` from `records.py` (tasks t-b3t7 and t-4nu5).
 | B399 | grade.md GR6 | same | record GR6b |
 | B402 | grade.md GR6 check | part | record GR6a |
 | B405 | grade.md GR6 no fill | same | record RD7a |
-| B407 | grade.md GR7 bloom_strength | same | record GR7a |
+| B407 | grade.md GR7 bloom_strength | same | record GR7c |
 | B409 | grade.md GR7 monster | part | record GR7b |
 | B410 | grade.md GR7 defaults | missing | record GR7a |
 | B412 | grade.md GR7 check | missing | record GR7b |
@@ -485,7 +485,7 @@ Written by `disposition.py --write` from `records.py` (tasks t-b3t7 and t-4nu5).
 | C393 | scope.md §5 story | missing | record LK6 |
 | C396 | scope.md §6 numbers | same | record LT15a |
 | C398 | sources.md Intro | same | record LK3 |
-| C404 | sources.md Client: textures | same | record LK3 |
+| C404 | sources.md Client: textures | same | record LK11 |
 | C417 | sources.md Other games, licences | same | record LK4 |
 | C431 | templates/area_env.md Intro | same | record LT16a |
 | C432 | templates/area_env.md Format | same | record LT16a |

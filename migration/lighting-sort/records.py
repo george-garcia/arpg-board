@@ -39,7 +39,12 @@ RECORDS = [
      J, ["C3", "B153"]),
     ("LK3", LOOK, "PoE2's code, formats, rules and numbers may be copied; its assets never, and that includes every texture "
      "an area file names.",
-     "Docs/Engineering.md (D-532) and Docs/Reference/PoE2Sources.md: assets never ship.", J, ["B154", "B159", "C386", "C45", "C66", "C398", "C404", "C442"]),
+     "Docs/Engineering.md (D-532) and Docs/Reference/PoE2Sources.md: assets never ship.", J, ["B154", "B159", "C386", "C45", "C66", "C398", "C442"]),
+    ("LK11", LOOK, "PoE2's cube maps and grading lookups are assets: none is copied, traced, shipped or given to an image "
+     "model, and a zone's cubes and lookups are our own, made without one as their input.",
+     "Docs/Reference/PoE2Sources.md, \"The order and the copying rule\": cube maps and grading lookups are among the assets "
+     "never copied, and no PoE2 file goes to an image model; a tracing copies the asset it is traced from.",
+     J, ["C404"]),
     ("LK4", LOOK, "Other games' frames are study material: the director's PoE2 stills may go to the image model as style "
      "reference, a video frame only when no still shows the thing, and a page marked all rights reserved or NoAI "
      "(Schneidereit's, Marra's) goes to neither the game nor an image model.",
@@ -419,7 +424,11 @@ RECORDS = [
      "under a point over the floor round it.",
      "Carried strengths lit their foot at two thirds to four fifths of share; a confirming capture landed two kinds 0.4 "
      "and 0.9 over, and the second reset within 0.3.",
-     z("foot share"), ["A118", "A86"]),
+     z("foot share"), ["A118"]),
+    ("LT18j", LADDER, "Each warm kind's reach, measured where LT18f says, is the reach of PoE2's lamp of the same kind at its "
+     "height; no kind's pool ends short of it.",
+     "Docs/ArtStandards.md LT18 gives each kind's reach, as PoE2's lamps of the kind have it (D-728): meeting the foot share "
+     "alone lets a pool end too early.", z("foot share"), ["A86"]),
 
     # 5 The light budget
     ("LB3a", BUDGET, "The Default bundle adds the GI and the lights whose `usage_frequency` is 1 or 2, and those are given "
@@ -585,8 +594,15 @@ RECORDS = [
      "Tonemapping is None (George, 17 Nov 2026, D-689); a rig tuned under Neutral to median 8 read 0.8 under ACES, and "
      "Diablo IV's curve pushes orange glow toward red on purpose.",
      J, ["B398"]),
-    ("GR7a", GRADE, "A zone keeps PoE2's bloom defaults; one that sets the cutoff or radius argues it in its spec.",
-     "PoE2's areas mostly keep them (rendering/12-post.md).", None, ["B410", "B407", "C477"]),
+    ("GR7a", GRADE, "A zone's bloom has no threshold: it keeps `hdr_bloom_cutoff` at PoE2's area default, and one that sets "
+     "`hdr_bloom_radius` argues it in its spec.",
+     "PoE2's areas mostly keep their bloom defaults, and with them its bloom has no threshold (rendering/12-post.md); "
+     "rendering_design/03-device-options-post.md §3.2 gives the area keys' defaults and §3.4 bloom's steps.",
+     None, ["B410", "C477"]),
+    ("GR7c", GRADE, "The player's `bloom_strength` option is the same on the Low and the Default bundle: the default "
+     "rendering_design/03-device-options-post.md §3.3's display options table gives it.",
+     "PoE2's options carry one default `bloom_strength` (rendering/06-quality-settings.md); DisplayOptionsTests holds the "
+     "bundles to DisplayDefaults.asset.", None, ["B407"]),
     ("GR7b", GRADE, "On a fight capture the share over 90 is inside the band, and M5 beside the effect stand-in passes.",
      "Bloom spends the headroom effects need (RD15a).", z(M4), ["B412", "B409"]),
     ("GR8a", GRADE, "Our grading lookups are our own textures, at PoE2's size, named in the area file and resolved by "
@@ -799,9 +815,11 @@ RECORDS = [
      "Docs/ArtStandards.md EA15 and §1 keep small dressing and floor clutter from casting; no page says which pieces "
      "must.", None, ["C191"]),
     # The pointer rows (t-4nu5): each a record of its own here, or joined to the record above that states it.
-    ("LK10", LOOK, "Our renderer is URP, embedded and patched to draw PoE2's frame with PoE2's lights, shadows, GI, fog "
-     "and post, at the Unity and URP versions the game's AGENTS.md names.",
-     "Docs/Studio/tech/rendering_design.md and its parts; Tools/urp/README.md lists the patch's hunks.", None, ["C4", "C202"]),
+    ("LK10", LOOK, "Our renderer is URP in Forward+, embedded and patched to draw PoE2's frame with PoE2's lights, shadows, "
+     "GI, fog and post, at the Unity and URP versions the game's AGENTS.md names.",
+     "Docs/Studio/tech/rendering_design.md and its parts; rendering_design/01-frame.md §1.2 maps PoE2's tiled lighting to "
+     "Forward+, and §1.5's EveryRendererDrawsTheFrameOrder holds every renderer to it; Tools/urp/README.md lists the "
+     "patch's hunks.", None, ["C4", "C202"]),
     ("LT2b", READ, "Gameplay owns the frame's brightest and most saturated pixels: a telegraph, then characters, then the "
      "way on, then loot; decoration never outranks them.",
      "Docs/ArtStandards.md LT2.", z(M7), ["C17", "C330"]),
@@ -838,8 +856,8 @@ RECORDS = [
      "bake. Docs/Project.md still names RoomBounce and BounceLights (filed).", None, ["B166", "C247", "B13"]),
     ("RG7b", RIG, "A light the game has not flagged as PoE2's (a scene-view or preview light) keeps URP's own falloff.",
      "rendering_design/04-area-lights-shadows.md §4.3 G (attenuation.y 0).", None, ["C212"]),
-    ("RG7c", RIG, "Our photometric profile rows are our own, flat until lighting authors them, and row 42 is reserved as a "
-     "point light's shadow flag.",
+    ("RG7c", RIG, "Our photometric profile rows are our own, flat until lighting authors them, and the row "
+     "`PhotometricProfiles.ShadowFlagProfile` names is reserved as a point light's shadow flag.",
      "rendering_design/04-area-lights-shadows.md §4.3 H; PhotometricProfiles.cs.", None, ["C222"]),
     ("LT10b", RIG, "An effect's light is a `Lights` block of its own object, in the same gather as every other light on "
      "both bundles; there is no effect-light pool.",
@@ -854,7 +872,7 @@ RECORDS = [
      "Docs/ArtStandards.md LT10 and LT16; LightGather.cs (WriteReport); rendering_differences.md 4-D10. "
      "04-area-lights-shadows.md's \"parsed and not drawn\" is stale (filed).",
      None, ["C33", "C346", "A157", "C205"]),
-    ("RG14d", RIG, "A point light flagged for a map (profile row 42) casts as the one downward spot rendering_differences.md "
+    ("RG14d", RIG, "A point light carrying RG7c's shadow flag casts as the one downward spot rendering_differences.md "
      "4-D09 gives it, where PoE2 has a paraboloid map.",
      "rendering_differences.md 4-D09.", None, ["A170", "C231"]),
     ("RG14e", RIG, "Shadows are PoE2's on both bundles: its pick, its sun fit (lighting sets the sun's angles and fit keys, "

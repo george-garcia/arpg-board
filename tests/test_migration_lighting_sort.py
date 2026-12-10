@@ -135,6 +135,27 @@ class TheSortIsReconciled(StoreCase):
         self.assertIn("LightGatherRule.cs", text["LB1b"]); self.assertNotIn("256", text["LB1b"])
         for code in ("ME9", "ME10", "ME16", "ME2", "ME4"): self.assertNotIn(code, text)
 
+    def test_each_record_keeps_what_its_rows_require_and_names_the_constant_it_needs(self):
+        """Review round 1 of t-4nu5: C404's tracing and image-model bans (f-7kzg), A86's reach per kind (f-arkh), B407's
+        bloom strength on both bundles and C477's bloom without a threshold (f-bfft), C202's Forward+ (f-nbbu) are each in
+        the record that holds the row; the point-shadow profile row is named by its constant, never copied (f-hrj7)."""
+        rows, where, _bad = D.place()
+        rec = {c: (t, w) for c, _s, t, w, *_ in R.RECORDS}
+        self.assertEqual(where["C404"], ["record LK11"])
+        for word in ("cube maps", "grading lookups", "copied", "traced", "shipped", "image model"): self.assertIn(word, rec["LK11"][0])
+        self.assertIn("Docs/Reference/PoE2Sources.md", rec["LK11"][1]); self.assertIn("copying rule", rec["LK11"][1])
+        self.assertEqual(where["A86"], ["record LT18j"])
+        self.assertIn("PoE2's lamp of the same kind", rec["LT18j"][0])
+        for ref in ("Docs/ArtStandards.md LT18", "D-728"): self.assertIn(ref, rec["LT18j"][1])
+        self.assertEqual(where["B407"], ["record GR7c"])
+        self.assertIn("same on the Low and the Default bundle", rec["GR7c"][0]); self.assertIn("03-device-options-post.md", rec["GR7c"][0])
+        self.assertIn("record GR7a", where["C477"]); self.assertIn("no threshold", rec["GR7a"][0])
+        self.assertNotIn("cutoff or radius", rec["GR7a"][0]); self.assertIn("03-device-options-post.md", rec["GR7a"][1])
+        self.assertEqual(where["C202"], ["record LK10"]); self.assertIn("Forward+", rec["LK10"][0])
+        self.assertIn("01-frame.md", rec["LK10"][1])
+        self.assertIn("PhotometricProfiles.ShadowFlagProfile", rec["RG7c"][0]); self.assertIn("RG7c's shadow flag", rec["RG14d"][0])
+        for code in ("RG7c", "RG14d"): self.assertNotIn("42", rec[code][0])
+
     def test_a_same_row_that_names_what_its_page_lacks_holds_only_part(self):
         for game in ("same: Docs/ArtStandards.md LT7 (without the three floors)", "same: LT9 (check not written there)",
                      "same: DEC D-737 (2.51 m); not in AS §3", "same: 07-area-settings.md; ArtStandards silent",
@@ -298,6 +319,36 @@ class TheImport(StoreCase):
         self.assertIn("1 proposals already made differ", str(e.exception)); self.assertIn(prop["id"] + " (why)", str(e.exception))
         self.assertEqual([c for c in self.calls if c[:2] in (["rule", "add"], ["rule", "propose"])], [])
         self.assertEqual(len(rules.proposals(self.store, [self.task])), self.NP)
+
+    def test_a_retry_after_a_wording_change_leaves_one_version_under_each_code(self):
+        """Review round 1 of t-4nu5 (f-sdrc): with LK1's text revised, a second apply made a second proposal under LK1 beside
+        the first and read both back. A coded rule is matched by its area and code: a reworded proposal, or two under one
+        code, refuses before any write; a reworded record is added again, retiring the old one under its code."""
+        R.GEORGE.discard("LK1")
+        nr, np = len(R.GEORGE & {c for c, *_ in R.RECORDS}), len(R.RECORDS) - len(R.GEORGE & {c for c, *_ in R.RECORDS}) + len(R.PROPOSALS)
+        self.assertEqual(D.apply(self.task, run=self.run_board, say=lambda _: None), {"record added": nr, "proposal made": np})
+        kept = R.RECORDS[:]; self.addCleanup(lambda: R.RECORDS.__setitem__(slice(None), kept))
+        first = next(r for r in rules.proposals(self.store, [self.task]) if r["code"] == "LK1")
+        R.RECORDS[:] = [x[:2] + (x[2] + " Revised.",) + x[3:] if x[0] == "LK1" else x for x in kept]
+        self.calls.clear()
+        with self.assertRaises(D.Failed) as e: D.apply(self.task, run=self.run_board)
+        self.assertIn("proposal %s (label)" % first["id"], str(e.exception))
+        self.assertEqual([c for c in self.calls if c[:2] in (["rule", "add"], ["rule", "propose"])], [])
+        self.assertEqual([r["id"] for r in rules.proposals(self.store, [self.task]) if r["code"] == "LK1"], [first["id"]])
+        R.RECORDS[:] = kept
+        code, section, text, why, e_, _r = next(x for x in kept if x[0] == "LK1")
+        twin = rules.propose(self.store, self.task, text, R.L, why=why, code=code, section=section, enforced=e_)
+        with self.assertRaises(D.Failed) as e: D.apply(self.task, run=self.run_board)
+        self.assertIn("proposals %s, %s are one twice" % (first["id"], twin), str(e.exception))
+        with self.store.change("test") as (cur, _):
+            cur.execute("UPDATE rules SET status = 'dropped', retired_at = NOW() WHERE id = %s", (twin,))
+        added = next(c for c, *_ in kept if c in R.GEORGE); old = rules.get(self.store, added)["id"]
+        R.RECORDS[:] = [x[:2] + (x[2] + " Revised.",) + x[3:] if x[0] == added else x for x in kept]
+        self.assertEqual(D.apply(self.task, run=self.run_board, say=lambda _: None),
+                         {"record kept": nr - 1, "record replaced": 1, "proposal kept": np})
+        self.assertEqual(rules.get(self.store, old)["status"], "retired")
+        self.assertEqual([r["text"] for r in rules.in_force(self.store, area=R.L) if r["code"] == added],
+                         [next(x[2] for x in R.RECORDS if x[0] == added)])
 
     def test_a_matching_rule_scoped_to_another_role_is_not_kept(self):
         """Review round 1 of t-8wgk (f-frqb): a record matching in text, section and evidence but scoped to qa was

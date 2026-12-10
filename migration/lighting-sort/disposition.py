@@ -20,8 +20,10 @@ stops at the first board command that fails, and succeeds only when every record
 as written. A rule counts as there, before a write and after, only when board rule show gives every field the import
 supplies: its line, status, task, section, why and whom it applies to (every role: a rule scoped to one role is not
 inherited by lighting's sessions). The proposals it looks at are the receiving task's alone: another task's proposal with
-the same line is that task's and is left alone. A record that differs is added again, which retires the one in force
-under its code; a proposal that differs refuses the import before any write.
+the same line is that task's and is left alone. A coded rule is found by its area and code, whatever its wording, an
+uncoded one by its line (review round 1 of t-4nu5, f-sdrc). A record that differs is added again, which retires the one
+in force under its code; a proposal that differs, and two proposals under one code, refuse the import before any write,
+since a proposal made beside a stale one would leave two versions under the code.
 
 --finished checks what t-b3t7's "Done when" asks beyond the placing (review round 4, f-7a6k): that the skill cites every
 record by its code in a skill file one of the record's rows came from, as it will once each rule statement is replaced
@@ -216,18 +218,27 @@ def commands(task: str) -> tuple[list[list[str]], list[list[str]]]:
 
 
 PROPOSER = re.compile(r"  \(proposed by ([^;)]*)(?:; replaces [^)]*)?\)$")
+LABEL = re.compile(r"^([A-Z]{1,4}[0-9]{1,3}[a-z]?)\. .*  \[([^;\]]+); enforced by [^\]]*\]$", re.S)
 
 
-def _listed(out: str, task: str | None = None) -> dict[str, list[str]]:
-    """board rules output: the ids of the rules on each line, by the line without its id. Given a task (board rules
-    --proposed), only that task's proposals: another task's with the same line is no candidate for this import."""
-    by: dict[str, list[str]] = collections.defaultdict(list)
+def _key(label: str) -> tuple[str, str] | str:
+    """What one version of a rule is matched by: a coded rule's area and code, which a change of wording keeps (review
+    round 1 of t-4nu5, f-sdrc), an uncoded one's whole line."""
+    m = LABEL.match(label)
+    return (m.group(2), m.group(1)) if m else label
+
+
+def _listed(out: str, task: str | None = None) -> dict:
+    """board rules output: the ids of the rules on each line, by _key of the line without its id, so every version under
+    one code is found whatever its wording. Given a task (board rules --proposed), only that task's proposals: another
+    task's with the same line is no candidate for this import."""
+    by: dict = collections.defaultdict(list)
     for line in out.splitlines():
         if line.startswith("    r-") or line.startswith("r-"):
             rid, label = line.strip().split("  ", 1)
             m = PROPOSER.search(label)
             if task is not None and (not m or m.group(1) != task): continue
-            by[label[:m.start()] if m else label].append(rid)
+            by[_key(label[:m.start()] if m else label)].append(rid)
     return by
 
 
@@ -304,22 +315,25 @@ def apply(task: str | None, board: list[str] | None = None, run=None, say=print)
     have = _listed(call("rules", "--area", R.L)); proposed = _listed(call("rules", "--proposed"), task)
     todo, stale, done = [], [], collections.Counter()
     for want, args in zip(props, proposes):
-        good, off = stored(want, proposed.get(want["label"], []))
+        good, off = stored(want, proposed.get(_key(want["label"]), []))
         stale += ["proposal %s: %s" % (o, want["label"][:80]) for o in off]
+        stale += ["proposals %s are one twice: %s" % (", ".join(good), want["label"][:80])] if len(good) > 1 else []
         if good: done["proposal kept"] += 1
         else: todo.append(args)
     if stale:
-        raise Failed("%d proposals already made differ from records.py in what board rule show gives (nothing is written; "
-                     "another proposal would sit beside the stale one, not replace it): %s" % (len(stale), "; ".join(stale[:3])))
+        raise Failed("%d proposals already made differ from records.py, or are there twice, in what board rule show gives "
+                     "(nothing is written; another proposal would sit beside the stale one under its code, not replace it): %s"
+                     % (len(stale), "; ".join(stale[:3])))
     for args in todo: call(*args); done["proposal made"] += 1
     for want, args in zip(recs, adds):
-        good, off = stored(want, have.get(want["label"], []))
+        good, off = stored(want, have.get(_key(want["label"]), []))
         if good and not off: done["record kept"] += 1; continue
         call(*args); done["record replaced" if off else "record added"] += 1     # an add retires the rule in force under its code
     have = _listed(call("rules", "--area", R.L)); proposed = _listed(call("rules", "--proposed"), task)
     missing = []
     for want, listed in [(w, have) for w in recs] + [(w, proposed) for w in props]:
-        ids = listed.get(want["label"], []); good, off = stored(want, ids)
+        ids = listed.get(_key(want["label"]), []); good, off = stored(want, ids)
+        if len(good) > 1: off.append("%s are one twice" % ", ".join(good))
         if not good or off: missing.append(want["label"][:160] + (": " + "; ".join(off) if off else ""))
     if missing: raise Failed("%d rules don't read back as written, the first: %s" % (len(missing), missing[0][:300]))
     say("; ".join("%d %s" % (n, k) for k, n in sorted(done.items())))
