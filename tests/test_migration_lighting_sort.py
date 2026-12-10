@@ -84,11 +84,12 @@ class TheSortIsReconciled(StoreCase):
         self.assertEqual(len(judged), 74)
         marked = {r for _c, _s, _t, _w, e, rs in R.RECORDS if e == R.J for r in rs}
         self.assertEqual(judged - marked, set())
-        for r, row in rows.items():
-            if row["state"] in ("part", "missing"):
-                self.assertTrue(any(not w.startswith("pointer:") for w in where[r]) or r in {x for _t, rs in R.POINTERS for x in rs}, r)
+        self.assertFalse(hasattr(R, "HELD") or hasattr(R, "POINTERS"))
+        for r in rows: self.assertTrue(where[r], r)
+        self.assertEqual({w.split(" ")[0] for r in rows for w in where[r]}, {"record", "proposal"})
 
-    def test_a_dropped_row_or_a_row_left_to_a_partial_page_fails(self):
+    def test_a_dropped_row_fails_and_a_page_that_says_it_is_no_place(self):
+        """George, 9 Dec 2026: all rules live in one place, so a row a game page already says, all of it, is still a record."""
         real = D.cells
         try:
             D.cells = lambda line: [c.strip() for c in line.strip().strip("|").split("|")]   # the parser before review round 1
@@ -97,52 +98,42 @@ class TheSortIsReconciled(StoreCase):
             D.cells = real
         kept = R.RECORDS[:]
         try:
-            R.RECORDS[:] = [x for x in R.RECORDS if x[0] not in ("ME10", "RD3a")]
+            R.RECORDS[:] = [x for x in R.RECORDS if x[0] not in ("ME8", "RD3a", "LT3a")]
             R.RECORDS[:] = [x[:5] + ([r for r in x[5] if r != "C162"],) if x[0] == "RD19b" else x for x in R.RECORDS]
             bad = D.place()[2]
-            self.assertIn("B306 (part, measured) has no record and no pointer", bad)
-            self.assertIn("A217 is judged but no record of it is marked judged", bad)
-            self.assertIn("C162 (part, measured) has no record and no pointer", bad)     # "same: LT1 (RD19), without the one-point tolerance"
-            R.RECORDS[:] = [x[:4] + ("zone:" if x[0] == "RD3a" else "judged in review",) + x[5:] for x in kept if x[0] in ("RD3a", "ME10")] + [
-                x for x in kept if x[0] not in ("RD3a", "ME10")]
+            self.assertIn("B306 (part, measured) is in no record and no proposal", bad)
+            self.assertIn("A217 (differs, judged) is in no record and no proposal", bad)
+            self.assertIn("C162 (part, measured) is in no record and no proposal", bad)
+            self.assertIn("A214 (same, measured) is in no record and no proposal", bad)   # LT3 on ArtStandards says all of it
+            R.RECORDS[:] = [x[:4] + ("zone:" if x[0] == "RD3a" else "judged in review",) + x[5:] for x in kept if x[0] in ("RD3a", "ME8")] + [
+                x for x in kept if x[0] not in ("RD3a", "ME8")]
             bad = D.place()[2]
             self.assertIn("RD3a's enforcement 'zone:' is not one the board takes", bad)
-            self.assertIn("ME10's enforcement 'judged in review' is not one the board takes", bad)
+            self.assertIn("ME8's enforcement 'judged in review' is not one the board takes", bad)
             self.assertIn("A217 is judged but no record of it is marked judged", bad)
+            R.RECORDS[:] = [x[:4] + (None,) + x[5:] if x[0] == "LT3a" else x for x in kept]
+            self.assertIn("A214 is measured but no record of it names a zone check", D.place()[2])
         finally:
             R.RECORDS[:] = kept
-
-
-    def test_a_same_row_points_only_when_its_page_is_shown_to_hold_all_of_it(self):
-        """Review round 3 (f-wks3): no row falls to its page unread."""
-        kept = R.HELD[:], R.RECORDS[:]
+        kept = set(R.GEORGE)
         try:
-            R.HELD.remove("A214")
-            self.assertIn("A214 (same, measured) has no record and no pointer, and its page is not shown to hold all of it (HELD)", D.place()[2])
-            R.HELD.append("B306")
-            self.assertTrue(any(b.startswith("B306 is held, but the sort found its page same for the interior column") for b in D.place()[2]))
-            R.HELD[:] = kept[0] + ["C163"]
-            self.assertTrue(any(b.startswith("C163 is held and also placed: record RD20a") for b in D.place()[2]))
+            R.GEORGE.add("XX9")
+            self.assertIn("XX9 is listed as George's words but is no record", D.place()[2])
         finally:
-            R.HELD[:], R.RECORDS[:] = kept
-        rows, where, _bad = D.place()
-        self.assertEqual(where["B306"], ["record ME10"])                             # the four kinds' bands, not the Culverts' one
-        me10 = next(t for c, _s, t, *_ in R.RECORDS if c == "ME10")
-        for band in ("14-21", "10-15", "30-45", "12-17"): self.assertIn(band, me10)
-        for r, row in rows.items():
-            if any(w.startswith("pointer: ") for w in where[r]) and r not in {x for _t, rs in R.POINTERS for x in rs}:
-                self.assertIn(r, R.HELD)
+            R.GEORGE.clear(); R.GEORGE.update(kept)
 
-    def test_a_row_its_page_holds_only_in_part_goes_where_every_part_is_held(self):
-        """Review round 4 (f-wks3): rows read again against their pages; the parts no page states are records."""
+    def test_a_record_names_the_file_that_holds_a_number_instead_of_copying_it(self):
+        """The game's Docs/Prose.md 2.2: a number stays in its data file. The bands are one record naming the zone's
+        bands.json, and the thresholds bands.json holds are named by their keys."""
         rows, where, _bad = D.place()
-        self.assertEqual(len(R.HELD), 88)
-        for r in ("C504", "C186", "A11", "C16", "B382", "A3", "C28", "C229"): self.assertNotIn(r, R.HELD)
-        self.assertEqual(where["A11"], ["record RG2e"]); self.assertEqual(where["C186"], ["record RG5l"])
-        c504 = " ".join(where["C504"])
-        for page in ("06-quality-settings.md", "08-lights.md", "filed: rendering_differences.md 4-D22"): self.assertIn(page, c504)
-        rg1a = next(t for c, _s, t, *_ in R.RECORDS if c == "RG1a")
-        self.assertNotIn("doesn't draw", rg1a)                                      # ours draws it now (4-D10)
+        self.assertEqual(where["B306"], ["record ME8"])
+        text = {c: t for c, _s, t, *_ in R.RECORDS}
+        for band in ("14-21", "3.5-6", "8-18", "0.4-1.1"): self.assertNotIn(band, text["ME8"])
+        self.assertIn("bands.json", text["ME8"])
+        self.assertIn("`player_stands_off_min`", text["RD11b"]); self.assertNotIn("20 points", text["RD11b"])
+        self.assertIn("validation/torch_ratio.md", text["LT18c"]); self.assertNotIn("2.00", text["LT18c"])
+        self.assertIn("LightGatherRule.cs", text["LB1b"]); self.assertNotIn("256", text["LB1b"])
+        for code in ("ME9", "ME10", "ME16", "ME2", "ME4"): self.assertNotIn(code, text)
 
     def test_a_same_row_that_names_what_its_page_lacks_holds_only_part(self):
         for game in ("same: Docs/ArtStandards.md LT7 (without the three floors)", "same: LT9 (check not written there)",
@@ -175,8 +166,8 @@ class TheTaskIsFinishedOnlyWhenTheSkillAndTheGameAreChanged(unittest.TestCase):
         skill = skill_with(self, cited_where_their_rows_were())
         page = exported()
         self.assertEqual(D.finished(skill=skill, game=self.game(page)), [])
-        short = D.finished(skill=skill, game=self.game(page.replace("**ME10.**", "**ME10**")))
-        self.assertEqual(short, ["the game's Docs/Rules/lighting.md lacks 1 of %d records, the first: ME10" % len(R.RECORDS)])
+        short = D.finished(skill=skill, game=self.game(page.replace("**ME8.**", "**ME8**")))
+        self.assertEqual(short, ["the game's Docs/Rules/lighting.md lacks 1 of %d records, the first: ME8" % len(R.RECORDS)])
 
     def test_placeholder_rules_on_the_page_or_codes_heaped_on_the_skill_are_not_finished(self):
         """f-dj4r: every code appended to the unchanged skill, and a page holding every bold marker followed by placeholder
@@ -236,6 +227,12 @@ class TheImport(StoreCase):
         os.environ.update(BOARD_HOST=self.store.host, BOARD_PORT=str(self.store.port), BOARD_DB=self.store.database)
         self.task = tasks.new(self.store, "Lighting's game rules become rule records", "From the sort.", "lighting")
         self.calls = []
+        george = set(R.GEORGE)                  # none is George's today: six are taken as his, so both paths are run
+        def unmark(): R.GEORGE.clear(); R.GEORGE.update(george)
+        self.addCleanup(unmark)
+        R.GEORGE.update(c for c, *_ in R.RECORDS[:6])
+        self.added = [x for x in R.RECORDS if x[0] in R.GEORGE]
+        self.NR, self.NP = len(self.added), len(R.RECORDS) - len(self.added) + len(R.PROPOSALS)
 
     def run_board(self, args):
         """One board command, in this process against the throwaway store: (exit status, what it printed)."""
@@ -245,46 +242,54 @@ class TheImport(StoreCase):
         return code, out.getvalue()
 
     def test_the_records_and_proposals_go_in_read_back_and_make_the_lighting_page(self):
+        """A record in George's own words is added; every other is proposed in lighting with its code, section and
+        enforcement, and all of them are on the lighting page once the task lands."""
         said = []
         done = D.apply(self.task, run=self.run_board, say=said.append)
-        self.assertEqual(done, {"record added": len(R.RECORDS), "proposal made": len(R.PROPOSALS)})
+        self.assertEqual(done, {"record added": self.NR, "proposal made": self.NP})
         lit = rules.in_force(self.store, area="lighting")
-        self.assertEqual(sorted(r["code"] for r in lit), sorted(c for c, *_ in R.RECORDS))
-        self.assertEqual(len(rules.proposals(self.store, [self.task])), len(R.PROPOSALS))
+        self.assertEqual(sorted(r["code"] for r in lit), sorted(R.GEORGE))
+        mine = rules.proposals(self.store, [self.task])
+        self.assertEqual(len(mine), self.NP)
+        self.assertEqual(sorted(r["code"] for r in mine if r["area"] == R.L), sorted(c for c, *_ in R.RECORDS if c not in R.GEORGE))
         page = export.pages(self.store)["Docs/Rules/lighting.md"]
+        for code, *_x in self.added: self.assertIn("**%s.** " % code, page)
+        for code, *_x in R.RECORDS:
+            if code not in R.GEORGE: self.assertNotIn("**%s.** " % code, page)      # proposed: not in force before it lands
+        landed = export.pages(self.store, extra=[self.task])                        # what the batch writes once the task lands
+        page = landed["Docs/Rules/lighting.md"]
         for code, section, text, _w, e, _r in R.RECORDS:
             at = page.index("**%s.** %s" % (code, text))
             self.assertGreater(at, page.index("## " + section))
             how = page[at:].split("Enforced by: ", 1)[1].split("\n", 1)[0]
             self.assertEqual(how == "judged in review.", e == R.J, code)
         self.assertEqual(page.count("Enforced by: judged in review."), sum(1 for x in R.RECORDS if x[4] == R.J))
-        landed = export.pages(self.store, extra=[self.task])                        # what the batch writes once the task lands
         for area, text, _w, _r in R.PROPOSALS: self.assertIn(text, landed["Docs/Rules/%s.md" % area])
         game = game_with(self, page)                                                # the page passes --finished's comparison
         self.assertEqual(D.finished(skill=skill_with(self, cited_where_their_rows_were()), game=game), [])
         self.calls.clear()
         self.assertEqual(D.apply(self.task, run=self.run_board, say=said.append),
-                         {"record kept": len(R.RECORDS), "proposal kept": len(R.PROPOSALS)})
+                         {"record kept": self.NR, "proposal kept": self.NP})
         self.assertEqual([c for c in self.calls if c[0] != "show" and c != ["rule", "show"]], [["rules", "--area"], ["rules", "--proposed"]] * 2)
-        self.assertEqual(self.calls.count(["rule", "show"]), 2 * (len(R.RECORDS) + len(R.PROPOSALS)))   # a second run writes nothing
+        self.assertEqual(self.calls.count(["rule", "show"]), 2 * (self.NR + self.NP))   # a second run writes nothing
 
     def test_a_retry_checks_the_stored_evidence_and_section_not_only_the_line(self):
         """f-9xfe, f-kr7j, f-dsyw: the line board rules shows leaves out the why and the section, so an entry whose line
         matches but whose why or section is stale was kept and reported read back. A stale record is added again; a stale
         proposal refuses the import before it writes."""
         D.apply(self.task, run=self.run_board, say=lambda _: None)
-        why_of, section_of = R.RECORDS[0][0], R.RECORDS[1][0]
+        why_of, section_of = self.added[0][0], self.added[1][0]
         with self.store.change("test") as (cur, _):
             cur.execute("UPDATE rules SET why = 'stale evidence' WHERE code = %s AND status = 'in force'", (why_of,))
             cur.execute("UPDATE rules SET section = %s WHERE code = %s AND status = 'in force'", (R.GRADE, section_of))
         stale = {c: rules.get(self.store, c)["id"] for c in (why_of, section_of)}
         self.assertEqual(D.apply(self.task, run=self.run_board, say=lambda _: None),
-                         {"record kept": len(R.RECORDS) - 2, "record replaced": 2, "proposal kept": len(R.PROPOSALS)})
+                         {"record kept": self.NR - 2, "record replaced": 2, "proposal kept": self.NP})
         for code, rid in stale.items():
             self.assertEqual(rules.get(self.store, rid)["status"], "retired")
             now = rules.get(self.store, code); x = next(x for x in R.RECORDS if x[0] == code)
             self.assertEqual((now["section"], now["why"]), (x[1], x[3].strip()))
-        self.assertEqual(len(rules.in_force(self.store, area=R.L)), len(R.RECORDS))
+        self.assertEqual(len(rules.in_force(self.store, area=R.L)), self.NR)
         prop = rules.proposals(self.store, [self.task])[0]
         with self.store.change("test") as (cur, _):
             cur.execute("UPDATE rules SET why = 'stale evidence' WHERE id = %s", (prop["id"],))
@@ -292,16 +297,16 @@ class TheImport(StoreCase):
         with self.assertRaises(D.Failed) as e: D.apply(self.task, run=self.run_board)
         self.assertIn("1 proposals already made differ", str(e.exception)); self.assertIn(prop["id"] + " (why)", str(e.exception))
         self.assertEqual([c for c in self.calls if c[:2] in (["rule", "add"], ["rule", "propose"])], [])
-        self.assertEqual(len(rules.proposals(self.store, [self.task])), len(R.PROPOSALS))
+        self.assertEqual(len(rules.proposals(self.store, [self.task])), self.NP)
 
     def test_a_matching_rule_scoped_to_another_role_is_not_kept(self):
         """Review round 1 of t-8wgk (f-frqb): a record matching in text, section and evidence but scoped to qa was
         reported kept and read back, though lighting's sessions would not inherit it."""
-        code, section, text, why, e, _r = next(x for x in R.RECORDS if not (x[4] or "").startswith("test:"))
+        code, section, text, why, e, _r = next(x for x in self.added if not (x[4] or "").startswith("test:"))
         qa = rules.add(self.store, text, area=R.L, why=why, code=code, section=section, enforced=e, applies_to="qa")
         self.assertIn("applies to: qa", self.run_board(["board", "rule", "show", qa])[1])
         self.assertEqual(D.apply(self.task, run=self.run_board, say=lambda _: None),
-                         {"record added": len(R.RECORDS) - 1, "record replaced": 1, "proposal made": len(R.PROPOSALS)})
+                         {"record added": self.NR - 1, "record replaced": 1, "proposal made": self.NP})
         self.assertEqual(rules.get(self.store, qa)["status"], "retired")
         self.assertEqual({r["applies_to"] for r in rules.in_force(self.store, area=R.L)}, {"all"})
         prop = rules.proposals(self.store, [self.task])[0]
@@ -327,11 +332,11 @@ class TheImport(StoreCase):
         area, text, why, _r = R.PROPOSALS[0]
         theirs = [rules.propose(self.store, other, text, area, why=why), rules.propose(self.store, other, text, area, why="other evidence")]
         self.assertEqual(D.apply(self.task, run=self.run_board, say=lambda _: None),
-                         {"record added": len(R.RECORDS), "proposal made": len(R.PROPOSALS)})
-        self.assertEqual(len(rules.proposals(self.store, [self.task])), len(R.PROPOSALS))
+                         {"record added": self.NR, "proposal made": self.NP})
+        self.assertEqual(len(rules.proposals(self.store, [self.task])), self.NP)
         self.assertEqual(sorted(r["id"] for r in rules.proposals(self.store, [other])), sorted(theirs))
         self.assertEqual(D.apply(self.task, run=self.run_board, say=lambda _: None),
-                         {"record kept": len(R.RECORDS), "proposal kept": len(R.PROPOSALS)})
+                         {"record kept": self.NR, "proposal kept": self.NP})
         mine = next(r for r in rules.proposals(self.store, [self.task]) if r["text"] == text.strip())
         with self.store.change("test") as (cur, _):
             cur.execute("UPDATE rules SET section = 'stale' WHERE id = %s", (mine["id"],))
@@ -389,9 +394,9 @@ class TheImport(StoreCase):
         with self.store.change("test") as (cur, _):
             cur.execute("UPDATE tasks SET source = 'rpg-l1t' WHERE id = %s", (self.task,))
         D.apply("rpg-l1t", run=self.run_board, say=lambda _: None)
-        self.assertEqual(len(rules.proposals(self.store, [self.task])), len(R.PROPOSALS))
+        self.assertEqual(len(rules.proposals(self.store, [self.task])), self.NP)
         self.assertEqual(D.apply("rpg-l1t", run=self.run_board, say=lambda _: None),
-                         {"record kept": len(R.RECORDS), "proposal kept": len(R.PROPOSALS)})
+                         {"record kept": self.NR, "proposal kept": self.NP})
 
     def test_a_refused_proposal_leaves_no_record_in_force(self):
         refuse = lambda args: (1, "refused: no") if args[1:3] == ["rule", "propose"] else self.run_board(args)
@@ -407,7 +412,7 @@ class TheImport(StoreCase):
         os.environ.pop("BOARD_RUN")                                                 # outside a session --from wins, as for the board
         self.assertEqual(D.owner(self.task), self.task)
         D.apply(self.task, run=self.run_board, say=lambda _: None)
-        self.assertEqual(len(rules.proposals(self.store, [self.task])), len(R.PROPOSALS))
+        self.assertEqual(len(rules.proposals(self.store, [self.task])), self.NP)
         self.assertEqual(rules.proposals(self.store, [other]), [])
 
     def test_a_failed_or_partial_import_writes_nothing_and_never_says_ok(self):
