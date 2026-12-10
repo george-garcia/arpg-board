@@ -38,7 +38,7 @@ DECISION_ID = re.compile(r"\b[Dd]-\d{1,4}\b")
 NUMBER = r"(\d+\.\d+)"
 RULE = re.compile(r"^- %s " % NUMBER)                      # a spec's numbered rule
 ROW = re.compile(r"^\| %s \|" % NUMBER)                    # a numbered row of a table
-NAMED = re.compile(r"\b(spec|line): ([\w.-]+) ((?:[\w./-]*[\w/-](?:, )?)+)")    # a skill file's id has slashes: qa/SKILL.md; only a sentence's last full stop is left out
+NAMED = re.compile(r"\b(spec|line): ([\w.-]+) ((?:\S+, )*\S+)")    # each id runs to the next space, so a skill file's id is whole: qa/SKILL.md
 MAPPED = re.compile(r"^(?:judged|check prose %s)$" % NUMBER)
 SQL = re.compile(r"\s*(?:SELECT|INSERT|REPLACE|UPDATE|DELETE|SHOW|CREATE|ALTER|CALL|START)\b")
 MARK = re.compile(r"\b(?:spec|line):")
@@ -271,6 +271,15 @@ def test_cases(trees: list[ast.Module]) -> set[str]:
         out |= more
 
 
+def mark_ids(named: re.Match) -> list[str]:
+    """The ids a mark names, each whole up to the next space or the ", " that parts them: an id with any other mark
+    in it (qa/SKILL.md,qa/odds.md, qa/SKILL.md/) is one id, and names no line. Only the full stop or semicolon that
+    ends a sentence after the last id is left out."""
+    ids = named.group(3).split(", ")
+    if ids[-1][-1:] in (".", ";"): ids[-1] = ids[-1][:-1]
+    return ids
+
+
 def test_marks(root: str) -> tuple[dict[str, list[str]], list[str]]:
     """Each line id the tests name, with the tests that name it, and every mark that is malformed or misplaced. A
     test names its lines in its own docstring and nowhere else: a test is what unittest discovers and runs, a method
@@ -297,7 +306,7 @@ def test_marks(root: str) -> tuple[dict[str, list[str]], list[str]]:
                 if not named:
                     bad.append("3.7 %s:%d %s has a malformed mark %r; write it as 'spec: prose 2.8, 2.9' or 'line: messages.py FOOTER'"
                                % (rel, fn.lineno, fn.name, text[m.start():m.start() + 40])); continue
-                for n in named.group(3).split(", "): out.setdefault("%s %s" % (named.group(2), n), []).append("%s %s" % (rel, fn.name))
+                for n in mark_ids(named): out.setdefault("%s %s" % (named.group(2), n), []).append("%s %s" % (rel, fn.name))
         for n in ast.walk(tree):
             if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs and NAMED.search(n.value):
                 bad.append("3.7 %s:%d names a line outside a test's docstring, which holds nothing: %r" % (rel, n.lineno, NAMED.search(n.value).group(0)[:60]))

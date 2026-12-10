@@ -212,6 +212,16 @@ class Gate(unittest.TestCase):
         self.assertEqual(prose_gate.unheld(tree(files)), [
             "3.7 skill qa/SKILL.md (skills/qa/SKILL.md) is held by no test, check or judgement",
             "3.7 tests/test_a.py test_a names skill qa/SKILL.md/, which is no line"])
+        files["tests/test_a.py"] = files["tests/test_a.py"].replace("qa/SKILL.md/, qa/references/odds.md", "qa/SKILL.md,qa/references/odds.md")
+        self.assertEqual(prose_gate.unheld(tree(files)), [
+            "3.7 skill qa/SKILL.md (skills/qa/SKILL.md) is held by no test, check or judgement",
+            "3.7 skill qa/references/odds.md (skills/qa/references/odds.md) is held by no test, check or judgement",
+            "3.7 tests/test_a.py test_a names skill qa/SKILL.md,qa/references/odds.md, which is no line"])
+        files["tests/test_a.py"] = files["tests/test_a.py"].replace("qa/SKILL.md,qa/references/odds.md", "qa/SKILL.md, qa/references/QA+Notes.md.")
+        files["skills/qa/references/QA+Notes.md"] = files.pop("skills/qa/references/odds.md")
+        self.assertEqual(prose_gate.named_by_tests(tree(files)), {"skill qa/SKILL.md": ["tests/test_a.py test_a"],
+                                                                  "skill qa/references/QA+Notes.md": ["tests/test_a.py test_a"]})
+        self.assertEqual(prose_gate.unheld(tree(files)), [])
 
     def test_a_section_of_rules_not_yet_enforced_fails(self):
         """spec: prose 3.8, 2.9"""
