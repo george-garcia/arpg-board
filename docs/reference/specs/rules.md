@@ -58,12 +58,13 @@ The words "must", "must not" and "may" are normative in this page.
   rule left is removed.
 - 4.3 A pull request is left out of a batch while a test marker it adds names a rule its batch's pages would not
   carry. While the rule is a proposal of its task, or of a fix whose work it carries, that George has not accepted, it
-  waits for him. Any other (one he refused) sets it aside until its branch changes, and its owner is sent a task to
-  take the marker out.
+  waits for him, and takes no place in the batch: those behind it go on. Any other (one he refused) sets it aside
+  until its branch changes, and its owner is sent a task to take the marker out.
 - 4.4 A batch moves the game's main only while its rules pages are those the rule records give now; otherwise it is
   dropped and built again. The accepted proposals it carries come into force as main moves to it, before anything
   else is read back from GitHub. George's accept or refuse waits from the check of its pages until they are in force;
-  that of a proposal the batch carries waits, should the pass stop after main moved, until the next pass brings them in.
+  that of a proposal the batch carries waits, should the pass stop after main moved, or GitHub answer its push with an
+  error before main is read back, until a pass that reads main brings them in or drops the batch.
 
 ## 5. Sessions and reviews
 

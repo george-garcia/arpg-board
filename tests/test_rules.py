@@ -361,6 +361,19 @@ class InTheGame(RuleCase):
         pr, _ = self.batch_files()
         self.assertIn("**LT31.** Lamps cast no shadow.", sh(self.origin, "git show %s:Docs/Rules/lighting.md" % pr["branch"]))
 
+    def test_a_pull_request_waiting_for_george_takes_no_place_in_a_batch(self):
+        """spec: rules 4.3"""
+        records.set_setting(self.store, "batch_size", "1")
+        t = self.task("Light the lamps", owner="lighting")                 # first in the queue, waiting for George
+        self.run_task(t, [{"sh": "printf '// rule: LT31\\npublic void LampsCastNoShadow() { }\\n' > Assets/Tests/Lighting/LampTests.cs"},
+                          {"sh": "board rule propose --area lighting --code LT31 --text 'Lamps cast no shadow.' --why w --enforced test:LampsCastNoShadow"},
+                          {"sh": "git add -A && git commit -qm lamps && board check -- true"}, {"sh": DONE}])
+        u = self.task("Light the culverts", owner="lighting")
+        self.run_task(u, [{"sh": "echo culverts > culverts.txt && git add -A && git commit -qm culverts && board check -- true"}, {"sh": DONE}])
+        self.answers(*[{"summary": "s", "findings": [], "earlier": []}] * 2); reviews.review(self.store, t); reviews.review(self.store, u)
+        did = landing.land(self.store)
+        self.assertIn("%s is left out of this batch: a test on it enforces a rule George has not accepted yet (LT31)" % t, " ".join(did))
+        self.assertTrue(any("started with %s" % u in x for x in did), did)                 # the one behind it goes on
 
     def test_a_refused_rules_marker_keeps_its_branch_out_and_its_owner_is_sent_to_take_it_out(self):
         """spec: rules 2.3; spec: rules 4.3"""
@@ -457,6 +470,38 @@ class InTheGame(RuleCase):
         self.assertEqual((self.row(lt30)["status"], self.row(lt30)["text"]), ("in force", "Words of LT30."))   # as main has it
         with self.assertRaises(Refused) as e: rules.refuse(self.store, lt30)
         self.assertIn("is in force, not proposed", str(e.exception))                                       # no longer held by the batch
+
+    def test_a_push_that_moves_main_but_answers_with_an_error_keeps_george_s_edits_waiting(self):
+        """spec: rules 4.4"""
+        from board import workspace
+        t, lt30 = self.lamp_task("Light the culverts", "LT30", "CandlesStayUnder", "CandleTests.cs")
+        self.assertTrue(any("started with %s and the rules pages" % t in x for x in landing.land(self.store)))
+        git = workspace.git; seen = {"fetch": "fails"}
+        def errs(repo, *args, **kw):               # GitHub takes the push, but the answer is lost; main can't be read back at first
+            if args[:3] == ("push", "--quiet", "origin") and args[3].endswith(":refs/heads/main"):
+                git(repo, *args, **kw); raise workspace.GitFailed("git push: the connection was reset")
+            if args == ("fetch", "--quiet", "origin", "main") and seen["fetch"] == "fails": raise workspace.GitFailed("git fetch: the network went away")
+            return git(repo, *args, **kw)
+        self.green(); workspace.git = errs
+        try:
+            did = landing.land(self.store)
+            self.assertIn("main could not be read back", " ".join(did)); self.assertNotIn("dropped", " ".join(did))
+            self.assertIn("**LT30.** Words of LT30.", sh(self.origin, "git show main:Docs/Rules/lighting.md"))   # main has moved
+            self.assertEqual(self.row(lt30)["status"], "proposed")
+            for edit in (lambda: rules.refuse(self.store, lt30), lambda: rules.accept(self.store, lt30, text="Candles stay under the player's light.")):
+                with self.assertRaises(Refused) as e: edit()                                               # the batch still holds them
+                self.assertIn("on the rules pages of a batch moving the game's main", str(e.exception))
+        finally: workspace.git = git
+        landing.land(self.store)                                                                           # main read: it landed
+        self.assertEqual((self.row(lt30)["status"], self.row(lt30)["text"]), ("in force", "Words of LT30."))
+        u, lt36 = self.lamp_task("Light the crypt", "LT36", "CryptsStayDark", "CryptTests.cs")
+        self.assertTrue(any("started with %s and the rules pages" % u in x for x in landing.land(self.store)))
+        seen["fetch"] = "works"
+        self.green(); workspace.git = errs
+        try: landing.land(self.store)              # the error comes back, main is read at once: it moved, so the batch lands
+        finally: workspace.git = git
+        self.assertEqual(self.row(lt36)["status"], "in force")
+        self.assertIn("**LT36.** Words of LT36.", sh(self.origin, "git show main:Docs/Rules/lighting.md"))
 
 
 class SessionsAndReviews(RuleCase):

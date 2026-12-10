@@ -120,6 +120,13 @@ def step(store: Store, board, repo: str, repo_name: str, waiting: list[dict], pr
             if can: did.append("no batch of pull requests is built while the pages the board writes from its records (%s) fail CI alone "
                                "(pull request %s): a batch would fail for them, not for its pull requests; a record they come from changing frees it" % (" and ".join(pages), st.get("aside_pages_pr")))
             _save(repo, st); return did
+        if not first and repo_name == "game":      # one waiting for George is out before the batch is counted: it holds no place
+            for t in list(can):
+                waiting = _unaccepted(store, repo, t)
+                if waiting:
+                    can.remove(t)
+                    did.append("%s is left out of this batch: a test on it enforces a rule George has not accepted yet (%s); it waits for him to accept or refuse it"
+                               % (t["id"], ", ".join(r["code"] or r["id"] for r in waiting)))
         if first:                                  # record changes waiting: they go alone first; the halves wait their turn
             did += _build(store, repo, repo_name, st, [])
         elif halves:
@@ -255,6 +262,20 @@ def _unruled(store: Store, repo: str, main: str, head: str, carried: list[str]) 
     return waiting, {c: sorted(set(f)) for c, f in marks.items() if c not in known and c not in told}
 
 
+def _unaccepted(store: Store, repo: str, t: dict) -> list[dict]:
+    """The proposals of t and the fixes its head carries that a test on its branch names and George has not accepted
+    yet: while there are any, no batch can carry it, so it takes no place in one."""
+    head = _head(repo, "refs/remotes/origin/" + t["branch"])
+    if not head: return []                         # not pushed: the batch leaves it out for that
+    return _unruled(store, repo, workspace.MAIN, head, [t["id"]] + _fixes(store, repo, t, head))[0]
+
+
+def _on_main(repo: str, sha: str) -> bool:
+    """Is this commit on the game's main as last fetched: main at it, or past it?"""
+    head = _head(repo, workspace.MAIN)
+    return bool(head) and subprocess.run(["git", "merge-base", "--is-ancestor", sha, head], cwd=repo, capture_output=True).returncode == 0
+
+
 def strays(store: Store, repo: str, commit: str) -> list[str]:
     """The entry files in a commit's Docs/BalanceLog/ that no entry of the store is written as: put there by hand, or
     by a pull request begun before the board wrote the folder. A batch writing the folder would delete them. None
@@ -319,11 +340,7 @@ def _build(store: Store, repo: str, repo_name: str, st: dict, want: list[dict], 
                              "it has been sent back %s times, so it waits for George" % records.setting(store, "ci_fixes"))))
                 continue
         if repo_name == "game":                    # a test on the branch names a rule on none of the batch's pages: CI would fail
-            waiting, stray = _unruled(store, repo, main, head, [t["id"]] + _fixes(store, repo, t, head))
-            if waiting:
-                left.append((t["id"], "a test on it enforces a rule George has not accepted yet (%s); it waits for him to accept or refuse it"
-                             % ", ".join(r["code"] or r["id"] for r in waiting)))
-                continue
+            _, stray = _unruled(store, repo, main, head, [t["id"]] + _fixes(store, repo, t, head))     # one waiting for George never comes (step)
             if stray:
                 refused = {r["code"] or r["id"] for r in store.all("SELECT code, id FROM rules WHERE status = 'dropped'")}
                 said = "; ".join("rule: %s in %s (%s)" % (c, ", ".join(f), "George refused it" if c in refused else "it is not a rule in force")
@@ -425,7 +442,7 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
         except workspace.GitFailed: pass
         st.pop("batch"); _save(repo, st)            # at once: a batch marked as pushing no longer holds George's edits
         return ["batch %s is dropped and will be built again: %s" % (b["branch"], why)]
-    if _head(repo, workspace.MAIN) == b["sha"]:                          # it has landed (its push was not seen through): the pass closes its tasks
+    if _on_main(repo, b["sha"]):                                           # it has landed (its push was not seen through): the pass closes its tasks
         # Marked as pushing before main moved, so no proposal it carries has changed since its pages were checked: they are main's words
         if repo_name == "game":
             held = locks.hold(rulebook.LOCK, rulebook.LOCK_WAIT, what="bringing a landed batch's rules into force")
@@ -455,7 +472,12 @@ def _look(store: Store, repo: str, repo_name: str, st: dict, waiting: dict[str, 
                 b["pushing"] = True; _save(repo, st)   # kept on disk before main moves: should the pass stop before its rules are in force,
                                                        # George's edits of them still wait (rules.py _pushing) until the next pass brings them in
             try: workspace.git(repo, "push", "--quiet", "origin", "%s:refs/heads/main" % b["sha"])
-            except workspace.GitFailed as e: return drop("GitHub would not move main to it (%s)" % str(e)[:120])
+            except workspace.GitFailed as e:       # the push may have moved main and failed only in its answer: main is read back first
+                try: workspace.git(repo, "fetch", "--quiet", "origin", "main")
+                except workspace.GitFailed:        # not known: it stays marked as pushing, so George's edits wait, and the next pass reads main
+                    return ["batch %s: GitHub answered its push to main with an error (%s) and main could not be read back; "
+                            "it is looked at again next pass" % (b["branch"], str(e)[:120])]
+                if not _on_main(repo, b["sha"]): return drop("GitHub would not move main to it (%s)" % str(e)[:120])
             with store.change("batch.landed", members=b["members"], pull_request=b["pr"], commit=b["sha"][:12]) as (cur, d):
                 if repo_name == "game": d["rules"] = rulebook.landed(store, cur, carried)    # on main now: in force, and no longer George's to change
         finally:                                   # held from the check of its pages until its rules are in force: no edit between
