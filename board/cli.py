@@ -214,6 +214,7 @@ def c_rule(s, a):
         r = rules.get(s, a.id or "")
         print(rules.label(r)); print("%s  status %s%s%s" % (r["id"], r["status"], "; by " + r["task_id"] if r["task_id"] else "", "; replaces " + r["replaces"] if r["replaces"] else ""))
         if r["section"]: print("section: " + r["section"])
+        print("applies to: " + r["applies_to"])
         print("why: " + (r["why"] or "set by " + str(r["decision_id"])))
         for h in rules.history(s, r["id"]): print("  %s  %s  %s" % (str(h["commit_date"])[:16], h["status"], h["committer"]))
         return
