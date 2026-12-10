@@ -1639,6 +1639,28 @@ class BoardUpdates(ReviewCase):
         self.assertIn("git merge --ff-only failed (merge broke)", did[0]); self.assertIn("head broke", did[1])
         self.assertEqual((self.events(), self.restarted()), ([], []))                               # nothing migrated or restarted from it
 
+    def test_a_fast_forward_after_which_head_cannot_be_read_is_shown_and_nothing_is_migrated_or_restarted(self):
+        """spec: reviews 5.2 (f-gqsq)"""
+        from board import update
+        start = self.head(); target = self.george_merges("board/landed.py", V2)
+        real, merged = update._git, []
+        def broken(repo, *args):                                                                    # the first HEAD read and the merge work; the read after it fails
+            if args[0] == "merge": merged.append(1)
+            elif merged and args[0] == "rev-parse" and args[-1] == "HEAD^{commit}": return subprocess.CompletedProcess(args, 128, "", "head broke")
+            return real(repo, *args)
+        update._git = broken
+        try: did = self.said(update.step(self.store))
+        finally: update._git = real
+        self.assertEqual(merged, [1]); self.assertEqual(self.head(), target)                        # it did move
+        self.assertEqual(did, ["the board's own checkout is not brought up to main: git rev-parse HEAD failed (head broke)"])
+        self.assertEqual(self.problems(), did)
+        self.assertEqual((self.ran_log(), self.restarted(), migrations.version(self.store)), ([], [], 5))   # nothing migrated or restarted from it
+        self.assertEqual(self.events(), [])
+        did = self.said(update.step(self.store))                                                    # git reads it again: the move is logged, and the rest done
+        self.assertEqual(did[-1], "restarted %s: it ran %s; it runs %s now" % (PAGE, start[:8], target[:8]))
+        self.assertEqual(self.events()[0], ("board.moved", {"from": start[:12], "to": target[:12], "seen": True}))
+        self.assertEqual((migrations.version(self.store), self.problems()), (6, []))
+
     def test_a_fast_forward_does_not_overwrite_an_ignored_local_file(self):
         """spec: reviews 5.2"""
         sh(self.game, "echo local.env > .gitignore && git add .gitignore && git commit -qm ignore && git push -q origin main")
