@@ -27,6 +27,7 @@ from board.store import Refused, Store
 CODE = ("board/", "bin/", "roster.toml", "requirements.txt")
 PAGE = "arpg-board-page.service"
 PAGE_WAIT = 15                  # the seconds a restarted page has to say it runs the checkout's code
+ACTOR = "update"                # who the store says ran the migrations the update ran, so a later pass can find them
 
 
 def _status_path() -> str: return os.path.join(locks.state_dir("update"), "status.json")
@@ -179,7 +180,8 @@ def _migrate(store: Store, repo: str, head: str, problems: list) -> tuple[list[s
     the store is now at the schema the checkout's code expects: its migrate refuses a store at a schema newer than it
     knows."""
     before = migrations.version(store)
-    r = subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True, text=True)
+    r = subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True, text=True,
+                       env=dict(os.environ, BOARD_ACTOR=ACTOR))
     after = migrations.version(store)
     if r.returncode != 0:
         problems.append("board migrate from %s failed, so %s is left on the code it runs (%s)" % (head[:8], PAGE, (r.stderr or r.stdout).strip()[-200:]))
@@ -250,14 +252,15 @@ def _unwritten_move(store: Store, repo: str, head: str) -> None:
 
 
 def _unwritten_migration(store: Store, head: str) -> None:
-    """Write the board.migrated of a migration a pass ran and was cut off before writing, marked as seen: the
-    store logged migrations (schema.migrate, written with each) after the last board.moved or board.migrated."""
-    mark = _last(store, "board.moved", "board.migrated")
-    if mark:
-        numbers = [json.loads(e["details"])["number"] for e in store.all(
-            "SELECT details FROM events WHERE kind = 'schema.migrate' AND id > %s ORDER BY id", mark["id"])]
-        if numbers:
-            with store.change("board.migrated", **{"code": head[:12], "from": numbers[0] - 1, "to": numbers[-1], "seen": True}): pass
+    """Write the board.migrated of a migration a pass ran and was cut off before writing, marked as seen: the store
+    logged migrations (schema.migrate, written with each) by the update's own migrate after the last board.migrated.
+    Its actor, not a board event before it, says the update ran them: a store that has never seen an update has no
+    such event, and a migrate George ran by hand is not the update's."""
+    mark = _last(store, "board.migrated")
+    numbers = [json.loads(e["details"])["number"] for e in store.all(
+        "SELECT details FROM events WHERE kind = 'schema.migrate' AND actor = %s AND id > %s ORDER BY id", ACTOR, mark["id"] if mark else 0)]
+    if numbers:
+        with store.change("board.migrated", **{"code": head[:12], "from": numbers[0] - 1, "to": numbers[-1], "seen": True}): pass
 
 
 def _unwritten_restart(store: Store, repo: str, head: str) -> None:

@@ -1369,7 +1369,8 @@ class BoardUpdates(ReviewCase):
         everything = [self.moved(start, code), self.migrated(code), self.restart(start, code)]
         def merge(store, repo, head, target, problems): update._git(repo, "merge", "--ff-only", "--quiet", target)
         def migrate(store, repo, head, problems):
-            subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True); return [], True
+            subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True,
+                           env=dict(os.environ, BOARD_ACTOR=update.ACTOR)); return [], True
         def page(store, repo, head, problems): update._systemctl("restart", PAGE)
         for n, (name, action) in enumerate((("_fast_forward", merge), ("_migrate", migrate), ("_page", page))):
             with self.subTest(cut_after=name):
@@ -1408,7 +1409,8 @@ class BoardUpdates(ReviewCase):
         start = self.head(); b = self.george_merges("board/landed.py", V2)
         def merge(store, repo, head, target, problems): update._git(repo, "merge", "--ff-only", "--quiet", target)
         def migrate(store, repo, head, problems):
-            subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True); return [], True
+            subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True,
+                           env=dict(os.environ, BOARD_ACTOR=update.ACTOR)); return [], True
         def page(store, repo, head, problems): update._systemctl("restart", PAGE)
         seen = lambda e: (e[0], dict(e[1], seen=True))
         for name, action in (("_fast_forward", merge), ("_migrate", migrate), ("_page", page)):
@@ -1428,6 +1430,20 @@ class BoardUpdates(ReviewCase):
                 update.step(self.store); self.assertEqual(len(self.events()), len(want))
                 self.reset(start); sh(self.origin, "git update-ref refs/heads/main %s" % b)             # main is at b again
                 sh(os.path.join(self.tmp, "george"), "git reset -q --hard %s" % b)
+
+    def test_a_first_migration_cut_off_before_its_event_in_a_store_that_never_had_an_update_has_the_event_written(self):
+        """spec: reviews 5.6 (f-ej4e)"""
+        from board import update
+        sh(self.game, "echo %s > board/landed.py && git commit -qam v2 && git push -q origin main" % shlex.quote(V2))
+        with open(self.running, "w") as f: json.dump({"pid": 100, "code": self.head()}, f)      # a fresh clone on main, its page on it
+        code = self.head(); self.assertEqual(self.events(), [])                                     # a restored store: no board event
+        migrations.migrate(self.store); self.schema_5()                                             # George migrated by hand once, long ago
+        self.cut("_migrate", lambda store, repo, head, problems: subprocess.run(
+            [os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True, env=dict(os.environ, BOARD_ACTOR=update.ACTOR)))
+        self.assertEqual((migrations.version(self.store), self.events()), (6, []))
+        update.step(self.store)
+        self.assertEqual(self.events(), [("board.migrated", {"code": code[:12], "from": 5, "to": 6, "seen": True})])
+        update.step(self.store); self.assertEqual(len(self.events()), 1)                            # and nothing twice
 
     def test_a_restart_of_a_failed_page_cut_off_before_its_event_has_the_event_written(self):
         """spec: reviews 5.6 (f-7ujc)"""
@@ -1456,7 +1472,7 @@ class BoardUpdates(ReviewCase):
     def reset(self, start):
         """The checkout, the store and the page as they were before main moved."""
         sh(self.game, "git reset -q --hard %s" % start); self.schema_5()
-        with self.store.change("test.reset") as (cur, _): cur.execute("DELETE FROM events WHERE kind IN ('board.moved', 'board.migrated', 'board.restarted')")
+        with self.store.change("test.reset") as (cur, _): cur.execute("DELETE FROM events WHERE kind IN ('board.moved', 'board.migrated', 'board.restarted', 'schema.migrate')")
         with open(self.pid, "w") as f: f.write("100\n")
         with open(self.running, "w") as f: json.dump({"pid": 100, "code": start}, f)
         os.remove(self.restarts)
