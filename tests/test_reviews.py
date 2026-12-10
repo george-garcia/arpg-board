@@ -1368,9 +1368,7 @@ class BoardUpdates(ReviewCase):
         start = self.head(); code = self.george_merges("board/landed.py", V2)
         everything = [self.moved(start, code), self.migrated(code), self.restart(start, code)]
         def merge(store, repo, head, target, problems): update._git(repo, "merge", "--ff-only", "--quiet", target)
-        def migrate(store, repo, head, problems):
-            subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True,
-                           env=dict(os.environ, BOARD_ACTOR=update.ACTOR)); return [], True
+        migrate = self.migrate_cut_before_its_event()
         def page(store, repo, head, problems): update._systemctl("restart", PAGE)
         for n, (name, action) in enumerate((("_fast_forward", merge), ("_migrate", migrate), ("_page", page))):
             with self.subTest(cut_after=name):
@@ -1403,14 +1401,27 @@ class BoardUpdates(ReviewCase):
         finally:
             setattr(update, name, real)
 
+    def migrate_cut_before_its_event(self):
+        """The updater's own _migrate, cut off as it goes to write board.migrated: after its board migrate has
+        committed the store's schema.migrate events, as whatever actor the updater gives them."""
+        from board import update
+        real = update._migrate
+        def migrate(store, repo, head, problems):
+            change = store.change
+            def cut(kind, *a, **details):
+                if kind == "board.migrated": raise KeyboardInterrupt
+                return change(kind, *a, **details)
+            store.change = cut
+            try: return real(store, repo, head, problems)
+            finally: del store.change
+        return migrate
+
     def test_a_pass_cut_off_before_its_event_has_the_event_written_even_when_main_moves_again_before_the_next(self):
         """spec: reviews 5.6 (f-9gn6)"""
         from board import update
         start = self.head(); b = self.george_merges("board/landed.py", V2)
         def merge(store, repo, head, target, problems): update._git(repo, "merge", "--ff-only", "--quiet", target)
-        def migrate(store, repo, head, problems):
-            subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True,
-                           env=dict(os.environ, BOARD_ACTOR=update.ACTOR)); return [], True
+        migrate = self.migrate_cut_before_its_event()
         def page(store, repo, head, problems): update._systemctl("restart", PAGE)
         seen = lambda e: (e[0], dict(e[1], seen=True))
         for name, action in (("_fast_forward", merge), ("_migrate", migrate), ("_page", page)):
@@ -1438,12 +1449,35 @@ class BoardUpdates(ReviewCase):
         with open(self.running, "w") as f: json.dump({"pid": 100, "code": self.head()}, f)      # a fresh clone on main, its page on it
         code = self.head(); self.assertEqual(self.events(), [])                                     # a restored store: no board event
         migrations.migrate(self.store); self.schema_5()                                             # George migrated by hand once, long ago
-        self.cut("_migrate", lambda store, repo, head, problems: subprocess.run(
-            [os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True, env=dict(os.environ, BOARD_ACTOR=update.ACTOR)))
+        self.cut("_migrate", self.migrate_cut_before_its_event())
         self.assertEqual((migrations.version(self.store), self.events()), (6, []))
         update.step(self.store)
         self.assertEqual(self.events(), [("board.migrated", {"code": code[:12], "from": 5, "to": 6, "seen": True})])
         update.step(self.store); self.assertEqual(len(self.events()), 1)                            # and nothing twice
+
+    def test_a_migration_an_older_updater_ran_and_was_cut_off_before_its_event_has_the_event_written(self):
+        """spec: reviews 5.6 (f-pn2j)"""
+        from board import update
+        start = self.head(); code = self.george_merges("board/landed.py", V2)
+        def older(store, repo, head, problems):                                                    # the older updater's _migrate
+            subprocess.run([os.path.join(repo, "bin", "board"), "migrate"], cwd=repo, capture_output=True,
+                           env=dict(os.environ, BOARD_ACTOR=update.LEGACY_ACTOR))
+        self.cut("_migrate", older)
+        self.assertEqual((migrations.version(self.store), self.events()), (6, [self.moved(start, code)]))
+        update.step(self.store)
+        self.assertEqual(self.events()[:2], [self.moved(start, code), ("board.migrated", dict(self.migrated(code)[1], seen=True))])
+        n = len(self.events()); update.step(self.store); self.assertEqual(len(self.events()), n)  # and nothing twice
+
+    def test_a_migration_logged_as_the_landing_service_with_no_move_before_it_is_not_taken_for_the_update(self):
+        """spec: reviews 5.6 (f-pn2j)"""
+        from board import update
+        sh(self.game, "echo %s > board/landed.py && git commit -qam v2 && git push -q origin main" % shlex.quote(V2))
+        with open(self.running, "w") as f: json.dump({"pid": 100, "code": self.head()}, f)      # a fresh clone on main, its page on it
+        self.assertEqual(self.events(), [])                                                         # a restored store: no board event
+        subprocess.run([os.path.join(self.game, "bin", "board"), "migrate"], cwd=self.game, capture_output=True,
+                       env=dict(os.environ, BOARD_ACTOR=update.LEGACY_ACTOR), check=True)
+        self.assertEqual(migrations.version(self.store), 6)
+        update.step(self.store); self.assertEqual(self.events(), [])
 
     def test_a_restart_of_a_failed_page_cut_off_before_its_event_has_the_event_written(self):
         """spec: reviews 5.6 (f-7ujc)"""
