@@ -60,17 +60,19 @@ def pages(store: Store, extra: list[str] | None = None) -> dict[str, str]:
 def ledger_page(ledger: str, letters: str, rows: list[dict]) -> str:
     """A ledger's page: the board's head, its imported rows as they were written, then each task's entries under a
     heading of their own, in the order the tasks first added one."""
-    out = [LEDGER_HEADER + "\n\n" + LEDGER_NAMING.format(ledger=ledger, letters=letters) + "\n\n"]
-    out += [r["text"] for r in rows if r["task_id"] is None]
+    page = LEDGER_HEADER + "\n\n" + LEDGER_NAMING.format(ledger=ledger, letters=letters) + "\n\n"
+    page += "".join(r["text"] for r in rows if r["task_id"] is None)          # as it was written, to its last newline
     by: dict[str, list[dict]] = {}
     for r in rows:
         if r["task_id"] is not None: by.setdefault(r["task_id"], []).append(r)
-    if by and out[-1].strip() and not out[-1].endswith("\n\n"): out.append("\n" if out[-1].endswith("\n") else "\n\n")
+    if not by: return page
+    if not page.endswith("\n\n"): page += "\n" if page.endswith("\n") else "\n\n"
+    out = []
     for task, rs in by.items():
         out.append(LEDGER_TASK.format(title=rs[0]["title"], task=task, tick=TICK) + "\n\n" + LEDGER_TABLE + "\n")
         out += ["| %s | %s | %s |\n" % (r["name"] or r["about"], _cell(r["kind"]), _cell(r["text"])) for r in rs]
         out.append("\n")
-    return "".join(out).rstrip("\n") + "\n"
+    return page + "".join(out).rstrip("\n") + "\n"
 
 
 def _cell(text: str) -> str:
