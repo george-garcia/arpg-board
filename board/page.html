@@ -404,7 +404,8 @@ function fit(whole) {
 /* A fold opened or closed redraws the trees with new positions; the card it was opened from (or, for the page's own
    fold or show finished, the card nearest the middle of the view) stays where it was on the screen. Every card is
    kept as a candidate, nearest first, so when the redraw drops that card (show finished turned off) the nearest one
-   still drawn holds instead; when none is, or none is left in view, the view is fitted afresh. */
+   still drawn holds instead, moved just far enough to show whole if it was left partly over the edge; when none is,
+   or no card is left wholly in view, the view is fitted afresh. */
 function anchorOn(id) {
   const cv = $("#canvas"), L = state.layout, c = state.cams[state.arg]; state.anchor = null;
   if (!cv || !L || !c) return;
@@ -416,11 +417,16 @@ function anchorOn(id) {
 function holdAnchor() {
   const a = state.anchor, L = state.layout, c = state.cams[state.arg], cv = $("#canvas"); state.anchor = null;
   if (!a || a.page !== state.arg || !L || !c || !cv) return;
-  const k = a.at.find(k => L.pos[k.id]);
-  if (k) { c.x = k.x - L.pos[k.id].x * c.s; c.y = k.y - L.pos[k.id].y * c.s; }
-  const vw = cv.clientWidth, vh = cv.clientHeight;
-  const seen = Object.values(L.pos).some(p => c.x + (p.x + CARD_W) * c.s > 0 && c.x + p.x * c.s < vw && c.y + (p.y + CARD_H) * c.s > 0 && c.y + p.y * c.s < vh);
-  if (!seen) fit(false);
+  const k = a.at.find(k => L.pos[k.id]), vw = cv.clientWidth, vh = cv.clientHeight, w = CARD_W * c.s, h = CARD_H * c.s;
+  if (k) {
+    c.x = k.x - L.pos[k.id].x * c.s; c.y = k.y - L.pos[k.id].y * c.s;
+    const x = k.x, y = k.y;           // a held card left partly over the edge is moved just far enough to show whole
+    if (x + w > 0 && x < vw && y + h > 0 && y < vh) {
+      c.x += x < 0 ? -x : Math.min(0, vw - (x + w)); c.y += y < 0 ? -y : Math.min(0, vh - (y + h));
+    }
+  }
+  const whole = p => c.x + p.x * c.s >= 0 && c.x + p.x * c.s + w <= vw && c.y + p.y * c.s >= 0 && c.y + p.y * c.s + h <= vh;
+  if (!Object.values(L.pos).some(whole)) fit(false);
 }
 function reveal(el) {        // keep a card the keys moved to in view
   const cv = $("#canvas"); if (!cv || !cv.contains(el)) return;

@@ -294,6 +294,22 @@ class InTheBrowser(PageCase):
         tab.uncheck("#showdone"); tab.locator('[data-row="%s"]' % far).wait_for(state="detached")
         self.assertTrue(any(self.inside(tab, '[data-row="%s"]' % t, view) for t in (root, still)))
 
+    def test_hiding_finished_work_shows_whole_a_card_it_left_over_the_edge(self):
+        """spec: page 3.7"""
+        root = self.task("A wide root"); page_id = tasks.get(self.store, root)["page_id"]
+        still = tasks.new(self.store, "Still open", "Body.", "qa", parent=root)
+        done = [tasks.new(self.store, "Done %d" % i, "Body.", "qa", parent=root) for i in range(24)]
+        for t in done: tasks.done(self.store, t, "In.")
+        tab = self.open(page_id, width=1000); view = tab.locator("#canvas").bounding_box()
+        tab.check("#showdone"); tab.locator('[data-row="%s"]' % done[-1]).wait_for()
+        x = lambda t: tab.evaluate("id => state.layout.pos[id].x", t)
+        beside = min(done, key=lambda t: abs(x(t) - x(still)))     # centring its neighbour leaves it over the edge
+        tab.evaluate("""id => { const cv = $("#canvas"), c = state.cams[state.arg], p = state.layout.pos[id];
+            c.x = cv.clientWidth / 2 - (p.x + CARD_W / 2) * c.s; c.y = cv.clientHeight / 2 - (p.y + CARD_H / 2) * c.s; camera(); }""", beside)
+        self.assertFalse(self.inside(tab, '[data-row="%s"]' % still, view))
+        tab.uncheck("#showdone"); tab.locator('[data-row="%s"]' % beside).wait_for(state="detached")
+        self.assertTrue(self.inside(tab, '[data-row="%s"]' % still, view))
+
     def test_a_task_closed_not_done_is_drawn_finished_as_the_fold_counts_it(self):
         """spec: page 3.7"""
         root = self.task("A reviewed task"); page_id = tasks.get(self.store, root)["page_id"]
