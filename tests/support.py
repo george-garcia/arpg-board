@@ -49,6 +49,9 @@ class StoreCase(unittest.TestCase):
         self.addCleanup(self.store.close)
         for k in ("BOARD_RUN", "BOARD_TASK", "BOARD_ACTOR"):
             os.environ.pop(k, None)
+        state = tempfile.mkdtemp(prefix="board-state-"); self.addCleanup(shutil.rmtree, state, True)
+        was = os.environ.get("BOARD_STATE"); os.environ["BOARD_STATE"] = state      # its locks never George's
+        self.addCleanup(lambda: os.environ.pop("BOARD_STATE", None) if was is None else os.environ.update(BOARD_STATE=was))
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))

@@ -34,6 +34,17 @@ class Starting(RunnerCase):
         self.assertEqual(self.run_row(self.run_task(ui, [{"sh": DONE}]))["role"], "engineering")
         self.assertEqual(self.store.all("SELECT id FROM runs WHERE task_id IN (%s, %s)", t, p), [])
 
+    def test_needs_set_while_its_workspace_is_made_stop_the_start(self):
+        """spec: store 6.7"""
+        real = runner.open_run; t = self.task()
+        def edited(*a, **kw):                      # its locks and folder are chosen; then board needs gives it the Editor
+            tasks.set_needs(self.store, t, ["editor"]); return real(*a, **kw)
+        with mock.patch.object(runner, "open_run", edited), self.assertRaises(Refused) as r: self.run_task(t, [{"sh": DONE}])
+        self.assertIn("needs were changed while its workspace was made: it does not start", str(r.exception))
+        self.assertEqual((self.row(t)["status"], self.row(t)["started_by"]), ("open", None))
+        self.assertEqual(tasks.needs_of(self.row(t)), ["editor"])
+        self.assertEqual(self.store.all("SELECT id FROM runs WHERE task_id = %s", t), [])
+
     def test_a_start_takes_a_seat_and_is_refused_when_none_is_free(self):
         """spec: runner 1.2"""
         records.set_setting(self.store, "seats", "1")
@@ -788,6 +799,14 @@ class StoppingAndCrashes(RunnerCase):
         self.assertEqual(self.store.one("SELECT ended_as FROM runs WHERE id = %s", run)["ended_as"], "stopped")
         self.assertTrue(self.gone(session_pid)); self.assertTrue(os.path.isdir(os.path.join(self.workspaces, t)))
         with self.assertRaises(Refused): runner.stop(self.store, t)
+
+    def test_a_stopped_task_open_again_keeps_its_needs(self):
+        """spec: store 6.7"""
+        t = self.task(); p, run, _ = self.background(t)
+        runner.stop(self.store, t); p.wait(10); self.assertEqual(self.row(t)["status"], "open")
+        with self.assertRaises(Refused) as r: tasks.set_needs(self.store, t, ["editor"])
+        self.assertIn("only a task that has never started can be given other needs; %s is open again after a run" % t, str(r.exception))
+        self.assertEqual(tasks.needs_of(self.row(t)), [])
 
     def test_a_task_whose_runner_is_gone_shows_as_crashed_and_watch_sets_it_open_and_flagged(self):
         """spec: runner 6.2"""

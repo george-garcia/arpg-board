@@ -153,6 +153,16 @@ async function get(path) {
   const r = await fetch(path, {cache: "no-store"}); const d = await r.json();
   if (!r.ok) throw new Error(d.error || r.statusText); return d;
 }
+// A task's needs are saved one change at a time, in order: while one is on its way the latest choice waits, and is sent
+// when it lands, so an earlier choice can never be the one that lands last.
+const needsSave = {};
+async function saveNeeds(tid, on) {
+  const s = needsSave[tid] = needsSave[tid] || {busy: false, want: null};
+  s.want = on; if (s.busy) return; s.busy = true;
+  try {
+    while (s.want) { const w = s.want; await act(["needs", tid].concat(w.length ? w : ["none"])); if (s.want === w) s.want = null; }
+  } finally { s.busy = false; s.want = null; }
+}
 async function act(argv, label) {
   const t = toast(label || "board " + argv.join(" "), "running...");
   try {
@@ -632,7 +642,7 @@ async function renderDrawer(force) {
   if (t.status === "review" && t.origin !== "review") a.push('<button data-cmd="review ' + t.id + '">Review now</button>');
   if (t.pr_url) a.push('<a href="' + esc(t.pr_url) + '" target="_blank" rel="noopener">Pull request ' + t.pull_request + "</a>");
   const frozen = t.status === "running" || t.status === "review" || t.status === "closed";
-  const started = t.status !== "open" && t.status !== "deferred";
+  const started = !!t.ever_started, asked = (needsSave[t.id] || {}).want, shown = asked || t.needs;     // a choice still being saved shows as made
   const own = (t.own_priority === null || t.own_priority === undefined) ? "none" : String(t.own_priority);
   let h = '<button class="close" data-close aria-label="Close">&#10005;</button><div class="mono muted">' + esc(t.id) + (t.source ? " &middot; was " + esc(t.source) : "") + "</div><h1>" + esc(t.title) + "</h1>" +
     "<div>" + pill(t.stage, t.kind) + (t.flag ? ' <span class="muted">' + esc(t.flag) + "</span>" : "") + "</div>" +
@@ -645,7 +655,7 @@ async function renderDrawer(force) {
       (t.ancestors.length > 1 ? '<details><summary class="muted">' + (t.ancestors.length - 1) + " more above</summary>" + t.ancestors.slice(1).map(x => taskLink(x.id, x.id + " " + x.title)).join("<br>") + "</details>" : "") : "nothing: a root of its page") + "</div>" +
     "<div>Origin</div><div>" + esc(t.origin) + (t.split_why ? " &middot; cut because: " + esc(t.split_why) : "") + "</div>" +
     "<div>Needs</div><div class='needset'>" + Object.keys(t.can_need).map(n => '<label title="' + esc(t.can_need[n]) + '"><input type="checkbox" data-needs="' + t.id + '" value="' + esc(n) + '"' +
-      (t.needs.indexOf(n) >= 0 ? " checked" : "") + (started || (t.repo === "board" && (n === "editor" || n === "batch-unity")) ? " disabled" : "") + "> " + esc(n) + "</label>").join("") + "</div><div>Repo</div><div>" + (t.repo === "board" ? "the board's" : "the game's") + "</div>" +
+      (shown.indexOf(n) >= 0 ? " checked" : "") + (started || (t.repo === "board" && (n === "editor" || n === "batch-unity")) ? " disabled" : "") + "> " + esc(n) + "</label>").join("") + "</div><div>Repo</div><div>" + (t.repo === "board" ? "the board's" : "the game's") + "</div>" +
     "<div>Kind of work</div><div>" + esc(t.work || "none") + " &middot; standing orders " + esc(t.orders) + "</div>" +
     (t.branch ? "<div>Branch</div><div class='mono'>" + esc(t.branch) + "</div>" : "") + "</div>";
   h += md(t.body);
@@ -775,7 +785,7 @@ document.addEventListener("change", e => {
   if (e.target.id === "showdone") { anchorOn(null); state.showDone = e.target.checked; return refresh(true); }
   if (d.owner) return act(["owner", d.owner, e.target.value]);
   if (d.prio) return act(["priority", d.prio, e.target.value]);
-  if (d.needs) { const on = [...document.querySelectorAll('#drawer [data-needs="' + d.needs + '"]:checked')].map(x => x.value); return act(["needs", d.needs].concat(on.length ? on : ["none"])); }
+  if (d.needs) return saveNeeds(d.needs, [...document.querySelectorAll('#drawer [data-needs="' + d.needs + '"]:checked')].map(x => x.value));
   if (d.move) return act(["move", d.move, "--page", e.target.value]);
   if (d.effort) return act(["settings", "effort." + d.effort, e.target.value]);
 });

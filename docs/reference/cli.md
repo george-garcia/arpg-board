@@ -187,7 +187,7 @@ board repo [-h] task {game,board}
 
 ## board needs
 
-Set what a task that hasn't started must have alone, in place of what it needed: the open Editor or a batch Unity run while its session runs; the content catalog, the save format or the package list until its pull request is merged. 'none' clears them.
+Set what a task that has never started must have alone, in place of what it needed: the open Editor or a batch Unity run while its session runs; the content catalog, the save format or the package list until its pull request is merged. 'none' clears them.
 
 ```
 board needs [-h] task need [need ...]

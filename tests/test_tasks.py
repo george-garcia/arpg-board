@@ -245,13 +245,47 @@ class ReposAndRewording(StoreCase):
         for status in ("running", "review", "closed"):
             with self.store.change("test") as (cur, _): cur.execute("UPDATE tasks SET status = %s, outcome = %s WHERE id = %s", (status, "In." if status == "closed" else None, t))
             with self.assertRaises(Refused) as r: tasks.set_needs(self.store, t, [])
-            self.assertIn("only a task that hasn't started", str(r.exception))
+            self.assertIn("only a task that has never started", str(r.exception))
         self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), ["editor"])
         b = tasks.new(self.store, "Tidy the qa skill", "Body.", "qa", repo="board")
         for unity in ("editor", "batch-unity"):
             with self.assertRaises(Refused) as r: tasks.set_needs(self.store, b, [unity])
             self.assertIn("board's repo", str(r.exception))
         self.assertEqual(tasks.needs_of(tasks.get(self.store, b)), [])
+
+    def test_a_task_open_again_after_a_run_keeps_its_needs(self):
+        """spec: store 6.7"""
+        t = tasks.new(self.store, "Try the Editor", "Body.", "qa")
+        with self.store.change("test") as (cur, _):            # as a stopped, crashed or usage-paused run leaves it
+            cur.execute("UPDATE tasks SET started_by = 'george', branch = %s WHERE id = %s", ("task/" + t, t))
+        with self.assertRaises(Refused) as r: tasks.set_needs(self.store, t, ["editor"])
+        self.assertIn("never started", str(r.exception)); self.assertIn("open again after a run on branch task/" + t, str(r.exception))
+        self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), [])
+        self.assertTrue(tasks.ever_started(self.store, tasks.get(self.store, t)))
+
+    def test_a_retired_id_sets_the_needs_of_the_task_it_became(self):
+        """spec: store 6.7, 8.1"""
+        t = tasks.new(self.store, "Try the Editor", "Body.", "qa")
+        with self.store.change("test") as (cur, _): cur.execute("UPDATE tasks SET source = 'kj2s' WHERE id = %s", (t,))
+        tasks.set_needs(self.store, "kj2s", ["editor"])
+        self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), ["editor"])
+        self.assertEqual(self.store.one("SELECT task_id FROM events WHERE kind = 'task.needs'")["task_id"], t)
+
+    def test_needs_set_while_a_start_claims_the_task_are_refused(self):
+        """spec: store 6.7"""
+        import threading
+        from board import locks
+        t = tasks.new(self.store, "Try the Editor", "Body.", "qa")
+        admit = locks.take(locks.ADMIT, task=t, what="admitting"); said = []     # a start is claiming it
+        def edit():
+            try: tasks.set_needs(self.store.__class__(host=self.store.host, port=self.store.port, database=self.store.database), t, ["editor"])
+            except Refused as e: said.append(str(e))
+        th = threading.Thread(target=edit, daemon=True); th.start(); th.join(1)
+        self.assertTrue(th.is_alive(), "the edit waits for the claim")
+        with self.store.change("test") as (cur, _): cur.execute("UPDATE tasks SET status = 'running', started_by = 'george', branch = 'task/x' WHERE id = %s", (t,))
+        admit.release(); th.join(30)
+        self.assertEqual(len(said), 1); self.assertIn("only a task that has never started", said[0])
+        self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), [])
 
     def test_a_task_that_hasnt_started_can_be_reworded_and_what_it_said_is_kept(self):
         """spec: store 6.6"""

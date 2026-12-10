@@ -326,6 +326,10 @@ class InTheBrowser(PageCase):
         self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), ["editor", "saves"])
         tab.uncheck(box("editor")); tab.uncheck(box("saves")); tab.wait_for_selector(".toast >> text=now needs nothing.")
         self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), [])
+        with self.store.change("test") as (cur, _):          # open again after a run, as a stop leaves it
+            cur.execute("UPDATE tasks SET started_by = 'george', branch = %s WHERE id = %s", ("task/" + t, t))
+        tab.reload(); tab.wait_for_selector("#drawer.open h1")
+        self.assertTrue(tab.eval_on_selector_all("#drawer [data-needs]", "es => es.every(e => e.disabled)"))
         with self.store.change("test") as (cur, _): cur.execute("UPDATE tasks SET status = 'running' WHERE id = %s", (t,))
         tab.reload(); tab.wait_for_selector("#drawer.open h1")
         self.assertTrue(tab.eval_on_selector_all("#drawer [data-needs]", "es => es.every(e => e.disabled)"))
@@ -333,6 +337,27 @@ class InTheBrowser(PageCase):
         tab.goto("http://127.0.0.1:%d/#v=page:%s&t=%s" % (self.port, tasks.get(self.store, b)["page_id"], b)); tab.reload(); tab.wait_for_selector("#drawer.open h1")
         off = tab.eval_on_selector_all('#drawer [data-needs="%s"]' % b, "es => es.filter(e => e.disabled).map(e => e.value)")
         self.assertEqual(off, ["editor", "batch-unity"])
+
+    def test_quick_changes_to_a_tasks_needs_are_saved_in_order_and_the_last_choice_lands(self):
+        """spec: page 3.10"""
+        t = self.task("Editor trial"); tasks.set_needs(self.store, t, ["editor", "saves"]); page_id = tasks.get(self.store, t)["page_id"]
+        tab = self.open(page_id); tab.click('[data-row="%s"]' % t); tab.wait_for_selector("#drawer.open h1")
+        box = lambda n: '#drawer [data-needs="%s"][value="%s"]' % (t, n)
+        sent, held = [], []
+        def hold_first(route):                     # the first save is kept on its way, so a second sent beside it would land first
+            argv = json.loads(route.request.post_data)["argv"]
+            if argv[0] != "needs": return route.continue_()
+            sent.append(argv[2:])
+            if len(sent) == 1: held.append(route)
+            else: route.continue_()
+        tab.route("**/api/do", hold_first)
+        tab.uncheck(box("editor")); tab.uncheck(box("saves"))
+        tab.wait_for_timeout(500)
+        self.assertEqual(sent, [["saves"]])        # the second choice waits for the first
+        held[0].continue_(); tab.wait_for_selector(".toast >> text=now needs nothing.")
+        self.assertEqual(sent, [["saves"], ["none"]])
+        self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), [])
+        self.assertEqual(tab.eval_on_selector_all("#drawer [data-needs]:checked", "es => es.length"), 0)
 
     def test_a_search_goes_to_the_task_on_its_page_and_shows_it(self):
         """spec: page 3.8"""
