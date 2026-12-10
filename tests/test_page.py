@@ -23,6 +23,11 @@ class PageCase(RunnerCase):
     def do(self, *argv): return self.call("POST", "/api/do", {"argv": list(argv)}, {"X-Board": "1", "Content-Type": "application/json"})
 
 
+    def answers_clean(self, t):
+        with open(os.environ["FAKE_REVIEWS"], "w") as f: json.dump([{"summary": "s", "findings": [], "earlier": []}], f)
+        reviews.review(self.store, t)
+
+
 class Safety(PageCase):
     def test_the_page_is_on_this_machine_only_and_answers_only_to_itself(self):
         """spec: page 1.1"""
@@ -112,10 +117,6 @@ class Showing(PageCase):
         self.assertEqual([i["title"] for i in items if i["what"] == "question"], [TITLE])
         code, out = self.do("answer", q, "--text", "Stop at the wall.")
         self.assertEqual(out["code"], 0); self.assertNotIn(("question", asked), {(i["what"], i.get("task_id")) for i in self.call("GET", "/api/needs")[1]["items"]})
-
-    def answers_clean(self, t):
-        with open(os.environ["FAKE_REVIEWS"], "w") as f: json.dump([{"summary": "s", "findings": [], "earlier": []}], f)
-        reviews.review(self.store, t)
 
     def test_a_task_shows_its_body_findings_sessions_and_costs(self):
         """spec: page 3.3"""
@@ -223,6 +224,16 @@ class InTheBrowser(PageCase):
     def inside(self, tab, sel, box):
         b = tab.locator(sel).bounding_box()
         return b["x"] >= box["x"] - 1 and b["y"] >= box["y"] - 1 and b["x"] + b["width"] <= box["x"] + box["width"] + 1 and b["y"] + b["height"] <= box["y"] + box["height"] + 1
+
+    def test_the_costs_screen_shows_a_tasks_review_and_its_cost_with_the_reviews(self):
+        """spec: page 3.11"""
+        t = self.task(); self.run_task(t, [{"sh": "echo x > x.txt && git add -A && git commit -qm x && board check -- true"}, {"sh": "board done --outcome In."}])
+        self.answers_clean(t)                                   # the session cost 0.42, its review 0.136
+        tab = self.browser.new_page(viewport={"width": 1280, "height": 900}); self.addCleanup(tab.close)
+        tab.goto("http://127.0.0.1:%d/#v=costs" % self.port); tab.wait_for_selector("#main h1")
+        row = tab.locator("#main tr", has=tab.locator('[data-task="%s"]' % t))
+        cells = [c.strip() for c in row.first.locator("td").all_inner_texts()]
+        self.assertEqual(cells[1:], ["1", "1", "$0.56", "$0.14"])
 
     def test_folds_and_show_finished_change_the_drawn_graph(self):
         """spec: page 3.7"""

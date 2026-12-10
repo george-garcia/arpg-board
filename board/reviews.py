@@ -180,8 +180,11 @@ def _usage(reviewer: str, out: str) -> dict | None:
         if not isinstance(e, dict) or not isinstance(e.get("usage"), dict): continue
         if reviewer != "neon" and e.get("type") != "turn.completed": continue
         u = e["usage"]; seen = True
-        got["input"] += int(u.get("input_tokens") or 0); got["output"] += int(u.get("output_tokens") or 0)
-        got["cached"] += int(u.get("cached_input_tokens" if reviewer != "neon" else "cache_read_tokens") or 0)
+        if reviewer == "neon":                    # agy counts its input without what it read from the cache
+            cached = int(u.get("cache_read_tokens") or 0); fresh = int(u.get("input_tokens") or 0) + cached
+        else:                                     # codex's input takes in its cached input
+            cached = int(u.get("cached_input_tokens") or 0); fresh = int(u.get("input_tokens") or 0)
+        got["input"] += fresh; got["cached"] += cached; got["output"] += int(u.get("output_tokens") or 0)
     return got if seen else None
 
 
@@ -307,7 +310,10 @@ def ask(folder: str, text: str, reviewer: str) -> tuple[str, dict | None]:
             cmd = [os.environ.get("BOARD_CODEX", "codex"), "exec", "-C", folder, "-s", "read-only", "--ephemeral",
                    "--json", "--output-schema", schema, "-o", out, text]
         try: p = subprocess.run(cmd, cwd=folder, capture_output=True, text=True, timeout=1800)
-        except (OSError, subprocess.TimeoutExpired) as e: raise ReviewFailed("the reviewer could not be run: %s" % e)
+        except subprocess.TimeoutExpired as e:   # what it printed before it was stopped may carry the tokens it used
+            said = e.stdout.decode("utf-8", "replace") if isinstance(e.stdout, bytes) else e.stdout
+            raise ReviewFailed("the reviewer could not be run: %s" % e, _usage(reviewer, said))
+        except OSError as e: raise ReviewFailed("the reviewer could not be run: %s" % e)
         usage = _usage(reviewer, p.stdout)
         if reviewer == "neon":
             try: answer = json.loads(p.stdout); answer = answer.get("structured_output") or answer.get("result") or answer
