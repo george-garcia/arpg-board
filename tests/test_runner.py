@@ -190,7 +190,10 @@ class Starting(RunnerCase):
                 with open(os.path.join(ROOT, "service", name)) as f: text = f.read()
                 with open(os.path.join(d, name), "w") as f: f.write(re.sub(r"(?m)^(ExecStart=)\S*/bin/board\b", lambda m: m.group(1) + board, text))
             v = subprocess.run(["systemd-analyze", "verify", "--man=no", os.path.join(d, timer)], capture_output=True, text=True, timeout=60)
-        self.assertEqual((v.returncode, v.stdout + v.stderr), (0, ""))
+        # Loading them loads the host's own units too, whose warnings (a CI runner's, say) say nothing of ours: only the lines
+        # about our two units count.
+        ours = [l for l in (v.stdout + v.stderr).splitlines() if d in l or any(l.startswith(n) or (" " + n) in l for n in (timer, target))]
+        self.assertEqual((v.returncode, ours), (0, []))
 
     def fire(self, timer: str) -> subprocess.CompletedProcess:
         """Fire a timer as systemd does: start the service it names (Unit=, or its own name's .service), with that
