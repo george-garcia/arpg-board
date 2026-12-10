@@ -221,7 +221,8 @@ def costs(store: Store) -> dict:
     top = store.all("SELECT r.task_id, t.title, %s FROM runs r JOIN tasks t ON t.id = r.task_id WHERE r.kind IN ('work', 'review') GROUP BY r.task_id, t.title ORDER BY cost DESC LIMIT 25" % counts)
     roles = store.all("SELECT r.role, %s FROM runs r WHERE r.kind IN ('work', 'review') GROUP BY r.role ORDER BY cost DESC" % counts)
     f = lambda rows: [dict(r, cost=float(r["cost"] or 0), review_cost=float(r["review_cost"] or 0), sessions=int(r["sessions"] or 0), reviews=int(r["reviews"] or 0)) for r in rows]
-    return {"days": f(days), "tasks": f(top), "roles": f(roles)}
+    from board import sizes
+    return {"days": f(days), "tasks": f(top), "roles": f(roles), "sizes": sizes.view(store)}
 
 
 def settings(store: Store) -> dict:

@@ -484,3 +484,14 @@ class InTheBrowser(PageCase):
         tab = self.open(page_id)
         tab.route("**/api/pages", lambda r: r.abort()); tab.evaluate("refresh(false)"); tab.wait_for_selector("text=The board is not reachable")
         tab.unroute("**/api/pages"); tab.evaluate("refresh(false)"); tab.wait_for_selector('[data-row="%s"]' % root)
+
+    def test_the_costs_view_groups_the_sessions_sizes_by_role_and_kind_of_task(self):
+        """spec: page 3.12"""
+        t = self.task(); self.run_task(t, [{"context": 160000}, {"sh": "board done --outcome In."}])
+        sizes = self.call("GET", "/api/costs")[1]["sizes"]
+        self.assertEqual(([(g["name"], g["runs"], g["warned"]) for g in sizes["roles"]], [g["name"] for g in sizes["kinds"]]), ([("qa", 1, 1)], ["new work"]))
+        tab = self.browser.new_page(); self.addCleanup(tab.close)
+        tab.goto("http://127.0.0.1:%d/#v=costs" % self.port); tab.wait_for_selector("text=Sizes by kind of task")
+        text = tab.inner_text("#main").lower()                                  # headings are upper-cased by the style
+        for words in ("context_warn 150,000", "sizes by role", "reached the warning", "new work", "160,000", "100%", "done 1"):
+            self.assertIn(words, text)

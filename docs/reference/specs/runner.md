@@ -70,7 +70,9 @@ task is decided by the runner, after the session has exited.
 - 2.9 Every commit in either repo runs that repo's prose check first, and git refuses the commit while it fails. The
   board puts the pre-commit hook into the repo's git folder, which George's checkout and every workspace share, when
   it makes a workspace. It never overwrites a hook that is not its own, and refuses to start while one is there or
-  while core.hooksPath would hide its hook. A session may not commit with the hook skipped.
+  while core.hooksPath would hide its hook. A session may not commit with the hook skipped. Beside it the board puts
+  a post-commit hook that notes each commit a task's session makes (5.8); a post-commit hook of the repo's own is kept
+  and run after the board's. Tasks starting side by side put the hooks there one at a time, each written whole.
 
 ## 3. The session
 
@@ -123,6 +125,22 @@ task is decided by the runner, after the session has exited.
 - 5.6 The run records how it ended, its peak size and its cost. Every lock it held is free.
 - 5.7 When the push or the pull request fails, the task is open and flagged "not pushed", and `board push`
   finishes the job.
+- 5.8 A work run records the kind of task it ran (new work, a review fix, the rest of a split, or a follow-up: a
+  task filed from another), the warning and stop sizes in force, and its number of turns, a turn being one reply of
+  its own session. It records the turn at which it first reached the warning size and how many commits it made from
+  that turn on, and the turn at which it first reached the stop size and how many tool calls the budget hook refused
+  past it. A commit is one git makes in its workspace and its log of HEAD records as a commit, as the post-commit hook
+  sees it made, put to the shell call of its own session whose process made it and so to the reply that asked for
+  that call: whatever that call's words or its exit status, whatever other calls run beside it or end while it
+  runs, and whether the call's own shell has ended before the commit. A call that only names git commit makes none.
+- 5.9 A run of the rest of a split records the context size of the reply that made its first commit: what the
+  handoff cost. A run that made no commit records none.
+- 5.10 `board sizes` groups the finished work runs by role and by kind of task: how many, the typical and the
+  largest peak, the share that reached the warning and the stop, the turns and commits after the warning, the
+  refusals, how they ended, and the splits and their handoffs. It names the sizes in force now as now's: a measured
+  run reached a size by the sizes it recorded, and a run from before these were recorded reached one when its peak
+  reached the size now. A run with neither turns nor a peak is counted as not known and left out of the shares.
+  `--days` counts back from now in UTC, as the runs are stamped.
 
 ## 6. Stopping and crashes
 
@@ -132,6 +150,9 @@ task is decided by the runner, after the session has exited.
   workspace; so is a task whose question was answered while its session ran, once its runner is gone. Each ends a
   run only while it holds the run's task lock, reading the run and its task again then: a run its runner ended
   meanwhile, as asking or any other way, is left as the runner ended it.
+- 6.3 A run ended as crashed, by `board watch` or by its runner's own failure, records the peak and the measures of
+  5.8 and 5.9 read again from the stream its session left and the counts its hooks kept; when they can't be read, it
+  records neither turns nor a peak.
 
 ## 7. The schema
 

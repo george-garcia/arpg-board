@@ -51,7 +51,7 @@ MARK = re.compile(r"\b(?:spec|line):")
 #   that ran the command, as the command's answer.
 BUILDERS = {"board/context.py": None, "board/hooks.py": None, "board/session.py": None, "board/reviews.py": ("prompt",)}
 COMMAND_OUTPUT = {"board/batch.py", "board/cli.py", "board/landing.py", "board/ledgers.py", "board/migrations.py", "board/page.py", "board/records.py", "board/roster.py",
-                  "board/rulecheck.py", "board/rules.py", "board/runlog.py", "board/runner.py", "board/store.py", "board/tasks.py",
+                  "board/rulecheck.py", "board/rules.py", "board/runlog.py", "board/runner.py", "board/sizes.py", "board/store.py", "board/tasks.py",
                   "board/tree.py", "board/update.py", "board/usage.py", "board/workspace.py"}
 
 

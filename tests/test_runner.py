@@ -1,6 +1,6 @@
 """The runner: starting, workspaces, what a session is given, what it may do, and what happens after it exits.
 Spec: docs/reference/specs/runner.md. Claude Code and gh are stand-ins (tests/fake_claude.py, tests/fake_gh.py)."""
-import json, os, shlex, signal, subprocess, sys, time
+import datetime, json, os, shlex, signal, subprocess, sys, time
 from unittest import mock
 
 from board import cli, hooks, locks, messages, migrations, questions, records, roster, runner, tasks, workspace
@@ -446,6 +446,66 @@ class Workspaces(RunnerCase):
         with self.assertRaises(Refused) as r: workspace.pre_commit(self.game, "game")
         self.assertIn("core.hooksPath", str(r.exception))
 
+    def test_the_board_sees_a_sessions_commits_and_keeps_the_repos_own_post_commit_hook(self):
+        """spec: runner 2.9
+        line: workspace.py POST_COMMIT_HOOK"""
+        hooks = os.path.join(self.game, ".git", "hooks")
+        with open(os.path.join(hooks, "post-commit"), "w") as f: f.write('#!/bin/sh\necho own >> "$(git rev-parse --git-common-dir)/own-hook-ran"\n')
+        os.chmod(os.path.join(hooks, "post-commit"), 0o755)
+        t = self.task(); out = self.run_task(t, [{"context": 30000}, {"sh": COMMIT}, {"sh": DONE}])
+        self.assertEqual(out["ended"], "done", self.shell_log(out))
+        with open(os.path.join(hooks, "post-commit")) as f: self.assertIn(workspace.PRE_COMMIT_MARK, f.read())
+        with open(os.path.join(hooks, workspace.POST_COMMIT_KEPT)) as f: self.assertIn("echo own", f.read())
+        with open(os.path.join(self.game, ".git", "own-hook-ran")) as f: self.assertEqual(f.read(), "own\n")    # it still runs
+        sh(self.game, "echo x > x.txt && git add x.txt && git commit -qm x")                                          # George's own commit: not noted
+        seen = os.path.join(sh(os.path.join(self.workspaces, t), "git rev-parse --absolute-git-dir"), workspace.COMMITS_SEEN)
+        with open(seen) as f: self.assertEqual([json.loads(line)["run"] for line in f], [out["run"]])
+        self.assertFalse(os.path.exists(os.path.join(self.game, ".git", workspace.COMMITS_SEEN)))
+        workspace.post_commit(self.game)                                                    # again: nothing changes
+        with open(os.path.join(hooks, workspace.POST_COMMIT_KEPT)) as f: self.assertIn("echo own", f.read())
+
+    def test_two_tasks_starting_in_one_repo_put_the_post_commit_hook_there_one_at_a_time(self):
+        """spec: runner 2.9
+        line: workspace.py POST_COMMIT_HOOK"""
+        import threading
+        hooks = os.path.join(self.game, ".git", "hooks"); own = '#!/bin/sh\necho lfs >> "$(git rev-parse --git-common-dir)/own-hook-ran"\n'
+        with open(os.path.join(hooks, "post-commit"), "w") as f: f.write(own)
+        os.chmod(os.path.join(hooks, "post-commit"), 0o755)
+        second, waited, looked = [], [], os.path.lexists
+        def paused(path):                    # the first has found no hook kept yet: the second starts now, and must wait
+            if path.endswith(workspace.POST_COMMIT_KEPT) and not second:
+                second.append(threading.Thread(target=workspace.post_commit, args=(self.game,))); second[0].start()
+                second[0].join(0.5); waited.append(second[0].is_alive())
+            return looked(path)
+        with mock.patch.object(workspace.os.path, "lexists", paused): workspace.post_commit(self.game)
+        second[0].join(10)
+        self.assertEqual(waited, [True])
+        with open(os.path.join(hooks, workspace.POST_COMMIT_KEPT)) as f: self.assertEqual(f.read(), own)        # the repo's own, never the board's
+        with open(os.path.join(hooks, "post-commit")) as f: self.assertIn(workspace.PRE_COMMIT_MARK, f.read())
+        self.assertEqual([n for n in os.listdir(hooks) if ".board-" in n], [])                                  # nothing half written left
+        with open(os.path.join(hooks, workspace.POST_COMMIT_KEPT), "w") as f: f.write(workspace.POST_COMMIT_HOOK % (workspace.PRE_COMMIT_MARK, workspace.PRE_COMMIT_MARK))
+        p = subprocess.run("echo y > y.txt && git add y.txt && git commit -qm y", shell=True, cwd=self.game, timeout=30)   # a board hook kept is never run again
+        self.assertEqual(p.returncode, 0)
+
+    def test_a_post_commit_hook_put_in_place_halfway_is_finished_by_the_next_task_to_start(self):
+        """spec: runner 2.9"""
+        hooks = os.path.join(self.game, ".git", "hooks"); own = '#!/bin/sh\necho lfs >> "$(git rev-parse --git-common-dir)/own-hook-ran"\n'
+        with open(os.path.join(hooks, "post-commit"), "w") as f: f.write(own)
+        os.chmod(os.path.join(hooks, "post-commit"), 0o755)
+        with mock.patch.object(workspace, "_publish", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            workspace.post_commit(self.game)                                        # cut off after keeping the repo's own, before the board's is in place
+        self.assertTrue(os.path.samefile(os.path.join(hooks, "post-commit"), os.path.join(hooks, workspace.POST_COMMIT_KEPT)))
+        workspace.post_commit(self.game)                                            # the next start finishes it
+        with open(os.path.join(hooks, "post-commit")) as f: self.assertIn(workspace.PRE_COMMIT_MARK, f.read())
+        with open(os.path.join(hooks, workspace.POST_COMMIT_KEPT)) as f: self.assertEqual(f.read(), own)
+        t = self.task(); out = self.run_task(t, [{"sh": COMMIT}, {"sh": DONE}])
+        self.assertEqual(out["ended"], "done", self.shell_log(out))
+        with open(os.path.join(self.game, ".git", "own-hook-ran")) as f: self.assertEqual(f.read(), "lfs\n")
+        with open(os.path.join(hooks, workspace.POST_COMMIT_KEPT), "w") as f: f.write("#!/bin/sh\necho other\n")     # two hooks of the repo's own: still refused
+        with open(os.path.join(hooks, "post-commit"), "w") as f: f.write(own)
+        with self.assertRaises(Refused) as r: workspace.post_commit(self.game)
+        self.assertIn("one already kept", str(r.exception))
+
     def test_tidy_removes_a_closed_tasks_workspace_and_keeps_only_commits_that_are_not_on_github(self):
         """spec: runner 2.4"""
         landed = self.task("Landed"); self.run_task(landed, [{"sh": COMMIT}, {"sh": DONE}])
@@ -529,7 +589,7 @@ class TheSession(RunnerCase):
         out = self.run_task(self.task(), [{"context": 50000}, {"context": 900000, "helper": True}, {"context": 61000}, {"context": 60000}, {"sh": DONE}])
         self.assertEqual(out["peak"], 61000); self.assertEqual(self.run_row(out)["context_peak"], 61000)
         with open(os.path.join(self.run_dir(out), "usage.json")) as f:
-            self.assertEqual(json.load(f), {"context": 60000, "warn": 150000, "stop": 200000, "helper_cap": 4, "sandbox": False})
+            self.assertEqual(json.load(f), {"context": 60000, "warn": 150000, "stop": 200000, "helper_cap": 4, "sandbox": False, "folder": os.path.join(self.workspaces, self.run_row(out)["task_id"])})
 
     def hook(self, what, event, tool="Edit", tool_input=None, context=None, d=None):
         d = d or os.path.join(self.tmp, "hookrun"); os.makedirs(d, exist_ok=True)
@@ -552,6 +612,8 @@ class TheSession(RunnerCase):
         for command in ("git add -A && git commit -m rows", "board split --title Rest --body Rows --why Size --checked Tests", "git status"):
             self.assertIsNone(self.hook("budget", "PreToolUse", "Bash", {"command": command}), command)
         self.assertIsNone(self.hook("budget", "PreToolUse", d=os.path.join(self.tmp, "no-reading")))      # nothing to read: say nothing
+        full = os.path.join(self.tmp, "full"); os.makedirs(os.path.join(full, "refused"))             # the count can't be written
+        self.assertEqual(self.hook("budget", "PreToolUse", context=200000, d=full)["hookSpecificOutput"]["permissionDecision"], "deny")
 
     def test_the_stop_hook_reminds_three_times_while_no_ending_is_declared(self):
         """spec: runner 3.6; line: messages.py STOP_NUDGE"""
@@ -761,6 +823,155 @@ class AfterItExits(RunnerCase):
         ev = self.store.one("SELECT actor, details FROM events WHERE kind = 'run.end'")
         self.assertEqual(json.loads(ev["details"])["ended"], "done")
 
+    def kind_of(self, t, origin, parent):
+        with self.store.change("test") as (cur, _):         # as a split or board file makes it, without waiting on its parent
+            cur.execute("UPDATE tasks SET origin = %s, parent_id = %s, split_why = 'Size.', split_checked = 'Tests.' WHERE id = %s", (origin, parent, t))
+        return t
+
+    def test_a_run_records_its_turns_and_when_it_reached_the_warning_and_the_stop(self):
+        """spec: runner 5.8"""
+        t = self.task()
+        out = self.run_task(t, [{"context": 100000, "id": "m1"}, {"context": 100500, "id": "m1"}, {"context": 150000}, {"sh": COMMIT},
+                                {"context": 160000}, {"context": 200000}, {"sh": "ls"}, {"sh": "ls -a"}, {"sh": DONE}])
+        self.assertEqual(out["ended"], "done", self.shell_log(out)); r = self.run_row(out)
+        self.assertEqual([self.shell_log(out)[i]["code"] for i in (1, 2)], [None, None])        # the hook refused both calls
+        self.assertEqual({k: r[k] for k in ("task_kind", "warn_limit", "stop_limit", "turns", "warn_turn", "commits_after_warn", "stop_turn", "refused", "handoff_tokens")},
+                         {"task_kind": "new", "warn_limit": 150000, "stop_limit": 200000, "turns": 8, "warn_turn": 2, "commits_after_warn": 1,
+                          "stop_turn": 5, "refused": 2, "handoff_tokens": None})
+        quiet = self.run_row(self.run_task(self.task("Small"), [{"context": 40000}, {"sh": DONE}]))
+        self.assertEqual((quiet["turns"], quiet["warn_turn"], quiet["commits_after_warn"], quiet["stop_turn"], quiet["refused"]), (2, None, None, None, 0))
+        found = self.kind_of(self.task("Found on the way"), "found", t)
+        self.assertEqual(self.run_row(self.run_task(found, [{"sh": DONE}]))["task_kind"], "follow")
+        self.assertEqual(set(runner.TASK_KINDS), {"root", "split", "found", "review"})       # every origin a task has
+        self.assertEqual(runner.TASK_KINDS["review"], "fix")
+
+    def test_the_rest_of_a_split_records_what_it_used_before_its_first_commit(self):
+        """spec: runner 5.9"""
+        parent = self.task("The whole")
+        rest = self.kind_of(self.task("The rest"), "split", parent)
+        r = self.run_row(self.run_task(rest, [{"context": 30000}, {"context": 45000}, {"sh": COMMIT}, {"context": 52000}, {"sh": "echo more > more.txt && git add -A && git commit -qm more"}, {"context": 60000}, {"sh": DONE}]))
+        self.assertEqual((r["task_kind"], r["handoff_tokens"]), ("rest", 45000))
+        last = self.kind_of(self.task("Its last piece"), "split", parent)          # its first reply commits
+        self.assertEqual(self.run_row(self.run_task(last, [{"context": 38000}, {"sh": COMMIT}, {"sh": DONE}]))["handoff_tokens"], 38000)
+        idle = self.kind_of(self.task("Nothing to commit"), "split", parent)
+        self.assertIsNone(self.run_row(self.run_task(idle, [{"context": 30000}, {"sh": "git commit -qm nothing"}, {"sh": DONE}]))["handoff_tokens"])   # a commit that failed
+        new = self.run_row(self.run_task(self.task("Not a split"), [{"context": 30000}, {"sh": COMMIT}, {"context": 31000}, {"sh": DONE}]))
+        self.assertIsNone(new["handoff_tokens"])
+
+    def test_a_commit_is_what_git_recorded_not_what_the_call_said_or_how_it_exited(self):
+        """spec: runner 5.8, 5.9"""
+        rest = self.kind_of(self.task("The rest"), "split", self.task("The whole"))
+        out = self.run_task(rest, [{"context": 160000}, {"sh": "echo 'git commit -m words' && grep -c 'git commit' /dev/null; true"},    # only names it
+                                   {"sh": "git commit -qm nothing; git status"},                               # a commit that failed, then a call that did not
+                                   {"context": 170000}, {"sh": "echo w > w.txt && git add -A && git commit -qm w && false"},   # a commit, then a check that failed
+                                   {"context": 180000}, {"sh": "echo v > v.txt && git add -A && git commit -qm v && git commit --amend -qm v2"},
+                                   {"sh": DONE}])
+        self.assertEqual([l["code"] for l in self.shell_log(out)[:4]], [0, 0, 1, 0], self.shell_log(out))
+        r = self.run_row(out)
+        self.assertEqual((r["warn_turn"], r["commits_after_warn"], r["handoff_tokens"]), (1, 3, 170000))
+        quiet = self.kind_of(self.task("Nothing committed"), "split", rest)
+        r = self.run_row(self.run_task(quiet, [{"context": 160000}, {"sh": "echo git commit -m x"}, {"sh": "git commit -qm none; git log -1"}, {"sh": DONE}]))
+        self.assertEqual((r["commits_after_warn"], r["handoff_tokens"]), (0, None))
+
+    def test_a_commit_is_put_to_the_call_that_made_it_while_other_calls_run_and_end_beside_it(self):
+        """spec: runner 5.8, 5.9"""
+        rest = self.kind_of(self.task("The rest"), "split", self.task("The whole"))
+        out = self.run_task(rest, [{"context": 40000}, {"bg": "sleep 1.5 && echo a > a.txt && git add a.txt && git commit -qm a"},   # asked for before the warning
+                                   {"context": 160000}, {"sh": "sleep 3"},                     # ends after the first commits
+                                   {"context": 170000}, {"sh": "echo b > b.txt && git add b.txt && git commit -qm b"}, {"sh": DONE}])
+        self.assertEqual(sh(os.path.join(self.workspaces, rest), "git log --format=%s -2"), "b\na")
+        r = self.run_row(out)
+        self.assertEqual((r["warn_turn"], r["commits_after_warn"], r["handoff_tokens"]), (3, 1, 40000))
+        late = self.kind_of(self.task("Left running"), "split", rest)      # the call's shell ends before the commit's process is made
+        out = self.run_task(late, [{"context": 40000}, {"sh": "(sleep 1.5; sh -c 'echo a > a.txt && git add a.txt && git commit -qm a' &) >/dev/null 2>&1 &"},
+                                   {"context": 160000}, {"sh": "sleep 3"}, {"context": 170000}, {"sh": DONE}])
+        self.assertEqual(sh(os.path.join(self.workspaces, late), "git log --format=%s -1"), "a")
+        r = self.run_row(out)
+        self.assertEqual((r["warn_turn"], r["commits_after_warn"], r["handoff_tokens"]), (3, 0, 40000))
+
+    def test_a_commit_is_put_to_the_call_by_its_process_session_and_the_ids_handed_out_in_turn(self):
+        """spec: runner 5.8"""
+        ns = "pid:[1]"
+        calls = [{"call": "a", "at": 100, "pid": 500, "ns": ns, "sid": 7}, {"call": "b", "at": 200, "pid": 900, "ns": ns, "sid": 7},
+                 {"call": "c", "at": 300, "pid": 4000, "ns": ns, "sid": 7}, {"call": "d", "at": 400, "pid": 30, "ns": ns, "sid": 7}]   # the ids wrapped round before d
+        made = lambda sid, at, procs=(): {"sid": sid, "ns": ns, "procs": [[99999, at], *procs]}     # the hook's shell, then what made it
+        self.assertEqual(runner._call_of(made(501, 450), calls), "a")             # a's call, ended long before
+        self.assertEqual(runner._call_of(made(950, 450), calls), "b")
+        self.assertEqual(runner._call_of(made(4100, 450), calls), "c")
+        self.assertEqual(runner._call_of(made(10, 450), calls), "c")              # after c's, round past the last id
+        self.assertEqual(runner._call_of(made(40, 450), calls), "d")
+        self.assertEqual(runner._call_of(made(501, 150), calls), "a")
+        self.assertIsNone(runner._call_of(made(950, 150), calls))                 # a session no call noted before the commit made
+        self.assertEqual(runner._call_of(made(400, 450), calls), "d")             # ids run on from d's after the wrap
+        self.assertEqual(runner._call_of(made(400, 450), calls[:3]), "c")         # the last call's, the ids wrapping round after its hook
+        self.assertIsNone(runner._call_of(made(7, 450), calls))                   # the session's own processes, where its hooks run: no call's
+        wrapped = [{"call": "a", "at": 100, "pid": 500, "ns": ns, "sid": 7}, {"call": "b", "at": 200, "pid": 4194000, "ns": ns, "sid": 7}]
+        self.assertEqual(runner._call_of(made(301, 450, [[301, 210]]), wrapped), "b")  # wrapped between b's hook and its shell, which is still there
+        self.assertEqual(runner._call_of(made(301, 450), wrapped), "b")           # and once it has ended
+        self.assertEqual(runner._call_of(made(4194100, 450, [[4194100, 150]]), wrapped), "a")   # its shell began before b's hook: a's, whatever its id
+        inside = {"sid": 2, "ns": "pid:[9]", "procs": [[5, 260], [4, 255], [1, 210], [0, 50]]}   # the sandbox's own namespace: by when its processes began
+        self.assertEqual(runner._call_of(inside, calls), "b")
+
+    def test_board_sizes_groups_the_runs_by_role_and_by_kind_of_task(self):
+        """spec: runner 5.10; line: sizes.py LIMITS"""
+        t = self.task()
+        rows = [  # role, kind, ended, peak, turns, warn_turn, commits after, stop_turn, refused, handoff
+            ("engineering", "new", "done", 90000, 40, None, None, None, 0, None),
+            ("engineering", "new", "split", 170000, 80, 60, 2, None, 0, None),
+            ("engineering", "rest", "done", 120000, 50, None, None, None, 0, 40000),
+            ("engineering", "rest", "done", 210000, 90, 50, 1, 85, 3, 70000),
+            ("qa", "fix", "badly", 60000, 20, None, None, None, 0, None)]
+        with self.store.change("test") as (cur, _):
+            for i, (role, kind, ended, peak, turns, wt, ca, st, rf, ho) in enumerate(rows):
+                cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_at, ended_as, context_peak, task_kind, turns, warn_limit, stop_limit, "
+                            "warn_turn, commits_after_warn, stop_turn, refused, handoff_tokens) VALUES (%s, %s, 'work', %s, 'george', NOW(), NOW(), %s, %s, %s, %s, 150000, 200000, %s, %s, %s, %s, %s)",
+                            ("r%d" % i, t, role, ended, peak, kind, turns, wt, ca, st, rf, ho))
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_at, ended_as, context_peak) "     # from before these were recorded
+                        "VALUES ('old', %s, 'work', 'qa', 'george', NOW(), NOW(), 'done', 155000)", (t,))
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at) VALUES ('live', %s, 'work', 'qa', 'george', NOW())", (t,))
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_at, context_peak) VALUES ('rev', %s, 'review', 'qa', 'george', NOW(), NOW(), 500000)", (t,))
+        from board import sizes
+        v = sizes.view(self.store); self.assertEqual(v["runs"], 6)
+        eng = {g["name"]: g for g in v["roles"]}["engineering"]
+        self.assertEqual({k: eng[k] for k in ("runs", "typical_peak", "largest_peak", "typical_turns", "warned", "stopped", "refused", "turns_after_warn", "commits_after_warn", "splits", "handoffs", "typical_handoff", "largest_handoff")},
+                         {"runs": 4, "typical_peak": 145000, "largest_peak": 210000, "typical_turns": 65, "warned": 2, "stopped": 1, "refused": 3, "turns_after_warn": 30,
+                          "commits_after_warn": 3, "splits": 1, "handoffs": 2, "typical_handoff": 55000, "largest_handoff": 70000})
+        self.assertEqual((eng["warned_share"], eng["stopped_share"]), (0.5, 0.25))
+        self.assertEqual(eng["ended"], [{"as": "done", "runs": 3}, {"as": "split", "runs": 1}])
+        qa = {g["name"]: g for g in v["roles"]}["qa"]
+        self.assertEqual((qa["runs"], qa["warned"], qa["stopped"], qa["ended"]), (2, 1, 0, [{"as": "done", "runs": 1}, {"as": "badly", "runs": 1}]))  # the old run's peak passed the warning
+        self.assertEqual([(g["name"], g["runs"]) for g in v["kinds"]], [("new work", 2), ("review fix", 1), ("rest of a split", 2), ("not known", 1)])
+        self.assertEqual(sizes.view(self.store, days=1)["runs"], 6)
+        records.set_setting(self.store, "context_warn", "175000")       # a measured run keeps its own limits; an older one takes today's
+        qa = {g["name"]: g for g in sizes.view(self.store)["roles"]}["qa"]; self.assertEqual(qa["warned"], 0)
+        eng = {g["name"]: g for g in sizes.view(self.store)["roles"]}["engineering"]; self.assertEqual(eng["warned"], 2)
+        import contextlib, io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf): self.assertEqual(cli.main(["sizes"]), 0)
+        printed = buf.getvalue()
+        for text in ("Now context_warn 175,000, context_stop 200,000; " + sizes.LIMITS, "By role", "By kind of task", "rest of a split", "done 3, split 1"):
+            self.assertIn(text, printed)
+
+    def test_board_sizes_counts_its_days_back_in_utc_and_leaves_unknown_runs_out_of_the_shares(self):
+        """spec: runner 5.10"""
+        from board import sizes
+        now = store_now
+        was = os.environ.get("TZ"); os.environ["TZ"] = "America/Chicago"; time.tzset()      # six hours behind UTC
+        def back():
+            if was is None: os.environ.pop("TZ", None)
+            else: os.environ["TZ"] = was
+            time.tzset()
+        self.addCleanup(back)
+        t = self.task()
+        with self.store.change("test") as (cur, _):
+            for rid, ago, peak, turns, wt in (("in", datetime.timedelta(days=6, hours=23), 160000, 30, 10), ("out", datetime.timedelta(days=7, hours=1), 90000, 20, None),
+                                              ("lost", datetime.timedelta(hours=1), None, None, None)):
+                cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_at, ended_as, context_peak, task_kind, turns, warn_limit, stop_limit, warn_turn, refused) "
+                            "VALUES (%s, %s, 'work', 'qa', 'george', %s, %s, 'done', %s, 'new', %s, 150000, 200000, %s, 0)", (rid, t, now() - ago, now() - ago, peak, turns, wt))
+        v = sizes.view(self.store, days=7)
+        self.assertEqual((v["runs"], v["all"]["unknown"], v["all"]["warned"], v["all"]["warned_share"]), (2, 1, 1, 1.0))
+        self.assertEqual(sizes.view(self.store)["all"]["warned_share"], 0.5)
+
     def test_a_push_that_fails_leaves_the_task_flagged_and_board_push_finishes_it(self):
         """spec: runner 5.7"""
         os.environ["FAKE_GH_FAIL"] = "1"
@@ -775,8 +986,8 @@ class AfterItExits(RunnerCase):
 
 
 class StoppingAndCrashes(RunnerCase):
-    def background(self, t):
-        self.steps([{"sleep": 60}])
+    def background(self, t, steps=()):
+        self.steps(list(steps) + [{"sleep": 60}])
         p = subprocess.Popen([sys.executable, "-m", "board.cli", "start", t, "--here"], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(p.wait); self.addCleanup(p.kill)
         run = wait_for(lambda: self.store.one("SELECT id FROM runs WHERE task_id = %s", t))["id"]
@@ -822,6 +1033,23 @@ class StoppingAndCrashes(RunnerCase):
         self.assertEqual(runner.watch(self.store), []); self.assertTrue(os.path.isdir(os.path.join(self.workspaces, t)))
 
 
+    def test_a_crashed_run_keeps_the_sizes_its_stream_and_hooks_kept_or_is_not_known(self):
+        """spec: runner 6.3"""
+        t = self.task(); p, run, session_pid = self.background(t, [{"context": 160000}, {"sh": COMMIT}, {"context": 210000}, {"sh": "ls"}])
+        wait_for(lambda: os.path.exists(os.path.join(os.environ["BOARD_STATE"], "runs", run, "sh.log")) and len(self.shell_log({"run": run})) == 2)
+        p.send_signal(signal.SIGKILL); p.wait(10); wait_for(lambda: self.gone(session_pid))
+        self.assertEqual(runner.watch(self.store), [t]); r = self.run_row({"run": run})
+        self.assertEqual({k: r[k] for k in ("ended_as", "context_peak", "turns", "warn_turn", "commits_after_warn", "stop_turn", "refused")},
+                         {"ended_as": "crashed", "context_peak": 210000, "turns": 4, "warn_turn": 1, "commits_after_warn": 1, "stop_turn": 3, "refused": 1})
+        lost = self.task("Lost"); p, run, session_pid = self.background(lost, [{"context": 160000}])
+        p.send_signal(signal.SIGKILL); p.wait(10); wait_for(lambda: self.gone(session_pid))
+        os.remove(os.path.join(os.environ["BOARD_STATE"], "runs", run, "stream.jsonl"))
+        self.assertEqual(runner.watch(self.store), [lost]); r = self.run_row({"run": run})
+        self.assertEqual((r["ended_as"], r["context_peak"], r["turns"]), ("crashed", None, None))
+        from board import sizes
+        self.assertEqual((sizes.view(self.store)["all"]["unknown"], sizes.view(self.store)["all"]["warned_share"]), (1, 1.0))
+
+
 class TheSchema(RunnerCase):
     def test_migrate_brings_an_older_store_up_and_a_new_store_is_current(self):
         """spec: runner 7.1"""
@@ -844,7 +1072,7 @@ class TheSchema(RunnerCase):
         cur.execute("DROP TABLE ledger_entries")                              # no ledger was records before schema 9
         cur.execute("DELETE FROM settings WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 1)
-        self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         t = self.task("Tidy a skill", repo="board"); self.assertEqual(self.row(t)["repo"], "board")
         from board import balance
         self.assertEqual(balance.add(self.store, "Bosses hit harder", "x", "bosses", t), "BL-" + t[2:])
@@ -853,6 +1081,22 @@ class TheSchema(RunnerCase):
         with self.store.change("test") as (cur, _):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_as) VALUES ('r', %s, 'work', 'qa', 'george', NOW(), 'stopped')", (t,))
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_as, session) VALUES ('r2', %s, 'work', 'qa', 'george', NOW(), 'usage', 'r')", (t,))
+
+    def test_migration_12_gives_the_earlier_work_runs_their_kind_of_task(self):
+        """spec: runner 7.1"""
+        root = self.task("Root"); rest = self.task("Rest"); fix = self.task("Fix")
+        with self.store.change("test") as (cur, _):
+            cur.execute("UPDATE tasks SET origin = 'split', parent_id = %s, split_why = 'Size.', split_checked = 'Tests.' WHERE id = %s", (root, rest))
+            cur.execute("UPDATE tasks SET origin = 'review', parent_id = %s WHERE id = %s", (root, fix))
+        cur = self.store.conn.cursor()                                         # make it the store as schema 11 left it
+        cur.execute("ALTER TABLE runs DROP CONSTRAINT run_task_kind")
+        for col in ("task_kind", "turns", "warn_limit", "stop_limit", "warn_turn", "commits_after_warn", "stop_turn", "refused", "handoff_tokens"):
+            cur.execute("ALTER TABLE runs DROP COLUMN " + col)
+        for rid, t, kind in (("a", root, "work"), ("b", rest, "work"), ("c", fix, "work"), ("d", root, "review")):
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at) VALUES (%s, %s, %s, 'qa', 'george', NOW())", (rid, t, kind))
+        cur.execute("UPDATE settings SET value = '11' WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
+        self.assertEqual(migrations.migrate(self.store), [12])
+        self.assertEqual({r["id"]: r["task_kind"] for r in self.store.all("SELECT id, task_kind FROM runs")}, {"a": "new", "b": "rest", "c": "fix", "d": None})
 
     def test_migration_7_adds_the_queue_to_a_schema_6_store_and_puts_a_review_fix_in_it(self):
         """spec: runner 7.1"""
@@ -871,7 +1115,7 @@ class TheSchema(RunnerCase):
         cur.execute("ALTER TABLE runs ADD CONSTRAINT run_ended_as CHECK (ended_as IS NULL OR ended_as IN ('done', 'split', 'asking', 'badly', 'crashed', 'stopped'))")
         cur.execute("UPDATE settings SET value = '6' WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 6)
-        self.assertEqual(migrations.migrate(self.store), [7, 8, 9, 10, 11]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), [7, 8, 9, 10, 11, 12]); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         col = self.store.one("SELECT column_default AS d, is_nullable AS n FROM information_schema.columns "
                              "WHERE table_schema = DATABASE() AND table_name = 'tasks' AND column_name = 'kept_out'")
         self.assertEqual(col["n"], "NO"); self.assertIn(str(col["d"]).lower(), ("0", "false"))
@@ -904,7 +1148,7 @@ class TheCommands(RunnerCase):
         self.assertIn("kept  %s  (its task is not closed)" % os.path.join(self.workspaces, t), self.run_("tidy", "--dry-run")[1])
         self.assertEqual(self.run_("watch")[1].strip(), "Nothing has crashed.")
         code, _, err = self.run_("start", t, "--here"); self.assertEqual(code, 1); self.assertIn("can't start: it is in review", err)
-        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 11.")
+        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 12.")
 
     def test_start_refuses_autopilot_before_anything_goes_to_the_background(self):
         """spec: runner 1.6"""

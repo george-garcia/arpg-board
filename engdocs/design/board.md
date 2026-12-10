@@ -65,7 +65,7 @@ the history shows who changed what. A timer pushes it to GitHub.
 | **wait** | "This task can't start until that one is closed" | task, waits on |
 | **question** | A question to George, tied to a task | id, task, title, body, state, answer, asked at, answered at |
 | **page** | A named group of trees | id, title, orders, priority, position |
-| **run** | One session that worked a task | session id, task, kind (work, review, talk), role, started by, start, end, how it ended, peak context, cost |
+| **run** | One session that worked a task | session id, task, kind (work, review, talk), role, started by, start, end, how it ended, peak context, cost; for a work run also its kind of task, the context limits in force, its turns, when it reached each limit, its commits after the warning, the calls refused past the stop, and for the rest of a split what it used before its first commit |
 | **finding** | One point from a review | id, review run, task, severity P0 to P3, text, state, the fixing session's answer |
 | **decision** | Why something was decided: George's words, the date, the reason | id, date, words, reason |
 | **rule** | One rule of the game or of George's direction (`adr/0016`) | id, area, code, section, text, why or decision, how it is enforced, applies to, status (proposed, in force, retired, dropped), the task that proposed it, what it replaces |

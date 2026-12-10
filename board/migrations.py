@@ -83,6 +83,21 @@ MIGRATIONS = [
     (11, "a fixing session's answers wait on its run until the runner accepts its ending", [
         "ALTER TABLE runs ADD COLUMN answers MEDIUMTEXT",
     ]),
+    (12, "a run records how close it came to the context limits, its turns, what a split's handoff cost and its kind of task", [
+        "ALTER TABLE runs ADD COLUMN task_kind VARCHAR(8)",
+        "ALTER TABLE runs ADD COLUMN turns INT",
+        "ALTER TABLE runs ADD COLUMN warn_limit INT",
+        "ALTER TABLE runs ADD COLUMN stop_limit INT",
+        "ALTER TABLE runs ADD COLUMN warn_turn INT",
+        "ALTER TABLE runs ADD COLUMN commits_after_warn INT",
+        "ALTER TABLE runs ADD COLUMN stop_turn INT",
+        "ALTER TABLE runs ADD COLUMN refused INT",
+        "ALTER TABLE runs ADD COLUMN handoff_tokens INT",
+        "ALTER TABLE runs ADD CONSTRAINT run_task_kind CHECK (task_kind IS NULL OR task_kind IN ('new', 'fix', 'rest', 'follow'))",
+        # the earlier work runs take their kind from their task's origin (a subquery: see 7)
+        "UPDATE runs r SET r.task_kind = (SELECT CASE t.origin WHEN 'review' THEN 'fix' WHEN 'split' THEN 'rest' WHEN 'found' THEN 'follow' ELSE 'new' END "
+        "FROM tasks t WHERE t.id = r.task_id) WHERE r.kind = 'work' AND r.task_kind IS NULL",
+    ]),
 ]
 CURRENT = MIGRATIONS[-1][0]
 
