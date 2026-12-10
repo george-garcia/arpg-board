@@ -1,6 +1,6 @@
 """Checks, reviews and landing. Spec: docs/reference/specs/reviews.md. The reviewer and gh are stand-ins
 (tests/fake_codex.py, tests/fake_gh.py)."""
-import json, os, shlex, shutil, subprocess
+import datetime, json, os, shlex, shutil, subprocess
 from unittest import mock
 
 from board import batch, context, landing, locks, messages, migrations, page, records, reviews, runner, tasks, workspace
@@ -696,8 +696,18 @@ class Landing(ReviewCase):
         e = self.store.one("SELECT id, details FROM events WHERE kind = 'run.end' AND task_id = %s ORDER BY id DESC LIMIT 1", fix)
         details = json.loads(e["details"]); pushed = details.pop("commit")
         with self.store.change("test.forget", fix) as (cur, _): cur.execute("UPDATE events SET details = %s WHERE id = %s", (json.dumps(details), e["id"]))
+        self.ended(fix, self.moved(t) + 1)                                          # its session ended a second after its push
         self.assertEqual(self.row(fix)["status"], "review")
         return fix, pushed
+
+    def moved(self, t) -> int:
+        """When the task's branch last moved in the board's checkout, as its reflog says, in whole seconds."""
+        return int(sh(workspace.repo_of(self.store, self.row(t)), "git log -g -1 --date=unix --format=%gd refs/heads/" + self.row(t)["branch"]).split("@{")[1].rstrip("}"))
+
+    def ended(self, fix, second: int):
+        with self.store.change("test.ended", fix) as (cur, _):
+            cur.execute("UPDATE runs SET ended_at = %s WHERE task_id = %s AND kind = 'work'",
+                        (datetime.datetime.fromtimestamp(second, datetime.timezone.utc).replace(tzinfo=None), fix))
 
     def elsewhere(self, of, *refs):
         """A commit on top of another, made in a checkout of GitHub's other than the board's and pushed to refs there.
@@ -714,11 +724,35 @@ class Landing(ReviewCase):
         repo = workspace.repo_of(self.store, self.row(t))
         head = self.elsewhere(pushed, "refs/pull/1/head")                           # the pull request's head moved on past the fix, elsewhere
         self.assertNotEqual(subprocess.run(["git", "cat-file", "-e", head], cwd=repo, capture_output=True).returncode, 0)
-        self.pr(t, state="MERGED", headRefOid=head)                                 # squash-merged there, with the fix in it
-        sh(self.origin, "git update-ref -d refs/heads/" + self.row(t)["branch"])    # and the branch deleted
+        self.pr(t, state="MERGED")                                                  # squash-merged there, with the fix in it, at a head GitHub does not say
+        sh(self.origin, "git update-ref -d refs/heads/" + self.row(t)["branch"])    # and the branch deleted: only the pull request's ref holds what merged
         landing.land(self.store)
         self.assertEqual((self.row(fix)["status"], self.row(fix)["outcome"]), ("closed", "The sign is right."))
         self.assertEqual(self.stage(fix), "Done")
+
+    def test_a_fix_whose_commit_was_not_kept_is_found_in_a_merged_head_github_names_but_no_ref_holds(self):
+        """spec: reviews 3.13"""
+        t = self.pushed(); fix, pushed = self.legacy_fix(t)
+        repo = workspace.repo_of(self.store, self.row(t))
+        head = self.elsewhere(pushed, "refs/kept/elsewhere")                        # a head past the fix, on no ref a fetch brings
+        self.assertNotEqual(subprocess.run(["git", "cat-file", "-e", head], cwd=repo, capture_output=True).returncode, 0)
+        self.pr(t, state="MERGED", headRefOid=head)                                 # squash-merged at it; GitHub names it
+        sh(self.origin, "git update-ref -d refs/heads/" + self.row(t)["branch"])
+        landing.land(self.store)
+        self.assertEqual((self.row(fix)["status"], self.row(fix)["outcome"]), ("closed", "The sign is right."))
+
+    def test_a_fix_whose_commit_was_not_kept_and_whose_branch_moved_in_the_second_its_session_ended_closes_as_not_known(self):
+        """spec: reviews 3.13"""
+        t = self.pushed(); fix, pushed = self.legacy_fix(t)
+        folder = os.path.join(self.workspaces, t)
+        sh(folder, "echo later >> work.txt && git commit -qam later")              # the board's branch moves on, not pushed
+        later = sh(folder, "git rev-parse HEAD")
+        self.ended(fix, self.moved(t))                                              # in the second the session's end was kept in
+        self.pr(t, state="MERGED", headRefOid=pushed)                               # squash-merged with the fix in it
+        landing.land(self.store)
+        f = self.row(fix)
+        self.assertEqual(f["status"], "closed"); self.assertTrue(f["outcome"].startswith(landing.UNKNOWN), f["outcome"])
+        self.assertNotIn(later[:10], f["outcome"]); self.assertEqual(self.stage(fix), "Closed, not known if done")
 
     def test_a_fix_whose_commit_can_t_be_told_closes_as_not_known_never_as_not_done(self):
         """spec: reviews 3.13; line: landing.py UNKNOWN"""
