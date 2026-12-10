@@ -68,6 +68,9 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   that sent work back: the findings it sent, what the review after it said of each, resolved or still open and why,
   the task that now holds one a split-off task took, and what that round's fix said it did. The fix
   of a first round is given none.
+- 2.17 A fixing session's answers (2.12) are held with how it means to end, and change a finding only when the
+  runner accepts that ending as done or split. A session stopped, crashed or ended any other way first leaves each
+  finding as it was: still open on the reviewed task, unanswered, and sent to the fix task's next session.
 
 ## 3. Landing
 
@@ -144,9 +147,10 @@ A review is a script: the reviewer is asked for an answer in a fixed form, and c
   there is no origin/main to compare it with, and
   its failure is the reason. A fast-forward never overwrites an ignored file. The reason
   is said once by the pass, and shown among the problems on the page until the checkout can move or has caught up.
-- 5.3 While a session, a review or a `board talk` is running, whatever its task's status, the checkout waits, so a
-  running session keeps the code it started with; and none of them starts while the checkout is being updated. The
-  Claude Code that a `board talk` starts holds the checkout until it exits, even when the command is killed first.
+- 5.3 While a session, a review, a `board talk` or a `board as` is running, whatever its task's status, the checkout
+  waits, so a running session keeps the code it started with; and none of them starts while the checkout is being
+  updated. The Claude Code that a `board talk` or a `board as` starts holds the checkout until it exits, even when
+  the command is killed first.
 - 5.4 The page's service, `arpg-board-page`, is restarted when the code its process loaded (`board/`, `bin/`,
   `roster.toml`, `requirements.txt`) differs from the checkout's, or when it has failed. One that is stopped is left
   stopped; an update that changed nothing the page loads restarts nothing. A page that does not come up on the
