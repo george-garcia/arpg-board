@@ -26,7 +26,8 @@ did not take it: it is the same kind of prose, with routing written into it.
 3. **What they held that has value moves to its home**, nothing kept as prose:
    - a true-or-false standard the game's output must meet, from PoE2 or George ("a wall torch lights its foot at
      about 2 times the player's light"), becomes a rule record in its area, proposed and accepted as
-     `adr/0028` says, and held by a test or a zone check where one can be written. Lighting's are proposed already;
+     `adr/0028` says, and held by a test or a zone check where one can be written. Lighting's are written as records in
+     `migration/lighting-sort/` and not yet applied to the store;
    - PoE2 readings and the game's numbers go to the game's reference pages;
    - the measuring and capture scripts still in the retired skills' folders go into the game repo's tools.
 4. **Quality comes from loops the code runs**: a target, a capture, a measurement against the rules, and a judge;
