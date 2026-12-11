@@ -161,17 +161,31 @@ def task(store: Store, tid: str) -> dict:
             "needs": tasks.needs_of(t), "can_need": {**tasks.SHARED, **tasks.AREAS}, "ever_started": tasks.ever_started(store, t), "repo": t["repo"], "source": t["source"], "split_why": t["split_why"], "split_checked": t["split_checked"],
             "outcome": t["outcome"], "branch": t["branch"], "pull_request": t["pull_request"], "pr_url": pr_url(store, t),
             "clashes": (landing.seen(tid).get("clashes") or {}) if t["status"] == "review" else {},
-            "questions": store.all("SELECT id, title, body, state, answer, asked_at, answered_at FROM questions WHERE task_id = %s ORDER BY asked_at", tid),
+            "questions": [dict(q, proposals=put_to_george(store, q)) for q in
+                          store.all("SELECT id, title, body, proposals, state, answer, asked_at, answered_at FROM questions WHERE task_id = %s ORDER BY asked_at", tid)],
             "findings": store.all("SELECT id, severity, state, text, fix_task_id FROM findings WHERE task_id = %s ORDER BY state = 'open' DESC, severity, id", tid),
             "runs": runs, "live": locks.live(tid), "before": bool(tasks.before(store, tid)),
             "created_by": t["created_by"], "created_at": t["created_at"], "closed_at": t["closed_at"]}
 
 
+def put_to_george(store: Store, q: dict) -> list[dict]:
+    """The proposals a question puts to George, each with its words, what it replaces and how it stands now: his
+    answer accepts, refuses or leaves each one still waiting."""
+    from board import questions, rules as rulebook
+    out = []
+    for r in questions.proposals_of(store, q):
+        old = rulebook.get(store, r["replaces"]) if r["replaces"] else None
+        out.append({"id": r["id"], "label": rulebook.label(r), "section": r["section"], "why": r["why"], "task_id": r["task_id"],
+                    "replaces": old and {"id": old["id"], "label": rulebook.label(old)},
+                    "waiting": r["status"] == "proposed" and r["accepted_at"] is None, "standing": questions.standing(r)})
+    return out
+
+
 def needs_you(store: Store, board=None) -> dict:
     """What waits for George: questions, problems, pull requests only he merges."""
     board = board or tasks.Board(store); items = []
-    for q in store.all("SELECT q.id, q.title, q.body, q.task_id, q.asked_at, t.title AS task_title FROM questions q JOIN tasks t ON t.id = q.task_id WHERE q.state = 'open' ORDER BY q.asked_at"):
-        items.append(dict(q, what="question"))
+    for q in store.all("SELECT q.id, q.title, q.body, q.proposals, q.task_id, q.asked_at, t.title AS task_title FROM questions q JOIN tasks t ON t.id = q.task_id WHERE q.state = 'open' ORDER BY q.asked_at"):
+        items.append(dict(q, what="question", proposals=put_to_george(store, q)))
     for tid, t in board.tasks.items():
         if t["status"] == "closed": continue
         stage = board.stage_of(tid); k = kind(stage, t["flag"])
