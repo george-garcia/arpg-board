@@ -335,6 +335,8 @@ class Gate(unittest.TestCase):
         self.assertEqual((mat["status"], mat["skills"], mat["rules"], roster.runs_as("material-art", roles)), ("built", [], ["materials"], "material-art"))
         self.assertEqual(roster.problems({"x": {"status": "built", "identity": "A role."}}),
                          ["x: a built role names its skill files, or none (skills = []) until its skill is written"])
+        self.assertEqual(roster.problems({"x": {"status": "built", "identity": "A role.", "skills": ""}}),
+                         ["x: a built role names its skill files, or none (skills = []) until its skill is written"])
 
 
 class Kinds(StoreCase):
