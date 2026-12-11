@@ -288,6 +288,22 @@ class ReposAndRewording(StoreCase):
         self.assertEqual(len(said), 1); self.assertIn("only a task that has never started", said[0])
         self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), [])
 
+    def test_a_move_to_the_boards_repo_waits_for_a_needs_edit_and_sees_it(self):
+        """spec: store 6.7"""
+        import threading
+        from board import locks
+        t = tasks.new(self.store, "Try the Editor", "Body.", "qa")
+        admit = locks.take(locks.ADMIT, task=t, what="setting needs"); said = []     # a needs edit is under way
+        def move():
+            try: tasks.set_repo(self.store.__class__(host=self.store.host, port=self.store.port, database=self.store.database), t, "board")
+            except Refused as e: said.append(str(e))
+        th = threading.Thread(target=move, daemon=True); th.start(); th.join(1)
+        self.assertTrue(th.is_alive(), "the move waits for the needs edit")
+        with self.store.change("test") as (cur, _): cur.execute("UPDATE tasks SET needs_editor = TRUE WHERE id = %s", (t,))
+        admit.release(); th.join(30)
+        self.assertEqual(len(said), 1); self.assertIn("needs Unity", said[0])
+        row = tasks.get(self.store, t); self.assertEqual((row["repo"], tasks.needs_of(row)), ("game", ["editor"]))
+
     def test_a_task_that_hasnt_started_can_be_reworded_and_what_it_said_is_kept(self):
         """spec: store 6.6"""
         t = tasks.new(self.store, "Say George's answers on kj2s (D-840)", "P5 and P6 move from Proposed to applied.", "qa")
