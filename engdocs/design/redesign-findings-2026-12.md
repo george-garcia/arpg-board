@@ -112,7 +112,10 @@ styles, wetness and subsurface scattering.
 
 - **All 28 are in the PoE2 reference**, and nearly all in the ledger.
 - Most are built: GI in `Assets/Game/Presentation/Rendering/Gi/ScreenGi.cs`, parallax in `ParallaxRubble.hlsl`.
-- Gaps: cloud shadows have no code yet; GPU particles are barely built.
+- Two gaps this check first reported were wrong, artefacts of searching by keyword: cloud shadows are built
+  (`Core/World/Lighting/CloudShadowMath.cs`, held by `CloudShadowTests`), and so is PoE2's dynamic particle culling
+  with its groups (`Presentation/Rendering/ParticleCulling.cs`, `ParticleGroups.cs`, held by their tests). Whether
+  each technology is ported in full is the ledger's to say, not a keyword count's.
 - So the skills did not hold technologies the reference lacks. They restated it, with drift, beside George's
   decisions and the output standards.
 
@@ -141,11 +144,20 @@ technologies are already catalogued. The PoE2 baselines of 2.1 need a home befor
 2. **"Every PoE2 field".** By system, built from the census's rows, with copy, adapt or ours per system and the field
    tables pointed at; or by field?
 3. **Which domains need a new intake.** Read already: rendering, player, monsters (and zone generation, not under
-   the reference); effects (I4) was only begun. Combat and item maths follow Path of Building, not the client. Ours by decision 1.7: items, skills, gems, effects and VFX, audio, UI; for items and gems, which
+   the reference); effects (I4) was only begun. Combat and item maths follow Path of Building today (rules r-mbzf,
+   r-y8c3, r-ukeh, r-mwp5). George, 11 Dec: the client may hold all of it. The player reading says the client holds
+   every stat, mod and base item, and 4,479 stat formulas as functions in its code (`player/02-stats.md`), while the
+   damage roll, an object's final totals, the socket roll, inventories, drops and monster AI are the server's (Not
+   readable: server). Whether Path of Building can be dropped needs a check of each formula `CombatMaths.md`'s golden
+   test holds (hit chance, armour, resistance with penetration, crit, conversion, ignite and shock chance): which the
+   client computes, and which only the server does. Ours by decision 1.7: items, skills, gems, effects and VFX, audio, UI; for items and gems, which
    PoE2 fields we keep is itself a GDD row.
 4. **The zone pipeline** from brief to finished zone, once sessions work from the GDD, the references and the rules
    instead of skills.
 5. **The held work** of section 4: reworded, shrunk or replaced by the GDD's rows.
+
+A sample of the format, ten rendering rows each checked against our code and tests, is in
+`gdd-sample-rendering.md` beside this document.
 
 ## 6. Proposed order
 
