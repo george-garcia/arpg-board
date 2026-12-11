@@ -1,8 +1,8 @@
 {
  "Studio/research": {
-  "files": 4040,
-  "bytes": 491550450,
-  "pointed": 614,
+  "files": 4039,
+  "bytes": 491521885,
+  "pointed": 607,
   "used": 3
  },
  "Act 1 scenes/waterlogged culverts": {
@@ -13,26 +13,26 @@
  },
  "Studio/tech": {
   "files": 1908,
-  "bytes": 529505759,
-  "pointed": 225,
+  "bytes": 529502545,
+  "pointed": 224,
   "used": 12
  },
  "Reference/PoE2": {
   "files": 326,
-  "bytes": 20431265,
-  "pointed": 309,
+  "bytes": 20437002,
+  "pointed": 310,
   "used": 14
  },
  "Specs/skills": {
   "files": 259,
   "bytes": 3964588,
-  "pointed": 235,
+  "pointed": 234,
   "used": 3
  },
  "Specs/itemization": {
   "files": 214,
   "bytes": 3483117,
-  "pointed": 199,
+  "pointed": 197,
   "used": 4
  },
  "Specs/combat": {
@@ -44,7 +44,7 @@
  "Balance": {
   "files": 39,
   "bytes": 1413523,
-  "pointed": 35,
+  "pointed": 34,
   "used": 1
  },
  "Reference/GlacialBloomPackage": {
@@ -55,7 +55,7 @@
  },
  "(top level)": {
   "files": 18,
-  "bytes": 815304,
+  "bytes": 792990,
   "pointed": 18,
   "used": 16
  },
@@ -79,7 +79,7 @@
  },
  "Reference": {
   "files": 9,
-  "bytes": 59952,
+  "bytes": 59504,
   "pointed": 9,
   "used": 6
  },
@@ -98,7 +98,7 @@
  "BalanceLog": {
   "files": 6,
   "bytes": 25530,
-  "pointed": 2,
+  "pointed": 1,
   "used": 3
  },
  "Balance/a34h": {
@@ -247,7 +247,7 @@
  },
  "Rules": {
   "files": 2,
-  "bytes": 1018,
+  "bytes": 14630,
   "pointed": 2,
   "used": 2
  },
@@ -262,11 +262,5 @@
   "bytes": 7409,
   "pointed": 1,
   "used": 0
- },
- "Studio": {
-  "files": 1,
-  "bytes": 541255,
-  "pointed": 1,
-  "used": 1
  }
 }

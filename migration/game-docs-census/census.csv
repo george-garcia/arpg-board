@@ -2190,16 +2190,16 @@ Docs/Act 1 scenes/waterlogged culverts/tech/light_check_r3/shots.md,Act 1 scenes
 Docs/Act 1 scenes/waterlogged culverts/tech/light_check_r3/summary_slice.md,Act 1 scenes/waterlogged culverts,md,4627,2026-11-15,"Close Low's player-light shadow line; light_check_r3 passes (ug5m, vnr6) (#372)",1,0,0,,0
 Docs/Act 1 scenes/waterlogged culverts/tech/light_check_r3/views_low.jpg,Act 1 scenes/waterlogged culverts,jpg,296592,2026-11-15,"Close Low's player-light shadow line; light_check_r3 passes (ug5m, vnr6) (#372)",1,0,0,,0
 Docs/Act 1 scenes/waterlogged culverts/tech/tr014_validators.txt,Act 1 scenes/waterlogged culverts,txt,9013,2026-11-18,"Read light from labels, not names: arpg-unlit (TR-014, j4f8) (#593)",1,0,0,,0
-Docs/AreaMechanics.md,(top level),md,21527,2026-11-30,Cite George's keep on the area-mechanics roll and no-slot drop (tf48),7,46,4,,12
+Docs/AreaMechanics.md,(top level),md,21527,2026-11-30,Cite George's keep on the area-mechanics roll and no-slot drop (tf48),7,37,4,,12
 Docs/ArtStandards.md,(top level),md,20289,2026-12-05,Fold the rest of ar-s2ee's doc tasks into the one PR (hundh),24,32,15,,38
-Docs/Assets.md,(top level),md,124362,2026-11-29,Put NVIDIA's marks and the vendors' notices in the game (y4ys) (#993),26,53,5,,21
-Docs/Balance/BalanceReports.md,Balance,md,41119,2026-12-07,"Monsters D3a: buffs and the mods apply step, packs and the seam, pushing and knockback (rp",23,92,0,yes,0
-Docs/Balance/DpsBench.md,Balance,md,15650,2026-11-28,Read timed-out fights' damage a second in the DPS bench spread (f8rd) (#953),14,36,0,yes,0
+Docs/Assets.md,(top level),md,124362,2026-11-29,Put NVIDIA's marks and the vendors' notices in the game (y4ys) (#993),26,49,5,,21
+Docs/Balance/BalanceReports.md,Balance,md,41119,2026-12-07,"Monsters D3a: buffs and the mods apply step, packs and the seam, pushing and knockback (rp",23,88,0,yes,0
+Docs/Balance/DpsBench.md,Balance,md,15650,2026-11-28,Read timed-out fights' damage a second in the DPS bench spread (f8rd) (#953),14,35,0,yes,0
 Docs/Balance/LootReport.md,Balance,md,24114,2026-11-22,Take the boss mark off today's monsters (sm7g) (#822),12,32,0,yes,0
 Docs/Balance/SPEC-004/pacing_seeds_1_20.csv,Balance/SPEC-004,csv,10544,2026-11-13,Answer session D's combat feature reviews (k5gv) (#317),1,2,0,,0
 Docs/Balance/SPEC-004_pacing_seeds.md,Balance,md,3499,2026-11-13,Answer session D's combat feature reviews (k5gv) (#317),1,2,0,,1
 Docs/Balance/SPEC-006_r4_test-plan.md,Balance,md,2098,2026-10-31,"SPEC-006 feature review, round 4, with its answers (#98)",1,0,0,,0
-Docs/Balance/SPEC-006_r5_test-plan.md,Balance,md,2955,2026-11-02,Sign off itemization steps 1 and 3; name every weapon's rate Attack Speed (#134),3,1,0,,4
+Docs/Balance/SPEC-006_r5_test-plan.md,Balance,md,2955,2026-11-02,Sign off itemization steps 1 and 3; name every weapon's rate Attack Speed (#134),3,0,0,,4
 Docs/Balance/SPEC-007_drop-shares.md,Balance,md,3110,2026-11-01,"Answer SPEC-007's feature review, round 1 (#107)",1,3,0,,0
 Docs/Balance/SPEC-008_reports.md,Balance,md,4610,2026-11-04,Answer SPEC-008 review round 2 and close bet 3b3b (FR-2-01) (#165),2,11,0,,0
 Docs/Balance/SPEC-015_crafting_simulation.md,Balance,md,7056,2026-11-05,"Close itemization's sessions C and D: SPEC-017, simulation, re-test (#170)",1,5,0,,0
@@ -2212,7 +2212,7 @@ Docs/Balance/SPEC-019/proposal.json,Balance/SPEC-019,json,25629,2026-11-06,Speci
 Docs/Balance/SPEC-019/rebase.py,Balance/SPEC-019,py,6362,2026-11-06,Specify D2's spell rebase as a balance pass: SPEC-019 (bet 4b) (#184),1,2,0,,0
 Docs/Balance/SPEC-019/rows.json,Balance/SPEC-019,json,117151,2026-11-06,Specify D2's spell rebase as a balance pass: SPEC-019 (bet 4b) (#184),1,2,0,,0
 Docs/Balance/SPEC-019/summary.py,Balance/SPEC-019,py,1725,2026-11-06,Specify D2's spell rebase as a balance pass: SPEC-019 (bet 4b) (#184),1,2,0,,0
-Docs/Balance/SPEC-019_manifesto.md,Balance,md,6616,2026-11-06,Specify D2's spell rebase as a balance pass: SPEC-019 (bet 4b) (#184),1,6,0,,7
+Docs/Balance/SPEC-019_manifesto.md,Balance,md,6616,2026-11-06,Specify D2's spell rebase as a balance pass: SPEC-019 (bet 4b) (#184),1,5,0,,7
 Docs/Balance/SPEC-019_predicted_BalanceReports.md,Balance,md,44454,2026-11-06,Specify D2's spell rebase as a balance pass: SPEC-019 (bet 4b) (#184),1,3,0,yes,0
 Docs/Balance/SPEC-019_reports.md,Balance,md,8424,2026-11-06,Specify D2's spell rebase as a balance pass: SPEC-019 (bet 4b) (#184),1,8,0,,1
 Docs/Balance/SPEC-020/apply_proposal.py,Balance/SPEC-020,py,1967,2026-11-06,Specify D3's attack rebase as a balance pass: SPEC-020 (bet 4b) (#185),1,2,0,,0
@@ -2223,12 +2223,12 @@ Docs/Balance/SPEC-020/role_band.py,Balance/SPEC-020,py,11537,2026-11-06,Specify 
 Docs/Balance/SPEC-020/rows.json,Balance/SPEC-020,json,57078,2026-11-06,Specify D3's attack rebase as a balance pass: SPEC-020 (bet 4b) (#185),1,3,0,,0
 Docs/Balance/SPEC-020/tier_band.py,Balance/SPEC-020,py,4397,2026-11-06,Specify D3's attack rebase as a balance pass: SPEC-020 (bet 4b) (#185),1,3,0,,0
 Docs/Balance/SPEC-020/tier_sets.py,Balance/SPEC-020,py,1782,2026-11-06,Specify D3's attack rebase as a balance pass: SPEC-020 (bet 4b) (#185),1,3,0,,0
-Docs/Balance/SPEC-020_manifesto.md,Balance,md,7783,2026-11-06,Specify D3's attack rebase as a balance pass: SPEC-020 (bet 4b) (#185),1,6,0,,5
+Docs/Balance/SPEC-020_manifesto.md,Balance,md,7783,2026-11-06,Specify D3's attack rebase as a balance pass: SPEC-020 (bet 4b) (#185),1,5,0,,5
 Docs/Balance/SPEC-020_predicted_BalanceReports.md,Balance,md,44542,2026-11-06,Specify D3's attack rebase as a balance pass: SPEC-020 (bet 4b) (#185),1,4,0,yes,0
 Docs/Balance/SPEC-020_reports.md,Balance,md,19248,2026-11-06,Specify D3's attack rebase as a balance pass: SPEC-020 (bet 4b) (#185),1,5,0,,0
 Docs/Balance/SPEC-022/heat_kit.py,Balance/SPEC-022,py,11647,2026-11-06,Specify the arm cannon's heat kit: SPEC-022 to SPEC-024 (bet 4b) (#186),1,6,0,,0
 Docs/Balance/SPEC-022/rows.json,Balance/SPEC-022,json,6818,2026-11-13,Build the arm cannon's heat kit: SPEC-022 to SPEC-024 (hh59) (#299),1,3,0,,0
-Docs/Balance/SPEC-022_manifesto.md,Balance,md,7474,2026-11-26,Fill the rework manifestos' measured effects and BL rows (m5qa) (#907),3,6,0,,4
+Docs/Balance/SPEC-022_manifesto.md,Balance,md,7474,2026-11-26,Fill the rework manifestos' measured effects and BL rows (m5qa) (#907),3,5,0,,4
 Docs/Balance/SPEC-026/trees.py,Balance/SPEC-026,py,44156,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),9,23,0,,0
 Docs/Balance/SPEC-026/trees_report.md,Balance/SPEC-026,md,29122,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),7,5,0,,2
 Docs/Balance/SPEC-028/power_shot.py,Balance/SPEC-028,py,14856,2026-11-28,Strike the engine's twelve from the specs' pierce lines (z349) (#940),3,12,0,,0
@@ -2239,14 +2239,14 @@ Docs/Balance/SPEC-029/g78u_kill_length.md,Balance/SPEC-029,md,10125,2026-11-22,R
 Docs/Balance/SPEC-029/g78u_kill_length.py,Balance/SPEC-029,py,10411,2026-11-22,Read Heat Ray's and Rending Strike's moved tree verdicts (g78u) (#807),1,3,0,,0
 Docs/Balance/SPEC-030/held_use.py,Balance/SPEC-030,py,20865,2026-11-28,Read SPEC-030 test 5 on Act I's packs; Long Draw's burst at 10% (h36b) (#934),3,12,0,,0
 Docs/Balance/SPEC-030/held_use_report.md,Balance/SPEC-030,md,12575,2026-11-28,Read SPEC-030 test 5 on Act I's packs; Long Draw's burst at 10% (h36b) (#934),3,6,0,yes,1
-Docs/Balance/SPEC-030_manifesto.md,Balance,md,13568,2026-11-29,Print Heat Ray's packs in SPEC-030 test 5 rather than test them (ub8c) (#965),6,13,0,,6
+Docs/Balance/SPEC-030_manifesto.md,Balance,md,13568,2026-11-29,Print Heat Ray's packs in SPEC-030 test 5 rather than test them (ub8c) (#965),6,12,0,,6
 Docs/Balance/SPEC-034/held_trees.py,Balance/SPEC-034,py,40630,2026-11-28,Read SPEC-030 test 5 on Act I's packs; Long Draw's burst at 10% (h36b) (#934),2,19,0,,0
 Docs/Balance/SPEC-034/held_trees_report.md,Balance/SPEC-034,md,23959,2026-11-28,Read SPEC-030 test 5 on Act I's packs; Long Draw's burst at 10% (h36b) (#934),2,4,0,yes,1
 Docs/Balance/SPEC-037_disenchant_working.py,Balance,py,14034,2026-11-12,Specify the vendor's disenchant: SPEC-037 (tgm3) (#294),1,3,0,,0
 Docs/Balance/SPEC-037_disenchant_working.txt,Balance,txt,6198,2026-11-12,Specify the vendor's disenchant: SPEC-037 (tgm3) (#294),1,3,0,yes,0
 Docs/Balance/SPEC-038/area_gems.py,Balance/SPEC-038,py,28008,2026-11-25,Re-price the arcs and cones on the game's centre rule (y3kh) (#874),2,14,0,,0
 Docs/Balance/SPEC-038/area_gems_report.md,Balance/SPEC-038,md,8434,2026-11-25,Re-price the arcs and cones on the game's centre rule (y3kh) (#874),2,3,0,yes,0
-Docs/Balance/SPEC-038_manifesto.md,Balance,md,8609,2026-11-26,Fill the rework manifestos' measured effects and BL rows (m5qa) (#907),3,6,0,,1
+Docs/Balance/SPEC-038_manifesto.md,Balance,md,8609,2026-11-26,Fill the rework manifestos' measured effects and BL rows (m5qa) (#907),3,5,0,,1
 Docs/Balance/SPEC-040/area_trees.py,Balance/SPEC-040,py,29392,2026-11-25,Write George's w2ep into SPEC-040: Eruption at 20% (fe7v) (#887),2,11,0,,0
 Docs/Balance/SPEC-040/area_trees_report.md,Balance/SPEC-040,md,18401,2026-11-25,Write George's w2ep into SPEC-040: Eruption at 20% (fe7v) (#887),3,4,0,yes,1
 Docs/Balance/SPEC-042/sword_gems.py,Balance/SPEC-042,py,29235,2026-11-25,Re-price the arcs and cones on the game's centre rule (y3kh) (#874),2,17,0,,0
@@ -2280,12 +2280,12 @@ Docs/Balance/SPEC-047/sprints.py,Balance/SPEC-047,py,1113,2026-11-13,"Specify th
 Docs/Balance/SPEC-047/turns.py,Balance/SPEC-047,py,3837,2026-11-21,Take PoE2's client readings for the sprint into SPEC-047 (grt5) (#752),1,2,0,,0
 Docs/Balance/SPEC-048/wand_gems.py,Balance/SPEC-048,py,30278,2026-11-15,"Specify Cinder Wall and Blight: SPEC-048, SPEC-049 (be2w) (#388)",1,14,0,,0
 Docs/Balance/SPEC-048/wand_gems_report.md,Balance/SPEC-048,md,8539,2026-11-15,"Specify Cinder Wall and Blight: SPEC-048, SPEC-049 (be2w) (#388)",1,1,0,yes,1
-Docs/Balance/SPEC-048_manifesto.md,Balance,md,8639,2026-11-26,Fill the rework manifestos' measured effects and BL rows (m5qa) (#907),2,4,0,,5
+Docs/Balance/SPEC-048_manifesto.md,Balance,md,8639,2026-11-26,Fill the rework manifestos' measured effects and BL rows (m5qa) (#907),2,3,0,,5
 Docs/Balance/SPEC-050/wand_trees.py,Balance/SPEC-050,py,36867,2026-11-26,"Build SPEC-050 and SPEC-051, Cinder Wall's and Blight's trees (yz5x) (#892)",2,10,0,,0
 Docs/Balance/SPEC-050/wand_trees_report.md,Balance/SPEC-050,md,31129,2026-11-26,"Build SPEC-050 and SPEC-051, Cinder Wall's and Blight's trees (yz5x) (#892)",2,1,0,yes,2
 Docs/Balance/SPEC-052_test_plan.md,Balance,md,11680,2026-11-24,Read the rooms' point ids from the installed client (D-803) (#856),8,2,0,,8
-Docs/Balance/SkillSweep.md,Balance,md,636099,2026-11-30,"Put today's monsters on PoE2's data model (exs6, D1) (#1002)",43,105,0,yes,3
-Docs/Balance/SkillSweep_Arena.md,Balance,md,172561,2026-11-29,Fight the area's packs on every tree path and commit the run (rp64) (#991),10,52,0,yes,1
+Docs/Balance/SkillSweep.md,Balance,md,636099,2026-11-30,"Put today's monsters on PoE2's data model (exs6, D1) (#1002)",43,103,0,yes,3
+Docs/Balance/SkillSweep_Arena.md,Balance,md,172561,2026-11-29,Fight the area's packs on every tree path and commit the run (rp64) (#991),10,51,0,yes,1
 Docs/Balance/SkillSweep_Trees.md,Balance,md,193878,2026-11-29,Fight the area's packs on every tree path and commit the run (rp64) (#991),8,32,0,yes,1
 Docs/Balance/Step4_loot_before.md,Balance,md,36915,2026-11-13,Write Act I's unique chance at 0.33% into SPEC-011 (av2a) (#316),4,26,1,,5
 Docs/Balance/Step4_test-plan.md,Balance,md,8137,2026-11-04,"Write SPEC-011's two step 4 text fixes (FR-1-02, FR-1-05) (#164)",3,10,0,,0
@@ -2321,8 +2321,8 @@ Docs/Balance/jph4_test_plan.md,Balance,md,2912,2026-11-20,"Cite George's answers
 Docs/Balance/ks7p/README.md,Balance/ks7p,md,14217,2026-11-22,Read the heat kits in the skill sweep's arena (ks7p) (#827),1,3,0,,0
 Docs/Balance/ks7p/packs_by_gem.md,Balance/ks7p,md,1711,2026-11-22,Read the heat kits in the skill sweep's arena (ks7p) (#827),1,1,0,,0
 Docs/Balance/ks7p/packs_by_gem.py,Balance/ks7p,py,2559,2026-11-22,Read the heat kits in the skill sweep's arena (ks7p) (#827),1,1,0,,0
-Docs/Balance/kw27_manifesto.md,Balance,md,16179,2026-11-22,Take the boss mark off today's monsters (sm7g) (#822),5,5,0,,17
-Docs/Balance/kw27_test_plan.md,Balance,md,3226,2026-11-21,"Write George's answers on ete8, k3fe and f9ym (x7qe) (#741)",3,2,0,,3
+Docs/Balance/kw27_manifesto.md,Balance,md,16179,2026-11-22,Take the boss mark off today's monsters (sm7g) (#822),5,4,0,,17
+Docs/Balance/kw27_test_plan.md,Balance,md,3226,2026-11-21,"Write George's answers on ete8, k3fe and f9ym (x7qe) (#741)",3,1,0,,3
 Docs/Balance/mtq2/one_target_reading.md,Balance/mtq2,md,9670,2026-11-28,Read Pile Driver's and Long Draw's sweep tests on the steady fight (mtq2) (#942),1,6,0,,1
 Docs/Balance/mtq2/probe_ScratchMtq2Probe.cs.txt,Balance/mtq2,txt,2103,2026-11-28,Read Pile Driver's and Long Draw's sweep tests on the steady fight (mtq2) (#942),1,1,0,,0
 Docs/Balance/mtq2/probe_output.txt,Balance/mtq2,txt,6288,2026-11-28,Read Pile Driver's and Long Draw's sweep tests on the steady fight (mtq2) (#942),1,1,0,,0
@@ -2347,23 +2347,23 @@ Docs/Balance/ytf7/Ytf7FanReachProbe.cs.txt,Balance/ytf7,txt,2567,2026-11-22,Read
 Docs/Balance/ytf7/closes.md,Balance/ytf7,md,16668,2026-11-22,Read Scatter Blast's packs from where its spec prices it (ytf7) (#806),1,3,0,yes,1
 Docs/Balance/ytf7/today.md,Balance/ytf7,md,16674,2026-11-22,Read Scatter Blast's packs from where its spec prices it (ytf7) (#806),1,2,0,yes,1
 Docs/Balance/z349/uncapped_counts.md,Balance/z349,md,7409,2026-11-28,Strike the engine's twelve from the specs' pierce lines (z349) (#940),1,5,0,,2
-Docs/BalanceLog.md,(top level),md,164162,2026-12-03,Take the balance log and the producer's records off shared lines (s5vb),75,66,7,,114
+Docs/BalanceLog.md,(top level),md,164162,2026-12-03,Take the balance log and the producer's records off shared lines (s5vb),75,60,7,,114
 Docs/BalanceLog/BL-ga7n-monster-actions.md,BalanceLog,md,4306,2026-12-04,"Put today's monsters on PoE2's action model (ga7n, D2)",1,0,0,,3
 Docs/BalanceLog/BL-lj9lf-monster-skill-rows.md,BalanceLog,md,5247,2026-12-04,Log the reports with the simulator's spell blows (lj9lf),3,0,0,,2
-Docs/BalanceLog/BL-rpg-bka-monster-block-from-stats.md,BalanceLog,md,2328,2026-12-07,"Monsters D3a: buffs and the mods apply step, packs and the seam, pushing and knockback (rp",1,3,1,,0
-Docs/BalanceLog/BL-rpg-dgl-monster-skills-of-ours.md,BalanceLog,md,10717,2026-12-06,"Monsters D2c: hook, mend and Conduit blast as skills of ours, combo steps, idle jitter (rp",1,2,0,,3
+Docs/BalanceLog/BL-rpg-bka-monster-block-from-stats.md,BalanceLog,md,2328,2026-12-07,"Monsters D3a: buffs and the mods apply step, packs and the seam, pushing and knockback (rp",1,2,1,,0
+Docs/BalanceLog/BL-rpg-dgl-monster-skills-of-ours.md,BalanceLog,md,10717,2026-12-06,"Monsters D2c: hook, mend and Conduit blast as skills of ours, combo steps, idle jitter (rp",1,0,0,,3
 Docs/BalanceLog/BL-rpg-ned-freeze-chance-counted-once.md,BalanceLog,md,1709,2026-12-06,Count Freeze Chance once in freeze buildup (rpg-ned) (#1229),1,0,1,,0
 Docs/BalanceLog/README.md,BalanceLog,md,1223,2026-12-03,Take the balance log and the producer's records off shared lines (s5vb),1,0,5,,0
-Docs/CombatMaths.md,(top level),md,116397,2026-12-06,Count Freeze Chance once in freeze buildup (rpg-ned) (#1229),70,176,20,yes,121
-Docs/Content.md,(top level),md,28462,2026-12-07,"Monsters D3a: buffs and the mods apply step, packs and the seam, pushing and knockback (rp",51,47,3,,3
+Docs/CombatMaths.md,(top level),md,115084,2026-12-10,CombatMaths.md and PoE2's sources page carry no task ids,77,174,20,yes,0
+Docs/Content.md,(top level),md,28462,2026-12-07,"Monsters D3a: buffs and the mods apply step, packs and the seam, pushing and knockback (rp",51,42,3,,3
 Docs/Design.md,(top level),md,3372,2026-10-15,"Remove the item-passive system (passives, DNA, affinity, item mastery) (#4)",2,11,0,,0
-Docs/Direction.md,(top level),md,9057,2026-12-06,Rework/clear what sessions load (#1225),1,4,22,,0
-Docs/Engineering.md,(top level),md,50409,2026-12-05,Apply George's answers on the rulebook and the rendering rules (hundh),99,205,19,,16
-Docs/ItemMaths.md,(top level),md,53133,2026-11-24,Point game design's sources at CLAUDE.md's order and D-804 (hp5u) (#859),36,68,14,,29
-Docs/PARKING_LOT.md,(top level),md,14740,2026-12-05,Apply George's answers on the rulebook and the rendering rules (hundh),35,36,14,,16
-Docs/Project.md,(top level),md,54788,2026-12-08,CI checks the game repo's prose rules that a script can check (#1244),85,28,25,,10
-Docs/Prose.md,(top level),md,7955,2026-12-09,"CI checks that rules and their tests are held together, from the rules pages (#1251)",6,9,34,,0
-Docs/ROADMAP.md,(top level),md,8522,2026-12-05,Apply George's answers on the rulebook and the rendering rules (hundh),18,14,7,,8
+Docs/Direction.md,(top level),md,1815,2026-12-10,"The maths pages, PoE2's sources page and Direction.md leave the direction rules to the rul",4,6,22,,0
+Docs/Engineering.md,(top level),md,50413,2026-12-10,Docs/Project.md and Docs/Engineering.md no longer say what the rendering pages replaced: S,100,198,19,,16
+Docs/ItemMaths.md,(top level),md,52735,2026-12-10,ItemMaths.md's link to the client check of monster modifiers points where the reading now ,42,67,14,,0
+Docs/PARKING_LOT.md,(top level),md,488,2026-12-09,"The parking lot's move is checked against the board, entry by entry",37,35,14,,0
+Docs/Project.md,(top level),md,54544,2026-12-10,The Showcase and the skill test room no longer build the retired haze; Project.md names wh,88,26,25,,10
+Docs/Prose.md,(top level),md,9719,2026-12-10,"The prose check fails a pull request that adds a decision number, task id or stage id to a",9,10,34,,0
+Docs/ROADMAP.md,(top level),md,8522,2026-12-05,Apply George's answers on the rulebook and the rendering rules (hundh),18,13,7,,8
 Docs/Reference/GlacialBloomPackage/CLAUDE_SKILL.md,Reference/GlacialBloomPackage,md,5274,2026-10-25,Rebuild Glacial Bloom on GPU particles at the PoE 2 bar (#42),1,1,0,,0
 Docs/Reference/GlacialBloomPackage/README.md,Reference/GlacialBloomPackage,md,2611,2026-10-25,Rebuild Glacial Bloom on GPU particles at the PoE 2 bar (#42),1,0,0,,0
 Docs/Reference/GlacialBloomPackage/SPELL_SPEC.md,Reference/GlacialBloomPackage,md,25795,2026-10-25,Rebuild Glacial Bloom on GPU particles at the PoE 2 bar (#42),1,3,2,,0
@@ -2397,9 +2397,9 @@ Docs/Reference/GlacialBloomPackage/unity/IceCrystal.shader,Reference/GlacialBloo
 Docs/Reference/GlacialBloomPackage/unity/ShockwaveRing.shader,Reference/GlacialBloomPackage,shader,2385,2026-10-25,Rebuild Glacial Bloom on GPU particles at the PoE 2 bar (#42),1,0,0,,0
 Docs/Reference/GlacialBloomSpec_v1.md,Reference,md,17830,2026-10-25,Rebuild Glacial Bloom on GPU particles at the PoE 2 bar (#42),1,1,2,,0
 Docs/Reference/PoE2/README.md,Reference/PoE2,md,12258,2026-12-04,"Read PoE2's player side whole: census, reference, ledger (fypyc)",9,7,0,,2
-Docs/Reference/PoE2/build.json,Reference/PoE2,json,1007,2026-12-04,"Read PoE2's player side whole: census, reference, ledger (fypyc)",4,9,0,,0
-Docs/Reference/PoE2/census.csv,Reference/PoE2,csv,435208,2026-12-04,"Read PoE2's player side whole: census, reference, ledger (fypyc)",5,5,1,,0
-Docs/Reference/PoE2/client-checks/dg3t-client-check-vrt7-call5.md,Reference/PoE2,md,5925,2026-12-06,Rework/remove old studio (#1228),1,0,1,,3
+Docs/Reference/PoE2/build.json,Reference/PoE2,json,1007,2026-12-04,"Read PoE2's player side whole: census, reference, ledger (fypyc)",4,7,0,,0
+Docs/Reference/PoE2/census.csv,Reference/PoE2,csv,435208,2026-12-04,"Read PoE2's player side whole: census, reference, ledger (fypyc)",5,6,1,,0
+Docs/Reference/PoE2/client-checks/dg3t-client-check-vrt7-call5.md,Reference/PoE2,md,5925,2026-12-06,Rework/remove old studio (#1228),1,1,1,,3
 Docs/Reference/PoE2/client-checks/huj6-client-check-sa26-w46h-k4ce.md,Reference/PoE2,md,12022,2026-12-06,Rework/remove old studio (#1228),1,0,0,,1
 Docs/Reference/PoE2/client-checks/rjw2-client-check-c48y-dg5r-g7zp.md,Reference/PoE2,md,8152,2026-12-06,Rework/remove old studio (#1228),1,0,0,,1
 Docs/Reference/PoE2/client-checks/rjw2-client-check-jn84-p2us.md,Reference/PoE2,md,13901,2026-12-06,Rework/remove old studio (#1228),1,0,0,,1
@@ -2414,16 +2414,16 @@ Docs/Reference/PoE2/monsters-census.md,Reference/PoE2,md,16752,2026-11-23,"Read 
 Docs/Reference/PoE2/monsters-code.csv,Reference/PoE2,csv,281093,2026-11-23,"Read PoE2's monsters and packs from the client in full (x6a6, stage B) (#836)",2,5,0,,0
 Docs/Reference/PoE2/monsters-columns.csv,Reference/PoE2,csv,176302,2026-11-23,"Read PoE2's monsters and packs from the client in full (x6a6, stage B) (#836)",1,5,0,,0
 Docs/Reference/PoE2/monsters-fields.csv,Reference/PoE2,csv,488013,2026-11-23,"Read PoE2's monsters and packs from the client in full (x6a6, stage B) (#836)",2,2,0,,0
-Docs/Reference/PoE2/monsters-import.json,Reference/PoE2,json,1369674,2026-12-07,"Monsters D3a: buffs and the mods apply step, packs and the seam, pushing and knockback (rp",5,31,0,,0
+Docs/Reference/PoE2/monsters-import.json,Reference/PoE2,json,1369674,2026-12-07,"Monsters D3a: buffs and the mods apply step, packs and the seam, pushing and knockback (rp",5,27,0,,0
 Docs/Reference/PoE2/monsters-inbox.md,Reference/PoE2,md,630,2026-12-05,Keep George's decisions and the intakes' notes on beads alone (7v9jr),18,8,0,,0
-Docs/Reference/PoE2/monsters-ledger.md,Reference/PoE2,md,61299,2026-12-07,"Monsters D3a: buffs and the mods apply step, packs and the seam, pushing and knockback (rp",9,8,0,,17
-Docs/Reference/PoE2/monsters.md,Reference/PoE2,md,24185,2026-12-07,"Monsters D3a: buffs and the mods apply step, packs and the seam, pushing and knockback (rp",3,36,0,,2
+Docs/Reference/PoE2/monsters-ledger.md,Reference/PoE2,md,61942,2026-12-09,"Generated by the board: the ledgers, from their entries",10,5,0,,17
+Docs/Reference/PoE2/monsters.md,Reference/PoE2,md,24185,2026-12-07,"Monsters D3a: buffs and the mods apply step, packs and the seam, pushing and knockback (rp",3,34,0,,2
 Docs/Reference/PoE2/monsters/01-varieties.md,Reference/PoE2,md,51616,2026-11-30,"Put today's monsters on PoE2's data model (exs6, D1) (#1002)",2,10,0,,3
 Docs/Reference/PoE2/monsters/02-object-types.md,Reference/PoE2,md,140926,2026-11-23,"Read PoE2's monsters and packs from the client in full (x6a6, stage B) (#836)",1,10,0,,2
 Docs/Reference/PoE2/monsters/03-actors-and-projectiles.md,Reference/PoE2,md,45225,2026-12-04,"Put today's monsters on PoE2's action model (ga7n, D2)",3,5,0,,2
 Docs/Reference/PoE2/monsters/04-animated-objects.md,Reference/PoE2,md,58779,2026-11-23,"Read PoE2's monsters and packs from the client in full (x6a6, stage B) (#836)",1,7,0,,0
-Docs/Reference/PoE2/monsters/05-animations.md,Reference/PoE2,md,37933,2026-12-06,"Monsters D2c: hook, mend and Conduit blast as skills of ours, combo steps, idle jitter (rp",2,12,0,,2
-Docs/Reference/PoE2/monsters/06-skills.md,Reference/PoE2,md,110186,2026-12-07,"Monsters D3a: buffs and the mods apply step, packs and the seam, pushing and knockback (rp",4,10,0,,1
+Docs/Reference/PoE2/monsters/05-animations.md,Reference/PoE2,md,37933,2026-12-06,"Monsters D2c: hook, mend and Conduit blast as skills of ours, combo steps, idle jitter (rp",2,10,0,,2
+Docs/Reference/PoE2/monsters/06-skills.md,Reference/PoE2,md,110186,2026-12-07,"Monsters D3a: buffs and the mods apply step, packs and the seam, pushing and knockback (rp",4,9,0,,1
 Docs/Reference/PoE2/monsters/07-mods-and-buffs.md,Reference/PoE2,md,106023,2026-12-07,"Monsters D3a: buffs and the mods apply step, packs and the seam, pushing and knockback (rp",2,4,0,,3
 Docs/Reference/PoE2/monsters/08-packs.md,Reference/PoE2,md,32911,2026-11-23,"Read PoE2's monsters and packs from the client in full (x6a6, stage B) (#836)",1,3,0,,2
 Docs/Reference/PoE2/monsters/09-behaviour.md,Reference/PoE2,md,56475,2026-12-07,"Monsters D3a: buffs and the mods apply step, packs and the seam, pushing and knockback (rp",2,7,0,,1
@@ -2432,7 +2432,7 @@ Docs/Reference/PoE2/player-census.csv,Reference/PoE2,csv,82990,2026-12-04,"Answe
 Docs/Reference/PoE2/player-census.json,Reference/PoE2,json,1163,2026-12-04,"Answer #1146's review: installed-client tables, short action ids",2,2,0,,0
 Docs/Reference/PoE2/player-census.md,Reference/PoE2,md,5591,2026-12-04,"Answer #1146's review: installed-client tables, short action ids",2,2,0,,2
 Docs/Reference/PoE2/player-inbox.md,Reference/PoE2,md,516,2026-12-05,Keep George's decisions and the intakes' notes on beads alone (7v9jr),3,3,0,,0
-Docs/Reference/PoE2/player-ledger.md,Reference/PoE2,md,31379,2026-12-04,"Read PoE2's player side whole: census, reference, ledger (fypyc)",1,3,0,,1
+Docs/Reference/PoE2/player-ledger.md,Reference/PoE2,md,32020,2026-12-09,"Generated by the board: the ledgers, from their entries",2,3,0,,1
 Docs/Reference/PoE2/player-split.csv,Reference/PoE2,csv,17860,2026-12-04,"Read PoE2's player side whole: census, reference, ledger (fypyc)",1,4,0,,0
 Docs/Reference/PoE2/player-tasks.csv,Reference/PoE2,csv,8392,2026-12-04,"Read PoE2's player side whole: census, reference, ledger (fypyc)",1,4,0,,0
 Docs/Reference/PoE2/player.md,Reference/PoE2,md,22387,2026-12-04,"Answer #1146's review: census reads its own client, exact citations",2,8,0,,2
@@ -2453,7 +2453,7 @@ Docs/Reference/PoE2/rendering-census.md,Reference/PoE2,md,10131,2026-11-22,"Cens
 Docs/Reference/PoE2/rendering-code.csv,Reference/PoE2,csv,12253,2026-11-23,"Read PoE2's rendering whole from the client (n2xn, stage B) (#837)",2,2,0,,0
 Docs/Reference/PoE2/rendering-graphs.csv,Reference/PoE2,csv,333031,2026-11-23,"Read PoE2's rendering whole from the client (n2xn, stage B) (#837)",2,7,0,,0
 Docs/Reference/PoE2/rendering-inbox.md,Reference/PoE2,md,624,2026-12-05,Keep George's decisions and the intakes' notes on beads alone (7v9jr),29,2,0,,0
-Docs/Reference/PoE2/rendering-ledger.md,Reference/PoE2,md,509932,2026-12-04,"Keep a culled group member's neighbours alive (x1c3z, #1148 review)",35,4,9,,73
+Docs/Reference/PoE2/rendering-ledger.md,Reference/PoE2,md,513489,2026-12-10,"Generated by the board: the ledgers, from their entries",41,5,9,,73
 Docs/Reference/PoE2/rendering-names.csv,Reference/PoE2,csv,163986,2026-11-23,"Read PoE2's rendering whole from the client (n2xn, stage B) (#837)",2,5,0,,0
 Docs/Reference/PoE2/rendering-nodes.csv,Reference/PoE2,csv,104037,2026-11-23,"Read PoE2's rendering whole from the client (n2xn, stage B) (#837)",2,6,0,,0
 Docs/Reference/PoE2/rendering-open-items.csv,Reference/PoE2,csv,288959,2026-11-23,"Read PoE2's rendering whole from the client (n2xn, stage B) (#837)",2,3,0,,0
@@ -2463,11 +2463,11 @@ Docs/Reference/PoE2/rendering/03-buckets-and-state.md,Reference/PoE2,md,32114,20
 Docs/Reference/PoE2/rendering/04-materials.md,Reference/PoE2,md,60943,2026-11-27,"Build PoE2's material model: recipes, the merge, combinations and URP hooks (dam7, D3b) (#",2,4,1,,0
 Docs/Reference/PoE2/rendering/04b-node-library.md,Reference/PoE2,md,93382,2026-11-23,"Read PoE2's rendering whole from the client (n2xn, stage B) (#837)",1,1,0,,0
 Docs/Reference/PoE2/rendering/05-shaders.md,Reference/PoE2,md,79725,2026-11-26,"Give the GI by bucket as PoE2's builder does (pqb5, D3a) (#903)",2,1,0,,0
-Docs/Reference/PoE2/rendering/05b-device.md,Reference/PoE2,md,49634,2026-11-25,"Run AMD's FSR 3 as PoE2's PostUpscale with its jitter (vv94, D1d) (#877)",3,4,0,,0
+Docs/Reference/PoE2/rendering/05b-device.md,Reference/PoE2,md,49634,2026-11-25,"Run AMD's FSR 3 as PoE2's PostUpscale with its jitter (vv94, D1d) (#877)",3,3,0,,0
 Docs/Reference/PoE2/rendering/06-quality-settings.md,Reference/PoE2,md,17692,2026-11-25,"Take PoE2's display options and D-798's two bundles (n8rm, D1b) (#870)",2,2,2,,0
 Docs/Reference/PoE2/rendering/07-area-settings.md,Reference/PoE2,md,32126,2026-11-27,"D3c-2: PoE2's water fields, Low's half-size water, splashes, markers (u9br) (#913)",6,4,1,,0
-Docs/Reference/PoE2/rendering/08-lights.md,Reference/PoE2,md,21990,2026-11-25,"Build PoE2's lights: blocks, falloff, gather, player light (mf39, D2b) (#885)",3,3,6,,0
-Docs/Reference/PoE2/rendering/09-shadows.md,Reference/PoE2,md,36446,2026-11-26,"Build PoE2's screen-space shadows and the player's shadow (y37f, D2d) (#894)",4,3,3,,0
+Docs/Reference/PoE2/rendering/08-lights.md,Reference/PoE2,md,21990,2026-11-25,"Build PoE2's lights: blocks, falloff, gather, player light (mf39, D2b) (#885)",3,4,6,,0
+Docs/Reference/PoE2/rendering/09-shadows.md,Reference/PoE2,md,36692,2026-12-10,Docs/Project.md and Docs/Engineering.md no longer say what the rendering pages replaced: S,5,3,3,,0
 Docs/Reference/PoE2/rendering/10-global-illumination.md,Reference/PoE2,md,44691,2026-11-26,"Give the GI by bucket as PoE2's builder does (pqb5, D3a) (#903)",5,3,0,,0
 Docs/Reference/PoE2/rendering/11-fog-and-mist.md,Reference/PoE2,md,19997,2026-11-26,"Give the GI by bucket as PoE2's builder does (pqb5, D3a) (#903)",4,3,0,,0
 Docs/Reference/PoE2/rendering/12-post.md,Reference/PoE2,md,37432,2026-11-25,"Run PoE2's post chain after URP's SMAA (wx6c, D1c) (#875)",2,1,1,,0
@@ -2580,7 +2580,7 @@ Docs/Reference/PoE2/zone-generation-differences.md,Reference/PoE2,md,12624,2026-
 Docs/Reference/PoE2/zone-generation-fields.csv,Reference/PoE2,csv,150697,2026-11-23,"Read PoE2's zone generation whole from the client (ff5t, stage B) (#838)",2,2,0,,0
 Docs/Reference/PoE2/zone-generation-files.csv,Reference/PoE2,csv,18941,2026-11-23,"Read PoE2's zone generation whole from the client (ff5t, stage B) (#838)",2,3,0,,0
 Docs/Reference/PoE2/zone-generation-inbox.md,Reference/PoE2,md,619,2026-12-05,Keep George's decisions and the intakes' notes on beads alone (7v9jr),26,4,0,,0
-Docs/Reference/PoE2/zone-generation-ledger.md,Reference/PoE2,md,223159,2026-12-07,"Monsters D3a: buffs and the mods apply step, packs and the seam, pushing and knockback (rp",14,3,0,,21
+Docs/Reference/PoE2/zone-generation-ledger.md,Reference/PoE2,md,223809,2026-12-09,"Generated by the board: the ledgers, from their entries",15,3,0,,21
 Docs/Reference/PoE2/zone-generation-tables.csv,Reference/PoE2,csv,7516,2026-11-23,"Read PoE2's zone generation whole from the client (ff5t, stage B) (#838)",2,2,0,,0
 Docs/Reference/PoE2/zone-generation-tasks.csv,Reference/PoE2,csv,3737,2026-11-22,"Census PoE2's zone generation from the client (f3mf, stage A) (#833)",1,3,0,,0
 Docs/Reference/PoE2/zone-generation.md,Reference/PoE2,md,28353,2026-11-23,"Read PoE2's zone generation whole from the client (ff5t, stage B) (#838)",1,52,1,,1
@@ -2722,26 +2722,26 @@ Docs/Reference/PoE2/zone-generation/structs/21-heights-features-replacer-border.
 Docs/Reference/PoE2/zone-generation/structs/22-terrain-plugins.md,Reference/PoE2,md,6034,2026-11-23,"Read PoE2's zone generation whole from the client (ff5t, stage B) (#838)",1,1,0,,0
 Docs/Reference/PoE2/zone-generation/structs/23-object-spawning-and-stamping.md,Reference/PoE2,md,5979,2026-11-23,"Read PoE2's zone generation whole from the client (ff5t, stage B) (#838)",1,1,0,,0
 Docs/Reference/PoE2/zone-generation/structs/24-field-readers.md,Reference/PoE2,md,3616,2026-11-23,"Read PoE2's zone generation whole from the client (ff5t, stage B) (#838)",1,1,0,,0
-Docs/Reference/PoE2CopyWork.context.yaml,Reference,yaml,422,2026-12-06,Add the copy work and design work pages (#1230),1,3,0,,0
-Docs/Reference/PoE2CopyWork.md,Reference,md,986,2026-12-06,Add the copy work and design work pages (#1230),1,14,3,,0
+Docs/Reference/PoE2CopyWork.context.yaml,Reference,yaml,422,2026-12-06,Add the copy work and design work pages (#1230),1,2,0,,0
+Docs/Reference/PoE2CopyWork.md,Reference,md,986,2026-12-06,Add the copy work and design work pages (#1230),1,6,3,,0
 Docs/Reference/PoE2DesignWork.context.yaml,Reference,yaml,441,2026-12-06,Add the copy work and design work pages (#1230),1,2,0,,0
 Docs/Reference/PoE2DesignWork.md,Reference,md,603,2026-12-06,Add the copy work and design work pages (#1230),1,4,2,,0
-Docs/Reference/PoE2Intake.context.yaml,Reference,yaml,614,2026-12-07,Add the intake work page (#1232),1,6,0,,0
+Docs/Reference/PoE2Intake.context.yaml,Reference,yaml,614,2026-12-07,Add the intake work page (#1232),1,2,0,,0
 Docs/Reference/PoE2Intake.md,Reference,md,1529,2026-12-07,Add the intake work page (#1232),1,3,2,,0
-Docs/Reference/PoE2Sources.md,Reference,md,23734,2026-12-08,CI checks the game repo's prose rules that a script can check (#1244),14,44,15,,14
+Docs/Reference/PoE2Sources.md,Reference,md,23286,2026-12-10,CombatMaths.md and PoE2's sources page carry no task ids,19,44,15,,0
 Docs/Reference/SkillFxProposal_Muse.md,Reference,md,13793,2026-10-25,Rebuild Glacial Bloom on GPU particles at the PoE 2 bar (#42),1,1,1,,0
-Docs/Rules/README.md,Rules,md,295,2026-12-08,"Generated by the board: the rules pages, from its rule records",1,1,4,,0
-Docs/Rules/direction.md,Rules,md,723,2026-12-08,"Generated by the board: the rules pages, from its rule records",2,1,11,,0
-Docs/SkillFx.md,(top level),md,36034,2026-10-25,Rebuild Glacial Bloom on GPU particles at the PoE 2 bar (#42),1,28,3,,0
-Docs/SkillFxBrief.md,(top level),md,10247,2026-10-25,Rebuild Glacial Bloom on GPU particles at the PoE 2 bar (#42),1,22,0,,0
-Docs/SkillMaths.md,(top level),md,82576,2026-12-03,Take the balance log and the producer's records off shared lines (s5vb),42,39,14,,46
+Docs/Rules/README.md,Rules,md,297,2026-12-10,"Generated by the board: the rules pages, from its rule records",7,2,4,,0
+Docs/Rules/direction.md,Rules,md,14333,2026-12-10,"Generated by the board: the rules pages, from its rule records",8,7,11,,0
+Docs/SkillFx.md,(top level),md,36001,2026-12-10,The Showcase and the skill test room no longer build the retired haze; Project.md names wh,2,26,3,,0
+Docs/SkillFxBrief.md,(top level),md,10247,2026-10-25,Rebuild Glacial Bloom on GPU particles at the PoE 2 bar (#42),1,21,0,,0
+Docs/SkillMaths.md,(top level),md,81976,2026-12-10,"The maths pages and PoE2's sources page carry no task, question or bet ids",47,37,14,,0
 Docs/Specs/combat/SPEC-001-rebaseline-constants.md,Specs/combat,md,6605,2026-11-13,Answer session D's combat feature reviews (k5gv) (#317),2,5,0,,0
-Docs/Specs/combat/SPEC-002-rebaseline-hit-rules.md,Specs/combat,md,7284,2026-11-17,Measure accuracy's distance on the ground to the target's edge (w63x) (#453),3,3,0,,0
+Docs/Specs/combat/SPEC-002-rebaseline-hit-rules.md,Specs/combat,md,7284,2026-11-17,Measure accuracy's distance on the ground to the target's edge (w63x) (#453),3,2,0,,0
 Docs/Specs/combat/SPEC-003-rebaseline-ailments.md,Specs/combat,md,8598,2026-12-06,Count Freeze Chance once in freeze buildup (rpg-ned) (#1229),3,5,0,,1
-Docs/Specs/combat/SPEC-004-rebaseline-progression.md,Specs/combat,md,13646,2026-11-21,Give a kill PoE2's flask charges by rarity (uw49) (#751),6,5,0,,6
-Docs/Specs/combat/SPEC-012-basic-attacks.md,Specs/combat,md,57486,2026-11-27,Drop the movement-only rule: movement lives in skills (yk6x) (#911),12,12,0,,49
-Docs/Specs/combat/SPEC-013-rarity-and-life-table.md,Specs/combat,md,11000,2026-11-22,Take the boss mark off today's monsters (sm7g) (#822),7,6,3,,15
-Docs/Specs/combat/SPEC-014-onslaught.md,Specs/combat,md,14299,2026-11-04,"Show attack, cast and movement speed on the character sheet (#163)",4,15,0,,11
+Docs/Specs/combat/SPEC-004-rebaseline-progression.md,Specs/combat,md,13646,2026-11-21,Give a kill PoE2's flask charges by rarity (uw49) (#751),6,4,0,,6
+Docs/Specs/combat/SPEC-012-basic-attacks.md,Specs/combat,md,57486,2026-11-27,Drop the movement-only rule: movement lives in skills (yk6x) (#911),12,11,0,,49
+Docs/Specs/combat/SPEC-013-rarity-and-life-table.md,Specs/combat,md,11000,2026-11-22,Take the boss mark off today's monsters (sm7g) (#822),7,4,3,,15
+Docs/Specs/combat/SPEC-014-onslaught.md,Specs/combat,md,14299,2026-11-04,"Show attack, cast and movement speed on the character sheet (#163)",4,14,0,,11
 Docs/Specs/combat/SPEC-046-dodge-roll.md,Specs/combat,md,46832,2026-11-27,Drop the movement-only rule: movement lives in skills (yk6x) (#911),8,14,1,,38
 Docs/Specs/combat/SPEC-047-sprint.md,Specs/combat,md,38846,2026-11-21,Slide the sprint's knockdown forward from George's capture (g4b9) (#783),9,14,0,,43
 Docs/Specs/combat/reviews/SPEC-001-002_feature-reviewer_r1.md,Specs/combat,md,17025,2026-11-20,Gate the boss's wave push on its hit landing (j983) (#703),4,1,0,,3
@@ -2816,22 +2816,22 @@ Docs/Specs/combat/reviews/charters/SPEC-047-4b_r1_probes-settings.cs.txt,Specs/c
 Docs/Specs/combat/reviews/charters/SPEC-047-4b_r1_release-and-timing.md,Specs/combat,md,4127,2026-11-21,"Review SPEC-047 §4b's Keep Sprinting While Moving, round 1 (ej48) (#739)",1,1,0,,0
 Docs/Specs/encounters/SPEC-052-monster-packs.md,Specs/encounters,md,53103,2026-11-24,Cite D-809 for f2pf's five zone-generation readings (zk3w) (#867),12,17,0,,59
 Docs/Specs/encounters/SPEC-053-monster-modifiers.md,Specs/encounters,md,89141,2026-12-07,"Monsters D3a: buffs and the mods apply step, packs and the seam, pushing and knockback (rp",9,12,0,,44
-Docs/Specs/encounters/SPEC-054-monsters-on-poe2s-model.md,Specs/encounters,md,124280,2026-12-08,CI checks the game repo's prose rules that a script can check (#1244),8,31,1,,36
+Docs/Specs/encounters/SPEC-054-monsters-on-poe2s-model.md,Specs/encounters,md,124280,2026-12-08,CI checks the game repo's prose rules that a script can check (#1244),8,28,1,,36
 Docs/Specs/encounters/reviews/SPEC-054_design-check_r1.md,Specs/encounters,md,35260,2026-11-24,"Design monsters on PoE2's data model (z8rh, stage C) (#839)",1,1,0,,3
-Docs/Specs/itemization/SPEC-006-item-data-model.md,Specs/itemization,md,51009,2026-11-14,Move GameRandom to PCG32 with 64-bit seeds (ztb2) (#351),17,10,0,,11
+Docs/Specs/itemization/SPEC-006-item-data-model.md,Specs/itemization,md,51009,2026-11-14,Move GameRandom to PCG32 with 64-bit seeds (ztb2) (#351),17,9,0,,11
 Docs/Specs/itemization/SPEC-007-bases.csv,Specs/itemization,csv,132660,2026-11-02,Give the arm cannon 1.4 shots with no reload on Cannon Shot (#129),4,16,0,,0
-Docs/Specs/itemization/SPEC-007-bases.md,Specs/itemization,md,68247,2026-11-20,Drop today's monsters' exemption from game design's rules (tk86) (#697),15,10,4,,28
-Docs/Specs/itemization/SPEC-008-affix-pools.md,Specs/itemization,md,37450,2026-12-06,Count Freeze Chance once in freeze buildup (rpg-ned) (#1229),9,11,0,,11
+Docs/Specs/itemization/SPEC-007-bases.md,Specs/itemization,md,68247,2026-11-20,Drop today's monsters' exemption from game design's rules (tk86) (#697),15,9,4,,28
+Docs/Specs/itemization/SPEC-008-affix-pools.md,Specs/itemization,md,37450,2026-12-06,Count Freeze Chance once in freeze buildup (rpg-ned) (#1229),9,10,0,,11
 Docs/Specs/itemization/SPEC-008-affixes.csv,Specs/itemization,csv,1371520,2026-11-13,Build the arm cannon's heat kit: SPEC-022 to SPEC-024 (hh59) (#299),4,17,0,,0
 Docs/Specs/itemization/SPEC-009-affixes.csv,Specs/itemization,csv,57892,2026-11-13,Confirm SPEC-009's three build readings and Act I's flasks (rht4) (#328),2,6,0,,0
 Docs/Specs/itemization/SPEC-009-bases.csv,Specs/itemization,csv,5031,2026-10-29,Itemization step 4: SPEC-009 to SPEC-011 (approved) (#84),1,8,0,,0
-Docs/Specs/itemization/SPEC-009-flasks-belts.md,Specs/itemization,md,44398,2026-12-01,Mark PoE2's flask charges by rarity as George's (zhg6),11,16,0,,6
-Docs/Specs/itemization/SPEC-010-uniques.md,Specs/itemization,md,22620,2026-11-03,Review SPEC-010 round 2 with Onslaught and release-check #158 (#161),7,12,0,,7
+Docs/Specs/itemization/SPEC-009-flasks-belts.md,Specs/itemization,md,44398,2026-12-01,Mark PoE2's flask charges by rarity as George's (zhg6),11,15,0,,6
+Docs/Specs/itemization/SPEC-010-uniques.md,Specs/itemization,md,22620,2026-11-03,Review SPEC-010 round 2 with Onslaught and release-check #158 (#161),7,11,0,,7
 Docs/Specs/itemization/SPEC-011-loot-rules.md,Specs/itemization,md,41123,2026-11-22,Take the boss mark off today's monsters (sm7g) (#822),13,14,0,,14
-Docs/Specs/itemization/SPEC-015-currency-and-crafting.md,Specs/itemization,md,23442,2026-11-21,Write George's answers on build 9's calls into game design (u5td) (#735),4,8,1,,15
+Docs/Specs/itemization/SPEC-015-currency-and-crafting.md,Specs/itemization,md,23442,2026-11-21,Write George's answers on build 9's calls into game design (u5td) (#735),4,7,1,,15
 Docs/Specs/itemization/SPEC-016-loot-and-crafting-reports.md,Specs/itemization,md,15183,2026-11-21,Write George's answers on build 9's calls into game design (u5td) (#735),6,6,0,,6
-Docs/Specs/itemization/SPEC-017-sockets-and-runes.md,Specs/itemization,md,30457,2026-11-05,"Close itemization's sessions C and D: SPEC-017, simulation, re-test (#170)",1,2,1,,6
-Docs/Specs/itemization/SPEC-037-vendor-disenchant.md,Specs/itemization,md,34859,2026-11-12,Specify the vendor's disenchant: SPEC-037 (tgm3) (#294),1,1,1,,16
+Docs/Specs/itemization/SPEC-017-sockets-and-runes.md,Specs/itemization,md,30457,2026-11-05,"Close itemization's sessions C and D: SPEC-017, simulation, re-test (#170)",1,0,1,,6
+Docs/Specs/itemization/SPEC-037-vendor-disenchant.md,Specs/itemization,md,34859,2026-11-12,Specify the vendor's disenchant: SPEC-037 (tgm3) (#294),1,0,1,,16
 Docs/Specs/itemization/reviews/SPEC-006_feature-reviewer_r1.md,Specs/itemization,md,30699,2026-10-30,Fix SPEC-006's feature review blockers (#88),2,2,0,,0
 Docs/Specs/itemization/reviews/SPEC-006_feature-reviewer_r2.md,Specs/itemization,md,29213,2026-10-30,"Fix SPEC-006's feature review, round 2 (#90)",2,2,0,yes,0
 Docs/Specs/itemization/reviews/SPEC-006_feature-reviewer_r3.md,Specs/itemization,md,24800,2026-10-31,Fix SPEC-006's FR-3-02 and FR-3-03 (#93),3,3,0,yes,0
@@ -2843,10 +2843,10 @@ Docs/Specs/itemization/reviews/SPEC-006_release-check_r3.md,Specs/itemization,md
 Docs/Specs/itemization/reviews/SPEC-006_release-check_r4.md,Specs/itemization,md,5326,2026-10-31,"SPEC-006 feature review, round 4, with its answers (#98)",1,0,0,,0
 Docs/Specs/itemization/reviews/SPEC-006_release-check_r5.md,Specs/itemization,md,5026,2026-10-31,"SPEC-006 feature review, round 5, with its answers; closes bet 3b3a (#100)",1,1,0,,0
 Docs/Specs/itemization/reviews/SPEC-007_feature-reviewer_r1.md,Specs/itemization,md,39475,2026-11-02,Close SPEC-007 FR-1-04 with George's play check (#130),6,2,0,,5
-Docs/Specs/itemization/reviews/SPEC-007_feature-reviewer_r2.md,Specs/itemization,md,17952,2026-11-03,Answer SPEC-007 review round 2's three suggestions (#144),3,3,0,,15
+Docs/Specs/itemization/reviews/SPEC-007_feature-reviewer_r2.md,Specs/itemization,md,17952,2026-11-03,Answer SPEC-007 review round 2's three suggestions (#144),3,2,0,,15
 Docs/Specs/itemization/reviews/SPEC-007_release-check_r1.md,Specs/itemization,md,3629,2026-11-01,"SPEC-007 feature review, round 1, and its release check (#105)",1,0,0,,0
 Docs/Specs/itemization/reviews/SPEC-007_release-check_r2.md,Specs/itemization,md,4141,2026-11-02,"Review SPEC-007 round 2: the reload fixes hold, ready for George (#140)",1,1,0,,1
-Docs/Specs/itemization/reviews/SPEC-008_feature-reviewer_r1.md,Specs/itemization,md,24896,2026-11-02,Sign off itemization steps 1 and 3; name every weapon's rate Attack Speed (#134),3,4,0,,6
+Docs/Specs/itemization/reviews/SPEC-008_feature-reviewer_r1.md,Specs/itemization,md,24896,2026-11-02,Sign off itemization steps 1 and 3; name every weapon's rate Attack Speed (#134),3,3,0,,6
 Docs/Specs/itemization/reviews/SPEC-008_feature-reviewer_r2.md,Specs/itemization,md,11206,2026-11-04,Answer SPEC-008 review round 2 and close bet 3b3b (FR-2-01) (#165),2,2,0,,8
 Docs/Specs/itemization/reviews/SPEC-008_release-check_r1.md,Specs/itemization,md,3490,2026-11-01,"SPEC-008 feature review, round 1, and its release check (#112)",1,1,0,yes,0
 Docs/Specs/itemization/reviews/SPEC-008_release-check_r2.md,Specs/itemization,md,3605,2026-11-03,Review SPEC-008 round 2 and release-check its round 1 fixes (#157),1,1,0,,1
@@ -3033,39 +3033,39 @@ Docs/Specs/itemization/reviews/charters/SPEC-016_r2_probes-core.csproj.txt,Specs
 Docs/Specs/itemization/reviews/charters/SPEC-016_r2_probes-editmode.cs.txt,Specs/itemization,txt,11433,2026-11-05,"Review SPEC-016's crafting check fix, round 2 (bet 3b4b) (#183)",1,3,0,,0
 Docs/Specs/itemization/reviews/charters/SPEC-016_r2_zero-negative-caps-and-cost.md,Specs/itemization,md,3622,2026-11-05,"Review SPEC-016's crafting check fix, round 2 (bet 3b4b) (#183)",1,1,0,,0
 Docs/Specs/skills/SPEC-018-gem-data-model.md,Specs/skills,md,34644,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),9,12,3,,39
-Docs/Specs/skills/SPEC-019-spell-rebase.md,Specs/skills,md,45269,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),4,15,2,,26
-Docs/Specs/skills/SPEC-020-attack-rebase.md,Specs/skills,md,43482,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),5,12,0,,16
-Docs/Specs/skills/SPEC-021-dps-bench.md,Specs/skills,md,12360,2026-11-26,Run session D's rework checks and the feature reviewer on every skill spec (pty9) (#898),6,11,0,,0
-Docs/Specs/skills/SPEC-022-arm-cannon-heat.md,Specs/skills,md,25191,2026-11-28,Guard the Overheated window against a cancelled Overcharge (rbf3) (#950),4,17,1,,10
-Docs/Specs/skills/SPEC-023-scatter-blast.md,Specs/skills,md,26845,2026-11-22,Read the heat kits in the skill sweep's arena (ks7p) (#827),6,2,0,,6
-Docs/Specs/skills/SPEC-024-overcharge.md,Specs/skills,md,26091,2026-11-22,Read the heat kits in the skill sweep's arena (ks7p) (#827),5,3,0,,7
-Docs/Specs/skills/SPEC-025-skill-trees.md,Specs/skills,md,52503,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),11,21,0,,66
-Docs/Specs/skills/SPEC-026-spark-bolt-tree.md,Specs/skills,md,53877,2026-11-29,Fight Spark Bolt's corridor pack in the skill sweep's tree run (que5) (#959),10,15,0,,25
-Docs/Specs/skills/SPEC-027-rending-strike-tree.md,Specs/skills,md,49290,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),12,7,0,,29
-Docs/Specs/skills/SPEC-028-power-shot-tree.md,Specs/skills,md,47207,2026-11-30,Read Power Shot's pack measure against Act I's packs (dgq2) (#999),7,14,0,,23
-Docs/Specs/skills/SPEC-029-skill-sweep.md,Specs/skills,md,99125,2026-12-03,Say how game design starts and waits for a full arena run (jsuhe),30,51,0,,31
-Docs/Specs/skills/SPEC-030-held-use.md,Specs/skills,md,33107,2026-11-28,Read Pile Driver's and Long Draw's sweep tests on the steady fight (mtq2) (#942),4,17,0,,7
-Docs/Specs/skills/SPEC-031-pile-driver.md,Specs/skills,md,29244,2026-11-28,Read Pile Driver's and Long Draw's sweep tests on the steady fight (mtq2) (#942),8,6,0,,7
-Docs/Specs/skills/SPEC-032-long-draw.md,Specs/skills,md,28418,2026-11-28,Read Pile Driver's and Long Draw's sweep tests on the steady fight (mtq2) (#942),8,3,0,,8
-Docs/Specs/skills/SPEC-033-heat-ray.md,Specs/skills,md,34659,2026-11-29,Print Heat Ray's packs in SPEC-030 test 5 rather than test them (ub8c) (#965),8,11,0,,13
+Docs/Specs/skills/SPEC-019-spell-rebase.md,Specs/skills,md,45269,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),4,14,2,,26
+Docs/Specs/skills/SPEC-020-attack-rebase.md,Specs/skills,md,43482,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),5,11,0,,16
+Docs/Specs/skills/SPEC-021-dps-bench.md,Specs/skills,md,12360,2026-11-26,Run session D's rework checks and the feature reviewer on every skill spec (pty9) (#898),6,10,0,,0
+Docs/Specs/skills/SPEC-022-arm-cannon-heat.md,Specs/skills,md,25191,2026-11-28,Guard the Overheated window against a cancelled Overcharge (rbf3) (#950),4,16,1,,10
+Docs/Specs/skills/SPEC-023-scatter-blast.md,Specs/skills,md,26845,2026-11-22,Read the heat kits in the skill sweep's arena (ks7p) (#827),6,1,0,,6
+Docs/Specs/skills/SPEC-024-overcharge.md,Specs/skills,md,26091,2026-11-22,Read the heat kits in the skill sweep's arena (ks7p) (#827),5,2,0,,7
+Docs/Specs/skills/SPEC-025-skill-trees.md,Specs/skills,md,52503,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),11,20,0,,66
+Docs/Specs/skills/SPEC-026-spark-bolt-tree.md,Specs/skills,md,53877,2026-11-29,Fight Spark Bolt's corridor pack in the skill sweep's tree run (que5) (#959),10,14,0,,25
+Docs/Specs/skills/SPEC-027-rending-strike-tree.md,Specs/skills,md,49290,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),12,6,0,,29
+Docs/Specs/skills/SPEC-028-power-shot-tree.md,Specs/skills,md,47207,2026-11-30,Read Power Shot's pack measure against Act I's packs (dgq2) (#999),7,13,0,,23
+Docs/Specs/skills/SPEC-029-skill-sweep.md,Specs/skills,md,99125,2026-12-03,Say how game design starts and waits for a full arena run (jsuhe),30,50,0,,31
+Docs/Specs/skills/SPEC-030-held-use.md,Specs/skills,md,33107,2026-11-28,Read Pile Driver's and Long Draw's sweep tests on the steady fight (mtq2) (#942),4,16,0,,7
+Docs/Specs/skills/SPEC-031-pile-driver.md,Specs/skills,md,29244,2026-11-28,Read Pile Driver's and Long Draw's sweep tests on the steady fight (mtq2) (#942),8,5,0,,7
+Docs/Specs/skills/SPEC-032-long-draw.md,Specs/skills,md,28418,2026-11-28,Read Pile Driver's and Long Draw's sweep tests on the steady fight (mtq2) (#942),8,2,0,,8
+Docs/Specs/skills/SPEC-033-heat-ray.md,Specs/skills,md,34659,2026-11-29,Print Heat Ray's packs in SPEC-030 test 5 rather than test them (ub8c) (#965),8,10,0,,13
 Docs/Specs/skills/SPEC-034-pile-driver-tree.md,Specs/skills,md,34093,2026-11-22,Read the tree run's one-target band on the steady fight (qw27) (#820),3,13,0,,8
 Docs/Specs/skills/SPEC-035-long-draw-tree.md,Specs/skills,md,30161,2026-11-28,Strike the engine's twelve from the specs' pierce lines (z349) (#940),5,4,0,,6
 Docs/Specs/skills/SPEC-036-heat-ray-tree.md,Specs/skills,md,39397,2026-11-28,Read Heat Ray's Q13 against the arena; forks stay at 35% (n675) (#952),8,5,0,,11
-Docs/Specs/skills/SPEC-038-slag-blast.md,Specs/skills,md,27550,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),6,13,0,,6
-Docs/Specs/skills/SPEC-039-arrow-rain.md,Specs/skills,md,25146,2026-11-17,Archive the finished tasks into Docs/Tasks/done/2026-11-18/ (yu9v) (#520),4,12,0,,6
-Docs/Specs/skills/SPEC-040-slag-blast-tree.md,Specs/skills,md,39651,2026-11-26,Run session D's rework checks and the feature reviewer on every skill spec (pty9) (#898),6,10,0,,17
-Docs/Specs/skills/SPEC-041-arrow-rain-tree.md,Specs/skills,md,31870,2026-11-26,Run session D's rework checks and the feature reviewer on every skill spec (pty9) (#898),4,5,0,,8
+Docs/Specs/skills/SPEC-038-slag-blast.md,Specs/skills,md,27550,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),6,12,0,,6
+Docs/Specs/skills/SPEC-039-arrow-rain.md,Specs/skills,md,25146,2026-11-17,Archive the finished tasks into Docs/Tasks/done/2026-11-18/ (yu9v) (#520),4,11,0,,6
+Docs/Specs/skills/SPEC-040-slag-blast-tree.md,Specs/skills,md,39651,2026-11-26,Run session D's rework checks and the feature reviewer on every skill spec (pty9) (#898),6,9,0,,17
+Docs/Specs/skills/SPEC-041-arrow-rain-tree.md,Specs/skills,md,31870,2026-11-26,Run session D's rework checks and the feature reviewer on every skill spec (pty9) (#898),4,4,0,,8
 Docs/Specs/skills/SPEC-042-storm-slash.md,Specs/skills,md,26453,2026-11-26,Run session D's rework checks and the feature reviewer on every skill spec (pty9) (#898),4,8,0,,5
 Docs/Specs/skills/SPEC-043-rift-cut.md,Specs/skills,md,28671,2026-11-29,Weave Rift Cut with Cleave in the skill sweep's arena (hs4r) (#958),5,8,0,,6
-Docs/Specs/skills/SPEC-044-storm-slash-tree.md,Specs/skills,md,41641,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),6,10,0,,22
-Docs/Specs/skills/SPEC-045-rift-cut-tree.md,Specs/skills,md,40289,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),5,9,0,,9
-Docs/Specs/skills/SPEC-048-cinder-wall.md,Specs/skills,md,28471,2026-11-26,Run session D's rework checks and the feature reviewer on every skill spec (pty9) (#898),2,9,0,,5
-Docs/Specs/skills/SPEC-049-blight.md,Specs/skills,md,22434,2026-11-26,Run session D's rework checks and the feature reviewer on every skill spec (pty9) (#898),2,3,0,,5
-Docs/Specs/skills/SPEC-050-cinder-wall-tree.md,Specs/skills,md,41514,2026-11-26,Read test 13 of SPEC-050 and SPEC-051 on the arena's tree run (gc8n) (#899),4,11,0,,17
-Docs/Specs/skills/SPEC-051-blight-tree.md,Specs/skills,md,35943,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),6,5,0,,18
+Docs/Specs/skills/SPEC-044-storm-slash-tree.md,Specs/skills,md,41641,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),6,9,0,,22
+Docs/Specs/skills/SPEC-045-rift-cut-tree.md,Specs/skills,md,40289,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),5,8,0,,9
+Docs/Specs/skills/SPEC-048-cinder-wall.md,Specs/skills,md,28471,2026-11-26,Run session D's rework checks and the feature reviewer on every skill spec (pty9) (#898),2,8,0,,5
+Docs/Specs/skills/SPEC-049-blight.md,Specs/skills,md,22434,2026-11-26,Run session D's rework checks and the feature reviewer on every skill spec (pty9) (#898),2,2,0,,5
+Docs/Specs/skills/SPEC-050-cinder-wall-tree.md,Specs/skills,md,41514,2026-11-26,Read test 13 of SPEC-050 and SPEC-051 on the arena's tree run (gc8n) (#899),4,10,0,,17
+Docs/Specs/skills/SPEC-051-blight-tree.md,Specs/skills,md,35943,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),6,4,0,,18
 Docs/Specs/skills/reviews/SPEC-018-019-020_feature-reviewer_r1.md,Specs/skills,md,46697,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),2,0,0,,11
 Docs/Specs/skills/reviews/SPEC-018-019-020_feature-reviewer_r2.md,Specs/skills,md,45639,2026-11-28,Strike the engine's twelve from the specs' pierce lines (z349) (#940),2,3,0,,7
-Docs/Specs/skills/reviews/SPEC-021_feature-reviewer_r1.md,Specs/skills,md,15834,2026-11-07,"Review SPEC-021's DPS bench, round 1: no BLOCKING notes (#198)",1,1,0,,1
+Docs/Specs/skills/reviews/SPEC-021_feature-reviewer_r1.md,Specs/skills,md,15834,2026-11-07,"Review SPEC-021's DPS bench, round 1: no BLOCKING notes (#198)",1,0,0,,1
 Docs/Specs/skills/reviews/SPEC-021_feature-reviewer_r2.md,Specs/skills,md,20532,2026-11-26,Run session D's rework checks and the feature reviewer on every skill spec (pty9) (#898),1,0,0,,0
 Docs/Specs/skills/reviews/SPEC-021_feature-reviewer_r3.md,Specs/skills,md,17525,2026-11-27,Review session D's skill specs again: open rows and fixes (upn4) (#914),1,0,0,,0
 Docs/Specs/skills/reviews/SPEC-022-023-024-033-036_feature-reviewer_r1.md,Specs/skills,md,44669,2026-11-28,Guard the Overheated window against a cancelled Overcharge (rbf3) (#950),2,1,0,,6
@@ -3082,7 +3082,7 @@ Docs/Specs/skills/reviews/SPEC-026-027_feature-reviewer_r3.md,Specs/skills,md,30
 Docs/Specs/skills/reviews/SPEC-028_feature-reviewer_r1.md,Specs/skills,md,30127,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),2,1,0,,1
 Docs/Specs/skills/reviews/SPEC-028_feature-reviewer_r2.md,Specs/skills,md,22193,2026-11-28,Fold session D's accepted spec suggestions into the skill specs (v43k) (#955),2,3,0,,1
 Docs/Specs/skills/reviews/SPEC-028_feature-reviewer_r3.md,Specs/skills,md,27505,2026-11-29,Clip a knockback's push to its distance (t3vj) (#963),5,2,0,,3
-Docs/Specs/skills/reviews/SPEC-029_feature-reviewer_r1.md,Specs/skills,md,22256,2026-11-28,Restate three cooldown test numbers for the tick rounding (xkm4) (#945),3,3,0,,1
+Docs/Specs/skills/reviews/SPEC-029_feature-reviewer_r1.md,Specs/skills,md,22256,2026-11-28,Restate three cooldown test numbers for the tick rounding (xkm4) (#945),3,2,0,,1
 Docs/Specs/skills/reviews/SPEC-029_feature-reviewer_r2.md,Specs/skills,md,35314,2026-11-28,Restate three cooldown test numbers for the tick rounding (xkm4) (#945),2,0,0,,1
 Docs/Specs/skills/reviews/SPEC-029_feature-reviewer_r3.md,Specs/skills,md,36470,2026-11-27,Review session D's skill specs again: open rows and fixes (upn4) (#914),1,0,0,,0
 Docs/Specs/skills/reviews/SPEC-029_release-check_r1.md,Specs/skills,md,4308,2026-11-08,"Review SPEC-029 part 1's skill sweep, round 1: one BLOCKING bug (mm2p) (#218)",1,1,0,yes,0
@@ -3291,7 +3291,6 @@ Docs/Specs/skills/reviews/charters/SPEC-050-051_r1_scripted-play.md,Specs/skills
 Docs/Specs/skills/reviews/charters/SPEC-050-051_r1_stacked-walls-chill-respec.md,Specs/skills,md,3865,2026-11-26,"Review SPEC-050 and SPEC-051, the wand's trees, round 1 (d2xn) (#895)",1,1,0,,0
 Docs/Specs/skills/reviews/charters/upn4_SkillSweep_Arena_a8a50014f.md,Specs/skills,md,172684,2026-11-27,Review session D's skill specs again: open rows and fixes (upn4) (#914),1,20,0,yes,1
 Docs/Specs/skills/reviews/charters/upn4_SkillSweep_Trees_a8a50014f.md,Specs/skills,md,182647,2026-11-27,Review session D's skill specs again: open rows and fixes (upn4) (#914),1,13,0,yes,1
-Docs/Studio/DECISIONS.md,Studio,md,541255,2026-12-05,"Bring the decisions view up to the store (D-685, D-842, D-843, D-845, D-858, D-865, D-872,",223,24,6,yes,1610
 Docs/Studio/research/engineering/gameplay/A_unity_architecture.md,Studio/research,md,58406,2026-11-28,Research and draft the arpg-gameplay-engineering build brief (m9yv) (#927),1,1,0,,0
 Docs/Studio/research/engineering/gameplay/B_arpg_systems_architecture.md,Studio/research,md,45506,2026-11-28,Research and draft the arpg-gameplay-engineering build brief (m9yv) (#927),1,1,0,,1
 Docs/Studio/research/engineering/gameplay/C_poe2_object_model.md,Studio/research,md,40959,2026-11-28,Research and draft the arpg-gameplay-engineering build brief (m9yv) (#927),1,6,0,,1
@@ -3300,7 +3299,7 @@ Docs/Studio/research/engineering/gameplay/E_code_today_rules.md,Studio/research,
 Docs/Studio/research/engineering/gameplay/F_code_today_scene.md,Studio/research,md,59337,2026-11-28,Research and draft the arpg-gameplay-engineering build brief (m9yv) (#927),1,1,0,,5
 Docs/Studio/research/engineering/gameplay/G_role_and_handoffs.md,Studio/research,md,45327,2026-11-28,Research and draft the arpg-gameplay-engineering build brief (m9yv) (#927),1,1,0,,108
 Docs/Studio/research/engineering/gameplay/H_practice_and_test.md,Studio/research,md,53992,2026-11-28,Research and draft the arpg-gameplay-engineering build brief (m9yv) (#927),1,1,0,,3
-Docs/Studio/research/engineering/gameplay/I_build_brief.md,Studio/research,md,65490,2026-12-02,Remove the producer's one-task-at-a-time rule everywhere (y2v5),2,3,0,,67
+Docs/Studio/research/engineering/gameplay/I_build_brief.md,Studio/research,md,65490,2026-12-02,Remove the producer's one-task-at-a-time rule everywhere (y2v5),2,2,0,,67
 Docs/Studio/research/engineering/gameplay/J_calls_for_george.md,Studio/research,md,8440,2026-11-28,Research and draft the arpg-gameplay-engineering build brief (m9yv) (#927),1,2,0,,5
 Docs/Studio/research/engineering/gameplay/K_video_notes.md,Studio/research,md,15973,2026-12-04,Study build 5's videos and measure the code (s3xop),1,3,0,,0
 Docs/Studio/research/engineering/gameplay/K_video_notes/01_exilecon2026_tooling_demo.md,Studio/research,md,19973,2026-12-04,Study build 5's videos and measure the code (s3xop),1,1,0,,0
@@ -3696,7 +3695,7 @@ Docs/Studio/research/environment-art/K_data/builds.csv,Studio/research,csv,64349
 Docs/Studio/research/environment-art/K_data/files_read.txt,Studio/research,txt,435562,2026-11-18,Survey PoE2's dressing files across the campaign (hp5f) (#553),1,1,0,,0
 Docs/Studio/research/environment-art/K_data/tables.md,Studio/research,md,80526,2026-11-18,Measure what a screen shows of the random layer; Table 9 per tile (z45c) (#589),3,1,0,,0
 Docs/Studio/research/environment-art/K_data/unread.txt,Studio/research,txt,15815,2026-11-18,Survey PoE2's dressing files across the campaign (hp5f) (#553),1,1,0,,0
-Docs/Studio/research/environment-art/K_poe2_dressing_files.md,Studio/research,md,178996,2026-11-29,Follow the zone-generation rewrite in environment art (ux2x) (#983),13,3,0,,10
+Docs/Studio/research/environment-art/K_poe2_dressing_files.md,Studio/research,md,178996,2026-11-29,Follow the zone-generation rewrite in environment art (ux2x) (#983),13,2,0,,10
 Docs/Studio/research/environment-art/K_scripts/aggregate.py,Studio/research,py,6683,2026-11-18,Survey PoE2's dressing files across the campaign (hp5f) (#553),1,1,0,,0
 Docs/Studio/research/environment-art/K_scripts/aosets.py,Studio/research,py,12604,2026-11-18,Copy PoE2's AOSets into the dressing pass (t9r5) (#606),1,2,0,,0
 Docs/Studio/research/environment-art/K_scripts/area_index.py,Studio/research,py,1470,2026-11-18,Survey PoE2's dressing files across the campaign (hp5f) (#553),1,0,0,,0
@@ -4109,17 +4108,17 @@ Docs/Studio/research/game-design/L_monster_rarity_and_life_table.md,Studio/resea
 Docs/Studio/research/game-design/L_monster_rarity_by_patch.csv,Studio/research,csv,9690,2026-11-02,Gather the re-baseline evidence: rarity data and the life cut (#136),1,1,0,,0
 Docs/Studio/research/game-design/M_post_freeze_meter.csv,Studio/research,csv,42633,2026-11-02,Time the post-freeze window from PoE2 footage: 14.0 s (#139),1,1,0,,0
 Docs/Studio/research/game-design/M_post_freeze_meter.py,Studio/research,py,971,2026-11-02,Time the post-freeze window from PoE2 footage: 14.0 s (#139),1,1,0,,0
-Docs/Studio/research/game-design/M_post_freeze_window.md,Studio/research,md,5159,2026-11-02,Lock the post-freeze window as built for every enemy (D-292) (#141),2,6,0,,1
+Docs/Studio/research/game-design/M_post_freeze_window.md,Studio/research,md,5159,2026-11-02,Lock the post-freeze window as built for every enemy (D-292) (#141),2,5,0,,1
 Docs/Studio/research/game-design/N_act_end_character_sheets.md,Studio/research,md,13437,2026-11-03,Read the act-end character sheets from PoE2 footage (#145),1,3,0,,0
 Docs/Studio/research/game-design/N_panel_scan.py,Studio/research,py,1686,2026-11-03,Read the act-end character sheets from PoE2 footage (#145),1,2,0,,0
-Docs/Studio/research/game-design/O_rng_case.md,Studio/research,md,18078,2026-11-14,Write the case on replacing xorshift32 (vjz8) (#346),1,9,0,,3
+Docs/Studio/research/game-design/O_rng_case.md,Studio/research,md,18078,2026-11-14,Write the case on replacing xorshift32 (vjz8) (#346),1,8,0,,3
 Docs/Studio/research/game-design/O_rng_probe/O_rng_probe.csproj.txt,Studio/research,txt,764,2026-11-14,Write the case on replacing xorshift32 (vjz8) (#346),1,0,0,,0
 Docs/Studio/research/game-design/O_rng_probe/Program.cs,Studio/research,cs,16742,2026-11-14,Write the case on replacing xorshift32 (vjz8) (#346),1,0,0,,0
 Docs/Studio/research/game-design/O_rng_probe_results.txt,Studio/research,txt,2501,2026-11-14,Write the case on replacing xorshift32 (vjz8) (#346),1,2,0,,0
 Docs/Studio/research/game-design/P_exilecon_2026.md,Studio/research,md,62828,2026-11-16,Apply George's answer on ExileCon's XC1-XC16 to the principles (k36h) (#409),3,12,0,,7
-Docs/Studio/research/game-design/Q_exilecon_candidates_for_george.md,Studio/research,md,8252,2026-11-16,Apply George's answer on research D's G1-G20 to the principles (evr9) (#414),3,2,0,,7
+Docs/Studio/research/game-design/Q_exilecon_candidates_for_george.md,Studio/research,md,8252,2026-11-16,Apply George's answer on research D's G1-G20 to the principles (evr9) (#414),3,1,0,,7
 Docs/Studio/research/game-design/README.md,Studio/research,md,6321,2026-11-24,Point game design's sources at CLAUDE.md's order and D-804 (hp5u) (#859),16,0,0,,6
-Docs/Studio/research/game-design/R_research_d_candidates_for_george.md,Studio/research,md,10641,2026-11-16,Apply George's answer on research D's G1-G20 to the principles (evr9) (#414),2,1,0,,22
+Docs/Studio/research/game-design/R_research_d_candidates_for_george.md,Studio/research,md,10641,2026-11-16,Apply George's answer on research D's G1-G20 to the principles (evr9) (#414),2,0,0,,22
 Docs/Studio/research/game-design/S_poe2_aggro_range.md,Studio/research,md,7573,2026-11-21,"Write George's answers on aum3, d3xj and ed8k (d9hn) (#737)",5,6,0,,3
 Docs/Studio/research/game-design/S_poe2_aggro_ranges.py,Studio/research,py,2950,2026-11-20,Take PoE2's notice range (aggro) as the monster default (fe4m) (#661),1,2,0,,0
 Docs/Studio/research/game-design/T_poe2_pack_sizes.csv,Studio/research,csv,21570,2026-11-20,Take PoE2's pack sizes by area level (jph4) (#664),1,5,0,,0
@@ -4135,11 +4134,11 @@ Docs/Studio/research/game-design/_brief_common.md,Studio/research,md,6075,2026-1
 Docs/Studio/research/game-design/encounters/A_poe2_extract.md,Studio/research,md,36026,2026-11-21,Write George's answers on build 9's calls into game design (u5td) (#735),4,4,0,,8
 Docs/Studio/research/game-design/encounters/B_pob_and_game_today.md,Studio/research,md,12048,2026-11-21,Check every PoE2 file for the encounters domain (pba2) (#730),2,2,0,,6
 Docs/Studio/research/game-design/encounters/C_studio_context.md,Studio/research,md,12370,2026-11-21,Write George's answers on build 9's calls into game design (u5td) (#735),2,2,0,,50
-Docs/Studio/research/game-design/encounters/D_build_brief.md,Studio/research,md,5855,2026-11-21,Write George's answers on build 9's calls into game design (u5td) (#735),2,5,0,,15
+Docs/Studio/research/game-design/encounters/D_build_brief.md,Studio/research,md,5855,2026-11-21,Write George's answers on build 9's calls into game design (u5td) (#735),2,4,0,,15
 Docs/Studio/research/game-design/encounters/E_design_review_packet.md,Studio/research,md,6131,2026-11-21,"Write George's answers on ete8, k3fe and f9ym (x7qe) (#741)",5,3,0,,29
 Docs/Studio/research/game-design/encounters/F_session_d_results.md,Studio/research,md,4397,2026-11-20,Build game design's encounters domain from PoE2's data (um3r) (#707),1,2,0,,1
 Docs/Studio/research/game-design/encounters/G_checked_tables.csv,Studio/research,csv,79342,2026-11-21,Check every PoE2 file for the encounters domain (pba2) (#730),1,7,0,,0
-Docs/Studio/research/game-design/encounters/G_completeness_pass.md,Studio/research,md,15980,2026-11-21,"Write George's answers on ete8, k3fe and f9ym (x7qe) (#741)",3,6,0,,8
+Docs/Studio/research/game-design/encounters/G_completeness_pass.md,Studio/research,md,15980,2026-11-21,"Write George's answers on ete8, k3fe and f9ym (x7qe) (#741)",3,5,0,,8
 Docs/Studio/research/game-design/encounters/H_pack_rarity_client.md,Studio/research,md,7595,2026-11-21,"Read George's PoE2 footage for a rare pack's rare (v5d8, D-776) (#779)",2,3,0,,3
 Docs/Studio/research/game-design/encounters/I_rare_holder_footage.md,Studio/research,md,12701,2026-11-21,"Read George's PoE2 footage for a rare pack's rare (v5d8, D-776) (#779)",1,3,0,,3
 Docs/Studio/research/game-design/encounters/README.md,Studio/research,md,2645,2026-11-21,"Read George's PoE2 footage for a rare pack's rare (v5d8, D-776) (#779)",6,0,0,,6
@@ -4539,7 +4538,7 @@ Docs/Studio/research/game-design/itemization/F_loot/NS_loot_events.csv,Studio/re
 Docs/Studio/research/game-design/itemization/F_loot/RZ_loot.md,Studio/research,md,13366,2026-10-29,Itemization's loot evidence pass (bet 3b4a) (#85),1,0,0,,0
 Docs/Studio/research/game-design/itemization/F_loot/RZ_loot_events.csv,Studio/research,csv,19842,2026-10-29,Itemization's loot evidence pass (bet 3b4a) (#85),1,1,0,,0
 Docs/Studio/research/game-design/itemization/F_loot_evidence.md,Studio/research,md,8408,2026-10-29,Itemization's loot evidence pass (bet 3b4a) (#85),1,6,0,,0
-Docs/Studio/research/game-design/itemization/G_drop_tables.md,Studio/research,md,24175,2026-11-21,Write George's answers on build 9's calls into game design (u5td) (#735),2,5,0,,1
+Docs/Studio/research/game-design/itemization/G_drop_tables.md,Studio/research,md,24175,2026-11-21,Write George's answers on build 9's calls into game design (u5td) (#735),2,4,0,,1
 Docs/Studio/research/game-design/itemization/G_monster_rarity.csv,Studio/research,csv,6620,2026-10-28,"Build 3, bet 3a: itemization's research and build brief (#70)",1,3,0,,0
 Docs/Studio/research/game-design/itemization/G_poe1_affix_weights.csv,Studio/research,csv,574766,2026-10-28,"Build 3, bet 3a: itemization's research and build brief (#70)",1,3,0,,0
 Docs/Studio/research/game-design/itemization/G_poe1_currency_weights.csv,Studio/research,csv,5457,2026-10-28,"Build 3, bet 3a: itemization's research and build brief (#70)",1,3,0,,0
@@ -4553,11 +4552,11 @@ Docs/Studio/research/game-design/itemization/I1_ggg_itemization_talks.md,Studio/
 Docs/Studio/research/game-design/itemization/I2_blizzard_itemization_talks.md,Studio/research,md,65504,2026-10-28,"Build 3, bet 3a: itemization's research and build brief (#70)",1,1,0,,0
 Docs/Studio/research/game-design/itemization/I3_other_arpg_itemization_talks.md,Studio/research,md,55713,2026-10-28,"Build 3, bet 3a: itemization's research and build brief (#70)",1,1,0,,0
 Docs/Studio/research/game-design/itemization/J_video_notes.md,Studio/research,md,1184466,2026-10-29,"Build 3, bet 3b1: the itemization video study (J_video_notes.md) (#73)",1,4,0,,0
-Docs/Studio/research/game-design/itemization/K_design_review_answers.md,Studio/research,md,16438,2026-10-29,Itemization design review: George's answers (bet 3b2b) (#78),1,3,0,,1
+Docs/Studio/research/game-design/itemization/K_design_review_answers.md,Studio/research,md,16438,2026-10-29,Itemization design review: George's answers (bet 3b2b) (#78),1,2,0,,1
 Docs/Studio/research/game-design/itemization/K_design_review_packet.md,Studio/research,md,15882,2026-10-29,"Itemization session A: references, ItemMaths.md, review packet (#76)",1,3,0,,3
 Docs/Studio/research/game-design/itemization/L_tree_attributes.csv,Studio/research,csv,20714,2026-10-29,"Itemization step 2: SPEC-007, the bases (approved) (#82)",1,2,0,,0
 Docs/Studio/research/game-design/itemization/L_tree_attributes.md,Studio/research,md,19821,2026-10-29,"Itemization step 2: SPEC-007, the bases (approved) (#82)",1,2,0,,0
-Docs/Studio/research/game-design/itemization/M_session_d_results.md,Studio/research,md,9247,2026-11-05,"Close itemization's sessions C and D: SPEC-017, simulation, re-test (#170)",2,3,0,,0
+Docs/Studio/research/game-design/itemization/M_session_d_results.md,Studio/research,md,9247,2026-11-05,"Close itemization's sessions C and D: SPEC-017, simulation, re-test (#170)",2,2,0,,0
 Docs/Studio/research/game-design/itemization/N_report_to_george.md,Studio/research,md,8766,2026-11-05,"Close itemization's sessions C and D: SPEC-017, simulation, re-test (#170)",1,0,0,,13
 Docs/Studio/research/game-design/itemization/README.md,Studio/research,md,6579,2026-11-04,Specify session C and run session D's first test (bet 3b4b) (#168),6,0,0,,0
 Docs/Studio/research/game-design/itemization/VIDEOS.md,Studio/research,md,39336,2026-10-29,"Build 3, bet 3b1: the itemization video study (J_video_notes.md) (#73)",2,3,0,,0
@@ -5048,10 +5047,10 @@ Docs/Studio/research/game-design/skills-gems/D_other_arpgs_and_skill_craft.md,St
 Docs/Studio/research/game-design/skills-gems/E_video_notes.md,Studio/research,md,762555,2026-11-05,Study the skills-gems videos and re-measure the runs (bet 4b part 1) (#172),1,10,0,,72
 Docs/Studio/research/game-design/skills-gems/F_poe2_duelist_sword_skills.md,Studio/research,md,45402,2026-11-04,Commit build 4's skills-and-gems brief with George's answers (bet 4a) (#166),1,4,0,,0
 Docs/Studio/research/game-design/skills-gems/F_poe2_sword_skills.csv,Studio/research,csv,13489,2026-11-04,Commit build 4's skills-and-gems brief with George's answers (bet 4a) (#166),1,5,0,,0
-Docs/Studio/research/game-design/skills-gems/G_skill_evidence.md,Studio/research,md,151218,2026-11-05,Study the skills-gems videos and re-measure the runs (bet 4b part 1) (#172),1,10,0,,4
-Docs/Studio/research/game-design/skills-gems/H_design_review_answers.md,Studio/research,md,27930,2026-11-27,Drop the movement-only rule: movement lives in skills (yk6x) (#911),2,10,1,,7
+Docs/Studio/research/game-design/skills-gems/G_skill_evidence.md,Studio/research,md,151218,2026-11-05,Study the skills-gems videos and re-measure the runs (bet 4b part 1) (#172),1,9,0,,4
+Docs/Studio/research/game-design/skills-gems/H_design_review_answers.md,Studio/research,md,27930,2026-11-27,Drop the movement-only rule: movement lives in skills (yk6x) (#911),2,8,1,,7
 Docs/Studio/research/game-design/skills-gems/H_design_review_packet.md,Studio/research,md,24710,2026-11-05,Draft skills and gems' session A and its design review (bet 4b) (#173),1,3,0,,15
-Docs/Studio/research/game-design/skills-gems/I_power_share.md,Studio/research,md,19362,2026-11-05,"Measure the power share in PoE2 levelling builds (C20, bet 4b) (#179)",1,7,0,,4
+Docs/Studio/research/game-design/skills-gems/I_power_share.md,Studio/research,md,19362,2026-11-05,"Measure the power share in PoE2 levelling builds (C20, bet 4b) (#179)",1,6,0,,4
 Docs/Studio/research/game-design/skills-gems/I_power_share/analyse.py,Studio/research,py,3839,2026-11-05,"Measure the power share in PoE2 levelling builds (C20, bet 4b) (#179)",1,0,0,,0
 Docs/Studio/research/game-design/skills-gems/I_power_share/calibration.csv,Studio/research,csv,830,2026-11-05,"Measure the power share in PoE2 levelling builds (C20, bet 4b) (#179)",1,3,0,,0
 Docs/Studio/research/game-design/skills-gems/I_power_share/cases.json,Studio/research,json,45741,2026-11-05,"Measure the power share in PoE2 levelling builds (C20, bet 4b) (#179)",1,3,0,,0
@@ -5064,8 +5063,8 @@ Docs/Studio/research/game-design/skills-gems/I_power_share/run.sh,Studio/researc
 Docs/Studio/research/game-design/skills-gems/I_power_share/table.md,Studio/research,md,23970,2026-11-05,"Measure the power share in PoE2 levelling builds (C20, bet 4b) (#179)",1,1,0,,0
 Docs/Studio/research/game-design/skills-gems/I_power_share/tree_nodes.txt,Studio/research,txt,12907,2026-11-05,"Measure the power share in PoE2 levelling builds (C20, bet 4b) (#179)",1,2,0,,0
 Docs/Studio/research/game-design/skills-gems/J_click_to_move_check.md,Studio/research,md,5124,2026-11-05,Write session B's first specs: SPEC-018 and SPEC-012 revision 2 (bet 4b) (#182),1,1,0,,1
-Docs/Studio/research/game-design/skills-gems/K_arm_cannon_themes.md,Studio/research,md,13434,2026-11-27,Drop the movement-only rule: movement lives in skills (yk6x) (#911),3,2,0,,5
-Docs/Studio/research/game-design/skills-gems/L_act1_gems.md,Studio/research,md,21957,2026-11-27,Drop the movement-only rule: movement lives in skills (yk6x) (#911),2,6,0,,17
+Docs/Studio/research/game-design/skills-gems/K_arm_cannon_themes.md,Studio/research,md,13434,2026-11-27,Drop the movement-only rule: movement lives in skills (yk6x) (#911),3,1,0,,5
+Docs/Studio/research/game-design/skills-gems/L_act1_gems.md,Studio/research,md,21957,2026-11-27,Drop the movement-only rule: movement lives in skills (yk6x) (#911),2,5,0,,17
 Docs/Studio/research/game-design/skills-gems/M_session_d_results.md,Studio/research,md,5862,2026-11-25,Run session D's blind test and provenance check for skills and gems (be2w) (#873),1,1,0,,0
 Docs/Studio/research/game-design/skills-gems/N_rework_checks.md,Studio/research,md,29751,2026-11-27,Drop the movement-only rule: movement lives in skills (yk6x) (#911),2,3,0,,80
 Docs/Studio/research/game-design/skills-gems/O_movement_placement.md,Studio/research,md,23984,2026-11-27,Read PoE2's movement placement per class; propose ours (ksj2) (#912),1,2,0,,11
@@ -5078,7 +5077,7 @@ Docs/Studio/research/game-design/skills-gems/P_raw_kd_act1_skills.md,Studio/rese
 Docs/Studio/research/game-design/skills-gems/P_raw_shadow_p4wnyhof.md,Studio/research,md,67262,2026-11-27,Study the Duelist's and the Shadow's skills from George's videos (ttm7) (#918),1,1,0,,1
 Docs/Studio/research/game-design/skills-gems/P_shadow_skills.csv,Studio/research,csv,11515,2026-11-27,Study the Duelist's and the Shadow's skills from George's videos (ttm7) (#918),1,1,0,,0
 Docs/Studio/research/game-design/skills-gems/Q_tree_rule_audit.md,Studio/research,md,20686,2026-11-27,Write D-819 into game design's tree files and the tree audit (yke3) (#923),2,0,0,,37
-Docs/Studio/research/game-design/skills-gems/README.md,Studio/research,md,13079,2026-11-27,Study the Duelist's and the Shadow's skills from George's videos (ttm7) (#918),7,1,0,,2
+Docs/Studio/research/game-design/skills-gems/README.md,Studio/research,md,13079,2026-11-27,Study the Duelist's and the Shadow's skills from George's videos (ttm7) (#918),7,0,0,,2
 Docs/Studio/research/game-design/skills-gems/VIDEOS.md,Studio/research,md,35184,2026-11-27,Study the Duelist's and the Shadow's skills from George's videos (ttm7) (#918),4,2,0,,1
 Docs/Studio/research/game-design/skills-gems/_brief_common.md,Studio/research,md,6959,2026-10-28,"Build 3, bet 3a: itemization's research and build brief (#70)",1,1,0,,0
 Docs/Studio/research/game-design/skills-gems/frames/arpg_roundtable/arpg_roundtable_00-02-20_panel-names-slide.jpg,Studio/research,jpg,30771,2026-11-05,Study the skills-gems videos and re-measure the runs (bet 4b part 1) (#172),1,0,0,,0
@@ -5798,7 +5797,7 @@ Docs/Studio/research/level-design/J_scripts/survey_rooms.py,Studio/research,py,2
 Docs/Studio/research/level-design/K_data/files_read.txt,Studio/research,txt,382482,2026-11-18,Read how close PoE2 lets a walk hull stand to a marker (h5by) (#569),1,1,0,,0
 Docs/Studio/research/level-design/K_data/summary.json,Studio/research,json,26038,2026-11-19,Read .arm v32 rooms without the P column in marker_clearance (ejq4) (#629),2,1,0,,0
 Docs/Studio/research/level-design/K_marker_clearance.md,Studio/research,md,15026,2026-11-19,Read .arm v32 rooms without the P column in marker_clearance (ejq4) (#629),2,0,0,,1
-Docs/Studio/research/level-design/K_poe2_mirrored_pieces.md,Studio/research,md,15637,2026-11-19,Re-run flip_lock_placements.py on the fixed .arm reader (aev9) (#628),3,3,0,,2
+Docs/Studio/research/level-design/K_poe2_mirrored_pieces.md,Studio/research,md,15637,2026-11-19,Re-run flip_lock_placements.py on the fixed .arm reader (aev9) (#628),3,2,0,,2
 Docs/Studio/research/level-design/K_scripts/client_strings.py,Studio/research,py,1335,2026-11-18,Read PoE2's mirrored rooms: F mirrors the meshes too (dya9) (#568),1,1,0,,0
 Docs/Studio/research/level-design/K_scripts/flip_lock_placements.csv,Studio/research,csv,64796,2026-11-19,Re-run flip_lock_placements.py on the fixed .arm reader (aev9) (#628),2,1,0,,0
 Docs/Studio/research/level-design/K_scripts/flip_lock_placements.py,Studio/research,py,5178,2026-11-19,Accept a flip on a flip_lock placement and ignore it (m8rs) (#625),1,2,0,,0
@@ -5811,7 +5810,7 @@ Docs/Studio/research/level-design/K_scripts/test_marker_clearance.py,Studio/rese
 Docs/Studio/research/level-design/L_data/poe2_area_density.csv,Studio/research,csv,19568,2026-11-20,Match the Culverts' monster density to PoE2's (sx6k) (#671),1,2,0,,0
 Docs/Studio/research/level-design/L_poe2_monster_density.md,Studio/research,md,9277,2026-11-20,Cite George's answer on PoE2's density (D-735) (ykm2) (#696),2,3,0,,4
 Docs/Studio/research/level-design/L_scripts/L_poe2_area_density.py,Studio/research,py,3114,2026-11-20,Match the Culverts' monster density to PoE2's (sx6k) (#671),1,1,0,,0
-Docs/Studio/research/level-design/M_poe2_tile_corner_ground.md,Studio/research,md,8256,2026-12-04,"Make zone generation's duplicates one, greybox on the dump (yup1u, D5c)",4,4,0,,5
+Docs/Studio/research/level-design/M_poe2_tile_corner_ground.md,Studio/research,md,8256,2026-12-04,"Make zone generation's duplicates one, greybox on the dump (yup1u, D5c)",4,3,0,,5
 Docs/Studio/research/level-design/M_scripts/tdt_corner_grid.py,Studio/research,py,4473,2026-11-21,Carry a ground type on every corner of level design's tiles (k5dr) (#728),1,1,0,,0
 Docs/Studio/research/level-design/N_data/dungeon_main_summary.json,Studio/research,json,2084,2026-11-22,Put ldgen on PoE2's one random stream and hand it on (v7fr) (#793),1,0,0,,0
 Docs/Studio/research/level-design/N_data/road_main_summary.json,Studio/research,json,1924,2026-11-22,Put ldgen on PoE2's one random stream and hand it on (v7fr) (#793),1,0,0,,0
@@ -5820,7 +5819,7 @@ Docs/Studio/research/level-design/N_data/runtime_road.csv,Studio/research,csv,10
 Docs/Studio/research/level-design/N_data/runtime_sockets.csv,Studio/research,csv,9900,2026-11-22,Put ldgen on PoE2's one random stream and hand it on (v7fr) (#793),1,0,0,,0
 Docs/Studio/research/level-design/N_data/runtime_sockets_requests.csv,Studio/research,csv,9809,2026-11-22,Put ldgen on PoE2's one random stream and hand it on (v7fr) (#793),1,0,0,,0
 Docs/Studio/research/level-design/N_data/sockets_main_summary.json,Studio/research,json,2595,2026-11-22,Put ldgen on PoE2's one random stream and hand it on (v7fr) (#793),1,0,0,,0
-Docs/Studio/research/level-design/N_ldgen_one_stream.md,Studio/research,md,6874,2026-11-22,Put ldgen on PoE2's one random stream and hand it on (v7fr) (#793),1,3,0,,2
+Docs/Studio/research/level-design/N_ldgen_one_stream.md,Studio/research,md,6874,2026-11-22,Put ldgen on PoE2's one random stream and hand it on (v7fr) (#793),1,0,0,,2
 Docs/Studio/research/level-design/N_scripts/Probe.cs,Studio/research,cs,2077,2026-11-22,Put ldgen on PoE2's one random stream and hand it on (v7fr) (#793),1,1,0,,0
 Docs/Studio/research/level-design/N_scripts/compare_sweeps.py,Studio/research,py,1258,2026-11-22,Put ldgen on PoE2's one random stream and hand it on (v7fr) (#793),1,1,0,,0
 Docs/Studio/research/level-design/N_scripts/per_seed.py,Studio/research,py,1347,2026-11-22,Put ldgen on PoE2's one random stream and hand it on (v7fr) (#793),1,2,0,,0
@@ -5848,8 +5847,7 @@ Docs/Studio/research/level-design/P_data/sheets/G1_town.png,Studio/research,png,
 Docs/Studio/research/level-design/P_data/zone_sizes.json,Studio/research,json,329756,2026-11-24,Read the zone-size scripts from the client and cite CLAUDE.md's order (qbw3) (#863),2,1,0,,0
 Docs/Studio/research/level-design/P_data/zone_sizes.md,Studio/research,md,13984,2026-11-24,Read the zone-size scripts from the client and cite CLAUDE.md's order (qbw3) (#863),2,1,0,,0
 Docs/Studio/research/level-design/P_poe2_graph_count.md,Studio/research,md,8452,2026-12-04,"Make zone generation's duplicates one, greybox on the dump (yup1u, D5c)",3,0,0,,5
-Docs/Studio/research/level-design/P_poe2_zone_size.md,Studio/research,md,15811,2026-12-04,"Make zone generation's duplicates one, greybox on the dump (yup1u, D5c)",3,3,0,,11
-Docs/Studio/research/level-design/P_scripts/__pycache__/graph_count.cpython-314.pyc,Studio/research,pyc,28565,,,0,0,0,,0
+Docs/Studio/research/level-design/P_poe2_zone_size.md,Studio/research,md,15811,2026-12-04,"Make zone generation's duplicates one, greybox on the dump (yup1u, D5c)",3,2,0,,11
 Docs/Studio/research/level-design/P_scripts/graph_count.py,Studio/research,py,15295,2026-11-24,Read the zone-size scripts from the client and cite CLAUDE.md's order (qbw3) (#863),3,3,0,,0
 Docs/Studio/research/level-design/P_scripts/zone_size.py,Studio/research,py,25426,2026-12-04,Match disabled connection tags to the main exit in zone_size.py,4,3,0,,0
 Docs/Studio/research/level-design/Q_poe2_party_rules.md,Studio/research,md,4006,2026-11-28,Make boss arenas' B7 a party rule after D-822 (vwz9) (#933),1,0,0,,2
@@ -6072,16 +6070,16 @@ Docs/Studio/research/level-design/frames/zoneclear_village/OV1_03-56_exit_manor_
 Docs/Studio/research/level-design/urls_tier1.txt,Studio/research,txt,317,2026-10-24,Add the level-design skill and adopt its rulebook values (#37),1,1,0,,0
 Docs/Studio/research/level-design/urls_tier2.txt,Studio/research,txt,589,2026-10-24,Add the level-design skill and adopt its rulebook values (#37),1,1,0,,0
 Docs/Studio/research/lighting/A_ggg_lighting.md,Studio/research,md,49557,2026-11-10,Log D-489 and D-490: lighting is built next; its research and tasks (s4mz) (#249),1,4,0,,2
-Docs/Studio/research/lighting/B_radiance_cascades.md,Studio/research,md,61995,2026-11-10,Log D-489 and D-490: lighting is built next; its research and tasks (s4mz) (#249),1,7,0,,1
+Docs/Studio/research/lighting/B_radiance_cascades.md,Studio/research,md,61995,2026-11-10,Log D-489 and D-490: lighting is built next; its research and tasks (s4mz) (#249),1,6,0,,1
 Docs/Studio/research/lighting/C_unity_urp_lighting.md,Studio/research,md,69421,2026-11-10,Log D-489 and D-490: lighting is built next; its research and tasks (s4mz) (#249),1,4,0,,2
 Docs/Studio/research/lighting/D_lighting_craft.md,Studio/research,md,62964,2026-11-10,Log D-489 and D-490: lighting is built next; its research and tasks (s4mz) (#249),1,3,0,,0
 Docs/Studio/research/lighting/E_game_today_and_role.md,Studio/research,md,71645,2026-11-10,Log D-489 and D-490: lighting is built next; its research and tasks (s4mz) (#249),1,1,0,,9
 Docs/Studio/research/lighting/F_video_notes.md,Studio/research,md,659266,2026-11-21,"Re-read the Black Chambers spacing, telegraph sizes and 2019 shots (z3rr) (#743)",6,4,0,,30
-Docs/Studio/research/lighting/G_capture_measurements.md,Studio/research,md,103708,2026-11-24,Read the client in lighting's sources and readers (ta3w) (#862),11,8,0,,7
-Docs/Studio/research/lighting/H_poe2_area_settings.md,Studio/research,md,116472,2026-11-24,Read the client in lighting's sources and readers (ta3w) (#862),6,7,0,,5
-Docs/Studio/research/lighting/I_design_review_packet.md,Studio/research,md,11665,2026-11-11,"Apply the lighting design review's rulings and study the ArtStation clips (qx3y, beg7) (#2",3,1,0,,1
+Docs/Studio/research/lighting/G_capture_measurements.md,Studio/research,md,103708,2026-11-24,Read the client in lighting's sources and readers (ta3w) (#862),11,7,0,,7
+Docs/Studio/research/lighting/H_poe2_area_settings.md,Studio/research,md,116472,2026-11-24,Read the client in lighting's sources and readers (ta3w) (#862),6,6,0,,5
+Docs/Studio/research/lighting/I_design_review_packet.md,Studio/research,md,11665,2026-11-11,"Apply the lighting design review's rulings and study the ArtStation clips (qx3y, beg7) (#2",3,0,0,,1
 Docs/Studio/research/lighting/README.md,Studio/research,md,17221,2026-11-14,Run round 4 of the lighting test and ask George if it passes (qx3y) (#359),5,1,0,,6
-Docs/Studio/research/lighting/VIDEOS.md,Studio/research,md,29619,2026-11-11,"Apply the lighting design review's rulings and study the ArtStation clips (qx3y, beg7) (#2",5,5,0,,0
+Docs/Studio/research/lighting/VIDEOS.md,Studio/research,md,29619,2026-11-11,"Apply the lighting design review's rulings and study the ArtStation clips (qx3y, beg7) (#2",5,4,0,,0
 Docs/Studio/research/lighting/_brief_common.md,Studio/research,md,8068,2026-11-10,Log D-489 and D-490: lighting is built next; its research and tasks (s4mz) (#249),1,1,0,,2
 Docs/Studio/research/lighting/data/README.md,Studio/research,md,164,2026-11-14,Add a shared reader for PoE2's data tables and a sources index (k32t) (#364),1,0,0,,0
 Docs/Studio/research/lighting/data/george_captures.regions.json,Studio/research,json,16314,2026-11-11,"Run round 2 of the lighting test, the old map and the blind judges (qx3y) (#269)",3,2,0,,0
@@ -6121,7 +6119,7 @@ Docs/Studio/research/lighting/data/pinhole_reread.md,Studio/research,md,9834,202
 Docs/Studio/research/lighting/data/pinhole_reread.py,Studio/research,py,14359,2026-11-17,Re-read PoE2 distances in character heights through the pinhole (qv5x) (#527),1,2,0,,0
 Docs/Studio/research/lighting/data/pinhole_reread_z3rr.md,Studio/research,md,6037,2026-11-21,"Re-read the Black Chambers spacing, telegraph sizes and 2019 shots (z3rr) (#743)",1,1,0,,0
 Docs/Studio/research/lighting/data/pinhole_reread_z3rr.py,Studio/research,py,15322,2026-11-21,"Re-read the Black Chambers spacing, telegraph sizes and 2019 shots (z3rr) (#743)",1,2,0,,0
-Docs/Studio/research/lighting/data/poe2_camera.py,Studio/research,py,4026,2026-11-17,Move lighting to PoE2's camera and fix the metre conversion (m29k) (#486),2,10,0,,0
+Docs/Studio/research/lighting/data/poe2_camera.py,Studio/research,py,4026,2026-11-17,Move lighting to PoE2's camera and fix the metre conversion (m29k) (#486),2,9,0,,0
 Docs/Studio/research/lighting/data/poe2_hero_heights.py,Studio/research,py,3826,2026-11-17,Move lighting to PoE2's camera and fix the metre conversion (m29k) (#486),1,4,0,,0
 Docs/Studio/research/lighting/data/poe2_monster_distances.py,Studio/research,py,2784,2026-11-14,Add a shared reader for PoE2's data tables and a sources index (k32t) (#364),2,3,0,,0
 Docs/Studio/research/lighting/data/poe2_necro_runes.py,Studio/research,py,3146,2026-11-21,"Re-read the Black Chambers spacing, telegraph sizes and 2019 shots (z3rr) (#743)",1,1,0,,0
@@ -6877,8 +6875,8 @@ Docs/Studio/research/producer/gas-town-audit/compare-gastown.txt,Studio/research
 Docs/Studio/research/producer/gas-town-audit/inventory-beads.txt,Studio/research,txt,72907,2026-11-30,"Audit the board against beads, Gas Town and Gas City (q7n9) (#1011)",1,0,0,,0
 Docs/Studio/research/producer/gas-town-audit/inventory-gascity.txt,Studio/research,txt,565906,2026-11-30,"Audit the board against beads, Gas Town and Gas City (q7n9) (#1011)",1,0,0,,0
 Docs/Studio/research/producer/gas-town-audit/inventory-gastown.txt,Studio/research,txt,97768,2026-11-30,"Audit the board against beads, Gas Town and Gas City (q7n9) (#1011)",1,0,0,,0
-Docs/Studio/research/producer/gascity-issue-pr-monitor-blocked.md,Studio/research,md,2482,2026-12-03,Record George's last m3sv answers (fg1b9),2,1,0,,2
-Docs/Studio/research/producer/handover-redesign.md,Studio/research,md,7147,2026-12-03,"Record George's answer on the hand-over's verdict (D-879, y6y1z)",2,1,0,,6
+Docs/Studio/research/producer/gascity-issue-pr-monitor-blocked.md,Studio/research,md,2482,2026-12-03,Record George's last m3sv answers (fg1b9),2,0,0,,2
+Docs/Studio/research/producer/handover-redesign.md,Studio/research,md,7147,2026-12-03,"Record George's answer on the hand-over's verdict (D-879, y6y1z)",2,0,0,,6
 Docs/Studio/research/producer/heartbeat-test/README.md,Studio/research,md,3119,2026-12-03,Tell every agent to keep its turn open through a long run (k6sa),1,0,0,,0
 Docs/Studio/research/producer/heartbeat-test/quiet-turn-with-hold.log,Studio/research,log,8747,2026-12-03,Tell every agent to keep its turn open through a long run (k6sa),1,1,0,,0
 Docs/Studio/research/producer/heartbeat-test/sample_session.sh,Studio/research,sh,644,2026-12-03,Tell every agent to keep its turn open through a long run (k6sa),1,1,0,,0
@@ -6886,7 +6884,7 @@ Docs/Studio/research/producer/heartbeat-test/silent-tool-run.log,Studio/research
 Docs/Studio/research/producer/linux-inventory.txt,Studio/research,txt,13789,2026-11-30,"Get the move to Linux ready: the brief, the tasks, the inventory (g74s)",1,1,0,,0
 Docs/Studio/research/producer/linux-port.md,Studio/research,md,5942,2026-11-30,Port the studio's tools to Linux (gkq3),1,1,0,,4
 Docs/Studio/research/producer/okf_review.md,Studio/research,md,4213,2026-11-20,File the tree that keeps old tasks from undoing newer work (nsz4) (#651),1,0,0,,1
-Docs/Studio/research/producer/session_c/README.md,Studio/research,md,5314,2026-11-03,Close producer session C: the live check passed (D-297-D-307) (#149),2,1,0,,18
+Docs/Studio/research/producer/session_c/README.md,Studio/research,md,5314,2026-11-03,Close producer session C: the live check passed (D-297-D-307) (#149),2,0,0,,18
 Docs/Studio/research/producer/session_c/cases.md,Studio/research,md,3309,2026-10-28,"Producer session C: the test, parts 1-4, and its fixes (#68)",1,3,0,,0
 Docs/Studio/research/producer/session_c/contestant_A_answers.md,Studio/research,md,26829,2026-10-28,"Producer session C: the test, parts 1-4, and its fixes (#68)",1,0,0,,5
 Docs/Studio/research/producer/session_c/contestant_A_diff.patch,Studio/research,patch,9291,2026-10-28,"Producer session C: the test, parts 1-4, and its fixes (#68)",1,0,0,,0
@@ -6907,10 +6905,10 @@ Docs/Studio/research/qa/README.md,Studio/research,md,2004,2026-10-27,Add the arp
 Docs/Studio/research/qa/_brief_common.md,Studio/research,md,4954,2026-10-26,Add the arpg-game-design skill and the PoE2 combat maths record (#51),1,2,0,,0
 Docs/Studio/research/studio/A_ggg_departments.md,Studio/research,md,27703,2026-10-26,Apply the approved studio plan to the pipeline and backlog (#50),1,0,0,,0
 Docs/Studio/research/studio/B_ggg_process.md,Studio/research,md,33090,2026-10-26,Apply the approved studio plan to the pipeline and backlog (#50),1,0,0,,0
-Docs/Studio/research/studio/C_libraries_and_tools.md,Studio/research,md,11282,2026-11-02,Triage the libraries and tools note (#132),1,4,0,,0
+Docs/Studio/research/studio/C_libraries_and_tools.md,Studio/research,md,11282,2026-11-02,Triage the libraries and tools note (#132),1,3,0,,0
 Docs/Studio/research/studio/D_exilecon_2026.md,Studio/research,md,11085,2026-11-15,Teach the game-design skill what ExileCon 2026 showed of 1.0 (gz8n) (#354),4,3,0,,4
-Docs/Studio/research/studio/E_studio_review.md,Studio/research,md,5575,2026-11-09,Propose the backlog as one file per task (fpy2) (#236),2,3,0,,1
-Docs/Studio/research/studio/F_modelling_methods/HANDOFF.md,Studio/research,md,10487,2026-11-16,Log the modelling method's adoption and file its skill updates (gqx7) (#446),2,4,1,,7
+Docs/Studio/research/studio/E_studio_review.md,Studio/research,md,5575,2026-11-09,Propose the backlog as one file per task (fpy2) (#236),2,2,0,,1
+Docs/Studio/research/studio/F_modelling_methods/HANDOFF.md,Studio/research,md,10487,2026-11-16,Log the modelling method's adoption and file its skill updates (gqx7) (#446),2,2,1,,7
 Docs/Studio/research/studio/F_modelling_methods/README.md,Studio/research,md,1421,2026-11-15,Log George's 15 Nov rulings on mesh sources (tc9k) (#398),1,0,0,,3
 Docs/Studio/research/studio/F_modelling_methods/notes/ai_agents_3d_modelling.md,Studio/research,md,36634,2026-11-15,Log George's 15 Nov rulings on mesh sources (tc9k) (#398),1,1,0,,0
 Docs/Studio/research/studio/F_modelling_methods/notes/generative_image_to_3d.md,Studio/research,md,41464,2026-11-15,Log George's 15 Nov rulings on mesh sources (tc9k) (#398),1,1,0,,0
@@ -6924,8 +6922,8 @@ Docs/Studio/research/technical-art/B_poe2_d4_surface_tech.md,Studio/research,md,
 Docs/Studio/research/technical-art/C_unity_urp_implementation.md,Studio/research,md,63334,2026-10-25,Add technical art and image generation to the studio pipeline (#38),1,0,0,,0
 Docs/Studio/research/technical-art/D_performance_budgets.md,Studio/research,md,33980,2026-10-25,Add technical art and image generation to the studio pipeline (#38),1,1,0,,0
 Docs/Studio/research/technical-art/E_exilecon_2026_x6.md,Studio/research,md,57738,2026-11-10,"Study ExileCon 2026's engine talk, X6 (gdr3) (#251)",1,5,0,,0
-Docs/Studio/research/technical-art/F_poe2_gi_shaders.md,Studio/research,md,39370,2026-11-15,Log George's ruling that the RC proof may open the HLSL files (pj7t) (#389),2,7,0,,5
-Docs/Studio/research/technical-art/G_poe2_renderer_shaders.md,Studio/research,md,45658,2026-11-28,Re-read technical art's extract art/ counts from the client (b79z) (#944),2,11,0,,5
+Docs/Studio/research/technical-art/F_poe2_gi_shaders.md,Studio/research,md,39370,2026-11-15,Log George's ruling that the RC proof may open the HLSL files (pj7t) (#389),2,6,0,,5
+Docs/Studio/research/technical-art/G_poe2_renderer_shaders.md,Studio/research,md,45658,2026-11-28,Re-read technical art's extract art/ counts from the client (b79z) (#944),2,10,0,,5
 Docs/Studio/research/technical-art/G_poe2_renderer_shaders/G1_post_chain.md,Studio/research,md,41993,2026-11-17,Study the rest of PoE2's renderer shaders (q6ts) (#496),1,1,0,,6
 Docs/Studio/research/technical-art/G_poe2_renderer_shaders/G2_shadows_and_lights.md,Studio/research,md,30231,2026-11-17,Study the rest of PoE2's renderer shaders (q6ts) (#496),1,1,0,,6
 Docs/Studio/research/technical-art/G_poe2_renderer_shaders/G3_low_resolution_and_volumetrics.md,Studio/research,md,33226,2026-11-28,Re-read technical art's extract art/ counts from the client (b79z) (#944),2,1,0,,7
@@ -6934,10 +6932,10 @@ Docs/Studio/research/technical-art/G_poe2_renderer_shaders/G5a_surface_files.md,
 Docs/Studio/research/technical-art/G_poe2_renderer_shaders/G5b_water.md,Studio/research,md,40453,2026-11-20,Make the water's fallback flow keys the client's defaults (yax6) (#686),2,2,0,,8
 Docs/Studio/research/technical-art/G_poe2_renderer_shaders/G5c_nodes_effects_particles_trails_wind.md,Studio/research,md,53064,2026-11-17,Study the rest of PoE2's renderer shaders (q6ts) (#496),1,1,0,,3
 Docs/Studio/research/technical-art/G_poe2_renderer_shaders/G5d_nodes_utility_io_internal.md,Studio/research,md,41585,2026-11-17,Study the rest of PoE2's renderer shaders (q6ts) (#496),1,1,0,,6
-Docs/Studio/research/technical-art/H_poe2_footstep_audio.md,Studio/research,md,12254,2026-11-20,Read where PoE2's client sends AudioType and picks a footstep (j9v5) (#667),1,2,0,,2
+Docs/Studio/research/technical-art/H_poe2_footstep_audio.md,Studio/research,md,12254,2026-11-20,Read where PoE2's client sends AudioType and picks a footstep (j9v5) (#667),1,1,0,,2
 Docs/Studio/research/technical-art/H_scripts/client_audio.py,Studio/research,py,23664,2026-11-20,Read where PoE2's client sends AudioType and picks a footstep (j9v5) (#667),1,2,0,,0
 Docs/Studio/research/technical-art/H_scripts/test_client_audio.py,Studio/research,py,4530,2026-11-20,Read where PoE2's client sends AudioType and picks a footstep (j9v5) (#667),1,2,0,,0
-Docs/Studio/research/technical-art/I_poe2_corner_pick_client.md,Studio/research,md,12108,2026-11-29,Follow the zone-generation rewrite in technical art's ground and tools (b5cz) (#970),5,10,0,,4
+Docs/Studio/research/technical-art/I_poe2_corner_pick_client.md,Studio/research,md,12108,2026-11-29,Follow the zone-generation rewrite in technical art's ground and tools (b5cz) (#970),5,7,0,,4
 Docs/Studio/research/technical-art/I_scripts/dis.py,Studio/research,py,3530,2026-11-20,Copy PoE2's per-corner ground and its corner pick completely (ch28) (#712),1,9,0,,0
 Docs/Studio/research/technical-art/I_scripts/f250.py,Studio/research,py,1372,2026-11-20,Copy PoE2's per-corner ground and its corner pick completely (ch28) (#712),1,0,0,,0
 Docs/Studio/research/technical-art/I_scripts/grepreach.py,Studio/research,py,738,2026-11-20,Copy PoE2's per-corner ground and its corner pick completely (ch28) (#712),1,0,0,,0
@@ -6950,7 +6948,7 @@ Docs/Studio/research/technical-art/I_scripts/wa.py,Studio/research,py,537,2026-1
 Docs/Studio/research/technical-art/I_scripts/wa2.py,Studio/research,py,481,2026-11-20,Copy PoE2's per-corner ground and its corner pick completely (ch28) (#712),1,0,0,,0
 Docs/Studio/research/technical-art/I_scripts/wa3.py,Studio/research,py,678,2026-11-20,Copy PoE2's per-corner ground and its corner pick completely (ch28) (#712),1,0,0,,0
 Docs/Studio/research/technical-art/I_scripts/xm.py,Studio/research,py,885,2026-11-20,Copy PoE2's per-corner ground and its corner pick completely (ch28) (#712),1,0,0,,0
-Docs/Studio/research/technical-art/J_poe2_ground_mask_client.md,Studio/research,md,8059,2026-11-28,Re-read technical art's extract art/ counts from the client (b79z) (#944),2,6,1,,4
+Docs/Studio/research/technical-art/J_poe2_ground_mask_client.md,Studio/research,md,8059,2026-11-28,Re-read technical art's extract art/ counts from the client (b79z) (#944),2,5,1,,4
 Docs/Studio/research/technical-art/J_scripts/README.md,Studio/research,md,1079,2026-11-20,Copy PoE2's renderer's mask choice for a ground cell (zq28) (#714),1,0,0,,1
 Docs/Studio/research/technical-art/J_scripts/emu.py,Studio/research,py,1890,2026-11-20,Copy PoE2's renderer's mask choice for a ground cell (zq28) (#714),1,2,0,,0
 Docs/Studio/research/technical-art/J_scripts/flt.py,Studio/research,py,236,2026-11-20,Copy PoE2's renderer's mask choice for a ground cell (zq28) (#714),1,1,0,,0
@@ -6962,7 +6960,7 @@ Docs/Studio/research/technical-art/J_scripts/storescan2.py,Studio/research,py,87
 Docs/Studio/research/technical-art/J_scripts/strs.py,Studio/research,py,526,2026-11-20,Copy PoE2's renderer's mask choice for a ground cell (zq28) (#714),1,1,0,,0
 Docs/Studio/research/technical-art/J_scripts/vec.py,Studio/research,py,1210,2026-11-20,Copy PoE2's renderer's mask choice for a ground cell (zq28) (#714),1,1,0,,0
 Docs/Studio/research/technical-art/J_scripts/width.py,Studio/research,py,968,2026-11-20,Copy PoE2's renderer's mask choice for a ground cell (zq28) (#714),1,1,0,,0
-Docs/Studio/research/technical-art/K_poe2_corner_write_client.md,Studio/research,md,20596,2026-11-29,Follow the zone-generation rewrite in technical art's ground and tools (b5cz) (#970),2,5,0,,2
+Docs/Studio/research/technical-art/K_poe2_corner_write_client.md,Studio/research,md,20596,2026-11-29,Follow the zone-generation rewrite in technical art's ground and tools (b5cz) (#970),2,4,0,,2
 Docs/Studio/research/technical-art/K_scripts/README.md,Studio/research,md,1282,2026-11-21,Read how PoE2's generator writes shared corner ground types (f4xb) (#740),1,0,0,,1
 Docs/Studio/research/technical-art/K_scripts/comb.py,Studio/research,py,587,2026-11-21,Read how PoE2's generator writes shared corner ground types (f4xb) (#740),1,1,0,,0
 Docs/Studio/research/technical-art/K_scripts/et_survey.py,Studio/research,py,1318,2026-11-21,Read how PoE2's generator writes shared corner ground types (f4xb) (#740),1,2,0,,0
@@ -6981,7 +6979,7 @@ Docs/Studio/research/technical-art/K_scripts/scan6.py,Studio/research,py,718,202
 Docs/Studio/research/technical-art/K_scripts/scan7.py,Studio/research,py,915,2026-11-21,Read how PoE2's generator writes shared corner ground types (f4xb) (#740),1,1,0,,0
 Docs/Studio/research/technical-art/K_scripts/vt.py,Studio/research,py,816,2026-11-21,Read how PoE2's generator writes shared corner ground types (f4xb) (#740),1,1,0,,0
 Docs/Studio/research/technical-art/K_scripts/win.py,Studio/research,py,469,2026-11-21,Read how PoE2's generator writes shared corner ground types (f4xb) (#740),1,1,0,,0
-Docs/Studio/research/technical-art/L_poe2_frame_order.md,Studio/research,md,14275,2026-11-28,Re-read technical art's extract art/ counts from the client (b79z) (#944),2,2,0,,2
+Docs/Studio/research/technical-art/L_poe2_frame_order.md,Studio/research,md,14275,2026-11-28,Re-read technical art's extract art/ counts from the client (b79z) (#944),2,1,0,,2
 Docs/Studio/research/technical-art/L_scripts/agent_a/col.py,Studio/research,py,855,2026-11-22,Copy PoE2's frame order round the water on every tier (n54u) (#816),1,0,0,,0
 Docs/Studio/research/technical-art/L_scripts/agent_a/d.py,Studio/research,py,1775,2026-11-22,Copy PoE2's frame order round the water on every tier (n54u) (#816),1,0,0,,0
 Docs/Studio/research/technical-art/L_scripts/agent_a/ext.py,Studio/research,py,2497,2026-11-22,Copy PoE2's frame order round the water on every tier (n54u) (#816),1,0,0,,0
@@ -7314,16 +7312,16 @@ Docs/Studio/research/technical-art/frames/exilecon-2026/X6/t0h42m42s_and_so_much
 Docs/Studio/research/technical-art/frames/exilecon-2026/X6/t0h42m47s_rc_in_the_wild_bullets.jpg,Studio/research,jpg,73545,2026-11-10,"Study ExileCon 2026's engine talk, X6 (gdr3) (#251)",1,0,0,,0
 Docs/Studio/research/technical-art/frames/exilecon-2026/X6/t0h42m57s_rc_future_work_bullets.jpg,Studio/research,jpg,86305,2026-11-10,"Study ExileCon 2026's engine talk, X6 (gdr3) (#251)",1,0,0,,0
 Docs/Studio/research/vfx/A_ggg_vfx.md,Studio/research,md,53767,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,2,0,,2
-Docs/Studio/research/vfx/B_eldenring_expedition33.md,Studio/research,md,69293,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,3,0,,3
+Docs/Studio/research/vfx/B_eldenring_expedition33.md,Studio/research,md,69293,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,2,0,,3
 Docs/Studio/research/vfx/CAPTURES.md,Studio/research,md,6696,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,3,0,,1
 Docs/Studio/research/vfx/C_unity_vfx_toolbox.md,Studio/research,md,69623,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,2,0,,0
 Docs/Studio/research/vfx/D_vfx_craft.md,Studio/research,md,84186,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,2,0,,3
 Docs/Studio/research/vfx/E_game_today_and_role.md,Studio/research,md,93172,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,1,0,,58
 Docs/Studio/research/vfx/F_authoring_pipeline.md,Studio/research,md,52994,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,3,0,,0
 Docs/Studio/research/vfx/G_cutting_edge_techniques.md,Studio/research,md,75892,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,2,0,,8
-Docs/Studio/research/vfx/K_poe2_effect_files.md,Studio/research,md,20165,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,4,0,,5
+Docs/Studio/research/vfx/K_poe2_effect_files.md,Studio/research,md,20165,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,3,0,,5
 Docs/Studio/research/vfx/K_poe2_effects_all.csv,Studio/research,csv,60660,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,2,0,,0
-Docs/Studio/research/vfx/README.md,Studio/research,md,21652,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,2,0,,15
+Docs/Studio/research/vfx/README.md,Studio/research,md,21652,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,1,0,,15
 Docs/Studio/research/vfx/VIDEOS.md,Studio/research,md,27598,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,2,0,,1
 Docs/Studio/research/vfx/_brief_common.md,Studio/research,md,11320,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,1,0,,10
 Docs/Studio/research/vfx/searches.txt,Studio/research,txt,2477,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,2,0,,0
@@ -7332,12 +7330,12 @@ Docs/Studio/research/vfx/tools/poe2_skillscan.py,Studio/research,py,5415,2026-11
 Docs/Studio/research/vfx/urls_references.txt,Studio/research,txt,1628,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,2,0,,0
 Docs/Studio/research/vfx/urls_tier1.txt,Studio/research,txt,352,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,2,0,,0
 Docs/Studio/research/vfx/urls_tier2.txt,Studio/research,txt,556,2026-11-12,Log D-505 to D-512 and add the arpg-vfx build brief and research (vt6u) (#284),1,2,0,,0
-Docs/Studio/tech/camera_check_r1.md,Studio/tech,md,11612,2026-11-17,Move technical art's camera tools to PoE2's camera (d9rn) (#487),1,2,0,,1
+Docs/Studio/tech/camera_check_r1.md,Studio/tech,md,11612,2026-11-17,Move technical art's camera tools to PoE2's camera (d9rn) (#487),1,1,0,,1
 Docs/Studio/tech/camera_check_r1/renders.txt,Studio/tech,txt,1272,2026-11-17,Move technical art's camera tools to PoE2's camera (d9rn) (#487),1,0,0,,0
 Docs/Studio/tech/camera_check_r1/scripts/D9rnScratch.cs,Studio/tech,cs,8510,2026-11-17,Move technical art's camera tools to PoE2's camera (d9rn) (#487),1,0,0,,0
 Docs/Studio/tech/camera_check_r1/scripts/shadow_reach.py,Studio/tech,py,2932,2026-11-17,Move technical art's camera tools to PoE2's camera (d9rn) (#487),1,0,0,,0
 Docs/Studio/tech/camera_check_r1/shadow_distance.jpg,Studio/tech,jpg,738614,2026-11-17,Move technical art's camera tools to PoE2's camera (d9rn) (#487),1,1,0,,0
-Docs/Studio/tech/camera_check_r2.md,Studio/tech,md,16414,2026-11-17,Read the budget sheet at PoE2's camera with the box light in (wy5s) (#526),1,6,0,,1
+Docs/Studio/tech/camera_check_r2.md,Studio/tech,md,16414,2026-11-17,Read the budget sheet at PoE2's camera with the box light in (wy5s) (#526),1,5,0,,1
 Docs/Studio/tech/camera_check_r2/data/features.md,Studio/tech,md,1999,2026-11-17,Read the budget sheet at PoE2's camera with the box light in (wy5s) (#526),1,0,0,,0
 Docs/Studio/tech/camera_check_r2/data/features_by_view.md,Studio/tech,md,7033,2026-11-17,Read the budget sheet at PoE2's camera with the box light in (wy5s) (#526),1,1,0,,0
 Docs/Studio/tech/camera_check_r2/data/gpu_memory.csv,Studio/tech,csv,7495,2026-11-17,Read the budget sheet at PoE2's camera with the box light in (wy5s) (#526),1,0,0,,0
@@ -9155,15 +9153,15 @@ Docs/Studio/tech/dressing_types/noov.py,Studio/tech,py,1073,2026-11-18,Give each
 Docs/Studio/tech/dressing_types/noov_pairs.py,Studio/tech,py,3956,2026-11-18,Read DoodadNoOverlap's rule from PoE2's client (bje5) (#583),1,1,0,,0
 Docs/Studio/tech/dressing_types/seam.py,Studio/tech,py,1265,2026-11-18,Give each dressing type its runtime rule (dg4p) (#562),1,2,0,,0
 Docs/Studio/tech/dressing_types/tmdz.py,Studio/tech,py,1171,2026-11-18,Give each dressing type its runtime rule (dg4p) (#562),1,1,0,,0
-Docs/Studio/tech/dressing_types_runtime.md,Studio/tech,md,12486,2026-11-18,Read DoodadNoOverlap's rule from PoE2's client (bje5) (#583),2,4,0,,2
-Docs/Studio/tech/engine_water_check_r1.md,Studio/tech,md,16644,2026-11-18,Rebuild the zone water on PoE2's engine water (wd52) (#620),1,6,0,,3
+Docs/Studio/tech/dressing_types_runtime.md,Studio/tech,md,12486,2026-11-18,Read DoodadNoOverlap's rule from PoE2's client (bje5) (#583),2,3,0,,2
+Docs/Studio/tech/engine_water_check_r1.md,Studio/tech,md,16644,2026-11-18,Rebuild the zone water on PoE2's engine water (wd52) (#620),1,5,0,,3
 Docs/Studio/tech/examples/area_device_example.env,Studio/tech,env,609,2026-11-29,"Build PoE2's area, light and device parts (h5ds) (#992)",1,1,0,,0
 Docs/Studio/tech/examples/area_device_example_corrupt.env,Studio/tech,env,130,2026-11-29,"Build PoE2's area, light and device parts (h5ds) (#992)",1,1,0,,0
 Docs/Studio/tech/examples/dressing/clusters_techtest.json,Studio/tech,json,984,2026-10-26,"Build the environment validators, dressing builder and showcase test (#47)",1,0,0,,0
 Docs/Studio/tech/examples/dressing/placements_0.json,Studio/tech,json,117981,2026-10-26,"Build the environment validators, dressing builder and showcase test (#47)",1,2,0,,0
 Docs/Studio/tech/examples/dressing/placements_1.json,Studio/tech,json,118480,2026-10-26,"Build the environment validators, dressing builder and showcase test (#47)",1,0,0,,0
 Docs/Studio/tech/examples/ground_rules_corners_test.json,Studio/tech,json,1179,2026-11-29,Follow the zone-generation rewrite in technical art's ground and tools (b5cz) (#970),2,1,0,,0
-Docs/Studio/tech/examples/ground_rules_culverts_test.json,Studio/tech,json,930,2026-10-25,Apply the render setup and build the layered ground and ground pass (#43),1,9,0,,0
+Docs/Studio/tech/examples/ground_rules_culverts_test.json,Studio/tech,json,930,2026-10-25,Apply the render setup and build the layered ground and ground pass (#43),1,8,0,,0
 Docs/Studio/tech/examples/light_rig_example.json,Studio/tech,json,2758,2026-11-11,"Build light kinds, the socket spawner and the characters' layer (abv5) (#267)",1,1,0,,0
 Docs/Studio/tech/examples/poe2_lights_example.env,Studio/tech,env,603,2026-11-26,"Build PoE2's screen-space fog on the area's attachment (mn2q, D2h) (#902)",3,2,0,,0
 Docs/Studio/tech/examples/tile_corners/ground_rules_tile_corners.json,Studio/tech,json,745,2026-11-29,Follow the zone-generation rewrite in technical art's ground and tools (b5cz) (#970),2,0,0,,0
@@ -9172,7 +9170,7 @@ Docs/Studio/tech/examples/tile_corners/make_layout_tile_corners.py,Studio/tech,p
 Docs/Studio/tech/flow_reseed_check_r1.md,Studio/tech,md,11369,2026-11-18,"Re-seed the water's flow layers each cycle, as PoE2's do (s4p6) (#605)",1,1,0,,2
 Docs/Studio/tech/frame_order_n54u.md,Studio/tech,md,10868,2026-11-22,Copy PoE2's frame order round the water on every tier (n54u) (#816),1,0,0,,2
 Docs/Studio/tech/gi_tests_check_r1.md,Studio/tech,md,15559,2026-11-15,Check lighting's GI tests against the tools as they stand (c75h) (#356),1,4,0,,4
-Docs/Studio/tech/ground_variety_check_r1.md,Studio/tech,md,10114,2026-11-18,Copy PoE2's ground variety: weighted variants through turned masks (ugg2) (#613),1,2,0,,2
+Docs/Studio/tech/ground_variety_check_r1.md,Studio/tech,md,10114,2026-11-18,Copy PoE2's ground variety: weighted variants through turned masks (ugg2) (#613),1,1,0,,2
 Docs/Studio/tech/hex_blending_check_r1.md,Studio/tech,md,12008,2026-11-18,Try hexagon blending against bombing and two-phase flow (pq29) (#594),1,5,0,,1
 Docs/Studio/tech/low_foam_check_r1.md,Studio/tech,md,12949,2026-11-20,Squeeze Low's engine-water foam to High's cover (m6ru) (#687),1,2,0,,0
 Docs/Studio/tech/mirror_check_r1.md,Studio/tech,md,15464,2026-11-18,Check mirrored dressing meshes on every tier (m5gu) (#592),1,1,0,,2
@@ -9197,7 +9195,7 @@ Docs/Studio/tech/mirror_check_r1/plain_vs_flip_high.jpg,Studio/tech,jpg,176358,2
 Docs/Studio/tech/perf_report_2026-10-25.md,Studio/tech,md,83227,2026-10-25,"Add the technical-art skill, profiling harness and render proposal (#41)",1,1,0,,0
 Docs/Studio/tech/perf_report_2026-10-26_showcase.md,Studio/tech,md,9619,2026-10-27,"arpg-producer v1, session A: roster, skill, state files, scripts (#64)",2,1,0,,0
 Docs/Studio/tech/perf_report_2026-10-26_surfacefx.md,Studio/tech,md,11687,2026-10-26,"Build decals, parallax rubble, water, mist and pooled effect lights (#45)",1,0,0,,0
-Docs/Studio/tech/perf_report_2026-11-10_rubble_march.md,Studio/tech,md,18206,2026-11-11,Default the rubble to the fade alone and seat it on the floor (ss32) (#258),2,3,0,,0
+Docs/Studio/tech/perf_report_2026-11-10_rubble_march.md,Studio/tech,md,18206,2026-11-11,Default the rubble to the fade alone and seat it on the floor (ss32) (#258),2,2,0,,0
 Docs/Studio/tech/perf_report_2026-11-11_light_kinds.md,Studio/tech,md,7819,2026-11-11,"Build light kinds, the socket spawner and the characters' layer (abv5) (#267)",1,0,0,,0
 Docs/Studio/tech/perf_report_2026-11-11_rubble_default.md,Studio/tech,md,14250,2026-11-11,Default the rubble to the fade alone and seat it on the floor (ss32) (#258),1,1,0,,0
 Docs/Studio/tech/perf_report_2026-11-11_tier_pass.md,Studio/tech,md,15113,2026-11-11,"Apply the tier pass: a renderer per tier, max LOD and mip groups (cg46) (#263)",1,0,0,,1
@@ -9208,36 +9206,36 @@ Docs/Studio/tech/perf_report_2026-11-14_low_player_shadow.md,Studio/tech,md,1932
 Docs/Studio/tech/perf_report_2026-11-15_player_light_low_spot.md,Studio/tech,md,9427,2026-11-15,Make the player's light a downward spot on Low at run time (s7qm) (#373),1,0,0,,0
 Docs/Studio/tech/perf_report_2026-11-18_contact_fade.md,Studio/tech,md,16261,2026-11-28,Re-read technical art's extract art/ counts from the client (b79z) (#944),2,1,0,,5
 Docs/Studio/tech/perf_report_2026-11-18_ground_scatter.md,Studio/tech,md,3690,2026-11-18,"Answer TR-012: ground scatter, PoE2's doodad layers (hq87) (#585)",1,0,0,,0
-Docs/Studio/tech/perf_report_2026-11-18_tonemap_none_no_ssao.md,Studio/tech,md,10214,2026-11-18,Tonemap with None and take SSAO off every tier (zn5b) (#541),1,1,0,,1
+Docs/Studio/tech/perf_report_2026-11-18_tonemap_none_no_ssao.md,Studio/tech,md,10214,2026-11-18,Tonemap with None and take SSAO off every tier (zn5b) (#541),1,0,0,,1
 Docs/Studio/tech/perf_report_2026-11-20_scatter_wind.md,Studio/tech,md,6983,2026-11-20,Copy PoE2's grass wind and push onto waving ground scatter (jh84) (#662),1,1,0,,0
-Docs/Studio/tech/rc_proof_check_r1.md,Studio/tech,md,26940,2026-11-18,Pass the radiance cascades proof in the valve chamber (z2sz) (#560),1,6,0,,3
+Docs/Studio/tech/rc_proof_check_r1.md,Studio/tech,md,26940,2026-11-18,Pass the radiance cascades proof in the valve chamber (z2sz) (#560),1,5,0,,3
 Docs/Studio/tech/rc_proof_check_r2.md,Studio/tech,md,22017,2026-11-18,Check the GI walk's six readings against PoE2 and re-run it (vzw6) (#577),1,4,0,,5
-Docs/Studio/tech/rc_proof_stage1.md,Studio/tech,md,18582,2026-11-15,Add stage 1 of the radiance cascades proof: the flat prototype (z2sz) (#382),1,2,0,,3
+Docs/Studio/tech/rc_proof_stage1.md,Studio/tech,md,18582,2026-11-15,Add stage 1 of the radiance cascades proof: the flat prototype (z2sz) (#382),1,1,0,,3
 Docs/Studio/tech/rc_proof_stage2.md,Studio/tech,md,20602,2026-11-16,Trace radiance cascades against depth in a test room (z2sz) (#421),1,3,0,,0
 Docs/Studio/tech/rc_proof_stage2_part2.md,Studio/tech,md,26190,2026-11-16,Move the cascades' light to this frame and measure the walk (z2sz) (#435),1,2,0,,0
-Docs/Studio/tech/rc_stages_3_4_check_r1.md,Studio/tech,md,31395,2026-11-19,Ship the radiance cascades on High at 4 and 4 (sj8h) (#626),1,2,0,,8
-Docs/Studio/tech/render_setup_proposal.md,Studio/tech,md,18434,2026-11-29,Follow the zone-generation rewrite in technical art's ground and tools (b5cz) (#970),5,9,2,,0
-Docs/Studio/tech/rendering_design.md,Studio/tech,md,16562,2026-11-23,"Design our rendering rebuilt on PoE2's (rt6m, stage C) (#841)",1,4,8,,16
-Docs/Studio/tech/rendering_design/01-frame.md,Studio/tech,md,88332,2026-11-23,"Rebuild the frame on PoE2's 38 buckets (xw57, stage D, D1) (#847)",2,13,4,,21
+Docs/Studio/tech/rc_stages_3_4_check_r1.md,Studio/tech,md,31395,2026-11-19,Ship the radiance cascades on High at 4 and 4 (sj8h) (#626),1,1,0,,8
+Docs/Studio/tech/render_setup_proposal.md,Studio/tech,md,18434,2026-11-29,Follow the zone-generation rewrite in technical art's ground and tools (b5cz) (#970),5,8,2,,0
+Docs/Studio/tech/rendering_design.md,Studio/tech,md,16051,2026-12-10,Rendering design pages and the cost lines speak of the two bundles DisplayBundles builds,3,4,8,,9
+Docs/Studio/tech/rendering_design/01-frame.md,Studio/tech,md,88418,2026-12-10,Docs/Project.md and Docs/Engineering.md no longer say what the rendering pages replaced: S,3,14,4,,21
 Docs/Studio/tech/rendering_design/02-materials.md,Studio/tech,md,78962,2026-11-27,"Build PoE2's material model: recipes, the merge, combinations and URP hooks (dam7, D3b) (#",3,5,0,,13
-Docs/Studio/tech/rendering_design/03-device-options-post.md,Studio/tech,md,71902,2026-11-29,"Add DLSS, XeSS and Reflex beside FSR 3 and NIS (h4v9) (#990)",5,4,8,,77
-Docs/Studio/tech/rendering_design/04-area-lights-shadows.md,Studio/tech,md,78938,2026-11-27,"D3c-2: PoE2's water fields, Low's half-size water, splashes, markers (u9br) (#913)",7,4,7,yes,34
-Docs/Studio/tech/rendering_design/05-gi-fog.md,Studio/tech,md,75364,2026-11-26,"Give the GI by bucket as PoE2's builder does (pqb5, D3a) (#903)",6,6,4,,26
+Docs/Studio/tech/rendering_design/03-device-options-post.md,Studio/tech,md,69495,2026-12-10,Judge older captures per label and the older light caps by light_quality; withdrawn rows l,9,5,8,,4
+Docs/Studio/tech/rendering_design/04-area-lights-shadows.md,Studio/tech,md,78775,2026-12-10,Judge older captures per label and the older light caps by light_quality; withdrawn rows l,10,5,7,yes,16
+Docs/Studio/tech/rendering_design/05-gi-fog.md,Studio/tech,md,75364,2026-11-26,"Give the GI by bucket as PoE2's builder does (pqb5, D3a) (#903)",6,7,4,,26
 Docs/Studio/tech/rendering_design/06-water.md,Studio/tech,md,73845,2026-11-29,Build PoE2's water parts the design left unbuilt (h98t) (#994),5,5,2,,19
 Docs/Studio/tech/rendering_design/07-ground-grass-decals.md,Studio/tech,md,100803,2026-11-28,Read PoE2's focus list; drop 7-D10's single-player reason (wk2e) (#937),2,4,0,,13
 Docs/Studio/tech/rendering_design/08-fades-outlines-effects.md,Studio/tech,md,104314,2026-12-04,"Keep a culled group member's neighbours alive (x1c3z, #1148 review)",11,4,1,,20
 Docs/Studio/tech/rendering_design/check-a.md,Studio/tech,md,36257,2026-11-23,"Design our rendering rebuilt on PoE2's (rt6m, stage C) (#841)",1,3,0,,1
 Docs/Studio/tech/rendering_design/check-b.md,Studio/tech,md,110232,2026-11-23,"Design our rendering rebuilt on PoE2's (rt6m, stage C) (#841)",1,5,0,,8
-Docs/Studio/tech/rendering_differences.md,Studio/tech,md,52001,2026-11-29,"Build PoE2's area, light and device parts (h5ds) (#992)",8,4,4,,43
+Docs/Studio/tech/rendering_differences.md,Studio/tech,md,51782,2026-12-10,Docs/Project.md and Docs/Engineering.md no longer say what the rendering pages replaced: S,10,4,4,,40
 Docs/Studio/tech/scatter_variants_check_r1.md,Studio/tech,md,10093,2026-11-18,"Bind ground scatter to the variant weights, not the splat (pq97) (#617)",1,1,0,,0
 Docs/Studio/tech/shore_distance_check_r1.md,Studio/tech,md,12128,2026-11-21,Re-take High's cost of PoE2's shore term on a quiet machine (vub9) (#767),2,2,0,,3
 Docs/Studio/tech/showcase/unity_walk_dressed_s0.txt,Studio/tech,txt,714,2026-10-26,"Build the environment validators, dressing builder and showcase test (#47)",1,1,0,,0
 Docs/Studio/tech/showcase/unity_walk_dressed_s1.txt,Studio/tech,txt,689,2026-10-26,"Build the environment validators, dressing builder and showcase test (#47)",1,0,0,,0
 Docs/Studio/tech/still_water_check_r1.md,Studio/tech,md,14357,2026-11-21,"Draw standing water with PoE2's still surface (w7jk, TR-015) (#771)",1,1,0,,1
-Docs/Studio/tech/technique_sheet_exilecon_2026.md,Studio/tech,md,30719,2026-11-18,Try hexagon blending against bombing and two-phase flow (pq29) (#594),7,9,0,,8
-Docs/Studio/tech/technique_sheet_poe2_ground_parallax.md,Studio/tech,md,27048,2026-11-28,Re-read technical art's extract art/ counts from the client (b79z) (#944),4,6,0,,7
+Docs/Studio/tech/technique_sheet_exilecon_2026.md,Studio/tech,md,30719,2026-11-18,Try hexagon blending against bombing and two-phase flow (pq29) (#594),7,8,0,,8
+Docs/Studio/tech/technique_sheet_poe2_ground_parallax.md,Studio/tech,md,27048,2026-11-28,Re-read technical art's extract art/ counts from the client (b79z) (#944),4,5,0,,7
 Docs/Studio/tech/validation/TechTest_validators.txt,Studio/tech,txt,949,2026-10-26,"Build the environment validators, dressing builder and showcase test (#47)",1,0,0,,0
 Docs/Studio/tech/vendor_upscalers.md,Studio/tech,md,6249,2026-11-29,"Add DLSS, XeSS and Reflex beside FSR 3 and NIS (h4v9) (#990)",1,1,1,,0
 Docs/Studio/tech/view_ray_murk_check_r1.md,Studio/tech,md,14031,2026-11-21,Read SG_Water's murk and shore band along the view ray (x98r) (#788),1,1,0,,1
 Docs/Studio/tech/water_draw_order_md9t.md,Studio/tech,md,5521,2026-11-20,Draw the zone water before every effect (md9t) (#692),1,0,0,,0
-Docs/VfxReference.md,(top level),md,9272,2026-10-25,Rebuild Glacial Bloom on GPU particles at the PoE 2 bar (#42),1,16,2,,0
+Docs/VfxReference.md,(top level),md,9272,2026-10-25,Rebuild Glacial Bloom on GPU particles at the PoE 2 bar (#42),1,15,2,,0
