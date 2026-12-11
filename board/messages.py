@@ -13,7 +13,7 @@ FOOTER = """\
 This session works task {task}. End it in one of three ways:
 - the work is finished and committed: run your tests as board check -- <the test command>, then board done --outcome "<what was done, in a sentence or two>"
 - the rest is too much for this session: commit what is done, then board split --title "<the rest>" --body-file <file> --why "<why it is cut here>" --checked "<what you checked>"
-- George must decide something first: board ask --title "<one question>?" --body-file <file>
+- George must decide something first: board ask --title "<one question>?" --body-file <file>, with --proposal <rule> for each rule proposal his answer is to accept or refuse
 Work you come across that is not this task: board file --owner <role> --title "<it>" --body-file <file>
 A change to a balance number or a maths page is logged as an entry of this task: board balance add --title "<what changed>" --slug <a-few-words> --body-file <file>, and board balance rewrite <code> to correct it. The batch that carries this task writes it into Docs/BalanceLog/.
 The rules of the game: board rules lists them. A rule you write, in any area, is in force only once George accepts its words: board rule propose. In your own role's areas, board rule retire retires one at once."""
@@ -88,6 +88,11 @@ WAITING = """\
 The question waiting for George: {title}
 
 {body}"""
+PUT_IT_TO_GEORGE = """\
+accepting or refusing a proposal is George's: to have him decide one before this task goes on, put it to him in a \
+question, board ask --proposal <rule>, and his answer accepts or refuses it"""
+PUT_TO_GEORGE = "The proposals this question put to George, which his answer decides, as they stand now:"
+PUT_ONE = "- {id}: {rule} ({standing})"
 RULES = "The rules in force for this work. Each says how it is enforced; why each holds is on its area's page, Docs/Rules/<area>.md in the game repo."
 RULE_AREA = "{area}:"
 SANDBOXED = "shell commands run inside the sandbox"

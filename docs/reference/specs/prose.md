@@ -44,7 +44,9 @@ each other. This page gives every kind of statement one home.
 - 2.8 Every line of agent-facing prose carries an id and is held by a test, a check or George's judgement. The
   lines are a spec's numbered rules (`prose 2.8`), AGENTS.md's lines, each carrying its number as a spec's rule
   does (`AGENTS.md 2.1`), each role's identity (`roster.toml qa`), each file of a skill (`skill qa/SKILL.md`), and
-  each piece of named text of the places section 1 names under `board/` (`messages.py FOOTER`). A test names the
+  each piece of named text of the places section 1 names under `board/` (`messages.py FOOTER`): a string named at
+  a module's top level, or a table named there (a dict, list, tuple or set) any of whose strings is words, which is
+  one line under its name (`questions.py SECTIONS`). A test names the
   lines it holds in its own docstring, as `spec: prose 2.8` or `line: messages.py FOOTER`, and nowhere else: a
   test is what unittest runs, a method named `test...` of a `TestCase` class in a file under `tests/`.
   `checks/lines.toml` holds the others, each by at least one check of section 3 the gate implements

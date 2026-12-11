@@ -75,6 +75,7 @@ CREATE TABLE questions (
   task_id     VARCHAR(12)  NOT NULL,
   title       VARCHAR(300) NOT NULL,
   body        MEDIUMTEXT   NOT NULL,
+  proposals   VARCHAR(1000),                 -- the proposals it puts to George, by id, space-separated: his answer decides each
   state       VARCHAR(8)   NOT NULL DEFAULT 'open',
   answer      MEDIUMTEXT,
   asked_by    VARCHAR(80)  NOT NULL,
@@ -220,4 +221,4 @@ CREATE TABLE events (
 );
 
 -- The number of this schema. board/migrations.py brings an older store up to it.
-INSERT INTO settings (name, value, changed_at) VALUES ('schema', '14', NOW());
+INSERT INTO settings (name, value, changed_at) VALUES ('schema', '15', NOW());

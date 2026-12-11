@@ -6,7 +6,7 @@ description: What the board's page shows, and what its buttons may do. Normative
 | | |
 |---|---|
 | Status | In force |
-| Last verified | 2026-12-09 |
+| Last verified | 2026-12-10 |
 | Implementation | `board/page.py`, `board/page.html` |
 | Design | `engdocs/design/board.md`, section 7 |
 
@@ -55,3 +55,7 @@ The page reads the store, and every button runs a board command. It decides noth
   its reviews', each with how much of it was reviews.
 - 3.12 The Costs view shows the finished work sessions grouped by role and by kind of task, as `board sizes` does
   (runner 5.10).
+- 3.13 A question that puts proposals to George shows, beside its answer box, each one's words, what it replaces
+  and why it holds, with a choice for each still waiting: accept, refuse or leave it waiting. Answering runs
+  `board answer` with his choices, and sends nothing while one is not chosen. An answered question shows how each
+  stands now.

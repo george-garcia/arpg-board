@@ -1048,7 +1048,7 @@ class AfterItExits(RunnerCase):
         self.assertEqual(runner._call_of(inside, calls), "b")
 
     def test_board_sizes_groups_the_runs_by_role_and_by_kind_of_task(self):
-        """spec: runner 5.10; line: sizes.py LIMITS"""
+        """spec: runner 5.10; line: sizes.py LIMITS, KIND_NAMES"""
         t = self.task()
         rows = [  # role, kind, ended, peak, turns, warn_turn, commits after, stop_turn, refused, handoff
             ("engineering", "new", "done", 90000, 40, None, None, None, 0, None),
@@ -1187,7 +1187,7 @@ class StoppingAndCrashes(RunnerCase):
 
 class TheSchema(RunnerCase):
     def test_migrate_brings_an_older_store_up_and_a_new_store_is_current(self):
-        """spec: runner 7.1"""
+        """spec: runner 7.1; line: migrations.py MIGRATIONS"""
         self.assertEqual(migrations.version(self.store), migrations.CURRENT); self.assertEqual(migrations.migrate(self.store), [])
         cur = self.store.conn.cursor()                                         # make it the store as Phase 1 left it
         cur.execute("ALTER TABLE runs DROP CONSTRAINT run_ended_as")
@@ -1204,9 +1204,14 @@ class TheSchema(RunnerCase):
         cur.execute("INSERT INTO decisions (id, decided_on, title, words, created_at) VALUES ('d-1', '2026-12-01', 'Old', 'Old words.', NOW())")
         cur.execute("INSERT INTO rules (id, text, decision_id, set_at) VALUES ('r-old1', 'An old rule.', 'd-1', NOW())")
         cur.execute("DROP TABLE ledger_entries")                              # no ledger was records before schema 9
+        cur.execute("ALTER TABLE questions DROP COLUMN proposals")            # no question put proposals to George before schema 15
         cur.execute("DELETE FROM settings WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 1)
-        self.assertEqual(migrations.migrate(self.store), list(range(2, 15))); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), list(range(2, 16))); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(self.store.one("SELECT COUNT(*) AS n FROM information_schema.columns WHERE table_schema = DATABASE() "
+                                        "AND table_name = 'questions' AND column_name = 'proposals'")["n"], 1)
+        said = [json.loads(e["details"])["what"] for e in self.store.all("SELECT details FROM events WHERE kind = 'schema.migrate' ORDER BY id")]
+        self.assertEqual(said[-2:], ["standing orders can be run; the queue is only George's mark, worked out live each pass", "a question puts proposals to George, and his answer decides them"])
         t = self.task("Tidy a skill", repo="board"); self.assertEqual(self.row(t)["repo"], "board")
         from board import balance
         self.assertEqual(balance.add(self.store, "Bosses hit harder", "x", "bosses", t), "BL-" + t[2:])
@@ -1229,7 +1234,7 @@ class TheSchema(RunnerCase):
         for rid, t, kind in (("a", root, "work"), ("b", rest, "work"), ("c", fix, "work"), ("d", root, "review")):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at) VALUES (%s, %s, %s, 'qa', 'george', NOW())", (rid, t, kind))
         cur.execute("UPDATE settings SET value = '11' WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
-        self.assertEqual(migrations.migrate(self.store), [12, 13, 14])
+        self.assertEqual(migrations.migrate(self.store), [12, 13, 14, 15])
         self.assertEqual({r["id"]: r["task_kind"] for r in self.store.all("SELECT id, task_kind FROM runs")}, {"a": "new", "b": "rest", "c": "fix", "d": None})
 
     def test_migrations_7_and_14_bring_a_schema_6_store_to_the_queue_as_georges_marks_only(self):
@@ -1248,7 +1253,7 @@ class TheSchema(RunnerCase):
         cur.execute("ALTER TABLE runs ADD CONSTRAINT run_ended_as CHECK (ended_as IS NULL OR ended_as IN ('done', 'split', 'asking', 'badly', 'crashed', 'stopped'))")
         cur.execute("UPDATE settings SET value = '6' WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
         self.assertEqual(migrations.version(self.store), 6)
-        self.assertEqual(migrations.migrate(self.store), list(range(7, 15))); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
+        self.assertEqual(migrations.migrate(self.store), list(range(7, 16))); self.assertEqual(migrations.version(self.store), migrations.CURRENT)
         cols = {r["c"] for r in self.store.all("SELECT column_name AS c FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'tasks'")}
         self.assertIn("queued_at", cols); self.assertFalse({"queued_by", "kept_out"} & cols)
         for t in ("t-fix1", "t-fix2", "t-fix3", parent, other):       # the fix migration 7 queued as autopilot's starts as a fix, live
@@ -1284,7 +1289,7 @@ class TheSchema(RunnerCase):
         cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_at, ended_as) VALUES ('ra', %s, 'work', 'qa', 'george', NOW(), NOW(), 'asking')", (answered,))
         cur.execute("ALTER TABLE tasks ADD CONSTRAINT task_queued_by CHECK ((queued_at IS NULL AND queued_by IS NULL) OR (queued_at IS NOT NULL AND queued_by IN ('george', 'autopilot')))")
         cur.execute("UPDATE settings SET value = '13' WHERE name = 'schema'"); cur.close(); self.store.conn.commit()
-        self.assertEqual(migrations.migrate(self.store), [14])
+        self.assertEqual(migrations.migrate(self.store), [14, 15])
         self.assertIsNotNone(self.row(mine)["queued_at"]); self.assertIsNone(self.row(auto)["queued_at"]); self.assertIsNone(self.row(plain)["queued_at"])
         self.assertIsNone(self.row(answered)["queued_at"])
         self.assertIsNotNone(self.row(asking)["queued_at"])                    # his pick goes on after his answer, as it now would
@@ -1294,7 +1299,7 @@ class TheSchema(RunnerCase):
         tasks.set_orders(self.store, page, "run"); self.assertEqual(tasks.get_page(self.store, page)["orders"], "run")
         with self.store.change("test.rerun") as (cur, _):                      # a run cut off after its columns went runs again cleanly
             cur.execute("UPDATE settings SET value = '13' WHERE name = 'schema'")
-        self.assertEqual(migrations.migrate(self.store), [14])
+        self.assertEqual(migrations.migrate(self.store), [14, 15])
 
 
 class TheCommands(RunnerCase):
@@ -1317,7 +1322,7 @@ class TheCommands(RunnerCase):
         self.assertIn("kept  %s  (its task is not closed)" % os.path.join(self.workspaces, t), self.run_("tidy", "--dry-run")[1])
         self.assertEqual(self.run_("watch")[1].strip(), "Nothing has crashed.")
         code, _, err = self.run_("start", t, "--here"); self.assertEqual(code, 1); self.assertIn("can't start: it is in review", err)
-        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 14.")
+        self.assertEqual(self.run_("migrate")[1].strip(), "The store is already at schema 15.")
 
     def test_start_refuses_autopilot_before_anything_goes_to_the_background(self):
         """spec: runner 1.6"""
