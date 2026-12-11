@@ -1,0 +1,266 @@
+{
+ "Studio/research": {
+  "files": 4039,
+  "bytes": 491521885,
+  "pointed": 607,
+  "used": 3
+ },
+ "Act 1 scenes/waterlogged culverts": {
+  "files": 2191,
+  "bytes": 1536096156,
+  "pointed": 0,
+  "used": 0
+ },
+ "Studio/tech": {
+  "files": 1908,
+  "bytes": 529502545,
+  "pointed": 224,
+  "used": 12
+ },
+ "Reference/PoE2": {
+  "files": 326,
+  "bytes": 20437002,
+  "pointed": 310,
+  "used": 14
+ },
+ "Specs/skills": {
+  "files": 259,
+  "bytes": 3964588,
+  "pointed": 234,
+  "used": 3
+ },
+ "Specs/itemization": {
+  "files": 214,
+  "bytes": 3483117,
+  "pointed": 197,
+  "used": 4
+ },
+ "Specs/combat": {
+  "files": 79,
+  "bytes": 891838,
+  "pointed": 68,
+  "used": 2
+ },
+ "Balance": {
+  "files": 39,
+  "bytes": 1413523,
+  "pointed": 34,
+  "used": 1
+ },
+ "Reference/GlacialBloomPackage": {
+  "files": 31,
+  "bytes": 5379899,
+  "pointed": 11,
+  "used": 1
+ },
+ "(top level)": {
+  "files": 18,
+  "bytes": 792990,
+  "pointed": 18,
+  "used": 16
+ },
+ "Balance/SPEC-047": {
+  "files": 15,
+  "bytes": 111691,
+  "pointed": 15,
+  "used": 0
+ },
+ "Balance/h36b": {
+  "files": 10,
+  "bytes": 143092,
+  "pointed": 4,
+  "used": 1
+ },
+ "Balance/SPEC-046": {
+  "files": 9,
+  "bytes": 37577,
+  "pointed": 9,
+  "used": 0
+ },
+ "Reference": {
+  "files": 9,
+  "bytes": 59504,
+  "pointed": 9,
+  "used": 6
+ },
+ "Balance/SPEC-020": {
+  "files": 8,
+  "bytes": 109114,
+  "pointed": 8,
+  "used": 0
+ },
+ "Balance/SPEC-019": {
+  "files": 6,
+  "bytes": 157723,
+  "pointed": 6,
+  "used": 0
+ },
+ "BalanceLog": {
+  "files": 6,
+  "bytes": 25530,
+  "pointed": 1,
+  "used": 3
+ },
+ "Balance/a34h": {
+  "files": 5,
+  "bytes": 27265,
+  "pointed": 4,
+  "used": 0
+ },
+ "Balance/hn4s": {
+  "files": 5,
+  "bytes": 47425,
+  "pointed": 5,
+  "used": 0
+ },
+ "Balance/sga2": {
+  "files": 5,
+  "bytes": 524068,
+  "pointed": 5,
+  "used": 0
+ },
+ "Balance/SPEC-029": {
+  "files": 4,
+  "bytes": 38457,
+  "pointed": 4,
+  "used": 0
+ },
+ "Balance/ytf7": {
+  "files": 4,
+  "bytes": 44580,
+  "pointed": 4,
+  "used": 0
+ },
+ "Specs/encounters": {
+  "files": 4,
+  "bytes": 301784,
+  "pointed": 4,
+  "used": 1
+ },
+ "Balance/hs4r": {
+  "files": 3,
+  "bytes": 35104,
+  "pointed": 2,
+  "used": 0
+ },
+ "Balance/ks7p": {
+  "files": 3,
+  "bytes": 18487,
+  "pointed": 3,
+  "used": 0
+ },
+ "Balance/mtq2": {
+  "files": 3,
+  "bytes": 18061,
+  "pointed": 3,
+  "used": 0
+ },
+ "Balance/que5": {
+  "files": 3,
+  "bytes": 38033,
+  "pointed": 2,
+  "used": 0
+ },
+ "Balance/ub8c": {
+  "files": 3,
+  "bytes": 18446,
+  "pointed": 3,
+  "used": 0
+ },
+ "Balance/y3kh": {
+  "files": 3,
+  "bytes": 101296,
+  "pointed": 3,
+  "used": 0
+ },
+ "Balance/SPEC-022": {
+  "files": 2,
+  "bytes": 18465,
+  "pointed": 2,
+  "used": 0
+ },
+ "Balance/SPEC-026": {
+  "files": 2,
+  "bytes": 73278,
+  "pointed": 2,
+  "used": 0
+ },
+ "Balance/SPEC-028": {
+  "files": 2,
+  "bytes": 21843,
+  "pointed": 2,
+  "used": 0
+ },
+ "Balance/SPEC-030": {
+  "files": 2,
+  "bytes": 33440,
+  "pointed": 2,
+  "used": 0
+ },
+ "Balance/SPEC-034": {
+  "files": 2,
+  "bytes": 64589,
+  "pointed": 2,
+  "used": 0
+ },
+ "Balance/SPEC-038": {
+  "files": 2,
+  "bytes": 36442,
+  "pointed": 2,
+  "used": 0
+ },
+ "Balance/SPEC-040": {
+  "files": 2,
+  "bytes": 47793,
+  "pointed": 2,
+  "used": 0
+ },
+ "Balance/SPEC-042": {
+  "files": 2,
+  "bytes": 36745,
+  "pointed": 2,
+  "used": 0
+ },
+ "Balance/SPEC-044": {
+  "files": 2,
+  "bytes": 68423,
+  "pointed": 2,
+  "used": 0
+ },
+ "Balance/SPEC-048": {
+  "files": 2,
+  "bytes": 38817,
+  "pointed": 2,
+  "used": 0
+ },
+ "Balance/SPEC-050": {
+  "files": 2,
+  "bytes": 67996,
+  "pointed": 2,
+  "used": 0
+ },
+ "Balance/dgq2": {
+  "files": 2,
+  "bytes": 8680,
+  "pointed": 2,
+  "used": 0
+ },
+ "Rules": {
+  "files": 2,
+  "bytes": 14630,
+  "pointed": 2,
+  "used": 2
+ },
+ "Balance/SPEC-004": {
+  "files": 1,
+  "bytes": 10544,
+  "pointed": 1,
+  "used": 0
+ },
+ "Balance/z349": {
+  "files": 1,
+  "bytes": 7409,
+  "pointed": 1,
+  "used": 0
+ }
+}

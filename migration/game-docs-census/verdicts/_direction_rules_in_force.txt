@@ -1,0 +1,53 @@
+
+direction
+    r-zeyh  Where a robust, industry-standard package or design does the job, we use it instead of inventing our own.  [direction; enforced by judged]
+  Assets
+    r-2gvx  Paid asset packs are used only once George decides to buy them.  [direction; enforced by judged]
+    r-8yk2  No ripped or copyrighted game asset is used.  [direction; enforced by judged]
+    r-9sxn  Screenshots of other games may be given to image models as quality and style reference, but what we make never copies a specific asset, character or logo from them.  [direction; enforced by judged]
+    r-ca8z  Images, textures, decals and foliage generated with ChatGPT or Codex (Tools/imagegen) may ship, and generated images may serve as modelling reference in Blender.  [direction; enforced by judged]
+    r-nsdq  A free online asset may be used for the maps only when its licence allows a commercial game (CC0, CC-BY with credit, the Unity Asset Store's free assets).  [direction; enforced by judged]
+    r-qjyg  AI-generated meshes may be used as starting material.  [direction; enforced by judged]
+    r-rk4p  Library assets and generated meshes are reworked into our kit, never dropped in as they are.  [direction; enforced by judged]
+  Building the game
+    r-9dfb  The game is engineered like a AAA game from the ground up, prototype or not; Docs/Engineering.md is binding on all of it.  [direction; enforced by judged]
+    r-cuga  Work never waits for an object, a piece of art or content to exist before building what it will need.  [direction; enforced by judged]
+    r-kq9w  Today's temporary monsters follow every new rule until real monsters replace them, so the game stays playable for testing zones.  [direction; enforced by judged]
+    r-pkdq  Whatever Path of Exile 2 does, a system, a rule, a check or a setting, is built now and in full, even when nothing in the game uses it yet.  [direction; enforced by judged]
+    r-24b7  Everything in Docs/Direction.md is George's ruling, and a change to any of it is his to approve.  [direction; enforced by judged]
+    r-k6ga  There are no set builds: as in Path of Exile 1 and 2, a character is whatever the player puts together from skills, supports, weapons and items.  [direction; enforced by judged]
+  Libraries and tools
+    r-6hbg  George is asked first before anything paid, anything that needs an account or key, and anything that changes the Unity version or the render pipeline.  [direction; enforced by judged]
+    r-9c7t  Where a library or tool would do a job better, it is used or said so; it is never quietly worked around.  [direction; enforced by judged]
+    r-fwh3  Development tools that don't ship may be installed freely, in a venv or scratch folder where possible, and one the project keeps using gets a line in Tools/README.md.  [direction; enforced by judged]
+    r-pudj  A package that replaces code replaces it in the same change, and is shown in use, not just installed.  [direction; enforced by judged]
+  Path of Exile 2 as the model
+    r-8kvn  Nothing that Path of Exile 2's sources could answer is invented.  [direction; enforced by judged]
+    r-bjap  Tags, formats, rules, numbers, code and methods may be copied from Path of Exile 2's files; its assets never are.  [direction; enforced by judged]
+    r-dbs6  Path of Exile 2 is the default model for loot, damage maths, defences, encounters and similar systems; Path of Exile 1 is the model only where a page says so.  [direction; enforced by judged]
+    r-mbzf  Path of Building for PoE2's open source (github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2, tag v0.23.1) is the baseline for formulas, and is checked before a PoE2 formula is copied or guessed.  [direction; enforced by judged]
+    r-tb79  Where a detail is unclear, it follows Path of Exile 2, found by working down its sources in order; George is asked only for what none of them holds.  [direction; enforced by judged]
+    r-sp37  Our skills and gems are our own design. Copying is meant for the graphics side.  [direction; enforced by judged]
+  Path of Exile 2's sources
+    r-26p6  Where the client and Path of Building disagree on data the client ships, the client wins at its named build, and its value is written beside Path of Building's in the maths page that owns it.  [direction; enforced by judged]
+    r-cvvn  "The client doesn't hold it" is said only after the census row for the kind was read and the executable's strings and loaders were searched; what only the server holds is named so.  [direction; enforced by judged]
+    r-efh5  A reading marked inferred or provisional, or measured by eye, is a lead to be read again, not an answer.  [direction; enforced by judged]
+    r-mwp5  The installed client is read for data, formats, rules, timings and GGG's own text; for formulas and how stats combine its code is read only where Path of Building is silent or looks wrong.  [direction; enforced by judged]
+    r-pwah  An answer taken from Path of Exile 2's sources names the file and the build that answered, or says which step had nothing.  [direction; enforced by judged]
+    r-qbqw  George's captures are a source only for what only a picture shows.  [direction; enforced by judged]
+    r-2s5y  A committed reading of Path of Exile 2 counts as an answer only when it names its file and build, and one of an older build only while the census's --compare shows its file unchanged.  [direction; enforced by judged]
+    r-kfp8  Where the client and Path of Building disagree on a unit or a convention (a table unit as 0.1 m or 0.109 m), George decides.  [direction; enforced by judged]
+    r-rkqr  George's old extract of build 0.5.5.8 is not a source: what was read from it stands as a reading of 0.5.5.8, except counts over its art/ folder, which is mostly not Path of Exile 2's.  [direction; enforced by judged]
+    r-rq6s  RePoE's PoE2 export is a cross-check only, never the answer.  [direction; enforced by judged]
+    r-ukeh  Where the client and Path of Building disagree on a formula, or on a constant Path of Building enters by hand, Path of Building's stands.  [direction; enforced by judged]
+    r-4sdn  Path of Exile 2's sources are worked down in this order: first what has already been read and committed (the references, ledgers and census under Docs/Reference/PoE2/, and the research notes); then the installed client, read in the same session, executable included; then Path of Building for PoE2 v0.23.1; then George's captures; then GGG's patch notes and the community sources each skill's sources list; and only then George.  [direction; enforced by judged]
+    r-y8c3  Path of Building for PoE2 v0.23.1 is read for formulas, how stats combine and the constants it enters by hand.  [direction; enforced by judged]
+  Secrets and saves
+    r-4r6x  A session never reads, prints or types passwords, API keys, tokens or licence files; George enters secrets himself.  [direction; enforced by judged]
+    r-7hfz  A game George left running in the editor may be stopped, and his saves need no recovering after it.  [direction; enforced by judged]
+    r-yq66  A test that touches a character's save backs the save up first and restores it afterwards.  [direction; enforced by judged]
+  Visual effects
+    r-6jfn  Effects are made of dense GPU particles rather than hand-placed pieces.  [direction; enforced by judged]
+    r-mxwp  Effects collide and are lit as Path of Exile 2's are: mostly against the ground plane and the walkability field, the depth buffer rarely, and most effect draws unlit.  [direction; enforced by judged]
+    r-n3wx  A skill effect's content, its shapes, timing, colours and how it reads the skill's mechanic, is design.  [direction; enforced by judged]
+    r-ywvv  Visuals run on the GPU and gameplay on the CPU.  [direction; enforced by judged]
