@@ -111,7 +111,7 @@ def c_show(s, a):
         p = tasks.get_page(s, i)
         print("%s  %s\norders %s; priority line %s\n\n%s" % (p["id"], p["title"], p["orders"], "none" if p["priority"] is None else "P%d" % p["priority"], p["description"] or ""))
         return
-    if i.startswith("d-"):
+    if i[:2] in ("d-", "D-"):                     # the board's own, or one of the old studio's D-001 to D-899
         d = s.one("SELECT * FROM decisions WHERE id = %s", i)
         if not d: raise Refused("there is no decision %s" % i)
         print("%s  %s  (%s)\n\n%s\n\nReason: %s" % (d["id"], d["title"], d["decided_on"], d["words"], d["reason"] or "not recorded"))
@@ -681,7 +681,7 @@ def main(argv=None) -> int:
         if a.needs_store:                          # an id from a retired board is turned into the task it became, once, here
             for name in ("task", "target", "on", "parent", "from_task", "id"):
                 v = getattr(a, name, None)
-                if isinstance(v, str) and a.command != "rule" and v[:2] not in ("t-", "p-", "q-", "d-", "r-"):
+                if isinstance(v, str) and a.command != "rule" and v[:2] not in ("t-", "p-", "q-", "d-", "D-", "r-"):
                     setattr(a, name, tasks.get(store, v)["id"])
         a.fn(store if a.needs_store else None, a); return 0
     except Refused as e:
