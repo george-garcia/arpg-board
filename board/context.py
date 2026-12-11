@@ -62,13 +62,20 @@ def task_text(store: Store, board, task: dict, role_name: str) -> str:
     if above: parts.append(messages.UNDER + "\n" + "\n".join(above))
     for q in questions.of_task(store, task["id"]):
         if q["state"] == "answered":
-            parts.append(messages.ANSWERED.format(title=q["title"], body=q["body"].strip(), answer=q["answer"].strip()))
+            parts.append(messages.ANSWERED.format(title=q["title"], body=q["body"].strip(), answer=q["answer"].strip()) + put_to_george(store, q))
     from board import tasks
     held = tasks.held_findings(store, task["id"])
     if held: parts.append(messages.HELD_FINDINGS.format(reviewed=held[0]["task_id"], list=finding_list(held)))
     rules = rulebook.in_force(store, role=role_name)
     if rules: parts.append(rule_list(rules))
     return "\n\n".join(parts)
+
+
+def put_to_george(store: Store, q: dict) -> str:
+    """The proposals a question put to George, each with its words and how it stands now; empty when it put none."""
+    put = questions.proposals_of(store, q)
+    if not put: return ""
+    return "\n\n" + "\n".join([messages.PUT_TO_GEORGE] + [messages.PUT_ONE.format(id=r["id"], rule=rulebook.label(r), standing=questions.standing(r)) for r in put])
 
 
 def finding_list(findings: list[dict]) -> str:
@@ -128,5 +135,5 @@ def earlier_rounds(store: Store, fix: dict) -> str:
 def talk_message(store: Store, board, task: dict, role_name: str) -> str:
     parts = [messages.TALK, task_text(store, board, task, role_name)]
     for q in questions.of_task(store, task["id"]):
-        if q["state"] == "open": parts.append(messages.WAITING.format(title=q["title"], body=q["body"].strip()))
+        if q["state"] == "open": parts.append(messages.WAITING.format(title=q["title"], body=q["body"].strip()) + put_to_george(store, q))
     return "\n\n".join(parts) + "\n"

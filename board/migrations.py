@@ -148,6 +148,9 @@ MIGRATIONS = [
         "ALTER TABLE tasks DROP COLUMN queued_by",
         "ALTER TABLE tasks DROP COLUMN kept_out",
     ]),
+    (15, "a question puts proposals to George, and his answer decides them", [
+        "ALTER TABLE questions ADD COLUMN proposals VARCHAR(1000)",
+    ]),
 ]
 CURRENT = MIGRATIONS[-1][0]
 

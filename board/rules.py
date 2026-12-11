@@ -192,6 +192,34 @@ def _closed(store: Store, r: dict) -> bool:
     return not r["task_id"] or store.one("SELECT status FROM tasks WHERE id = %s", r["task_id"])["status"] == "closed"
 
 
+def _now_ok(store: Store, rows: list[dict], closed: dict) -> dict[str, bool]:
+    """For each proposal being accepted: True when it may come into force at once, False when it waits for its open
+    task's work to land. Refused for one of a closed task that may not: nothing will land it."""
+    now_ok = {}
+    for r in rows:
+        try: _ready(store, r); now_ok[r["id"]] = True
+        except Refused:
+            if closed[r["id"]]: raise                    # nothing will land it: it may come into force now, or not at all
+            now_ok[r["id"]] = False                      # its enforcement is in its task's work: it lands with it
+    return now_ok
+
+
+def _accept_in(store: Store, cur, rows: list[dict], now_ok: dict, out: dict, text: str | None = None) -> None:
+    for r in rows:
+        if text is not None: cur.execute("UPDATE rules SET text = %s WHERE id = %s", (text.strip(), r["id"]))
+        cur.execute("UPDATE rules SET accepted_at = %s WHERE id = %s", (now(), r["id"]))
+        if now_ok[r["id"]] and _into_force(store, cur, r): out["in force"].append(r["id"])
+        else: out["on landing"].append(r["id"])
+
+
+def _refusal_note(store: Store, r: dict) -> str | None:
+    """What a refused proposal's task's branch must still change, when a test there names it: None when nothing."""
+    if r["enforced_kind"] != "test" or _closed(store, r): return None
+    from board import export
+    return ("Its task %s has the test %s name it (rule: %s): that pull request is left out of batches until the marker is taken out, "
+            "and its owner is sent a task to take it out when it next comes up for a batch" % (r["task_id"], r["enforced_name"], export.ref(r)))
+
+
 def accept(store: Store, rule_id: str | None = None, task_id: str | None = None, text: str | None = None) -> dict[str, list[str]]:
     """George accepts a proposal, in his own words if he gives them (text), or every proposal of one task. It comes into
     force at once, with his words, wherever it may on the game's main as it stands (6.2), whether its task is open or
@@ -211,19 +239,10 @@ def accept(store: Store, rule_id: str | None = None, task_id: str | None = None,
             if r["status"] != "proposed": raise Refused("%s is %s, not proposed" % (r["id"], r["status"]))
             if r["accepted_at"] and text is None and not closed[r["id"]]:
                 raise Refused("%s is accepted already: it comes into force when %s lands" % (r["id"], r["task_id"]))
-        now_ok = {}
-        for r in rows:
-            try: _ready(store, r); now_ok[r["id"]] = True
-            except Refused:
-                if closed[r["id"]]: raise                # nothing will land it: it may come into force now, or not at all
-                now_ok[r["id"]] = False                  # its enforcement is in its task's work: it lands with it
+        now_ok = _now_ok(store, rows, closed)
         out: dict[str, list[str]] = {"in force": [], "on landing": []}
         with store.change("rule.accept", rules=[r["id"] for r in rows], reworded=text is not None) as (cur, _):
-            for r in rows:
-                if text is not None: cur.execute("UPDATE rules SET text = %s WHERE id = %s", (text.strip(), r["id"]))
-                cur.execute("UPDATE rules SET accepted_at = %s WHERE id = %s", (now(), r["id"]))
-                if now_ok[r["id"]] and _into_force(store, cur, r): out["in force"].append(r["id"])
-                else: out["on landing"].append(r["id"])
+            _accept_in(store, cur, rows, now_ok, out, text)
         return out
     finally: held.release()
 
@@ -239,10 +258,32 @@ def refuse(store: Store, rule_id: str) -> str | None:
         with store.change("rule.refuse", r["task_id"], rule=r["id"]) as (cur, _):
             cur.execute("UPDATE rules SET status = 'dropped', retired_at = %s WHERE id = %s", (now(), r["id"]))
     finally: held.release()
-    if r["enforced_kind"] != "test" or _closed(store, r): return None
-    from board import export
-    return ("Its task %s has the test %s name it (rule: %s): that pull request is left out of batches until the marker is taken out, "
-            "and its owner is sent a task to take it out when it next comes up for a batch" % (r["task_id"], r["enforced_name"], export.ref(r)))
+    return _refusal_note(store, r)
+
+
+def decide(store: Store, accept_ids: list[str], refuse_ids: list[str], kind: str, task_id: str | None, write) -> dict:
+    """George's answer to a question decides the proposals it put to him (questions 2.5): its accepts, as worded, its
+    refusals and the answer itself (write(cur, details)) are one change, under the rules' lock, all or none. Each is
+    read afresh under the lock: one decided elsewhere meanwhile (accepted, refused, or in force) is left as it is. An
+    accept that can't come into force (its task closed, its test not on the game's main) refuses the whole answer.
+    Returns {"in force", "on landing", "refused", "notes", "decided before"}."""
+    held = _locked("answering a question")
+    try:
+        rows = {i: get(store, i) for i in [*accept_ids, *refuse_ids]}
+        waiting = {i for i, r in rows.items() if r["status"] == "proposed" and r["accepted_at"] is None}
+        yes = [rows[i] for i in accept_ids if i in waiting]; no = [rows[i] for i in refuse_ids if i in waiting]
+        _pushing(store, yes + no)
+        now_ok = _now_ok(store, yes, {r["id"]: _closed(store, r) for r in yes})
+        out = {"in force": [], "on landing": [], "refused": [r["id"] for r in no], "notes": [],
+               "decided before": [i for i in rows if i not in waiting]}
+        with store.change(kind, task_id) as (cur, d):
+            _accept_in(store, cur, yes, now_ok, out)
+            for r in no: cur.execute("UPDATE rules SET status = 'dropped', retired_at = %s WHERE id = %s", (now(), r["id"]))
+            d["decided"] = {"accepted": [r["id"] for r in yes], "refused": out["refused"], "decided before": out["decided before"]}
+            write(cur, d)
+    finally: held.release()
+    out["notes"] = [n for n in (_refusal_note(store, r) for r in no) if n]
+    return out
 
 
 def closed_alone(store: Store, task_id: str) -> list[str]:

@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted by George, 7 Dec 2026 |
 | Date | 2026-12-07 |
-| Decisions behind it | `adr/0001` to `adr/0030` |
+| Decisions behind it | `adr/0001` to `adr/0031` |
 
 Section 11 lists what George decided. `adr/0009` records what building the runner settled.
 
@@ -63,7 +63,7 @@ the history shows who changed what. A timer pushes it to GitHub.
 |---|---|---|
 | **task** | One piece of work for one session | id, parent, origin, page, title, body, owner, status, flag, needs, repo (the game's, or the board's own), orders, priority, started by, queued at (George's mark), outcome, branch, pull request |
 | **wait** | "This task can't start until that one is closed" | task, waits on |
-| **question** | A question to George, tied to a task | id, task, title, body, state, answer, asked at, answered at |
+| **question** | A question to George, tied to a task (`adr/0031`) | id, task, title, body, the proposals it puts to George, state, answer, asked at, answered at |
 | **page** | A named group of trees | id, title, orders, priority, position |
 | **run** | One session that worked a task | session id, task, kind (work, review, talk), role, started by, start, end, how it ended, peak context, cost; for a work run also its kind of task, the context limits in force, its turns, when it reached each limit, its commits after the warning, the calls refused past the stop, and for the rest of a split what it used before its first commit |
 | **finding** | One point from a review | id, review run, task, severity P0 to P3, text, state, the fixing session's answer |
@@ -263,14 +263,16 @@ Then it records the run (how it ended, peak context, cost) and frees the seat.
 
 1. The session runs `board ask` with a title and a body. The command checks the question rules: the title is one
    plain question; the body has the problem, the choices, copied from PoE2 or our own design, the recommendation
-   and why, what changes if George changes his mind later, and what waits.
+   and why, what changes if George changes his mind later, and what waits. A question may put proposals waiting for
+   George to him (`--proposal`), and must put any its References line names (`adr/0031`).
 2. The task, or a child holding only the part that waits, becomes asking. The session ends and frees its seat.
 3. Discord alerts George with the whole question.
 4. George answers on the board. `board answer` stores the answer on the question and sets the task back to open.
    The task goes back to the queue at its head, after a review's fixes, only while George's mark is on it or its
    standing orders are on; one he started by hand with no mark waits for him. The command runs a pass (`adr/0027`,
-   `adr/0030`).
-5. The task's next session gets the question and answer in its first message.
+   `adr/0030`). The answer decides each proposal the question puts to him: accepted, refused or left
+   waiting, every one chosen or nothing is written (`adr/0031`).
+5. The task's next session gets the question and answer in its first message, with how each proposal it put stands.
 
 For a conversation, `board talk <task>` opens an ordinary interactive session as the task's role, with the task
 and its open question in context.
@@ -373,7 +375,7 @@ runner or the whole machine went down.
 **Hooks**: two. The budget hook (after each tool call) and the stop hook (a nudge that names the three endings).
 
 **The page**: a local web page at http://127.0.0.1:3313 (`board serve`, the service `arpg-board-page`). Pages and
-their trees with each task's stage, finished work folded, a search over every task that goes to where it sits, what needs George (questions with an Answer box, problems,
+their trees with each task's stage, finished work folded, a search over every task that goes to where it sits, what needs George (questions with an Answer box and a choice for each proposal one puts to him, problems,
 what only he merges), Start and the other buttons, a live log per running task, cost per task and per day, settings.
 Each button runs a board command. Moves are applied as they are chosen; staging them is not built yet.
 
