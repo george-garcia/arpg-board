@@ -62,7 +62,7 @@ rules = ["environment"]
 
 [roles.material-art]
 status = "built"
-skills = []
+skills = ["skills/material-art/SKILL.md"]
 identity = "You are the material artist of George's ARPG studio."
 rules = ["materials"]
 
