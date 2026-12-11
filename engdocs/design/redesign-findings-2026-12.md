@@ -75,7 +75,7 @@ settled.
   when its task lands (ADR 0017, replaced by 0028 and 0029); runner spec 4.1 lists the wrong commands a session may
   run (it leaves out `check`, `rule`, `balance` and `ledger`, which `board/session.py` lets a session run).
 
-## 2.4 George's decisions (the D-numbers)
+### 2.4 George's decisions (the D-numbers)
 
 - `Docs/Studio/DECISIONS.md` holds D-001 to D-899 (11 Dec): 289 rows mention PoE or PoE2, 229 supersede an earlier
   row. D-numbers are cited 6,487 times across 857 files of the game repo.
@@ -88,7 +88,7 @@ settled.
 - What went wrong with them: pages cite them as instructions (6,487 times), so a page depends on a log no session
   reads; and a decision that something holds is a rule in force written as history.
 
-## 2.5 The game's documents
+### 2.5 The game's documents
 
 - `ARPG/Docs` holds 9,242 files (11 Dec): `Studio` 5,949 (the old studio's research, designs, captures and process),
   `Act 1 scenes` 2,191, `Specs` 556, `Reference` 366, `Balance` 154, 18 pages at the top level.
