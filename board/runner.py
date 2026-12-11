@@ -624,16 +624,51 @@ def autopilot_stopped(store) -> str | None:
 
 
 def queue_view(store: Store, board=None) -> list[dict]:
-    """The queue in order, each with whom it starts as and why it is passed over now, if it is."""
+    """The queue in order, each with whom it starts as and why it is passed over now, if it is: held, what it waits
+    for itself, and wip, the work-in-progress limit the pass holds it to."""
     board = board or tasks.Board(store); stopped = autopilot_stopped(store); out = []; spent = usage.held(store) or _goes_first(store)
+    flying = set(board.in_flight()) | _making(board); limit = wip_limit(store); full = len(flying) >= limit
     for tid in board.queue():
         t = board.tasks[tid]; kind = board.queued_as(tid); fix = kind == "fix"; held = _held(board, tid)
         if not held and board.waits_for_autopilot(tid) and stopped: held = stopped
         if not held and spent: held = spent
+        wip = None                                 # passed over by the pass (_next) for the work-in-progress limit
+        if not fix and full and tid not in flying and not expedite(board, tid, flying, limit):
+            wip = "the work-in-progress limit is reached: %d of %d tasks are in flight" % (len(flying), limit)
         out.append({"task": tid, "title": t["title"], "kind": kind, "by": board.starts_as(tid), "answered": not fix and tid in board.answered,
                     "fixes": t["parent_id"] if fix else None, "orders": board.inherited(tid, "orders") if kind == "orders" else None,
-                    "priority": board.inherited(tid, "priority"), "held": held})
+                    "priority": board.inherited(tid, "priority"), "held": held, "wip": wip})
     return out
+
+
+def orders_where(board, tid: str) -> str:
+    """Where a task's standing orders are set: on its page, by title, or on a task's tree."""
+    kind, at = board.inherited_from(tid, "orders")
+    return "on page %s" % board.pages[at]["title"] if kind == "page" else "on its own tree" if at == tid else "on %s's tree" % at
+
+
+def why_start(board, tid: str, stopped: str | None) -> dict | None:
+    """Why an open or deferred task will or won't start by itself, worked out from what the pass reads (queued_as):
+    {starts, why}. starts says whether a pass starts it once its turn comes and what it needs is free. A fix of which
+    task, George queued it, standing orders on which page or tree, or not eligible and why. Stopped: why autopilot
+    starts nothing of its own now (autopilot_stopped). None for a task neither open nor deferred."""
+    t = board.tasks[tid]
+    if t["status"] not in ("open", "deferred"): return None
+    unready = "; ".join(board.not_ready(tid, areas=False))
+    wait = lambda s: s + (", once it is ready: " + unready if unready else "")
+    if t["owner"] == "george": return {"starts": False, "why": "it never starts by itself: it is George's own to do"}
+    if t["origin"] == "review":
+        if board.is_fix(tid) and t["status"] == "open": return {"starts": True, "why": wait("it fixes %s: it starts with its review loop" % t["parent_id"])}
+        return {"starts": False, "why": "not eligible: a review's fix of a task no longer in review; George starts it"}
+    why = board.queued_as(tid); orders = board.inherited(tid, "orders")
+    if why == "george" or t["queued_at"] is not None: return {"starts": True, "why": wait("George queued it")}
+    if why == "usage": return {"starts": True, "why": "paused for usage: it resumes as %s" % board.starts_as(tid)}
+    if orders in tasks.ORDERS_ON:
+        said = "it starts by standing orders %s %s" % (orders, orders_where(board, tid))
+        if stopped: return {"starts": False, "why": wait(said + ", but " + stopped)}
+        return {"starts": True, "why": wait(said)}
+    return {"starts": False, "why": "not eligible: standing orders are off %s; George starts it or queues it" % orders_where(board, tid)
+            + ("; " + unready if unready else "")}
 
 
 def _making(board) -> set[str]:

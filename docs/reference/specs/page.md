@@ -6,7 +6,7 @@ description: What the board's page shows, and what its buttons may do. Normative
 | | |
 |---|---|
 | Status | In force |
-| Last verified | 2026-12-10 |
+| Last verified | 2026-12-11 |
 | Implementation | `board/page.py`, `board/page.html` |
 | Design | `engdocs/design/board.md`, section 7 |
 
@@ -59,3 +59,12 @@ The page reads the store, and every button runs a board command. It decides noth
   and why it holds, with a choice for each still waiting: accept, refuse or leave it waiting. Answering runs
   `board answer` with his choices, and sends nothing while one is not chosen. An answered question shows how each
   stands now.
+- 3.14 A page's header and a task's drawer carry its standing orders as one switch, Off, Run, Copy and Design side
+  by side, the one in force marked. A task's orders read from above are marked so and say where they are set, and
+  orders of its own can be dropped so it reads them from above again. One click runs `board orders`.
+- 3.15 Every open or deferred task says, on its card and in its drawer, whether it will start by itself and why: the
+  task it fixes, George queued it, standing orders and the page or tree that sets them (and what still holds it), or
+  that it is not eligible and why. It is read from what the queue's pass reads.
+- 3.16 The Next view lists what the queue's pass would start, in the order the pass starts it, from the same function
+  the pass reads, each with why it is there, whom it starts as and why it is passed over now, the work-in-progress
+  limit among the reasons.

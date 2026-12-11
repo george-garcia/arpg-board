@@ -24,6 +24,14 @@ class PageCase(RunnerCase):
     def do(self, *argv): return self.call("POST", "/api/do", {"argv": list(argv)}, {"X-Board": "1", "Content-Type": "application/json"})
 
 
+    def fix_of(self, page_id, title="Fix the stun"):
+        """A review's fix of a task in review, as a review files one."""
+        r = self.task("Reviewed work", page=page_id); f = self.task(title, parent=r)
+        with self.store.change("test") as (cur, _):
+            cur.execute("UPDATE tasks SET status = 'review', started_by = 'george' WHERE id = %s", (r,))
+            cur.execute("UPDATE tasks SET origin = 'review' WHERE id = %s", (f,))
+        return r, f
+
     def answers_clean(self, t):
         with open(os.environ["FAKE_REVIEWS"], "w") as f: json.dump([{"summary": "s", "findings": [], "earlier": []}], f)
         reviews.review(self.store, t)
@@ -203,6 +211,49 @@ class Showing(PageCase):
         self.assertEqual(hits("fog%20pass")[next(iter(hits("fog")))]["title"], "Still open")   # the words of its body
         self.assertEqual(find("nothing%20like%20it"), {"q": "nothing like it", "hits": [], "total": 0})
         self.assertEqual(find("")["hits"], [])
+
+    def test_each_open_task_says_why_it_will_or_wont_start_by_itself(self):
+        """spec: page 3.15"""
+        records.set_setting(self.store, "autopilot", "on")
+        pg = tasks.new_page(self.store, "Combat"); a = self.task("Plain", page=pg); q = self.task("Picked", page=pg); tasks.enqueue(self.store, q)
+        mine = self.task("His own", owner="george", page=pg); b = self.task("Held tree", page=pg); c = self.task("Under it", parent=b); tasks.add_wait(self.store, c, b)
+        r, f = self.fix_of(pg)
+        start = lambda: {n["id"]: n["start"] for root in self.call("GET", "/api/tree?page=" + pg)[1]["roots"] for n in [root] + root["children"]}
+        s = start()
+        self.assertEqual(s[a], {"starts": False, "why": "not eligible: standing orders are off on page Combat; George starts it or queues it"})
+        self.assertEqual(s[q], {"starts": True, "why": "George queued it"})
+        self.assertEqual(s[mine], {"starts": False, "why": "it never starts by itself: it is George's own to do"})
+        self.assertEqual(s[f], {"starts": True, "why": "it fixes %s: it starts with its review loop" % r})
+        self.assertIsNone(s[r])                                                    # in review: not an open task
+        tasks.set_orders(self.store, pg, "run"); tasks.set_orders(self.store, b, "off"); s = start()
+        self.assertEqual(s[a], {"starts": True, "why": "it starts by standing orders run on page Combat"})
+        self.assertEqual(s[b]["why"], "not eligible: standing orders are off on its own tree; George starts it or queues it")
+        self.assertEqual(s[c]["why"], "not eligible: standing orders are off on %s's tree; George starts it or queues it; it waits on %s" % (b, b))
+        tasks.set_orders(self.store, b, "copy"); s = start()
+        self.assertEqual(s[c], {"starts": True, "why": "it starts by standing orders copy on %s's tree, once it is ready: it waits on %s" % (b, b)})
+        records.set_setting(self.store, "autopilot", "off"); s = start()
+        self.assertEqual(s[a], {"starts": False, "why": "it starts by standing orders run on page Combat, but autopilot is off in settings"})
+        self.assertEqual(s[q]["starts"], True)                                    # George's picks start whatever the setting
+        d = self.call("GET", "/api/task?id=" + c)[1]
+        self.assertEqual((d["orders"], d["own_orders"], d["orders_from"], d["start"]["starts"]), ("copy", None, "on %s's tree" % b, False))
+
+    def test_the_next_list_is_the_passs_own_order(self):
+        """spec: page 3.16"""
+        from board import runner
+        records.set_setting(self.store, "autopilot", "on"); records.set_setting(self.store, "wip_limit", "5")
+        pg = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, pg, "run")
+        x = self.task("Later line", page=pg); tasks.set_priority(self.store, x, 2)
+        z = self.task("Orders on P1", page=pg); tasks.set_priority(self.store, z, 1)
+        y = self.task("Picked on P1", page=pg); tasks.set_priority(self.store, y, 1); tasks.enqueue(self.store, y)
+        r, f = self.fix_of(pg)
+        rows = self.call("GET", "/api/status")[1]["queue"]
+        self.assertEqual([q["task"] for q in rows], [f, y, z, x])
+        self.assertEqual([q["task"] for q in rows], tasks.Board(self.store).queue())
+        self.assertEqual(runner._next(self.store, tasks.Board(self.store), 5, set()), rows[0]["task"])
+        records.set_setting(self.store, "wip_limit", "1")                          # r is in flight: only its fix goes on
+        held = {q["task"]: q["held"] or q["wip"] for q in self.call("GET", "/api/status")[1]["queue"]}
+        self.assertEqual((held[f], held[y]), (None, "the work-in-progress limit is reached: 1 of 1 tasks are in flight"))
+        self.assertEqual(runner._next(self.store, tasks.Board(self.store), 1, {f}), None)
 
     def test_settings_show_every_setting_and_each_roles_model(self):
         """spec: page 3.5; line: records.py SETTINGS"""
@@ -655,6 +706,45 @@ class InTheBrowser(PageCase):
         tab = self.open(page_id)
         tab.route("**/api/pages", lambda r: r.abort()); tab.evaluate("refresh(false)"); tab.wait_for_selector("text=The board is not reachable")
         tab.unroute("**/api/pages"); tab.evaluate("refresh(false)"); tab.wait_for_selector('[data-row="%s"]' % root)
+
+    def test_a_click_on_run_sets_a_pages_standing_orders_and_each_task_says_why_it_starts(self):
+        """spec: page 3.14, 3.15"""
+        records.set_setting(self.store, "autopilot", "on")
+        pg = tasks.new_page(self.store, "Combat"); a = self.task("Plain", page=pg); q = self.task("Picked", page=pg); tasks.enqueue(self.store, q)
+        tab = self.open(pg); sw = '#main [data-orders="%s"] button' % pg
+        self.assertEqual(tab.eval_on_selector_all(sw, "es => es.map(e => e.textContent + ':' + e.getAttribute('aria-pressed'))"),
+                         ["Off:true", "Run:false", "Copy:false", "Design:false"])
+        self.assertIn("not eligible: standing orders are off on page Combat", tab.locator('[data-row="%s"] .start' % a).inner_text())
+        tab.click(sw + "[value=run]"); tab.wait_for_selector(sw + "[value=run][aria-pressed=true]")
+        self.assertEqual(tasks.get_page(self.store, pg)["orders"], "run")
+        self.assertEqual(tab.eval_on_selector_all(sw + "[aria-pressed=true]", "es => es.length"), 1)
+        self.assertEqual(tab.locator('[data-row="%s"] .start' % a).inner_text(), "\u21bbit starts by standing orders run on page Combat")
+        self.assertEqual(tab.locator('[data-row="%s"] .start' % q).inner_text(), "\u21bbGeorge queued it")
+        tab.click('[data-row="%s"]' % a); tab.wait_for_selector("#drawer.open h1")              # the task's panel: run, read from above
+        dsw = '#drawer [data-orders="%s"]' % a
+        self.assertEqual(tab.locator(dsw + " button[aria-pressed=true]").inner_text(), "Run \u2191")
+        self.assertIn("inh", tab.locator(dsw + " button[aria-pressed=true]").get_attribute("class"))
+        self.assertIn("from above: on page Combat", tab.locator(dsw).inner_text())
+        self.assertEqual(tab.locator("#drawer #startwhy").inner_text(), "it starts by standing orders run on page Combat")
+        tab.click(dsw + " button[value=off]"); tab.wait_for_selector(dsw + " button[value=off][aria-pressed=true]:not(.inh)")
+        self.assertEqual(tasks.get(self.store, a)["orders"], "off")
+        tab.wait_for_selector("#drawer #startwhy >> text=standing orders are off on its own tree")
+        tab.click(dsw + " [data-cmd$=inherit]"); tab.wait_for_selector(dsw + " button[value=run].inh")
+        self.assertIsNone(tasks.get(self.store, a)["orders"])
+
+    def test_the_next_view_lists_tasks_in_the_order_the_pass_starts_them(self):
+        """spec: page 3.16"""
+        records.set_setting(self.store, "autopilot", "on"); records.set_setting(self.store, "wip_limit", "5")
+        pg = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, pg, "run")
+        x = self.task("Later line", page=pg); tasks.set_priority(self.store, x, 2)
+        z = self.task("Orders on P1", page=pg); tasks.set_priority(self.store, z, 1)
+        y = self.task("Picked on P1", page=pg); tasks.set_priority(self.store, y, 1); tasks.enqueue(self.store, y)
+        r, f = self.fix_of(pg)
+        tab = self.browser.new_page(viewport={"width": 1280, "height": 900}); self.addCleanup(tab.close)
+        tab.goto("http://127.0.0.1:%d/#v=running" % self.port); tab.click('#nav [data-go="next"]'); tab.wait_for_selector("#next [data-next]")
+        self.assertEqual(tab.eval_on_selector_all("#next [data-next]", "es => es.map(e => e.dataset.next)"), [f, y, z, x])
+        self.assertEqual(tab.eval_on_selector_all("#next [data-next] td:nth-child(4)", "es => es.map(e => e.textContent)"),
+                         ["fixes " + r, "George queued it", "standing orders run", "standing orders run"])
 
     def test_the_costs_view_groups_the_sessions_sizes_by_role_and_kind_of_task(self):
         """spec: page 3.12"""

@@ -51,14 +51,14 @@ def pr_url(store: Store, t: dict) -> str | None:
     return "%s/pull/%d" % (_urls[repo], t["pull_request"]) if _urls[repo] else None
 
 
-def _node(board, tid: str) -> dict:
+def _node(board, tid: str, stopped: str | None) -> dict:
     t = board.tasks[tid]; stage = board.stage_of(tid); kids = board.children.get(tid, [])
     rest = [c for c in kids if board.tasks[c]["origin"] != "split"]; steps = [c for c in kids if board.tasks[c]["origin"] == "split"]
-    children = [_node(board, c) for c in rest + steps]
+    children = [_node(board, c, stopped) for c in rest + steps]
     pr = board.inherited(tid, "priority")
     return {"id": tid, "title": t["title"], "owner": t["owner"], "status": t["status"], "origin": t["origin"], "stage": stage,
             "kind": kind(stage, t["flag"]), "flag": t["flag"], "priority": pr, "own_priority": t["priority"], "needs": tasks.needs_of(t),
-            "repo": t["repo"], "waits": board.waits.get(tid, []), "children": children, "size": 1 + sum(c["size"] for c in children),
+            "repo": t["repo"], "waits": board.waits.get(tid, []), "start": runner.why_start(board, tid, stopped), "children": children, "size": 1 + sum(c["size"] for c in children),
             "all_done": t["status"] == "closed" and all(c["all_done"] for c in children)}
 
 
@@ -89,7 +89,7 @@ def tree(store: Store, page_id: str, finished: bool = False, unfold=()) -> dict:
     tasks named, and naming the page itself shows its trees whose every task is closed."""
     board = tasks.Board(store); p = tasks.get_page(store, page_id)
     shown = True if finished else set(unfold)
-    roots = [_node(board, r) for r in board.roots(page_id)]
+    stopped = runner.autopilot_stopped(store); roots = [_node(board, r, stopped) for r in board.roots(page_id)]
     opened = shown is True or p["id"] in shown
     hidden = [] if opened else [r for r in roots if r["all_done"]]
     keep = [r for r in roots if opened or not r["all_done"]]
@@ -157,7 +157,8 @@ def task(store: Store, tid: str) -> dict:
             "children": [{"id": c, "title": board.tasks[c]["title"], "stage": board.stage_of(c), "kind": kind(board.stage_of(c), board.tasks[c]["flag"]),
                           "origin": board.tasks[c]["origin"]} for c in board.children.get(tid, [])],
             "waits": [{"id": w, "title": board.tasks[w]["title"], "stage": board.stage_of(w)} for w in board.waits.get(tid, [])],
-            "priority": pr, "own_priority": t["priority"], "orders": board.inherited(tid, "orders"), "work": board.work_page(tid),
+            "priority": pr, "own_priority": t["priority"], "orders": board.inherited(tid, "orders"), "own_orders": t["orders"],
+            "orders_from": runner.orders_where(board, tid), "start": runner.why_start(board, tid, runner.autopilot_stopped(store)), "work": board.work_page(tid),
             "needs": tasks.needs_of(t), "can_need": {**tasks.SHARED, **tasks.AREAS}, "ever_started": tasks.ever_started(store, t), "repo": t["repo"], "source": t["source"], "split_why": t["split_why"], "split_checked": t["split_checked"],
             "outcome": t["outcome"], "branch": t["branch"], "pull_request": t["pull_request"], "pr_url": pr_url(store, t),
             "clashes": (landing.seen(tid).get("clashes") or {}) if t["status"] == "review" else {},

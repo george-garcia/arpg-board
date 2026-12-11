@@ -62,6 +62,15 @@ h1{font-size:20px;font-weight:650;margin:0 0 4px;letter-spacing:.1px}h2{font-siz
 .pill.k-problem{background:color-mix(in srgb,var(--c) 22%,var(--raised))}.pill.k-done{background:transparent}
 .prio{font:600 11.5px var(--mono);padding:0 6px;border-radius:4px;flex:none;color:var(--bg);background:var(--attention)}
 .prio.inh{background:transparent;color:var(--dim);border:1px dashed var(--line2);font-weight:400}
+/* the standing-orders switch: the one in force filled; one read from above outlined, with an arrow up, as a priority line is */
+.orders{display:inline-flex;align-items:center;gap:0;flex-wrap:wrap}.orders button{border-radius:0;margin-left:-1px;padding:3px 12px}
+.orders button:first-of-type{border-radius:6px 0 0 6px;margin-left:0}.orders button:nth-of-type(4){border-radius:0 6px 6px 0}
+.orders button[aria-pressed=true]{background:var(--text);border-color:var(--text);color:var(--bg);font-weight:600;position:relative}
+.orders button[aria-pressed=true].inh{background:var(--raised);color:var(--text);border:1px dashed var(--text)}
+.orders .from{margin-left:10px;color:var(--dim);font-size:13px}.orders .linkish{margin-left:10px}
+/* why a task will or won't start by itself, on its card and in its drawer */
+.start{font-size:12px;color:var(--dim);margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.start i{font-style:normal;margin-right:4px}.start.yes{color:var(--ready)}
 .chip{font-size:12px;color:var(--dim);flex:none}
 /* the graph */
 .canvas{position:relative;height:max(440px,calc(100vh - 250px));background:var(--sunk);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:grab;touch-action:none;
@@ -233,7 +242,7 @@ async function renderChrome() {
     ' &middot; <span id="usage"' + (u.stopped ? ' class="warn"' : "") + ">usage " + (used || "not read yet") + " &middot; stop " + (u.stop === null ? "none" : u.stop + "%") +
     (u.stopped ? " &middot; stopped until " + esc(u.until) : u.trial ? " &middot; one session goes first" : "") + "</span>";
   const item = (view, arg, label, badge, hot) => '<a href="#" class="item' + (state.view === view && (state.arg || null) === (arg || null) ? " sel" : "") + '" data-go="' + view + (arg ? ":" + arg : "") + '"><span class="t" title="' + esc(label) + '">' + esc(label) + "</span>" + (badge ? '<span class="badge' + (hot ? " hot" : "") + '">' + badge + "</span>" : "") + "</a>";
-  $("#nav").innerHTML = item("needs", null, "Needs you", p.needs_you || "", p.needs_you > 0) + item("running", null, "Running", busy || "") +
+  $("#nav").innerHTML = item("needs", null, "Needs you", p.needs_you || "", p.needs_you > 0) + item("running", null, "Running", busy || "") + item("next", null, "Next", s.queue.length || "") +
     "<h3>Pages</h3>" + p.pages.map(x => item("page", x.id, x.title, x.open + (x.needs_you ? " &middot; " + x.needs_you + "!" : ""), x.needs_you > 0)).join("") +
     "<h3>Studio</h3>" + item("rules", null, "Rules") + item("costs", null, "Costs") + item("settings", null, "Settings") + item("activity", null, "Activity");
 }
@@ -372,6 +381,17 @@ function waitPath(p, q) {     // from the waiting task to the one it waits on, b
   return "M" + x1 + " " + y1 + " Q" + mx + " " + my + " " + x2 + " " + y2;
 }
 
+// Why an open task will or won't start by itself; the glyph says which as well as the hue.
+const startLine = s => s ? '<div class="start ' + (s.starts ? "yes" : "no") + '" title="' + esc(s.why) + '"><i aria-hidden="true">' + (s.starts ? "\u21BB" : "\u2013") + "</i>" + esc(s.why) + "</div>" : "";
+const ORDERS = ["off", "run", "copy", "design"];
+// The standing-orders switch of a page or a task: one click sets it with board orders. A task's value read from above
+// is marked as such, and a task's own can be dropped so it reads from above again.
+function ordersSwitch(target, value, own, from) {
+  const inh = own === null || own === undefined;
+  return '<span class="orders" role="group" aria-label="Standing orders" data-orders="' + esc(target) + '">' + ORDERS.map(o => '<button value="' + o + '" data-cmd="orders ' + esc(target) + " " + o + '" aria-pressed="' + (o === value) + '"' +
+      (o === value && inh ? ' class="inh" title="standing orders ' + o + " from above: " + esc(from) + '"' : "") + ">" + o[0].toUpperCase() + o.slice(1) + (o === value && inh ? " \u2191" : "") + "</button>").join("") +
+    (inh ? '<span class="from">from above: ' + esc(from) + "</span>" : from !== null ? '<button class="linkish" data-cmd="orders ' + esc(target) + ' inherit">read from above again</button>' : "") + "</span>";
+}
 function card(n, cls, style) {
   const mark = state.marks[n.id];
   const fold = n.finished ? '<button class="fold" data-unfold="' + esc(n.id) + '" title="Show the finished work folded here">+' + n.finished + " finished</button>"
@@ -379,7 +399,7 @@ function card(n, cls, style) {
   return '<div class="' + cls + " k-" + n.kind + (state.task === n.id ? " sel" : "") + (mark ? " " + mark : "") + '" tabindex="0" role="treeitem" aria-label="' + esc(n.id + " " + n.title + ", " + n.stage + (n.needs.length ? ", needs " + n.needs.join(", ") : "")) + '" data-row="' + esc(n.id) + '"' + (style ? ' style="' + style + '"' : "") + ">" +
     (mark ? '<span class="wmark">' + (mark === "waits-on" ? "it waits on this" : "waits on it") + "</span>" : "") +
     '<div class="n1">' + pill(n.stage, n.kind) + prio(n.priority, n.own_priority) + '<span class="id">' + esc(n.id) + "</span></div>" +
-    '<div class="title" title="' + esc(n.title) + '">' + esc(n.title) + "</div>" +
+    '<div class="title" title="' + esc(n.title) + '">' + esc(n.title) + "</div>" + startLine(n.start) +
     '<div class="n3"><span class="owner">' + esc(n.owner) + "</span>" + (n.needs.length ? '<span class="needs">needs ' + esc(n.needs.join(", ")) + "</span>" : "") + fold + "</div></div>";
 }
 const LEGEND = [["finished", "finished"], ["ready", "ready"], ["running", "running or in review"], ["waiting", "waiting"]];
@@ -593,7 +613,8 @@ async function viewPage(id) {
   if (sel) { sel.waits.forEach(w => { state.marks[w] = "waits-on"; }); Object.values(state.nodes).forEach(n => { if (n.waits.includes(sel.id)) state.marks[n.id] = "waited-by"; }); }
   const trees = d.roots.filter(r => r.children.length || r.finished), singles = d.roots.filter(r => !r.children.length && !r.finished);
   const p = d.page, fin = d.finished;
-  return "<h1>" + esc(p.title) + '</h1><div class="sub">' + esc(p.id) + " &middot; standing orders " + esc(p.orders) + (p.priority !== null ? " &middot; priority line P" + p.priority : "") + "</div>" +
+  return "<h1>" + esc(p.title) + '</h1><div class="sub">' + esc(p.id) + (p.priority !== null ? " &middot; priority line P" + p.priority : "") + "</div>" +
+    '<div class="toolbar"><span class="muted">Standing orders</span>' + ordersSwitch(p.id, p.orders, p.orders, null) + "</div>" +
     '<div class="toolbar"><button data-cmd="queue ' + esc(p.id) + '">Queue its open tasks</button><button data-cmd="unqueue ' + esc(p.id) + '">Take them out of the queue</button></div>' +
     (p.description ? '<details><summary>What this page is for</summary>' + md(p.description) + "</details>" : "") +
     '<div class="toolbar"><input type="search" id="filter" placeholder="Filter this page by title, id, role or stage" value="' + esc(state.filter) + '" aria-label="Filter tasks"><span class="note" id="hits"></span>' +
@@ -609,11 +630,18 @@ async function viewRunning() {
   let h = "<h1>Running</h1><div class='sub'>Seats, shared locks and batches in CI</div><table><tr><th>Seat</th><th>Task</th><th>Role</th><th>Size</th><th>Last output</th></tr>";
   for (const x of s.seats) h += "<tr><td>" + x.seat + "</td><td>" + (x.task ? taskLink(x.task, x.task + " " + (x.title || "")) : '<span class="muted">free</span>') + "</td><td>" + esc(x.role || "") + "</td><td>" + (x.context ? Number(x.context).toLocaleString() + " tokens" : "") + "</td><td>" + (x.silent !== undefined ? x.silent + " s ago" : "") + "</td></tr>";
   h += "</table>";
-  h += "<h2>Queue</h2><div class='sub'>" + s.in_flight + " of " + s.wip_limit + " tasks in flight. The queue starts in this order while a seat is free: a review's fixes first, then the tasks you answered, then by priority line: your picks before what standing orders start, then the oldest. It is worked out afresh each time.</div>";
-  h += s.queue.length ? "<table><tr><th>#</th><th>Task</th><th>Line</th><th>Why it is here</th><th>Passed over</th></tr>" + s.queue.map((q, i) => "<tr><td>" + (i + 1) + "</td><td>" + taskLink(q.task, q.task + " " + q.title) + "</td><td>" + (q.priority === null ? "" : "P" + q.priority) + "</td><td>" + (q.kind === "fix" ? "fixes " + esc(q.fixes) : (q.answered ? "answered; " : "") + (q.kind === "orders" ? "standing orders " + esc(q.orders) : q.kind === "usage" ? "paused for usage" : "queued by " + esc(q.kind))) + "</td><td>" + esc(q.held || "") + "</td></tr>").join("") + "</table>" : '<div class="empty">The queue is empty.</div>';
+  h += '<p class="muted">What starts next, and in what order: <a href="#" data-go="next">Next</a>.</p>';
   if (s.batches.length) h += "<h2>Batches in CI</h2>" + s.batches.map(b => '<div class="card"><a href="' + esc(b.url || "#") + '" target="_blank" rel="noopener">Pull request ' + b.pr + "</a> &middot; " + esc(b.branch) + " &middot; try " + b.tries + "<div>" + b.members.map(m => taskLink(m)).join(", ") + "</div></div>").join("");
   for (const x of s.seats.filter(x => x.task && x.run)) h += "<h2>" + esc(x.task) + " live</h2>" + '<div class="log" data-log="' + esc(x.run) + '"></div>';
   return h;
+}
+// Next: what the queue's pass would start, in its own order, from the same function the pass reads (Board.queue).
+async function viewNext() {
+  const s = await get("/api/status");
+  const why = q => q.kind === "fix" ? "fixes " + esc(q.fixes) : (q.answered ? "answered; " : "") + (q.kind === "orders" ? "standing orders " + esc(q.orders) : q.kind === "usage" ? "paused for usage" : "George queued it");
+  return "<h1>Next</h1><div class='sub'>" + s.in_flight + " of " + s.wip_limit + " tasks in flight. While a seat is free the pass starts these in this order: a review's fixes first, then the tasks you answered, then by priority line: your picks before what standing orders start, then the oldest. One passed over now says why, and the pass goes on to the next. It is worked out afresh each time.</div>" +
+    (s.queue.length ? "<table id='next'><tr><th>#</th><th>Task</th><th>Line</th><th>Why it starts</th><th>Starts as</th><th>Passed over now</th></tr>" + s.queue.map((q, i) => "<tr data-next='" + esc(q.task) + "'><td>" + (i + 1) + "</td><td>" + taskLink(q.task, q.task + " " + q.title) + "</td><td>" + (q.priority === null ? "" : "P" + q.priority) + "</td><td>" + why(q) + "</td><td>" + esc(q.by) + "</td><td>" + esc(q.held || q.wip || "") + "</td></tr>").join("") + "</table>"
+      : '<div class="empty">Nothing is queued to start: no fix, no pick of yours, and nothing standing orders let start.</div>');
 }
 async function viewCosts() {
   const c = await get("/api/costs"); const max = Math.max(0.01, ...c.days.map(d => d.cost));
@@ -699,6 +727,7 @@ async function renderDrawer(force) {
   const own = (t.own_priority === null || t.own_priority === undefined) ? "none" : String(t.own_priority);
   let h = '<button class="close" data-close aria-label="Close">&#10005;</button><div class="mono muted">' + esc(t.id) + (t.source ? " &middot; was " + esc(t.source) : "") + "</div><h1>" + esc(t.title) + "</h1>" +
     "<div>" + pill(t.stage, t.kind) + (t.flag ? ' <span class="muted">' + esc(t.flag) + "</span>" : "") + "</div>" +
+    (t.start ? '<div class="start ' + (t.start.starts ? "yes" : "no") + '" id="startwhy">' + esc(t.start.why) + "</div>" : "") +
     (t.not_ready.length && (t.status === "open" || t.status === "deferred") ? '<ul class="why">' + t.not_ready.map(w => "<li>" + esc(w) + "</li>").join("") + "</ul>" : "") +
     '<div class="actions">' + a.join("") + "</div>" +
     '<div class="kv"><div>Owner</div><div><select data-owner="' + t.id + '"' + (frozen ? " disabled" : "") + ' aria-label="owner">' + roles + "</select></div>" +
@@ -709,7 +738,8 @@ async function renderDrawer(force) {
     "<div>Origin</div><div>" + esc(t.origin) + (t.split_why ? " &middot; cut because: " + esc(t.split_why) : "") + "</div>" +
     "<div>Needs</div><div class='needset'>" + Object.keys(t.can_need).map(n => '<label title="' + esc(t.can_need[n]) + '"><input type="checkbox" data-needs="' + t.id + '" value="' + esc(n) + '"' +
       (shown.indexOf(n) >= 0 ? " checked" : "") + (started || (t.repo === "board" && (n === "editor" || n === "batch-unity")) ? " disabled" : "") + "> " + esc(n) + "</label>").join("") + "</div><div>Repo</div><div>" + (t.repo === "board" ? "the board's" : "the game's") + "</div>" +
-    "<div>Kind of work</div><div>" + esc(t.work || "none") + " &middot; standing orders " + esc(t.orders) + "</div>" +
+    "<div>Standing orders</div><div>" + ordersSwitch(t.id, t.orders, t.own_orders, t.orders_from) + "</div>" +
+    "<div>Kind of work</div><div>" + esc(t.work || "none") + "</div>" +
     (t.branch ? "<div>Branch</div><div class='mono'>" + esc(t.branch) + "</div>" : "") + "</div>";
   h += md(t.body);
   if (t.before) h += '<p><a href="#" data-before="' + t.id + '">What it said before it was reworded</a></p>';
@@ -761,7 +791,7 @@ async function refresh(force) {
     if ((force || !typing) && !state.drag) {
       const v = state.view; let h;
       try {
-        h = v === "page" ? await viewPage(state.arg) : v === "running" ? await viewRunning() : v === "costs" ? await viewCosts() :
+        h = v === "page" ? await viewPage(state.arg) : v === "running" ? await viewRunning() : v === "next" ? await viewNext() : v === "costs" ? await viewCosts() :
             v === "settings" ? await viewSettings() : v === "rules" ? await viewRules() : v === "activity" ? await viewActivity() : await viewNeeds();
       } catch (e) { h = "<p class='why'>" + esc(e.message) + "</p>"; }
       if (again) return;
