@@ -75,6 +75,28 @@ settled.
   when its task lands (ADR 0017, replaced by 0028 and 0029); runner spec 4.1 lists the wrong commands a session may
   run (it leaves out `check`, `rule`, `balance` and `ledger`, which `board/session.py` lets a session run).
 
+## 2.4 George's decisions (the D-numbers)
+
+- `Docs/Studio/DECISIONS.md` holds D-001 to D-899 (11 Dec): 289 rows mention PoE or PoE2, 229 supersede an earlier
+  row. D-numbers are cited 6,487 times across 857 files of the game repo.
+- **The log is git-ignored**: a view the old studio generated from its decisions store, which is retired. The 899
+  decisions exist only in that untracked file on this machine. A copy was made on 11 Dec at
+  `/home/george/dev/decisions-D001-D899-backup-2026-12-11.md`. The board's own decision records hold three.
+- What they solved: a ruling of George's has one id, his words and a date, so a later proposal finds the precedent
+  instead of asking him again, and a reversal names what it reverses. Most of them settle where the game departs
+  from PoE2, or what to do where PoE2 has no answer.
+- What went wrong with them: pages cite them as instructions (6,487 times), so a page depends on a log no session
+  reads; and a decision that something holds is a rule in force written as history.
+
+## 2.5 The game's documents
+
+- `ARPG/Docs` holds 9,242 files (11 Dec): `Studio` 5,949 (the old studio's research, designs, captures and process),
+  `Act 1 scenes` 2,191, `Specs` 556, `Reference` 366, `Balance` 154, 18 pages at the top level.
+- In every session the board has logged, a tool call touched 137 distinct files under `Docs/`. The most used:
+  `Prose.md` (34 sessions), `Project.md` (25), `Direction.md` (22), `CombatMaths.md` (20), `Engineering.md`
+  (19), the lighting rules page (16), `ArtStandards.md` (15), `Reference/PoE2Sources.md` (15).
+- `Direction.md` is the page closest to a GDD today.
+
 ## 3. What was found about the game's PoE2 knowledge
 
 ### 3.1 What is read from the client
@@ -90,7 +112,13 @@ settled.
 - **The whole client's census:** `Docs/Reference/PoE2/census.csv` (1,642 rows): every folder, file kind and loader
   of the client, each given to a system and its owner, or a verdict with its reason. It is where "every PoE2 field"
   can start.
-- Zone generation was read (the rendering ledger cites its reads), but has no part under `Docs/Reference/PoE2/`.
+- **Zone generation:** `Docs/Reference/PoE2/zone-generation.md` and 26 parts in `zone-generation/`, read whole from the
+  client (build 0.5.5.10; 102,813 files parsed by readers that follow the client's own parsers; 106 load-bearing claims
+  re-derived by two fresh agents, 4 found wrong and 3 overstated, each corrected at the head of its part): the layout
+  graphs, the master file and lists, rooms, tiles, edge types and edge combinations (how two tiles join), what stands on
+  a tile, objects, the tile map and placing, fill and border, walkability and spawn, object spawning and stamping, the
+  dungeon and outdoor layouts. Beside it: a census, a design, a ledger, the differences and the fields. (An earlier
+  version of this document said it had no part there: the listing it rested on was cut short.)
 - **The intake plan** the census points to, `Docs/Studio/production/poe2-intake-plan.md`, was removed on 6 Dec 2026
   with the old studio's process documents (commit `a8caf8b86`, PR 1228). Its last version is in the game repo's git:
   `git show a8caf8b86^:Docs/Studio/production/poe2-intake-plan.md` (184 lines). George approved it on 22 Nov 2026
