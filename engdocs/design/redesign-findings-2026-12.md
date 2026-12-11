@@ -77,6 +77,10 @@ settled.
 
 ### 2.4 George's decisions (the D-numbers)
 
+Imported on 11 Dec into the board's decision records under their own numbers (PR 126); the store holds 907
+decisions with d-900 to d-904.
+
+
 - `Docs/Studio/DECISIONS.md` holds D-001 to D-899 (11 Dec): 289 rows mention PoE or PoE2, 229 supersede an earlier
   row. D-numbers are cited 6,487 times across 857 files of the game repo.
 - **The log is git-ignored**: a view the old studio generated from its decisions store, which is retired. The 899
@@ -163,6 +167,31 @@ Drafted on 10 Dec, not filed, held until this redesign settles:
 
 Section 3.2 shrinks the technical-art and lighting tasks to George's decisions and the output standards: their
 technologies are already catalogued. The PoE2 baselines of 2.1 need a home before any skill is dropped.
+
+### 4.1 From George's answers of 11 Dec, and the census
+
+The census of the game's 18 top-level pages (PR 127, `migration/game-docs-census/verdicts/`) found five conflicts;
+George settled them on 11 Dec (decisions d-900 to d-904). What follows, not yet done:
+
+- **Saves** (d-900): saves need not be recoverable until the game's other systems exist. Rule r-yq66 is retired.
+- **Asset licences** (d-901): r-nsdq is reworded to list every source George's decisions approved (D-003, D-004,
+  D-028, D-650, D-651, D-652, D-672), each with its condition; the words go to him to accept.
+- **RePoE** (d-902): r-rq6s stands. The monster experience table (`Core/Progression/ExperienceTables.cs`) and the
+  currency stack sizes and drop levels (`Editor/Content/CurrencyMigration.cs`) are re-read from the client.
+- **What is copied** (d-903): r-sp37 is retired, and the 11 Dec direction (decision 1.7) becomes the rule records for
+  what is copied from PoE2 and what is the game's own; the words go to George to accept.
+- **The spawn roll** (d-904): PoE2's roll from the client stands, as `TerrainGenerator.Roll` does; the game's older roll
+  and its part of `AreaMechanics.md` are retired.
+
+Found on the way:
+
+- `board decide --on <date>` always fails: the CLI reads `--on` as a task id (it is `board wait`'s option name too).
+- The board can add a decision record but not change one; changing a decision in place (decision 2.4's evidence)
+  needs a command that keeps its id, with Dolt keeping the earlier words.
+- The old studio's skills are still in the game repo at main (`.claude/skills/arpg-*`); one reviewer took its
+  zone-size data as evidence. They are inherited material to be censused too.
+- The checkout at `/home/george/dev/ARPG` is 44 commits behind GitHub's main; the board's own copy
+  (`~/dev/arpg-workspaces/game-main`) is current, and every check from 11 Dec on reads that.
 
 ## 5. Open questions for George
 
