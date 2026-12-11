@@ -527,7 +527,7 @@ board tidy [-h] [--dry-run]
 
 ## board push
 
-Push a finished task's branch and open its pull request, when the runner could not.
+Push a finished task's branch, open its pull request and start its review, when the runner could not.
 
 ```
 board push [-h] task

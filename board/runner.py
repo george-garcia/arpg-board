@@ -514,7 +514,7 @@ def _leave(store: Store, board, task: dict, folder: str) -> None:
 
 
 def push(store: Store, task_id: str) -> int:
-    """Finish what the runner could not: push a done task's branch and open its pull request."""
+    """Finish what the runner could not: push a done task's branch, open its pull request and start its review."""
     task = tasks.get(store, task_id)
     if task["status"] != "open" or not (task["flag"] or "").startswith("not pushed"):
         raise Refused("%s is not waiting for a push: only a task flagged 'not pushed' is" % task["id"])
@@ -524,6 +524,7 @@ def push(store: Store, task_id: str) -> int:
     except workspace.GitFailed as e: raise Refused("the push failed again: %s" % e) from e
     with store.change("task.push", task["id"], pull_request=number) as (cur, _):
         cur.execute("UPDATE tasks SET status = 'review', flag = NULL, pull_request = %s WHERE id = %s", (number, task["id"]))
+    reviews.begin(store, workspace.branch_task(tasks.Board(store), task["id"])["id"])     # as finish does once work is pushed
     return number
 
 
