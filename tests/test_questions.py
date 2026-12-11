@@ -1,9 +1,11 @@
 """Questions to George. Spec: docs/reference/specs/questions.md."""
-import os
+import contextlib, io, os
+from unittest import mock
 
-from board import questions, tasks
+from board import cli, context, messages, questions, rules, tasks
 from board.store import Refused
 from tests.support import StoreCase
+from tests.test_rules import RuleCase
 
 GOOD = """The problem. The hooked pull moves a monster toward the player, and the design says nothing about what happens
 when a wall is in the way. The work on the hook stopped here because either answer changes how the pull is coded.
@@ -34,7 +36,7 @@ class Rules(StoreCase):
             self.assertTrue(any(b.startswith("rule 1") for b in self.broken(title=bad)), bad)
 
     def test_the_sections_in_order_with_two_choices_and_tags(self):
-        """spec: questions 1.2"""
+        """spec: questions 1.2; line: questions.py SECTIONS, TAGS"""
         self.assertIn("rule 2: the section 'What waits' is missing", self.broken(body=GOOD.replace("What waits.", "Blocked:")))
         swapped = GOOD.replace("My recommendation.", "XX").replace("If you change your mind later.", "My recommendation.").replace("XX", "If you change your mind later.")
         self.assertTrue(any("out of order" in b for b in self.broken(body=swapped)))
@@ -97,7 +99,7 @@ class Asking(StoreCase):
     def test_answering_stores_the_answer_and_starts_nothing(self):
         """spec: questions 2.3"""
         q = questions.ask(self.store, self.t, TITLE, GOOD)
-        self.assertEqual(questions.answer(self.store, q, "Stop at the wall, as PoE2 does."), self.t)
+        self.assertEqual(questions.answer(self.store, q, "Stop at the wall, as PoE2 does.")["task"], self.t)
         row = questions.of_task(self.store, self.t)[0]
         self.assertEqual((row["state"], row["answer"]), ("answered", "Stop at the wall, as PoE2 does."))
         self.assertEqual(tasks.get(self.store, self.t)["status"], "open")
@@ -111,3 +113,103 @@ class Asking(StoreCase):
         questions.answer(self.store, q, "Stop.")
         with self.assertRaises(Refused): questions.answer(self.store, q, "Cancel.")
         with self.assertRaises(Refused): questions.answer(self.store, "q-zzzz", "Hello.")
+
+
+def naming(*ids):
+    """The good question, its References line naming these rule records too."""
+    return GOOD.replace("References: t-4k2m", "References: t-4k2m, " + ", ".join(ids))
+
+
+class ProposalsPutToGeorge(RuleCase):
+    """A question can put proposals to George, and his answer decides them, so that "accept them" never takes a second
+    question (t-3wrh asked three times for one decision)."""
+
+    def setUp(self):
+        super().setUp(); self.t = self.task(owner="lighting")
+
+    def propose(self, text, **kw): return rules.propose(self.store, self.t, text, "lighting", why="PoE2's lamps.", **kw)
+    def status(self, rid): r = self.row(rid); return r["status"], r["accepted_at"] is not None
+    def events(self): return self.store.one("SELECT COUNT(*) AS n FROM events")["n"]
+
+    def test_a_question_puts_only_waiting_proposals_and_every_waiting_one_it_names(self):
+        """spec: questions 1.6; line: messages.py PUT_IT_TO_GEORGE; line: questions.py PROPOSALS_RULE"""
+        a = self.propose("Candles stay low."); b = self.propose("Lanterns sway."); c = self.propose("Braziers smoke.")
+        lt18 = self.rule()                                               # in force: a References line may name it freely
+        rules.accept(self.store, c)
+        before = self.events()
+        for props, body, said in (([a, "r-zzzz"], naming(a), "there is no rule r-zzzz"), ([c], naming(c), c + " is not waiting for George: it is in force"),
+                                  ([a], naming(a, b, lt18), "the References line names %s, waiting for George" % b)):
+            with self.assertRaises(Refused) as e: questions.ask(self.store, self.t, TITLE, body, props)
+            self.assertIn("rule 6: " + said, str(e.exception))
+        with self.assertRaises(Refused) as e: questions.ask(self.store, self.t, TITLE, GOOD, ["r-%04d" % n for n in range(200)])
+        self.assertIn("too many for one question", str(e.exception))
+        self.assertEqual((self.store.all("SELECT id FROM questions"), self.events()), ([], before))    # nothing written
+        q = questions.ask(self.store, self.t, TITLE, naming(a, b, lt18), [a + ", " + b, a])    # given once each, or together
+        self.assertEqual(self.store.one("SELECT proposals FROM questions WHERE id = %s", q)["proposals"], "%s %s" % (a, b))
+        self.assertIsNone(self.store.one("SELECT proposals FROM questions WHERE id = %s", questions.ask(self.store, self.t, TITLE, GOOD))["proposals"])
+        code, out, err = self.board("ask", self.t, "--title", TITLE, "--body", naming(b), "--proposal", b)
+        self.assertEqual(code, 0, err)
+        with mock.patch.dict(os.environ, {"BOARD_RUN": "run-x", "BOARD_TASK": self.t}):            # a session is pointed at the question
+            code, out, err = self.board("rule", "accept", a)
+        self.assertEqual(code, 1); self.assertIn(messages.PUT_IT_TO_GEORGE, err)
+        self.assertIn("--proposal <rule>", messages.FOOTER)                                         # and its first message says how
+        code, out, err = self.board("ask", "--rules"); self.assertIn(questions.PROPOSALS_RULE, out)  # as do the question rules
+
+    def test_the_answer_accepts_refuses_or_leaves_each_waiting_proposal_or_writes_nothing(self):
+        """spec: questions 2.5; spec: rules 2.3"""
+        a = self.propose("Candles stay low."); b = self.propose("Lanterns sway."); c = self.propose("Braziers smoke.")
+        self.game_test("LampTests.cs", "// rule: LT33\npublic void LampsCastNoShadow() { }\n")
+        d = self.propose("Lamps cast no shadow.", code="LT33", enforced="test:LampsCastNoShadow")
+        self.game_test("LampTests.cs", "public void LampsCastNoShadow() { }\n")                  # its test is in its task's work only
+        q = questions.ask(self.store, self.t, TITLE, naming(a, b, c, d), [a, b, c, d])
+        before = self.events()
+        for kw, said in (({}, "accept, refuse or leave each"), ({"accept": [a, b, c]}, "puts %s to you" % d),
+                         ({"accept": ["r-zzzz"]}, "r-zzzz is not a proposal %s puts to you" % q), ({"accept": [a], "refuse": [a]}, "given twice"),
+                         ({"accept": ["all"], "refuse": ["all"]}, "'all' goes in one of")):
+            with self.assertRaises(Refused) as e: questions.answer(self.store, q, "Yes.", **kw)
+            self.assertIn(said, str(e.exception))
+        self.assertEqual([self.status(r) for r in (a, b, c, d)], [("proposed", False)] * 4)
+        self.assertEqual((self.store.one("SELECT state FROM questions WHERE id = %s", q)["state"], self.events()), ("open", before))
+        rules.accept(self.store, c)                                      # George accepts one on the Rules page meanwhile
+        got = questions.answer(self.store, q, "Accept the lamps, not the lanterns.", accept=[a, d, c], refuse=[b])
+        self.assertEqual({k: got[k] for k in ("in force", "on landing", "refused", "left", "decided before")},
+                         {"in force": [a], "on landing": [d], "refused": [b], "left": [], "decided before": [c]})
+        self.assertEqual([self.status(r) for r in (a, b, c, d)], [("in force", True), ("dropped", False), ("in force", True), ("proposed", True)])
+        self.assertEqual(tasks.get(self.store, self.t)["status"], "open")
+        e, f = self.propose("Torches flicker."), self.propose("Torches gutter.")
+        q2 = questions.ask(self.store, self.t, TITLE, naming(e, f), [e, f])
+        code, out, err = self.board("answer", q2, "--text", "The flicker, yes.", "--accept", "all", "--leave", f)
+        self.assertEqual(code, 0, err)
+        self.assertIn("In force: " + e, out); self.assertIn("Left waiting for you: " + f, out)
+        self.assertEqual((self.status(e), self.status(f)), (("in force", True), ("proposed", False)))
+        x = self.propose("Embers drift."); rules.accept(self.store, x)                    # decided elsewhere after the answer read it
+        wrote = []
+        got = rules.decide(self.store, [], [x], "test.answer", self.t, lambda cur, d: wrote.append(1))
+        self.assertEqual((got["refused"], got["decided before"], self.status(x), wrote), ([], [x], ("in force", True), [1]))
+        u = self.task(owner="lighting")                                  # one that can't come into force: the answer writes nothing
+        self.game_test("LampTests.cs", "// rule: LT40\npublic void LampsHum() { }\n")
+        g = rules.propose(self.store, u, "Lamps hum.", "lighting", why="w", code="LT40", enforced="test:LampsHum"); h = self.propose("Lamps dim.")
+        self.game_test("LampTests.cs", "public void LampsHum() { }\n"); tasks.done(self.store, u, "Nothing to merge.")
+        q3 = questions.ask(self.store, self.t, TITLE, naming(g, h), [g, h])
+        with self.assertRaises(Refused): questions.answer(self.store, q3, "Both.", accept=[g], refuse=[h])
+        self.assertEqual((self.status(g), self.status(h), self.store.one("SELECT state FROM questions WHERE id = %s", q3)["state"]),
+                         (("proposed", False), ("proposed", False), "open"))
+
+    def test_a_question_shows_the_words_of_each_proposal_and_how_it_stands(self):
+        """spec: questions 2.6; line: messages.py PUT_TO_GEORGE; line: questions.py STANDING"""
+        old = self.rule()
+        a = self.propose("Candles stay low."); b = self.propose("Wall torches light their foot at twice the player's light.", replaces=old)
+        q = questions.ask(self.store, self.t, TITLE, naming(a, b), [a, b])
+        code, out, err = self.board("show", q)
+        self.assertEqual(code, 0, err)
+        for words in ("Candles stay low.", "Wall torches light their foot at twice", "replaces %s: %s" % (old, rules.get(self.store, old)["text"]),
+                      questions.STANDING["waiting"]):
+            self.assertIn(words, out)
+        questions.answer(self.store, q, "The candles only.", accept=[a], refuse=[b])
+        text = context.task_text(self.store, tasks.Board(self.store), tasks.get(self.store, self.t), "lighting")
+        self.assertIn(messages.PUT_TO_GEORGE, text)
+        self.assertIn(messages.PUT_ONE.format(id=a, rule=rules.label(self.row(a)), standing=questions.STANDING["in force"]), text)
+        self.assertIn(messages.PUT_ONE.format(id=b, rule=rules.label(self.row(b)), standing=questions.STANDING["dropped"]), text)
+        self.assertEqual(questions.standing(dict(self.row(a), status="proposed")), questions.STANDING["on landing"])
+        plain = questions.ask(self.store, self.t, TITLE, GOOD); questions.answer(self.store, plain, "Stop.")
+        self.assertEqual(context.put_to_george(self.store, self.store.one("SELECT * FROM questions WHERE id = %s", plain)), "")

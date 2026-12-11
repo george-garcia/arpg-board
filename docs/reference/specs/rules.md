@@ -8,7 +8,7 @@ description: What a rule record is, who changes it, and how rules reach sessions
 | Status | In force |
 | Last verified | 2026-12-10 |
 | Implementation | `board/rules.py`, `board/export.py`, `board/rulecheck.py`, `board/batch.py`, `board/landing.py`, `board/page.py` |
-| Design | `engdocs/design/adr/0016-rule-records.md`, `engdocs/design/adr/0028-george-accepts-every-sessions-rule.md`, `engdocs/design/adr/0029-an-accepted-rule-is-in-force-at-once.md` |
+| Design | `engdocs/design/adr/0016-rule-records.md`, `engdocs/design/adr/0028-george-accepts-every-sessions-rule.md`, `engdocs/design/adr/0029-an-accepted-rule-is-in-force-at-once.md`, `engdocs/design/adr/0031-an-answer-decides-the-proposals-its-question-puts.md` |
 
 The words "must", "must not" and "may" are normative in this page.
 
@@ -25,13 +25,13 @@ The words "must", "must not" and "may" are normative in this page.
 - 2.2 A rule a session writes, in any area, is a proposal of its task, in force only once George accepts it. A
   session never adds a rule and never accepts or refuses a proposal. It retires a rule only in its own role's areas,
   and the change names its task.
-- 2.3 George accepts one proposal, in its words or reworded in his own, or every proposal of a task; or he refuses
-  one, and it is dropped. An accepted proposal is in force at once, in the words he accepted, wherever it may be on the
-  game's main as it stands (6.2), whether its task is open or closed. Only one whose task is still open and whose
-  enforcement needs that task's unmerged work (its test is not on main yet, or a test there still names the rule it
-  retires) waits, and comes into force when its task lands; a rule in force is not dropped when its task's pull
-  request closes unmerged. Refusing a proposal enforced by a test of a task still open says that
-  its branch must take the test's marker out.
+- 2.3 George accepts one proposal, in its words or reworded in his own, or every proposal of a task, or those a
+  question put to him that his answer accepts (questions 2.5); or he refuses one, and it is dropped. An accepted
+  proposal is in force at once, in the words he accepted, wherever it may be on the game's main as it stands (6.2),
+  whether its task is open or closed. Only one whose task is still open and whose enforcement needs that task's
+  unmerged work (its test is not on main yet, or a test there still names the rule it retires) waits, and comes into
+  force when its task lands; a rule in force is not dropped when its task's pull request closes unmerged. Refusing a
+  proposal enforced by a test of a task still open says that its branch must take the test's marker out.
 - 2.4 A retired rule is no longer in force and can't be retired twice. Every version of a rule is kept.
 
 ## 3. When a task lands

@@ -197,7 +197,7 @@ class Tasks(StoreCase):
 
 class Areas(StoreCase):
     def test_a_part_only_one_task_may_change_is_held_from_start_until_merge(self):
-        """spec: store 3.8"""
+        """spec: store 3.8; line: tasks.py AREAS"""
         a = tasks.new(self.store, "Add the charm slot to saves", "Body.", "qa", needs=["saves", "batch-unity"])
         b = tasks.new(self.store, "Save the stash tabs", "Body.", "qa", needs=["saves"])
         c = tasks.new(self.store, "Bump a package", "Body.", "qa", needs=["packages"])

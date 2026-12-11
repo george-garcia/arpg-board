@@ -7,7 +7,8 @@ description: How a task's session is run on this machine, where its files are, a
 
 Open http://127.0.0.1:3313 in a browser on this machine. It runs as the service `arpg-board-page`.
 
-- **Needs you:** open questions with a box to answer each, tasks in trouble, and pull requests only you merge.
+- **Needs you:** open questions with a box to answer each, and beside it a choice (accept, refuse, leave waiting) for
+  each rule proposal a question puts to you; tasks in trouble; and pull requests only you merge.
 - **A page:** its trees with every task's stage. Click a task for everything about it and its buttons. `/` filters.
 - **Running:** the seats, the Unity locks, the batch in CI, and each running session's log, live.
 - **Costs, Settings, Activity.**
