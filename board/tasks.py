@@ -78,6 +78,15 @@ class Board:
             t = self.tasks[t["parent_id"]]
         return self.pages[t["page_id"]].get(field)
 
+    def inherited_from(self, task_id: str, field: str) -> tuple[str, str]:
+        """Where inherited() reads a value: ('task', the task that sets it) or ('page', the task's page)."""
+        t = self.tasks[task_id]
+        while True:
+            if t.get(field) is not None: return "task", t["id"]
+            if not self.shown_under(t): break
+            t = self.tasks[t["parent_id"]]
+        return "page", t["page_id"]
+
     def work_page(self, task_id: str) -> str | None:
         """Which PoE2 work page a session gets: the task's work kind, else what standing orders name."""
         w = self.inherited(task_id, "work")
