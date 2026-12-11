@@ -7,7 +7,7 @@ Spec: docs/reference/specs/runner.md.
 """
 from __future__ import annotations
 
-import ctypes, datetime, json, os, signal, subprocess, sys, threading, time, uuid
+import copy, ctypes, datetime, json, os, signal, subprocess, sys, threading, time, uuid
 from typing import NamedTuple
 
 from board import context, locks, messages, records, reviews, roster, session, tasks, usage, workspace
@@ -590,16 +590,40 @@ def _seat_free(seats: int) -> bool:
     return any(locks.holder(locks.seat(n)) is None for n in range(1, seats + 1))
 
 
-def _held(board, tid: str) -> str | None:
-    """Why a task in the queue is passed over now, or None when nothing it needs is busy."""
-    t = board.tasks[tid]; why = board.not_ready(tid)
+def _held(board, tid: str, roles: dict | None = None, taken: dict | None = None) -> str | None:
+    """Why a task in the queue is passed over now, or None when nothing it needs is busy and a role can work it.
+    Taken: the locks the starts before it in a pass would hold, each with the task that holds it (queue_view)."""
+    t = board.tasks[tid]; why = board.not_ready(tid); taken = taken or {}
     if why: return "; ".join(why)
-    mine = board.branch_owner(tid)
-    if locks.live(tid) or (mine != tid and locks.live(mine)): return "a session or a review is in its folder"
+    mine = board.branch_owner(tid); busy = lambda i: locks.live(i) or locks.task(i) in taken
+    if busy(tid) or (mine != tid and busy(mine)): return "a session or a review is in its folder"
     for need, lock, name in ((t["needs_editor"], locks.EDITOR, "the Unity Editor"), (t["needs_batch_unity"], locks.BATCH_UNITY, "batch Unity")):
-        h = locks.holder(lock) if need else None
+        h = (locks.holder(lock) or ({"task": taken[lock]} if lock in taken else None)) if need else None
         if h is not None: return "%s is held by %s" % (name, h.get("task") or h.get("batch") or "another")
-    return None
+    return unrunnable(t["owner"], roles)
+
+
+def unrunnable(owner: str, roles: dict | None = None) -> str | None:
+    """Why no session can work an owner's tasks, as preflight refuses them: the roster has no agent that can run for
+    it, itself or a stand-in. None when one can."""
+    roles = roster.load() if roles is None else roles
+    if roster.runs_as(owner, roles): return None
+    return "nobody can work it yet: its owner is %s, which has no agent that can run (on the roster it is '%s')" % (
+        owner, (roles.get(owner) or {}).get("status", "missing"))
+
+
+def _over_limit(board, tid: str, flying, limit: int) -> str | None:
+    """Why the work-in-progress limit holds a task of the queue now, or None: a fix is part of its task's flight, a task
+    in flight already holds its place, and a P0 may go over the limit while nothing is over it yet (expedite)."""
+    if board.queued_as(tid) == "fix" or tid in flying or len(flying) < limit or expedite(board, tid, flying, limit): return None
+    return "the work-in-progress limit is reached: %d of %d tasks are in flight" % (len(flying), limit)
+
+
+def _passed_over(board, tid: str, flying, limit: int, stopped: str | None, roles: dict, taken: dict | None = None) -> str | None:
+    """Why the queue's pass passes a task over now, or None when it starts it: the one test _next and queue_view share.
+    Stopped: why autopilot starts nothing of its own now (autopilot_stopped)."""
+    return (_over_limit(board, tid, flying, limit) or _held(board, tid, roles, taken)
+            or (stopped if board.waits_for_autopilot(tid) else None))
 
 
 def day_start(now: datetime.datetime | None = None) -> datetime.datetime:
@@ -625,16 +649,71 @@ def autopilot_stopped(store) -> str | None:
 
 
 def queue_view(store: Store, board=None) -> list[dict]:
-    """The queue in order, each with whom it starts as and why it is passed over now, if it is."""
-    board = board or tasks.Board(store); stopped = autopilot_stopped(store); out = []; spent = usage.held(store) or _goes_first(store)
+    """The queue in order, as the next pass works it: each with whom it starts as, why it is passed over now, if it
+    is: held, what it waits for itself, the autopilot setting or the usage stop; wip, the work-in-progress limit; and
+    seat, no seat left for it; and starts, whether this pass starts it. It is worked out with the pass's own tests
+    (_over_limit, _held and the autopilot gate, which _passed_over joins for the pass) on the board as each start before it in the pass leaves it: in flight, holding its folder, its
+    areas, the shared locks it needs and a seat; after a reset of the usage window, only the first starts."""
+    board = board or tasks.Board(store); stopped = autopilot_stopped(store); roles = roster.load(); out = []
+    spent = usage.held(store) or _goes_first(store); trial = usage.state(store)["trial"]
+    seats = int(records.setting(store, "seats")); free = sum(locks.holder(locks.seat(n)) is None for n in range(1, seats + 1))
+    making = _making(board); limit = wip_limit(store); taken: dict = {}; first = None; ours = 0
+    sim = copy.copy(board); sim.tasks = dict(board.tasks)      # the board as the starts before each task leave it
     for tid in board.queue():
-        t = board.tasks[tid]; kind = board.queued_as(tid); fix = kind == "fix"; held = _held(board, tid)
-        if not held and board.waits_for_autopilot(tid) and stopped: held = stopped
-        if not held and spent: held = spent
+        t = board.tasks[tid]; kind = board.queued_as(tid); fix = kind == "fix"; flying = set(sim.in_flight()) | making
+        held = _held(sim, tid, roles, taken) or (stopped if board.waits_for_autopilot(tid) else None) or spent
+        if not held and first: held = "the usage window has reset and one session goes first: %s's, which this pass starts" % first
+        wip = _over_limit(sim, tid, flying, limit)
+        seat = None if held or wip or free > 0 else "no seat is free: all %d are taken%s" % (seats, ", %d by the starts before it" % ours if ours else "")
+        starts = not (held or wip or seat)
+        if starts:                                 # what its start takes, as the pass reads the board afresh after it
+            free -= 1; ours += 1; first = tid if trial else None
+            sim.tasks[tid] = {**t, "status": "running"}
+            taken[locks.task(tid)] = tid; taken[locks.task(board.branch_owner(tid))] = tid
+            if t["needs_editor"]: taken[locks.EDITOR] = tid
+            if t["needs_batch_unity"]: taken[locks.BATCH_UNITY] = tid
         out.append({"task": tid, "title": t["title"], "kind": kind, "by": board.starts_as(tid), "answered": not fix and tid in board.answered,
                     "fixes": t["parent_id"] if fix else None, "orders": board.inherited(tid, "orders") if kind == "orders" else None,
-                    "priority": board.inherited(tid, "priority"), "held": held})
+                    "priority": board.inherited(tid, "priority"), "held": held, "wip": wip, "seat": seat, "starts": starts})
     return out
+
+
+def orders_where(board, tid: str) -> str:
+    """Where a task's standing orders are set: on its page, by title, or on a task's tree."""
+    kind, at = board.inherited_from(tid, "orders")
+    return "on page %s" % board.pages[at]["title"] if kind == "page" else "on its own tree" if at == tid else "on %s's tree" % at
+
+
+def why_start(board, tid: str, stopped: str | None, roles: dict | None = None) -> dict | None:
+    """Why an open or deferred task will or won't start by itself, worked out from what the pass reads (queued_as):
+    {starts, why}. starts says whether a pass starts it once its turn comes and what it needs is free. A fix of which
+    task, George queued it, standing orders on which page or tree, or not eligible and why. Stopped: why autopilot
+    starts nothing of its own now (autopilot_stopped). A task no role can work yet, or whose session has not exited,
+    does not start. Roles: the roster, read once by a caller that asks for many tasks. None for a task neither open
+    nor deferred."""
+    t = board.tasks[tid]
+    if t["status"] not in ("open", "deferred"): return None
+    unready = "; ".join(board.not_ready(tid, areas=False))
+    wait = lambda s: s + (", once it is ready: " + unready if unready else "")
+    if t["owner"] == "george": return {"starts": False, "why": "it never starts by itself: it is George's own to do"}
+    if (nobody := unrunnable(t["owner"], roles)): return {"starts": False, "why": "it does not start: " + nobody}
+    if tid in board.working:                       # answered while its session runs: its runner still holds it
+        return {"starts": False, "why": "not yet: its session is still running, and it starts again only once that session exits"}
+    if t["origin"] == "review":
+        if board.is_fix(tid) and t["status"] == "open": return {"starts": True, "why": wait("it fixes %s: it starts with its review loop" % t["parent_id"])}
+        return {"starts": False, "why": "not eligible: a review's fix of a task no longer in review; George starts it"}
+    why = board.queued_as(tid); orders = board.inherited(tid, "orders")
+    if why == "george" or t["queued_at"] is not None: return {"starts": True, "why": wait("George queued it")}
+    if why == "usage":
+        said = "paused for usage: it resumes as %s" % board.starts_as(tid)
+        if stopped and board.waits_for_autopilot(tid): return {"starts": False, "why": said + ", but " + stopped}
+        return {"starts": True, "why": said}
+    if orders in tasks.ORDERS_ON:
+        said = "it starts by standing orders %s %s" % (orders, orders_where(board, tid))
+        if stopped: return {"starts": False, "why": wait(said + ", but " + stopped)}
+        return {"starts": True, "why": wait(said)}
+    return {"starts": False, "why": "not eligible: standing orders are off %s; George starts it or queues it" % orders_where(board, tid)
+            + ("; " + unready if unready else "")}
 
 
 def _making(board) -> set[str]:
@@ -648,20 +727,12 @@ def _making(board) -> set[str]:
 
 def _next(store: Store, board, limit: int, tried: set) -> str | None:
     """The first task of the queue as it stands now that may start, one not tried already in this pass; None when
-    none may. The fixes come first, and while the work-in-progress limit is reached nothing after them may start
-    but a task in flight already, one stopped for usage, which resumes in the place it holds, and a P0 while nothing is
-    over the limit yet. What standing orders start waits while the autopilot setting is off or the day's cap is
-    reached; George's picks and the fixes do not."""
-    flying = set(board.in_flight()) | _making(board); full = len(flying) >= limit; auto = None
-    for tid in board.queue():
-        kind = board.queued_as(tid)
-        if kind != "fix" and full and tid not in flying and not expedite(board, tid, flying, limit): continue
-        if tid in tried or _held(board, tid): continue
-        if board.waits_for_autopilot(tid):
-            if auto is None: auto = autopilot_stopped(store) is None
-            if not auto: continue
-        return tid
-    return None
+    none may (_passed_over). The fixes come first, and while the work-in-progress limit is reached nothing after them
+    may start but a task in flight already, one stopped for usage, which resumes in the place it holds, and a P0 while
+    nothing is over the limit yet. What standing orders start waits while the autopilot setting is off or the day's cap
+    is reached; George's picks and the fixes do not. A task no role can work yet is passed over."""
+    flying = set(board.in_flight()) | _making(board); stopped = autopilot_stopped(store); roles = roster.load()
+    return next((tid for tid in board.queue() if tid not in tried and _passed_over(board, tid, flying, limit, stopped, roles) is None), None)
 
 
 def dispatch(store: Store) -> list[dict]:
