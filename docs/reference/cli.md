@@ -86,7 +86,7 @@ Ask George a question that a task must wait for. The question is checked against
 
 ```
 board ask [-h] [--title TITLE] [--body-file FILE] [--body BODY]
-                 [--rules]
+                 [--rules] [--proposal RULE]
                  [task]
 ```
 
@@ -96,14 +96,23 @@ board ask [-h] [--title TITLE] [--body-file FILE] [--body BODY]
 | `--body-file` | the task's body, from a file ('-' reads standard input) |
 | `--body` | the task's body, given here |
 | `--rules` | print the question rules and the template |
+| `--proposal` | a proposal waiting for George that this question puts to him: his answer accepts, refuses or leaves it (once for each) |
 
 ## board answer
 
-George answers a question. The answer is stored, and the task goes back to the queue's head, after review fixes, as whoever started it.
+George answers a question. The answer is stored, and it accepts, refuses or leaves waiting each proposal the question puts to him. The task goes back to the queue's head, after review fixes, while his mark is on it or its standing orders are on; otherwise it waits for him to start it.
 
 ```
-board answer [-h] [--text TEXT] [--file FILE] question
+board answer [-h] [--text TEXT] [--file FILE] [--accept RULE]
+                    [--refuse RULE] [--leave RULE]
+                    question
 ```
+
+| Argument | What it is |
+|---|---|
+| `--accept` | a proposal the question puts to you that your answer accepts, as worded; 'all' for every one not given otherwise (once for each) |
+| `--refuse` | a proposal the question puts to you that your answer refuses, which drops it; 'all' for every one not given otherwise (once for each) |
+| `--leave` | a proposal the question puts to you that your answer leaves waiting for you; 'all' for every one not given otherwise (once for each) |
 
 ## board questions
 
@@ -220,10 +229,10 @@ board owner [-h] task role
 
 ## board orders
 
-Set standing orders on a page or a task's tree.
+Set standing orders on a page or a task's tree: off, or run, copy or design, each of which lets its tasks start by themselves once ready while autopilot is on; copy and design also give its sessions that kind of work. inherit makes a task read its parent's again.
 
 ```
-board orders [-h] target {off,copy,design,inherit}
+board orders [-h] target {off,run,copy,design,inherit}
 ```
 
 | Argument | What it is |
@@ -315,20 +324,20 @@ board decide [-h] --title TITLE --words WORDS [--reason REASON]
 
 ## board rule
 
-Add, propose, accept, retire or show a rule. A rule added is in force at once: George's anywhere, a session's in its own role's areas. A proposal comes into force when its task lands.
+Add, propose, accept, refuse, retire or show a rule. A rule George adds is in force at once. A rule a session writes, in any area, is a proposal until George accepts its words, as they are or reworded; once accepted, it comes into force at once, or, when its test or what it retires is still in its open task's work, when that task lands.
 
 ```
 board rule [-h] [--text TEXT] [--area AREA] [--why WHY]
                   [--decision DECISION] [--code CODE] [--section SECTION]
                   [--enforced ENFORCED] [--replaces REPLACES] [--for ROLE]
                   [--task TASK] [--from TASK]
-                  {add,propose,accept,retire,show} [id]
+                  {add,propose,accept,refuse,retire,show} [id]
 ```
 
 | Argument | What it is |
 |---|---|
-| `id` | the rule (or its code), for accept, retire and show |
-| `--text` | what the rule says: one thing, true or false on its own |
+| `id` | the rule (or its code), for accept, refuse, retire and show |
+| `--text` | what the rule says: one thing, true or false on its own; for accept, George's own words for it |
 | `--area` | the area it belongs to: direction (the default), or one a role reads, such as lighting |
 | `--why` | why it holds: its evidence or reason |
 | `--decision` | the decision that set it, instead of --why |
@@ -351,7 +360,7 @@ board rules [-h] [--for ROLE] [--area AREA] [--proposed] [--check]
 | Argument | What it is |
 |---|---|
 | `--for` | the rules one role's sessions are given |
-| `--proposed` | the proposals waiting to come into force |
+| `--proposed` | the proposals: those waiting for George, and those he accepted whose task has not landed |
 | `--check` | check the rules against the game repo's tests |
 
 ## board balance
@@ -425,6 +434,7 @@ board start [-h] [--here] task
 | `--by` | ==SUPPRESS== |
 | `--note` | ==SUPPRESS== |
 | `--queued` | ==SUPPRESS== |
+| `--orders` | ==SUPPRESS== |
 
 ## board stop
 
@@ -525,7 +535,7 @@ board push [-h] task
 
 ## board autopilot
 
-One pass of the queue: queue the ready tasks whose standing orders are on, then, while a seat is free and fewer tasks than the work-in-progress limit are in flight, start the queue's tasks in order, passing over one whose needs are busy. A review's fixes go first. Never a task George owns. What autopilot queued starts only while it is on and the day's runs have cost less than the day_spend_cap setting.
+One pass of the queue, worked out live: a review's fixes, then the tasks answered, then by priority line George's picks before what standing orders start. While a seat is free and fewer tasks than the work-in-progress limit are in flight (a P0 may go over it, one at a time), it starts them in that order, passing over one whose needs are busy. Never a task George owns. What standing orders start starts only while autopilot is on and the day's runs have cost less than the day_spend_cap setting; George's picks and review fixes start either way.
 
 ```
 board autopilot [-h] [{on,off}]
@@ -537,7 +547,7 @@ board autopilot [-h] [{on,off}]
 
 ## board queue
 
-Queue every ready task of a page, or of a task's tree, in priority order. Each starts when a seat is free and its turn comes. George's own are never queued.
+Mark every open task of a page, or of a task's tree, as one of George's picks, ready or not, in priority order. Each starts once it is ready and its turn comes, and goes on after an answer. A split's rest and a review's fix carry the mark. George's own are never queued.
 
 ```
 board queue [-h] target
@@ -549,7 +559,7 @@ board queue [-h] target
 
 ## board unqueue
 
-Take every queued task of a page, or of a task's tree, out of the queue, a review's fix included. One already running carries on.
+Take George's mark off every task of a page, or of a task's tree. One already running carries on; what standing orders let start still starts, and a review's fix goes on with its loop.
 
 ```
 board unqueue [-h] target

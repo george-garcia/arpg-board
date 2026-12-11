@@ -6,7 +6,7 @@ description: What the board's page shows, and what its buttons may do. Normative
 | | |
 |---|---|
 | Status | In force |
-| Last verified | 2026-12-09 |
+| Last verified | 2026-12-10 |
 | Implementation | `board/page.py`, `board/page.html` |
 | Design | `engdocs/design/board.md`, section 7 |
 
@@ -36,8 +36,10 @@ The page reads the store, and every button runs a board command. It decides noth
   findings, its sessions with their size and cost, and its pull request.
 - 3.4 A session's log, read a piece at a time, so a running session can be followed live.
 - 3.5 The settings, and each role's model and effort, each changed through `board settings`.
-- 3.6 Each area's rules in force, how each is enforced, the proposals waiting with a button to accept each, and a
-  rule's history.
+- 3.6 Each area's rules in force, how each is enforced, and a rule's history; and the proposals, each with its words,
+  its area and section, why it holds or the decision it rests on beside that decision's own words, and the task that
+  proposed it, with buttons to accept it, accept it reworded and refuse it. What waits for George says how many wait
+  for him.
 - 3.7 Finished work is hidden until asked for: a closed task whose whole subtree is closed folds into its parent as
   a count, and a tree whose every task is closed is left out. Asking for finished work shows all of it; opening
   one fold shows the tasks folded there.
@@ -53,3 +55,7 @@ The page reads the store, and every button runs a board command. It decides noth
   its reviews', each with how much of it was reviews.
 - 3.12 The Costs view shows the finished work sessions grouped by role and by kind of task, as `board sizes` does
   (runner 5.10).
+- 3.13 A question that puts proposals to George shows, beside its answer box, each one's words, what it replaces
+  and why it holds, with a choice for each still waiting: accept, refuse or leave it waiting. Answering runs
+  `board answer` with his choices, and sends nothing while one is not chosen. An answered question shows how each
+  stands now.

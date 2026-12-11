@@ -7,7 +7,8 @@ description: How a task's session is run on this machine, where its files are, a
 
 Open http://127.0.0.1:3313 in a browser on this machine. It runs as the service `arpg-board-page`.
 
-- **Needs you:** open questions with a box to answer each, tasks in trouble, and pull requests only you merge.
+- **Needs you:** open questions with a box to answer each, and beside it a choice (accept, refuse, leave waiting) for
+  each rule proposal a question puts to you; tasks in trouble; and pull requests only you merge.
 - **A page:** its trees with every task's stage. Click a task for everything about it and its buttons. `/` filters.
 - **Running:** the seats, the Unity locks, the batch in CI, and each running session's log, live.
 - **Costs, Settings, Activity.**
@@ -31,18 +32,22 @@ failure.
 ## Autopilot
 
 Autopilot starts work from the queue on its own. Every two minutes the timer `arpg-board-autopilot` runs
-`board autopilot`, one pass of the queue. Each pass first brings the queue in line with standing orders: every ready
-task on a page or tree whose orders are copy or design joins it, as autopilot's. Then, while a seat is free and
-fewer tasks than the work-in-progress limit are in flight, it starts the queue's tasks in order: the fixes a review
-filed first, then the rest by priority line and by when they were queued, passing over one whose needs are busy.
-It never starts a task you own. What you queued yourself (`board start`, `board queue`) starts whatever autopilot's
-setting says; what standing orders queued starts only while autopilot is on and the day's spend is under its cap.
+`board autopilot`, one pass of the queue. The queue is worked out afresh in each pass: a review's fixes, the tasks
+you queued (`board queue`, or `board start` when the board is full), ready or not, the tasks paused for usage, and
+the ready tasks on a page or tree whose standing orders are run, copy or design. While a seat is free and fewer tasks
+than the work-in-progress limit are in flight (a P0 may go over it, one at a time), it starts them in order: the
+fixes first, then the tasks you answered, then by priority line, yours before what standing orders start, then the
+oldest, passing over one whose needs are busy. It never starts a task you own. What you queued starts whatever
+autopilot's setting says, and your mark stays on it until it closes, so it goes on after your answer; what standing
+orders start, starts only while autopilot is on and the day's spend is under its cap. A task you started by hand
+that asks waits for you after your answer, unless you queue it or its standing orders are on.
 
 ```
 board autopilot on              # switch it on, and run a pass now
 board autopilot off             # stop it at once: nothing more of its own starts
 board autopilot                 # one pass by hand; on or off stays as it is
-board orders <page> copy        # switch a page on; board orders <page> off switches it off
+board orders <page> run         # its tasks start by themselves once ready; copy or design also give that kind of work
+board orders <page> off         # switch it off; what you queued stays queued
 board settings day_spend_cap 40 # dollars a day; once the day's runs cost that much it starts nothing till midnight
 board settings day_spend_cap none   # no cap, the default
 board status                    # the queue, and why a task in it is passed over now

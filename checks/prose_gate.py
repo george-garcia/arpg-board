@@ -153,13 +153,33 @@ def has_text(tree: ast.AST) -> bool:
     return any(has_words(t.value) for t in literals(tree, docstrings(tree)))
 
 
+def table_words(node: ast.AST) -> str | None:
+    """The words a table holds, as one text: the strings of a dict's values, or of a list's, a tuple's or a set's
+    items, nested tables included, each of which is prose on its own. None when none is: a table of keys, names,
+    paths or flags is data, not words."""
+    parts = node.values if isinstance(node, ast.Dict) else node.elts if isinstance(node, (ast.List, ast.Tuple, ast.Set)) else None
+    if parts is None: return None
+    texts = []
+    for p in parts:
+        t = literal(p)
+        if t is not None and has_words(t): texts.append(t)
+        elif t is None:
+            inner = table_words(p)
+            if inner: texts.append(inner)
+    return " / ".join(texts) if texts else None
+
+
 def text_constants(root: str) -> dict[str, dict[str, str]]:
-    """The named text of every module of the board, by module: each module-level string constant that is prose."""
+    """The named text of every module of the board, by module: each module-level string constant that is prose, and
+    each module-level table holding prose (§2.10: words are words however they are written), named by its name."""
     out: dict[str, dict[str, str]] = {}
     for path in sorted(glob.glob(os.path.join(root, "board", "*.py"))):
         with open(path, encoding="utf-8") as f: tree = ast.parse(f.read())
         for node in tree.body:
-            text = literal(node.value) if isinstance(node, ast.Assign) else None
+            text = None
+            if isinstance(node, ast.Assign):
+                text = literal(node.value)
+                if text is None: text = table_words(node.value)
             if text is not None and has_words(text):
                 for t in node.targets:
                     if isinstance(t, ast.Name): out.setdefault(os.path.relpath(path, root), {})[t.id] = text

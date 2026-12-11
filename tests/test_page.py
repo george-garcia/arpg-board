@@ -104,9 +104,13 @@ class Showing(PageCase):
         self.assertEqual({x["id"]: x for x in d["roots"]}[root]["finished"], 3)          # opening the page's fold opens no task's
 
     def test_needs_you_lists_questions_problems_and_what_only_george_merges(self):
-        """spec: page 3.2"""
+        """spec: page 3.2; line: page.py PROBLEM_FLAGS, PROBLEM_STAGES"""
         asked = self.task("The hook"); q = questions.ask(self.store, asked, TITLE, GOOD)
         bad = self.task("Ended badly"); self.run_task(bad, [{"context": 1000}])
+        self.assertTrue(self.row(bad)["flag"].startswith(page.PROBLEM_FLAGS))                       # the flag the runner writes is one the page knows
+        for stage in ("Crashed", "Review failed", "Review stuck", "CI failed: the checks failed"): self.assertEqual(page.kind(stage), "problem", stage)
+        for flag in ("ended badly: x", "crashed: x", "stopped: x", "not pushed: x", "closed without merging: x"): self.assertEqual(page.kind("Ready", flag), "problem", flag)
+        self.assertEqual(page.kind("Ready", "waiting on George: x"), "ready")
         mine = self.task("Bump a package"); self.run_task(mine, [{"sh": "echo x > p.txt && git add -A && git commit -qm x && board check -- true"}, {"sh": "board done --outcome Bumped."}])
         self.answers_clean(mine)
         import json as j
@@ -154,16 +158,27 @@ class Showing(PageCase):
         self.assertEqual(again["lines"], []); self.assertEqual(again["offset"], d["offset"])
         self.assertEqual(self.call("GET", "/api/log?run=../../etc/passwd")[0], 400)
 
-    def test_the_rules_view_shows_each_areas_rules_and_the_proposals_to_accept(self):
+    def test_the_rules_view_shows_each_areas_rules_and_the_proposals_waiting_for_george(self):
         """spec: page 3.6"""
-        from board import rules
+        from board import records, rules
         rules.add(self.store, "One key per zone.", area="lighting", why="PoE2's area files.", code="LT02", enforced="judged")
-        t = self.task(owner="lighting"); p = rules.propose(self.store, t, "Candles stay under the player.", "lighting", why="w", code="LT30")
+        t = self.task(owner="lighting"); p = rules.propose(self.store, t, "Candles stay under the player.", "lighting", why="w", code="LT30", section="Small flames")
+        d_ = records.decide(self.store, "Torches", "Torches light their foot at twice the player.")
+        q = rules.propose(self.store, t, "A torch lights its foot at twice the player.", "lighting", decision_id=d_, code="LT31")
         d = self.call("GET", "/api/rules?area=lighting")[1]
-        self.assertEqual([r["code"] for r in d["rules"]], ["LT02"]); self.assertEqual([r["id"] for r in d["proposals"]], [p])
+        self.assertEqual([r["code"] for r in d["rules"]], ["LT02"]); self.assertEqual(sorted(r["id"] for r in d["proposals"]), sorted([p, q]))
+        shown = {r["id"]: r for r in d["proposals"]}
+        self.assertEqual((shown[p]["section"], shown[p]["why"], shown[p]["task_id"], shown[p]["decision"]), ("Small flames", "w", t, None))
+        self.assertEqual((shown[q]["decision"]["id"], shown[q]["decision"]["words"]), (d_, "Torches light their foot at twice the player."))
+        self.assertEqual(self.call("GET", "/api/rules?area=combat")[1]["proposals"], [])
         self.assertIn({"area": "lighting", "rules": 1}, d["areas"])
-        self.assertEqual(self.do("rule", "accept", p)[1]["code"], 0)
-        self.assertEqual(sorted(r["code"] for r in self.call("GET", "/api/rules?area=lighting")[1]["rules"]), ["LT02", "LT30"])
+        self.assertIn("2 rules written by sessions wait for you on the Rules page", " ".join(i.get("why", "") for i in self.call("GET", "/api/needs")[1]["items"]))
+        tasks.done(self.store, t, "Nothing to merge.")                                       # its task closed: accepting puts it in force
+        self.assertEqual(self.do("rule", "accept", p, "--text", "Candles stay under the player's light.")[1]["code"], 0)
+        self.assertEqual(self.do("rule", "refuse", q)[1]["code"], 0)
+        live = self.call("GET", "/api/rules?area=lighting")[1]
+        self.assertEqual(sorted((r["code"], r["text"]) for r in live["rules"]), [("LT02", "One key per zone."), ("LT30", "Candles stay under the player's light.")])
+        self.assertEqual(live["proposals"], []); self.assertEqual(rules.get(self.store, q)["status"], "dropped")
         self.assertIn("in force", [h["status"] for h in self.call("GET", "/api/rule?id=" + p)[1]["history"]])
 
     def test_a_search_finds_a_task_on_any_page_finished_work_too(self):
@@ -190,9 +205,11 @@ class Showing(PageCase):
         self.assertEqual(find("")["hits"], [])
 
     def test_settings_show_every_setting_and_each_roles_model(self):
-        """spec: page 3.5"""
+        """spec: page 3.5; line: records.py SETTINGS"""
         d = self.call("GET", "/api/settings")[1]
         self.assertEqual({s["name"] for s in d["settings"]}, set(records.SETTINGS))
+        about = {s["name"]: s["about"] for s in d["settings"]}
+        self.assertEqual((about["seats"], about["context_warn"]), ("sessions at once", "tokens of context at which a session is told to wrap up"))
         self.assertIn({"name": "lighting", "model": "claude-opus-5-5", "model_own": False, "effort": "high", "effort_own": True}, d["roles"])
         self.assertEqual(self.do("settings", "seats", "2")[1]["code"], 0); self.assertEqual(records.setting(self.store, "seats"), "2")
 
@@ -225,6 +242,61 @@ class InTheBrowser(PageCase):
     def inside(self, tab, sel, box):
         b = tab.locator(sel).bounding_box()
         return b["x"] >= box["x"] - 1 and b["y"] >= box["y"] - 1 and b["x"] + b["width"] <= box["x"] + box["width"] + 1 and b["y"] + b["height"] <= box["y"] + box["height"] + 1
+
+    def test_george_rewords_accepts_or_refuses_a_waiting_rule_on_the_rules_screen(self):
+        """spec: page 3.6"""
+        from board import rules
+        t = self.task(owner="lighting"); p = rules.propose(self.store, t, "Candles stay low.", "lighting", why="PoE2's candles.", code="LT30", section="Small flames")
+        q = rules.propose(self.store, t, "Lanterns sway.", "lighting", why="w", code="LT32"); tasks.done(self.store, t, "Nothing to merge.")
+        tab = self.browser.new_page(viewport={"width": 1280, "height": 900}); self.addCleanup(tab.close)
+        tab.goto("http://127.0.0.1:%d/#v=rules" % self.port); tab.wait_for_selector('#main [data-proposal="%s"]' % p)
+        row = tab.locator('#main [data-proposal="%s"]' % p).inner_text()
+        for words in ("Candles stay low.", "lighting", "Small flames", "PoE2's candles.", t): self.assertIn(words, row)
+        tab.once("dialog", lambda dg: dg.accept("Candles stay under the player's light."))
+        tab.locator('#main [data-reword="%s"]' % p).click()
+        tab.wait_for_function("() => !document.querySelector('#main [data-proposal=\"%s\"]')" % p)
+        self.assertEqual((rules.get(self.store, p)["status"], rules.get(self.store, p)["text"]), ("in force", "Candles stay under the player's light."))
+        tab.locator('#main [data-proposal="%s"] [data-cmd="rule refuse %s"]' % (q, q)).click()
+        tab.wait_for_function("() => !document.querySelector('#main [data-proposal=\"%s\"]')" % q)
+        self.assertEqual(rules.get(self.store, q)["status"], "dropped")
+
+    def test_george_decides_the_rules_a_question_puts_to_him_beside_his_answer(self):
+        """spec: page 3.13"""
+        from board import rules
+        t = self.task(owner="lighting")
+        old = rules.add(self.store, "Lanterns hang still.", "lighting", why="w")
+        a = rules.propose(self.store, t, "Candles stay low.", "lighting", why="PoE2's candles."); b = rules.propose(self.store, t, "Lanterns sway.", "lighting", why="w", replaces=old)
+        q = questions.ask(self.store, t, TITLE, GOOD.replace("References: t-4k2m", "References: t-4k2m, %s, %s" % (a, b)), [a, b])
+        item = [i for i in self.call("GET", "/api/needs")[1]["items"] if i["what"] == "question"][0]
+        self.assertEqual([(p["id"], p["waiting"], p["standing"]) for p in item["proposals"]], [(a, True, "waiting for George"), (b, True, "waiting for George")])
+        self.assertEqual((item["proposals"][0]["why"], item["proposals"][1]["replaces"]["id"]), ("PoE2's candles.", old))
+        tab = self.browser.new_page(viewport={"width": 1280, "height": 900}); self.addCleanup(tab.close)
+        tab.goto("http://127.0.0.1:%d/#v=needs" % self.port); tab.wait_for_selector('#main [data-put="%s"]' % a)
+        self.assertIn("Candles stay low.", tab.locator('#main [data-put="%s"]' % a).inner_text())
+        self.assertIn("replaces %s: Lanterns hang still." % old, tab.locator('#main [data-put="%s"]' % b).inner_text())
+        tab.fill("#ans-" + q, "The candles, not the lanterns.")
+        tab.check('#main [data-put="%s"] input[value=accept]' % a)
+        tab.locator('#main [data-answer="%s"]' % q).click()                  # one rule still without a choice: nothing is sent
+        tab.wait_for_selector(".toast >> text=Choose accept, refuse or leave waiting for %s" % b)
+        self.assertEqual(self.store.one("SELECT state FROM questions WHERE id = %s", q)["state"], "open")
+        tab.check('#main [data-put="%s"] input[value=refuse]' % b)
+        tab.locator('#main [data-answer="%s"]' % q).click()
+        tab.wait_for_function("() => !document.querySelector('#main [data-answer=\"%s\"]')" % q)
+        self.assertEqual((rules.get(self.store, a)["status"], rules.get(self.store, b)["status"]), ("in force", "dropped"))
+        self.assertEqual(self.store.one("SELECT answer FROM questions WHERE id = %s", q)["answer"], "The candles, not the lanterns.")
+        d = self.call("GET", "/api/task?id=" + t)[1]
+        self.assertEqual([p["standing"] for p in d["questions"][0]["proposals"]], ["in force", "dropped"])
+        tab.goto("http://127.0.0.1:%d/#v=page:%s&t=%s" % (self.port, tasks.get(self.store, t)["page_id"], t)); tab.reload(); tab.wait_for_selector("#drawer.open h1")
+        self.assertIn("now: in force", tab.locator('#drawer [data-put="%s"]' % a).inner_text())
+        self.assertEqual(tab.locator("#drawer [data-put] input").count(), 0)               # answered: nothing left to choose
+        c = rules.propose(self.store, t, "Braziers smoke.", "lighting", why="w")
+        q2 = questions.ask(self.store, t, TITLE, GOOD.replace("References: t-4k2m", "References: t-4k2m, " + c), [c])
+        tab.reload(); tab.wait_for_selector('#drawer [data-put="%s"] input' % c)            # the same choice, in the task's drawer
+        tab.fill("#drawer #ans-" + q2, "Leave the braziers for now.")
+        tab.check('#drawer [data-put="%s"] input[value=leave]' % c)
+        tab.locator('#drawer [data-answer="%s"]' % q2).click()
+        tab.wait_for_function("() => !document.querySelector('#drawer [data-answer=\"%s\"]')" % q2)
+        self.assertEqual((rules.get(self.store, c)["status"], self.store.one("SELECT state FROM questions WHERE id = %s", q2)["state"]), ("proposed", "answered"))
 
     def test_the_costs_screen_shows_a_tasks_review_and_its_cost_with_the_reviews(self):
         """spec: page 3.11"""
@@ -431,11 +503,13 @@ class InTheBrowser(PageCase):
         self.assertTrue(self.inside(tab, card + " .needs", tab.locator(card).bounding_box()))
 
     def test_the_drawer_shows_a_tasks_needs_as_a_choice_that_runs_board_needs(self):
-        """spec: page 3.10"""
+        """spec: page 3.10; line: tasks.py SHARED, AREAS"""
         t = self.task("Editor trial"); page_id = tasks.get(self.store, t)["page_id"]
         tab = self.open(page_id); tab.click('[data-row="%s"]' % t); tab.wait_for_selector("#drawer.open h1")
         box = lambda n: '#drawer [data-needs="%s"][value="%s"]' % (t, n)
         self.assertEqual(tab.eval_on_selector_all("#drawer [data-needs]", "es => es.map(e => e.value)"), ["editor", "batch-unity", "catalog", "saves", "packages"])
+        self.assertEqual(tab.eval_on_selector_all("#drawer .needset label", "es => es.map(e => e.title)"),       # each need says what it holds
+                         ["the open Unity Editor", "a batch Unity run", "the content catalog", "the save format", "the package list"])
         tab.check(box("editor")); tab.wait_for_selector(box("editor") + ":checked", state="attached"); tab.wait_for_selector(".toast >> text=now needs editor.")
         self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), ["editor"])
         tab.check(box("saves")); tab.wait_for_selector(".toast >> text=now needs editor, saves.")
@@ -474,6 +548,24 @@ class InTheBrowser(PageCase):
         self.assertEqual(sent, [["saves"], ["none"]])
         self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), [])
         self.assertEqual(tab.eval_on_selector_all("#drawer [data-needs]:checked", "es => es.length"), 0)
+
+    def test_a_needs_choice_refused_because_the_task_started_shows_what_was_saved(self):
+        """spec: page 3.10"""
+        t = self.task("Editor trial"); page_id = tasks.get(self.store, t)["page_id"]
+        tab = self.open(page_id); tab.click('[data-row="%s"]' % t); tab.wait_for_selector("#drawer.open h1")
+        box = '#drawer [data-needs="%s"][value="editor"]' % t
+        def start_first(route):                    # it starts from another terminal before the drawer's save lands
+            if json.loads(route.request.post_data)["argv"][0] == "needs":
+                with self.store.change("test") as (cur, _):
+                    cur.execute("UPDATE tasks SET status = 'running', started_by = 'george', branch = %s WHERE id = %s", ("task/" + t, t))
+            route.continue_()
+        tab.route("**/api/do", start_first)
+        tab.check(box); tab.wait_for_selector(".toast.bad >> text=only a task that has never started")
+        tab.wait_for_selector(box + ":disabled", state="attached")
+        self.assertEqual(tasks.needs_of(tasks.get(self.store, t)), [])
+        self.assertFalse(tab.eval_on_selector(box, "e => e.checked"))
+        tab.wait_for_timeout(1500)                 # and a poll after it keeps it so
+        self.assertFalse(tab.eval_on_selector(box, "e => e.checked"))
 
     def test_a_search_goes_to_the_task_on_its_page_and_shows_it(self):
         """spec: page 3.8"""

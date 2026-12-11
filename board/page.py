@@ -161,17 +161,31 @@ def task(store: Store, tid: str) -> dict:
             "needs": tasks.needs_of(t), "can_need": {**tasks.SHARED, **tasks.AREAS}, "ever_started": tasks.ever_started(store, t), "repo": t["repo"], "source": t["source"], "split_why": t["split_why"], "split_checked": t["split_checked"],
             "outcome": t["outcome"], "branch": t["branch"], "pull_request": t["pull_request"], "pr_url": pr_url(store, t),
             "clashes": (landing.seen(tid).get("clashes") or {}) if t["status"] == "review" else {},
-            "questions": store.all("SELECT id, title, body, state, answer, asked_at, answered_at FROM questions WHERE task_id = %s ORDER BY asked_at", tid),
+            "questions": [dict(q, proposals=put_to_george(store, q)) for q in
+                          store.all("SELECT id, title, body, proposals, state, answer, asked_at, answered_at FROM questions WHERE task_id = %s ORDER BY asked_at", tid)],
             "findings": store.all("SELECT id, severity, state, text, fix_task_id FROM findings WHERE task_id = %s ORDER BY state = 'open' DESC, severity, id", tid),
             "runs": runs, "live": locks.live(tid), "before": bool(tasks.before(store, tid)),
             "created_by": t["created_by"], "created_at": t["created_at"], "closed_at": t["closed_at"]}
 
 
+def put_to_george(store: Store, q: dict) -> list[dict]:
+    """The proposals a question puts to George, each with its words, what it replaces and how it stands now: his
+    answer accepts, refuses or leaves each one still waiting."""
+    from board import questions, rules as rulebook
+    out = []
+    for r in questions.proposals_of(store, q):
+        old = rulebook.get(store, r["replaces"]) if r["replaces"] else None
+        out.append({"id": r["id"], "label": rulebook.label(r), "section": r["section"], "why": r["why"], "task_id": r["task_id"],
+                    "replaces": old and {"id": old["id"], "label": rulebook.label(old)},
+                    "waiting": r["status"] == "proposed" and r["accepted_at"] is None, "standing": questions.standing(r)})
+    return out
+
+
 def needs_you(store: Store, board=None) -> dict:
     """What waits for George: questions, problems, pull requests only he merges."""
     board = board or tasks.Board(store); items = []
-    for q in store.all("SELECT q.id, q.title, q.body, q.task_id, q.asked_at, t.title AS task_title FROM questions q JOIN tasks t ON t.id = q.task_id WHERE q.state = 'open' ORDER BY q.asked_at"):
-        items.append(dict(q, what="question"))
+    for q in store.all("SELECT q.id, q.title, q.body, q.proposals, q.task_id, q.asked_at, t.title AS task_title FROM questions q JOIN tasks t ON t.id = q.task_id WHERE q.state = 'open' ORDER BY q.asked_at"):
+        items.append(dict(q, what="question", proposals=put_to_george(store, q)))
     for tid, t in board.tasks.items():
         if t["status"] == "closed": continue
         stage = board.stage_of(tid); k = kind(stage, t["flag"])
@@ -183,6 +197,11 @@ def needs_you(store: Store, board=None) -> dict:
     if u["stopped"]:                               # nothing runs until the window resets, or George raises the stop in Settings
         items.append({"what": "board", "why": "The usage stop holds until %s: %s. Nothing starts and the running sessions were stopped; "
                       "each paused task resumes its own session then.%s" % (u["until"], u["stopped"], "" if u["refused"] else " Raise usage_stop in Settings to go on now.")})
+    from board import rules as rulebook
+    waiting = len(rulebook.proposals(store, accepted=False))
+    if waiting:                                    # a session's rule is in force only once George accepts its words
+        items.append({"what": "board", "why": "%d rule%s written by sessions wait%s for you on the Rules page: accept, reword or refuse each."
+                      % (waiting, "" if waiting == 1 else "s", "s" if waiting == 1 else "")})
     try: game = records.path_setting(store, "game_repo")
     except Refused: game = None
     st = batch.state(game) if game else {}
@@ -241,8 +260,24 @@ def rules_view(store: Store, area: str | None = None) -> dict:
     count: dict[str, int] = {}
     for r in live: count[r["area"]] = count.get(r["area"], 0) + 1
     shown = [r for r in live if r["area"] == area] if area else live
+    waiting = rulebook.proposals(store)                   # George's to accept, reword or refuse, each with what it rests on
+    for r in waiting:
+        d = store.one("SELECT title, words, decided_on FROM decisions WHERE id = %s", r["decision_id"]) if r["decision_id"] else None
+        r["decision"] = d and {"id": r["decision_id"], "title": d["title"], "words": d["words"], "on": str(d["decided_on"])}
+        r["accepted"] = r["accepted_at"] is not None
+        r["returned"] = None if r["accepted"] else _returned(store, r["id"])
     return {"areas": [{"area": a, "rules": count.get(a, 0)} for a in rulebook.areas()], "area": area, "rules": shown,
-            "proposals": rulebook.proposals(store)}
+            "proposals": [r for r in waiting if not area or r["area"] == area]}
+
+
+def _returned(store: Store, rule_id: str) -> str | None:
+    """Why a proposal George accepted came back to him, the last time it did: it could not come into force as its task
+    merged by hand or closed. None when it never came back."""
+    for e in store.all("SELECT details FROM events WHERE kind IN ('task.landed', 'rule.closed_alone') AND details LIKE %s ORDER BY id DESC",
+                       '%"' + rule_id + '"%'):
+        why = (json.loads(e["details"] or "{}").get("returned") or {}).get(rule_id)
+        if why: return why
+    return None
 
 
 def rule_history(store: Store, rule_id: str) -> dict:

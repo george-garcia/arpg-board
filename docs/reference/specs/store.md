@@ -46,7 +46,8 @@ The words "must", "must not" and "may" are normative in this page.
 - 4.1 A task sits under its parent unless it has a page of its own. Moving a task to a page makes it a root there
   with everything under it; moving it back puts it under its parent again. A root can't be moved back.
 - 4.2 Standing orders and priority are read up the tree, then from the page. A moved task reads from its new page.
-- 4.3 A session's PoE2 work page is the task's work kind if it has one, otherwise what standing orders name.
+- 4.3 A session's PoE2 work page is the task's work kind if it has one, otherwise what standing orders name: copy or
+  design. Run names none.
 
 ## 5. Ready, and stages
 
