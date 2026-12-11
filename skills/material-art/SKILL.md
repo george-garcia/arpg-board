@@ -43,29 +43,34 @@ His course's chapter order is the method. Each step's detail is in the reference
    traffic, which dirt or stains and why, kept or abandoned. Tie the material to the place: reuse the level's own
    stones and the lore. Collect reference for the far read and the close read, in labelled sections (bricks, shapes,
    colour, detail). Study scans at full resolution. Pick base colours from scan albedo, never by eye.
-2. **Utilities.** Build the per-stone outputs, the per-stone mixing mask, the slope blur and the detail-layer macro
+2. **Resolution.** Build the graph resolution-independent: every size, radius and blur in relative units, never in
+   pixels. Cook it at twice the size the material ships at and reduce it to the shipped size at the end, so fine
+   detail and the maps derived from the height are anti-aliased rather than stepped. Judge and measure only at the
+   shipped size, after compression: detail that exists only above it is lost. The shipped size of each material is
+   in the PoE2 materials reading.
+3. **Utilities.** Build the per-stone outputs, the per-stone mixing mask, the slope blur and the detail-layer macro
    as subnets or HDAs before the material (`references/copernicus.md`).
-3. **Height first, in a 16-bit chain from 0.5.** Start from a float or 16-bit constant at 0.5, so every step can add
+4. **Height first, in a 16-bit chain from 0.5.** Start from a float or 16-bit constant at 0.5, so every step can add
    or subtract and nothing steps. Lay one closed stone outline, then the macro zones with whole-stone selections,
    then per-stone height and tilt (`references/height-chain.md` §1-4).
-4. **Per-stone IDs and the per-stone mask.** Every stone gets an ID; every effect is shifted and masked per stone with
+5. **Per-stone IDs and the per-stone mask.** Every stone gets an ID; every effect is shifted and masked per stone with
    a fresh seed; every mask gets a floor and a cap.
-5. **Edges.** Wrap the edge noise around each stone, then slope blur Min over a bevel of the mask. Make two variants
+6. **Edges.** Wrap the edge noise around each stone, then slope blur Min over a bevel of the mask. Make two variants
    and mix them per stone. Age with a very low slope blur of the height by its blurred self (§5).
-6. **Carvings.** Cut the recess first, then carve inside it. Carvings sit low, stop at the mortar and at chipped
+7. **Carvings.** Cut the recess first, then carve inside it. Carvings sit low, stop at the mortar and at chipped
    edges, and each gets its own chipping pass (§6).
-7. **Detail at falling scales.** Nine thin layers from large to small, each shifted and masked per stone; put each
+8. **Detail at falling scales.** Nine thin layers from large to small, each shifted and masked per stone; put each
    on too strong, then dial it back once all are in (§7).
-8. **The review pass.** A full pass with fresh eyes over the whole chain. This is where the quality comes from (§8).
-9. **Finishing the height.** Re-crunch the edges the blurs softened, give colour features a whisper of height, then
+9. **The review pass.** A full pass with fresh eyes over the whole chain. This is where the quality comes from (§8).
+10. **Finishing the height.** Re-crunch the edges the blurs softened, give colour features a whisper of height, then
    auto-level last and blur slightly. Nothing downstream reads the height before it is final (§9).
-10. **Grime masks.** Crevice, break-up and dust masks from the final height, AO and curvature. They feed colour and
+11. **Grime masks.** Crevice, break-up and dust masks from the final height, AO and curvature. They feed colour and
     roughness, never the height or the normal (`references/colour-and-grime.md` §1).
-11. **Albedo.** A scan-picked base through colour variation driven by the height's own masks, a second
+12. **Albedo.** A scan-picked base through colour variation driven by the height's own masks, a second
     height-independent component curbed per stone, story layers, and pixel-level variation (§2).
-12. **Roughness.** A rough base, with dust, a little of the colour, and every story layer added; nothing pure black
+13. **Roughness.** A rough base, with dust, a little of the colour, and every story layer added; nothing pure black
     or white (§3).
-13. **Normal and AO, presentation and judging.** Both straight from the height, every normal at one strength. Render
+14. **Normal and AO, presentation and judging.** Both straight from the height, every normal at one strength. Render
     on a displaced plane and a cylinder, coloured beside clay, then at the game's camera against the reference
     (`references/judging.md`).
 
