@@ -8,6 +8,7 @@ Each row is marked:
 - **from the node's help**: the COP exists and its help page states the behaviour used.
 - **untested build**: our own build from several COPs or a wrangle. Cook it once against a known input before
   trusting it, and replace the mark when it is proven.
+- **tested**: cooked in a material build and measured; the note holds what the cook showed.
 
 Designer intensities, blur amounts and warp amounts have no unit in common with COP parameters, which work in image,
 pixel or local space. Copy his settings as a direction and a ratio, never as numbers; calibrate by eye and by
@@ -15,8 +16,10 @@ measurement.
 
 ## 1. Traps that break every graph
 
-- Set **Border to Wrap** on every `xform2d`, `distort`, `blur`, `streakblur` and `feather`, or the material stops
-  tiling. `feather` may need Include Border and two passes to tile (from the node's help).
+- Set **Border to Wrap** on every `xform2d`, `distort`, `streakblur` and `feather`, or the material stops tiling.
+  `feather` may need Include Border and two passes to tile (from the node's help).
+- `blur` has no Border parameter in Houdini 22: it reads the border of the layer it is given. Tiling needs every
+  source layer's border set to Wrap with `layerproperties`; constants are not wrap-bordered, so each gets one.
 - Check the layer type on the first node: the height must stay float or 16-bit to the output.
 - Seeds: every per-stone instance and every noise copy gets its own seed. A copied chain with the same seed is no
   variant.
@@ -34,8 +37,9 @@ measurement.
 | Shape A minus B, ring | `sdfblend`, or `blend` Subtract | untested build | |
 | Gradient Linear | `ramp` | SideFX documents it | |
 | Perlin, Clouds, Fractal Sum Base, Gaussian Noise | `fractalnoise` | SideFX documents it (Perlin) | The others are `fractalnoise` settings: untested build |
+| Banding in stone (veins, fibres) | wrangle: a frame per stone (island uv rotated by `rand(id)` and stretched along the band) into `sample` of a noise, then contour lines of the sampled noise | tested | A `remap` band of a noise gives blobs, not bands |
 | Crystal 1/2 | `crystalnoise` | from the node's help | Blur it slightly before warping with it |
-| BnW Spots, Gaussian Spots | `worleynoise`, `cellularnoise` or `cellpattern`, then `remap` | untested build | |
+| BnW Spots, Gaussian Spots | `worleynoise`, `cellularnoise` or `cellpattern`, then `remap` | tested (`worleynoise`) | Jitter 1.0: the default leaves the cells on a visible grid. `worleynoise` and `fractalnoise` element sizes differ about four times at the same value: size each by eye |
 | Moisture Noise, grunge bitmaps | `grunge_moisture` and the other `grunge_*` COPs; `file` for a scan or bitmap library | from the node's help | Match blob scale and distribution to his bitmap |
 | White Noise | wrangle hash per pixel; two seeds | untested build | For the colour "sharpen" |
 
@@ -62,7 +66,7 @@ measurement.
 | Designer | Copernicus | Mark | Notes |
 |---|---|---|---|
 | Flood Fill | `segmentbyconnectivity` and `uvmapbyid` | SideFX documents it | `segmentbyvalue` also exists |
-| Flood Fill to Random Grayscale / Color | `randommono` / `randomrgb` (or `idtomono` / `idtorgb`) | SideFX documents it | A new seed is a new "flood fill instance" |
+| Flood Fill to Random Grayscale / Color | `randommono` / `randomrgb` (or `idtomono` / `idtorgb`), or a wrangle hash of the id | tested (VEX hash; the seed-input route untested) | Wired with the id as its source, `randommono` gives one constant: pass the id through its seed input, or hash it in VEX (`rand(id * k + seed)`). A new seed is a new "flood fill instance" |
 | Flood Fill to BBox Size / Position | `uvmapbyid` Mode Size / Center | from the node's help | `statisticsbyid` for per-stone stats |
 | Flood Fill to Gradient (random angle) | `uvmapbyid` UV Map, then wrangle `dot(uv - 0.5, dir(rand(id)))` | untested build | Per-stone tilt and mixing |
 | Distance after each output (fill the mortar) | `extrapolateboundaries` (Exterior Unchanged) or `feather` then `remap` Threshold | SideFX documents it | Do it after every per-stone output |
@@ -76,13 +80,13 @@ measurement.
 
 | Designer | Copernicus | Mark | Notes |
 |---|---|---|---|
-| Warp | `distort`, direction from `slopedir` of the noise | SideFX documents it | |
+| Warp | `distort`, direction from `slopedir` of the noise | tested | Distort traces its Scale times the slope's length: bring `slopedir`'s own Scale down first (see §6) |
 | Directional Warp | `distort` Direction Type Angle, the map into `scale` | untested build | |
 | Vector Warp by the per-stone random colour | `distort`, direction from `randomrgb`(id) through `rgbtouv` remapped to -1..1 | untested build | The per-stone shuffle under every detail layer |
 | Multi-Directional Warp | two to four `distort` at different angles, then `average` | untested build | Two opposite directions keep drips anchored |
-| Slope Blur, modes Blur, Min, Max | `slopedir` of the slope map into `distort` direction, **Streak** Blur, Min or Max; Scale ≈ intensity; Pixels per Step and Maximum Steps ≈ samples | SideFX documents it (the "Distort by Slope" recipe); the Streak modes are from the node's help | See §6 |
+| Slope Blur, modes Blur, Min, Max | `slopedir` of the slope map into `distort` direction, **Streak** Blur, Min or Max; Scale ≈ intensity; Pixels per Step and Maximum Steps ≈ samples | tested | Streak Min erodes like his slope blur Min. See §6 |
 | Mosaic | two to four passes of `distort` by `slopedir` of the noise | untested build | Thins crack lines; breaks up copies |
-| Blur HQ | `blur` | from the node's help | |
+| Blur HQ | `blur` | tested | No Border parameter: it tiles only when its source layer's border is Wrap (§1) |
 | Non-Uniform Blur | `blur` with a map in its size input | from the node's help | No blades or anisotropy |
 | Non-Uniform Blur, anisotropic at 270° (drips); Directional Blur | `streakblur` (angle, length, `scalelength` input, weight ramp) | SideFX documents it (Directional Blur) | `grunge_drips`, `grunge_leakingstreaks` for ready-made drips |
 | Bevel | `feather` (Feather Direction Circle) | SideFX documents it | |
@@ -90,6 +94,7 @@ measurement.
 | Safe Transform, Transformation 2D | `xform2d` with Wrap; `hextile` for tiling a pattern | from the node's help | Integer tiling only |
 | Quad Transform | `cornerpin` | untested build | |
 | Cartesian to Polar | `uvtopolar` with a sample | untested build | Breaks tiling; place it by hand |
+| Sampling a map at other coordinates (Pixel Processor sampling) | `sample`: the UV layer into its `uv` input, the map into `texture` | tested | Banding in a frame per stone (§2) |
 
 ## 6. Slope blur, built
 
@@ -100,10 +105,9 @@ shape: his edge carving), Max the largest (edge roughness on recessed features),
 2. That direction into `distort`, source = what is being blurred (a bevel of the mask, or the height).
 3. Streak Min, Blur or Max. Small Scale; enough steps that the streak is smooth.
 
-Open: whether distort's direction runs the same way as Designer's slope blur. Test on one slope-blurred crystal
-before building on it. Fallback: an OpenCL or wrangle march along the normalised gradient of the slope map, N
-samples at step = intensity / N, keeping the mean, min or max, re-reading the direction at each step for curved
-paths. Untested build.
+Tested. Distort traces its Scale times the length of the slope vector, so a long slope eats whole edges even at a
+small distort Scale. Bring `slopedir`'s own Scale down first, then set distort's: a working start for edge carving
+is 0.02 on `slopedir` and 0.004 on distort, 32 steps. Calibrate on one slope-blurred crystal before building on it.
 
 ## 7. Normals, AO and lighting masks
 
@@ -143,7 +147,8 @@ Saturation is kept. `randomrgb` has complementary and analogous colour schemes f
 
 | Designer | Copernicus | Mark | Notes |
 |---|---|---|---|
-| Output, Dot | `null` and `rop_image`; `null` and `fetch` | SideFX documents it | Write the height at 16 bit |
+| Output, Dot | `null` and `rop_image`; `null` and `fetch` | tested | Write the height at 16 bit. `rop_image` writes PNGs converted to sRGB and divided by alpha: use them only to look; measure from the `.picnc` or the float layer data |
 | Base Material preview | `previewmaterial` | SideFX documents it | A quick look only; judging is rendered (`judging.md`) |
 | Custom node, package | subnet or HDA | SideFX documents it | One HDA per utility |
+| Tiling borders (Designer tiles by default) | `layerproperties`, Border Wrap | tested | On every source layer, constants included (§1) |
 | Frames | network boxes | SideFX documents it | Frame, name and colour each section; expose the few sliders a material family needs (age, sand amount) |

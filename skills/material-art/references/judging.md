@@ -36,15 +36,17 @@ made from the context of the engine." This render decides.
 - **Camera**: the game's own camera height, angle and distance, at the game's texel density, both from the PoE2
   reading and the game's camera settings.
 - **Textures as shipped**: at the shipped size, packed as the format says, through the shipped compression and back,
-  with mips.
+  with mips. When the shipped compression is not available, measure the uncompressed maps and say so with the
+  result.
 - **Light**: a dark scene with one coloured local light, as the game is lit; no presentation rig.
 - **The reference beside it**: the PoE2 material the work matches, rendered on the same mesh, camera and lights.
 - **Measured the same way**: one script measures both sets of maps after the same compression round trip, with one
   classifier for any classes (stone, mortar, sand). What to compare: albedo mean and spread, colour per class,
   per-pixel variation (the residual after a small box blur), gloss per class, the height's distribution and softness,
   the normal's strength, the tile repeat, and the seam (the texture offset by half, gradient energy on the cross
-  against the interior). The target values are in the PoE2 materials reading; the rules they must meet are the
-  "materials" rule records.
+  against the interior). Calibrate a distribution by its median and its tail (p90), not the median alone: a
+  matched median can leave the tail far off. The target values are in the PoE2 materials reading; the rules they must
+  meet are the "materials" rule records.
 
 At the game's distance the read comes from medium shapes, value and hue contrast between regions, and roughness
 contrast. Micro detail that dies in the mips is not worth its cost; detail that should read is thickened ("thickened

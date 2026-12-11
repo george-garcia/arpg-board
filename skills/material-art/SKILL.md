@@ -46,8 +46,9 @@ His course's chapter order is the method. Each step's detail is in the reference
 2. **Resolution.** Build the graph resolution-independent: every size, radius and blur in relative units, never in
    pixels. Cook it at twice the size the material ships at and reduce it to the shipped size at the end, so fine
    detail and the maps derived from the height are anti-aliased rather than stepped. Judge and measure only at the
-   shipped size, after compression: detail that exists only above it is lost. The shipped size of each material is
-   in the PoE2 materials reading.
+   shipped size, after compression: detail that exists only above it is lost. When the cook at twice the size is not
+   possible (an image size cap), cook at the shipped size and measure there. The shipped size of each material is in
+   the PoE2 materials reading.
 3. **Utilities.** Build the per-stone outputs, the per-stone mixing mask, the slope blur and the detail-layer macro
    as subnets or HDAs before the material (`references/copernicus.md`).
 4. **Height first, in a 16-bit chain from 0.5.** Start from a float or 16-bit constant at 0.5, so every step can add
@@ -118,11 +119,13 @@ graph in `04-materials.md` first, and leave out of the textures whatever a layer
 - **Ground darkening**, a world-space gradient toward the floor, can come from a height-gradient layer on
   architecture. Never paint it into a tiling texture.
 - **Light and mood**: no global light direction, vertical light gradient or scene colour cast in any map.
-- **Relief for blending**: when the format packs a softened height for blending, not displacement, keep the
-  full-detail height for the normal and pack the softened one.
+- **Relief for blending**: when the format packs a height for blending, not displacement, keep the full-detail
+  height for the normal, and pack a remapped copy that still keeps the fine detail of the tops, not only a softened
+  copy. Calibrate it to the reference's gradient as well as its range (`references/height-chain.md` §9).
 
-What stays in the textures: the material's own story layers (sand, moss, drips), cavity darkening, and the
-per-pixel variation.
+What stays in the textures: the material's own story layers (sand, moss, drips) and the per-pixel variation.
+Cavity darkening stays only where the reference has it: whether a gap or crack is dark or filled (sand-coloured,
+say) is read from the reference material, never assumed.
 
 ## Portfolio and game
 

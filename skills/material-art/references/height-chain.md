@@ -9,7 +9,8 @@ by measurement against the reference. Node names are Designer's; `copernicus.md`
 
 - **The base.** A float or 16-bit constant at 0.5: "so our height chain isn't at 8 bit (causing stepping) ... a
   neutral start where I can easily subtract and add". He authors every node at 2048 in 16 bit. Author at least
-  twice the shipped size and downsample only when packing; the shipped size is in the PoE2 materials reading.
+  twice the shipped size and downsample only when packing; where an image size cap forbids it, author at the shipped
+  size. The shipped size is in the PoE2 materials reading.
 - **Per-stone outputs** (his Flood Fill Get Outputs): every per-stone output from one stone mask (random grey, random
   colour, random gradient, bounding box), each followed by a Distance so its values fill the mortar. A frame just
   inside the texture border, multiplied over the mask, closes stones that cross the border.
@@ -147,8 +148,10 @@ Net result in his course: "dialed down a lot of the ... overall damage".
 5. **Auto Levels last**: "any height adjustments you make can throw off any generators that may run off it
    afterwards". Then a small blur (his Blur HQ about 0.19), "so you don't get those very very sharp angles" on a
    tessellated surface.
-6. Keep this full height for the normal and AO. When the format packs a height for blending, remap a softened copy
-   to the reference's distribution for the pack.
+6. Keep this full height for the normal and AO. When the format packs a height for blending, remap a copy to the
+   reference's distribution for the pack, then add back the fine detail of the tops: a highpass of the full height,
+   masked to the tops and kept out of the gaps. A softened copy alone loses it. Calibrate the pack to the reference's
+   gradient (its median slope per pixel) as well as its range.
 
 ## 10. Ornament and metal
 
