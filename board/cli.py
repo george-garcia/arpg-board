@@ -122,7 +122,7 @@ def c_show(s, a):
         p = tasks.get_page(s, i)
         print("%s  %s\norders %s; priority line %s\n\n%s" % (p["id"], p["title"], p["orders"], "none" if p["priority"] is None else "P%d" % p["priority"], p["description"] or ""))
         return
-    if i.startswith("d-"):
+    if i[:2] in ("d-", "D-"):                     # the board's own, or one of the old studio's D-001 to D-899
         d = s.one("SELECT * FROM decisions WHERE id = %s", i)
         if not d: raise Refused("there is no decision %s" % i)
         print("%s  %s  (%s)\n\n%s\n\nReason: %s" % (d["id"], d["title"], d["decided_on"], d["words"], d["reason"] or "not recorded"))
@@ -651,7 +651,7 @@ def parser() -> argparse.ArgumentParser:
     cmd("land", c_land, "One pass over the open pull requests: close tasks whose pull request merged, reopen ones closed unmerged, and merge what autopilot started once it is clean.")
     c = cmd("tidy", c_tidy, "Remove the workspaces of closed tasks whose work is safe on GitHub. Anything else is kept, with the reason.")
     c.add_argument("--dry-run", action="store_true", help="say what would be removed and remove nothing")
-    c = cmd("push", c_push, "Push a finished task's branch and open its pull request, when the runner could not."); c.add_argument("task")
+    c = cmd("push", c_push, "Push a finished task's branch, open its pull request and start its review, when the runner could not."); c.add_argument("task")
     c = cmd("autopilot", c_autopilot, "One pass of the queue, worked out live: a review's fixes, then the tasks answered, then by priority line George's picks before what standing orders start. While a seat is free and fewer tasks than the work-in-progress limit are in flight (a P0 may go over it, one at a time), it starts them in that order, passing over one whose needs are busy. Never a task George owns. What standing orders start starts only while autopilot is on and the day's runs have cost less than the day_spend_cap setting; George's picks and review fixes start either way.")
     c.add_argument("switch", nargs="?", choices=["on", "off"], help="on switches autopilot on, then runs a pass; off switches it off at once and runs none")
     c = cmd("queue", c_queue, "Mark every open task of a page, or of a task's tree, as one of George's picks, ready or not, in priority order. Each starts once it is ready and its turn comes, and goes on after an answer. A split's rest and a review's fix carry the mark. George's own are never queued.")
@@ -682,6 +682,7 @@ def reference() -> str:
 
 def main(argv=None) -> int:
     if threading.current_thread() is threading.main_thread(): signal.signal(signal.SIGUSR1, signal.SIG_IGN)   # the usage stop's signal (usage.stop_running), late, ends nothing
+    os.environ["PATH"] = session.tool_path(os.environ.get("PATH", ""))   # gh and dolt, whether started from a terminal, the page or a timer (runner 5.7)
     p = parser(); a = p.parse_args(argv)
     if not getattr(a, "fn", None): p.print_help(); return 2
     store = Store()
@@ -698,7 +699,7 @@ def main(argv=None) -> int:
         if a.needs_store:                          # an id from a retired board is turned into the task it became, once, here
             for name in ("task", "target", "on", "parent", "from_task", "id"):
                 v = getattr(a, name, None)
-                if isinstance(v, str) and a.command != "rule" and v[:2] not in ("t-", "p-", "q-", "d-", "r-"):
+                if isinstance(v, str) and a.command != "rule" and v[:2] not in ("t-", "p-", "q-", "d-", "D-", "r-"):
                     setattr(a, name, tasks.get(store, v)["id"])
         a.fn(store if a.needs_store else None, a); return 0
     except Refused as e:

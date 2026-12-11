@@ -1,9 +1,9 @@
 """The runner: starting, workspaces, what a session is given, what it may do, and what happens after it exits.
 Spec: docs/reference/specs/runner.md. Claude Code and gh are stand-ins (tests/fake_claude.py, tests/fake_gh.py)."""
-import datetime, json, os, re, shlex, signal, subprocess, sys, tempfile, time
+import contextlib, datetime, io, json, os, re, shlex, signal, subprocess, sys, tempfile, time
 from unittest import mock
 
-from board import cli, hooks, locks, messages, migrations, questions, records, roster, runner, tasks, workspace
+from board import cli, hooks, locks, messages, migrations, questions, records, reviews, roster, runner, tasks, workspace
 from board.store import Refused, now as store_now
 from tests.support import HERE, RunnerCase, sh
 
@@ -1115,9 +1115,24 @@ class AfterItExits(RunnerCase):
         self.assertTrue(row["flag"].startswith("not pushed: gh pr create: gh: could not reach GitHub"), row["flag"])
         with self.assertRaises(Refused): runner.push(self.store, t)
         del os.environ["FAKE_GH_FAIL"]
-        self.assertEqual(runner.push(self.store, t), 1); row = self.row(t)
+        with mock.patch.object(reviews, "begin") as begin:
+            self.assertEqual(runner.push(self.store, t), 1); row = self.row(t)
+        begin.assert_called_once_with(self.store, t)             # the review starts, as after a push that worked
         self.assertEqual((row["status"], row["flag"], row["pull_request"]), ("review", None, 1))
         with self.assertRaises(Refused): runner.push(self.store, t)
+
+    def test_every_board_command_finds_gh_in_local_bin_whatever_path_it_was_started_with(self):
+        """spec: runner 5.7"""
+        home = tempfile.mkdtemp(dir=self.tmp); os.makedirs(os.path.join(home, ".local", "bin"))
+        was = {k: os.environ.get(k) for k in ("HOME", "PATH")}
+        def back():
+            for k, v in was.items():
+                if v is None: os.environ.pop(k, None)
+                else: os.environ[k] = v
+        self.addCleanup(back)
+        os.environ.update(HOME=home, PATH="/usr/bin:/bin")     # systemd's PATH, as a unit started by the page has it
+        with contextlib.redirect_stdout(io.StringIO()): cli.main([])
+        self.assertIn(os.path.join(home, ".local", "bin"), os.environ["PATH"].split(os.pathsep))
 
 
 class StoppingAndCrashes(RunnerCase):
