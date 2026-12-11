@@ -106,6 +106,17 @@ class Gate(unittest.TestCase):
             self.assertEqual(prose_gate.agents_lines(tree(files)),
                              (["0.1"], ["3.7 AGENTS.md:4 carries no id: %r" % after.split("\n")[-2]]))
 
+    def test_a_table_of_words_is_a_line_and_a_table_of_names_is_none(self):
+        """spec: prose 3.7, 2.8"""
+        files = {"board/questions.py": 'SECTIONS = ["The problem", "The choices"]\nSTANDING = {"waiting": "waiting for George", "gone": {"x": "dropped by its task"}}\n'
+                                       'KEYS = ("editor", "batch-unity")\nSAYS = "Ask George."\n'}
+        self.assertEqual(prose_gate.text_constants(tree(files))["board/questions.py"],
+                         {"SECTIONS": "The problem / The choices", "STANDING": "waiting for George / dropped by its task", "SAYS": "Ask George."})
+        self.assertEqual(sorted(f for f in prose_gate.unheld(tree(files)) if "questions.py" in f),
+                         ["3.7 questions.py SAYS (board/questions.py) is held by no test, check or judgement",
+                          "3.7 questions.py SECTIONS (board/questions.py) is held by no test, check or judgement",
+                          "3.7 questions.py STANDING (board/questions.py) is held by no test, check or judgement"])
+
     def test_a_test_or_a_mapping_that_names_a_missing_line_fails(self):
         """spec: prose 3.7, 2.8"""
         root = tree({"docs/reference/specs/thing.md": "- 1.1 A must hold.\n- 1.1 B must hold.\n",
