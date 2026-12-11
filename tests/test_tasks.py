@@ -22,6 +22,9 @@ class Tasks(StoreCase):
         t = self.root()
         self.assertIn("not a role", self.refused(tasks.file, "Found", "Body.", "wizard", from_task=t))
         self.assertIn("not a role", self.refused(tasks.set_owner, t, "wizard"))
+        m = tasks.new(self.store, "Paint the rock", "Body.", "material-art")      # the roster's material-art role owns tasks
+        self.assertEqual(tasks.get(self.store, m)["owner"], "material-art")
+        tasks.set_owner(self.store, t, "material-art"); self.assertEqual(tasks.get(self.store, t)["owner"], "material-art")
 
     def test_a_root_gets_its_own_page(self):
         """spec: store 3.2"""
