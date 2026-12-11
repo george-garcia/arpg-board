@@ -26,8 +26,8 @@ def problems(roles: dict[str, dict], root: str = ROOT) -> list[str]:
             out.append("%s: status %r is not one of %s" % (name, st, ", ".join(STATUSES)))
         if st in ("built", "active") and not r.get("identity"):
             out.append("%s: a role that runs sessions needs its identity" % name)
-        if st == "built" and not r.get("skills"):
-            out.append("%s: a built role names its skill files" % name)
+        if st == "built" and "skills" not in r:
+            out.append("%s: a built role names its skill files, or none (skills = []) until its skill is written" % name)
         for a in r.get("rules", []):
             if not re.fullmatch(r"[a-z][a-z-]*", a): out.append("%s: rule area %r must be a lower-case word" % (name, a))
         for c in r.get("commands", []):

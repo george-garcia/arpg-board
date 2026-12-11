@@ -29,6 +29,7 @@
 "roster.toml producer" = ["check prose 3.1", "check prose 3.3", "judged"]
 "roster.toml lighting" = ["check prose 3.1", "check prose 3.3", "judged"]
 "roster.toml environment-art" = ["check prose 3.1", "check prose 3.3", "judged"]
+"roster.toml material-art" = ["check prose 3.1", "check prose 3.3", "judged"]
 "roster.toml imagegen" = ["check prose 3.1", "check prose 3.3", "judged"]
 
 "reviews.py NO_CHECKS" = "judged"
