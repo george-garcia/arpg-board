@@ -91,7 +91,15 @@ settled.
   of the client, each given to a system and its owner, or a verdict with its reason. It is where "every PoE2 field"
   can start.
 - Zone generation was read (the rendering ledger cites its reads), but has no part under `Docs/Reference/PoE2/`.
-- The census points to an intake plan, `Docs/Studio/production/poe2-intake-plan.md`, which does not exist.
+- **The intake plan** the census points to, `Docs/Studio/production/poe2-intake-plan.md`, was removed on 6 Dec 2026
+  with the old studio's process documents (commit `a8caf8b86`, PR 1228). Its last version is in the game repo's git:
+  `git show a8caf8b86^:Docs/Studio/production/poe2-intake-plan.md` (184 lines). George approved it on 22 Nov 2026
+  (D-791 to D-796): one intake per PoE2 system, a census and a full read of the client before any rewrite, in place of
+  tasks that each read a slice. Its systems: I1 zone generation, I2 rendering (lighting inside it), I3 monsters and
+  packs at run time, I4 effects (through the VFX role's build, never built). Left out of it: combat and item maths,
+  whose whole baseline is Path of Building (`Docs/CombatMaths.md`, `Docs/ItemMaths.md`). Skills not built then
+  (character art, animation, audio, UI) were to start with a census and a full read too. It also describes the old
+  studio's task flow, which is why it was removed; its systems table is what bears on the GDD.
 
 ### 3.2 The skills against the rendering reference
 
@@ -133,7 +141,7 @@ technologies are already catalogued. The PoE2 baselines of 2.1 need a home befor
 2. **"Every PoE2 field".** By system, built from the census's rows, with copy, adapt or ours per system and the field
    tables pointed at; or by field?
 3. **Which domains need a new intake.** Read already: rendering, player, monsters (and zone generation, not under
-   the reference). Ours by decision 1.7: items, skills, gems, effects and VFX, audio, UI; for items and gems, which
+   the reference); effects (I4) was only begun. Combat and item maths follow Path of Building, not the client. Ours by decision 1.7: items, skills, gems, effects and VFX, audio, UI; for items and gems, which
    PoE2 fields we keep is itself a GDD row.
 4. **The zone pipeline** from brief to finished zone, once sessions work from the GDD, the references and the rules
    instead of skills.
