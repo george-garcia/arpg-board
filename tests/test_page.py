@@ -255,6 +255,65 @@ class Showing(PageCase):
         self.assertEqual((held[f], held[y]), (None, "the work-in-progress limit is reached: 1 of 1 tasks are in flight"))
         self.assertEqual(runner._next(self.store, tasks.Board(self.store), 1, {f}), None)
 
+    def test_a_task_no_role_can_work_says_so_and_next_passes_it_over(self):
+        """spec: page 3.15, 3.16"""
+        from board import runner
+        records.set_setting(self.store, "autopilot", "on")
+        pg = tasks.new_page(self.store, "Sound"); tasks.set_orders(self.store, pg, "run"); a = self.task("Mix the hits", owner="audio", page=pg)
+        why = "nobody can work it yet: its owner is audio, which has no agent that can run (on the roster it is 'planned')"
+        node = self.call("GET", "/api/tree?page=" + pg)[1]["roots"][0]
+        self.assertEqual(node["start"], {"starts": False, "why": "it does not start: " + why})
+        self.assertEqual(self.call("GET", "/api/task?id=" + a)[1]["start"], node["start"])
+        row = self.call("GET", "/api/status")[1]["queue"][0]
+        self.assertEqual((row["task"], row["held"], row["starts"]), (a, why, False))
+        self.assertIsNone(runner._next(self.store, tasks.Board(self.store), 5, set()))      # the pass passes it over as well
+        with self.assertRaises(store.Refused): runner.preflight(self.store, a, "autopilot", orders=True)
+
+    def test_an_answered_task_whose_session_still_runs_does_not_say_it_starts(self):
+        """spec: page 3.15"""
+        records.set_setting(self.store, "autopilot", "on")
+        pg = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, pg, "run"); a = self.task("Answered early", page=pg); tasks.enqueue(self.store, a)
+        with self.store.change("test") as (cur, _):     # its question answered before its session exited: open, its run not ended
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at) VALUES ('run-1', %s, 'work', 'qa', 'george', NOW())", (a,))
+        self.assertEqual(self.call("GET", "/api/task?id=" + a)[1]["start"],
+                         {"starts": False, "why": "not yet: its session is still running, and it starts again only once that session exits"})
+        self.assertNotIn(a, [q["task"] for q in self.call("GET", "/api/status")[1]["queue"]])
+
+    def test_a_task_autopilot_started_and_paused_for_usage_says_the_autopilot_stop_holds_it(self):
+        """spec: page 3.15"""
+        from board import runner
+        records.set_setting(self.store, "autopilot", "on")
+        pg = tasks.new_page(self.store, "Combat"); a = self.task("Paused", page=pg)
+        with self.store.change("test") as (cur, _):     # autopilot started it, then its session was stopped for usage
+            cur.execute("UPDATE tasks SET started_by = 'autopilot' WHERE id = %s", (a,))
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_at, ended_as) "
+                        "VALUES ('run-1', %s, 'work', 'qa', 'autopilot', NOW(), NOW(), 'usage')", (a,))
+        start = lambda: self.call("GET", "/api/task?id=" + a)[1]["start"]
+        self.assertEqual(start(), {"starts": True, "why": "paused for usage: it resumes as autopilot"})
+        records.set_setting(self.store, "autopilot", "off")
+        self.assertEqual(start(), {"starts": False, "why": "paused for usage: it resumes as autopilot, but autopilot is off in settings"})
+        self.assertIsNone(runner._next(self.store, tasks.Board(self.store), 5, set()))
+        records.set_setting(self.store, "autopilot", "on"); records.set_setting(self.store, "day_spend_cap", "1")
+        with self.store.change("test") as (cur, _):
+            cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_at, cost_usd) "
+                        "VALUES ('run-2', %s, 'review', 'qa', 'autopilot', NOW(), NOW(), 2)", (a,))
+        self.assertEqual(start()["starts"], False); self.assertIn("the day's spend cap is reached", start()["why"])
+
+    def test_next_shows_only_what_the_pass_has_room_for_as_starting(self):
+        """spec: page 3.16"""
+        from board import runner
+        records.set_setting(self.store, "autopilot", "on"); records.set_setting(self.store, "wip_limit", "2")
+        pg = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, pg, "run")
+        r, f = self.fix_of(pg)                                                     # r is in flight: one place is left
+        one = self.task("On P1", page=pg); tasks.set_priority(self.store, one, 1)
+        two = self.task("On P2", page=pg); tasks.set_priority(self.store, two, 2)
+        rows = {q["task"]: q for q in self.call("GET", "/api/status")[1]["queue"]}
+        self.assertEqual([(rows[i]["starts"], rows[i]["held"] or rows[i]["wip"]) for i in (f, one, two)],
+                         [(True, None), (True, None), (False, "the work-in-progress limit is reached: 2 of 2 tasks are in flight")])
+        records.set_setting(self.store, "seats", "1")                              # one seat: the fix takes it
+        rows = {q["task"]: q for q in self.call("GET", "/api/status")[1]["queue"]}
+        self.assertEqual((rows[one]["starts"], rows[one]["seat"]), (False, "no seat is free: all 1 are taken, 1 by the starts before it"))
+
     def test_settings_show_every_setting_and_each_roles_model(self):
         """spec: page 3.5; line: records.py SETTINGS"""
         d = self.call("GET", "/api/settings")[1]
@@ -745,6 +804,44 @@ class InTheBrowser(PageCase):
         self.assertEqual(tab.eval_on_selector_all("#next [data-next]", "es => es.map(e => e.dataset.next)"), [f, y, z, x])
         self.assertEqual(tab.eval_on_selector_all("#next [data-next] td:nth-child(4)", "es => es.map(e => e.textContent)"),
                          ["fixes " + r, "George queued it", "standing orders run", "standing orders run"])
+
+    def test_the_drawer_shows_the_whole_of_why_a_task_waits(self):
+        """spec: page 3.15"""
+        records.set_setting(self.store, "autopilot", "off")
+        pg = tasks.new_page(self.store, "The long page of the combat work that holds every hit, stun, ailment, block and evasion check of the game, "
+                            "each of its ledgers and readings, and the zone checks and the benches each of them is measured by"); tasks.set_orders(self.store, pg, "run")
+        a = self.task("Plain", page=pg); tab = self.open(pg)
+        tab.click('[data-row="%s"]' % a); tab.wait_for_selector("#drawer.open #startwhy")
+        self.assertTrue(tab.locator("#drawer #startwhy").inner_text().endswith("but autopilot is off in settings"))
+        self.assertTrue(tab.eval_on_selector("#drawer #startwhy", "e => e.scrollHeight <= e.clientHeight + 1 && e.clientHeight > 2 * parseFloat(getComputedStyle(e).lineHeight)"))
+
+    def test_the_next_view_shows_as_starting_what_the_pass_then_starts(self):
+        """spec: page 3.16"""
+        from board import locks, runner
+        records.set_setting(self.store, "autopilot", "on"); records.set_setting(self.store, "seats", "4"); records.set_setting(self.store, "wip_limit", "2")
+        pg = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, pg, "run")
+        r, f = self.fix_of(pg)                                                     # r in review is in flight: the fix and one more go
+        x = self.task("Later line", page=pg); tasks.set_priority(self.store, x, 2)
+        z = self.task("Orders on P1", page=pg); tasks.set_priority(self.store, z, 1)
+        y = self.task("Picked on P1", page=pg); tasks.set_priority(self.store, y, 1); tasks.enqueue(self.store, y)
+        launched, held = [], []
+        def launch(tid, by, queued=None, orders=False):                            # a runner that holds its seat and claims its task, as a real one does
+            launched.append(tid); held.extend([locks.take(locks.task(tid), task=tid), locks.take_seat(4, task=tid)])
+            with self.store.change("test.claim", tid) as (cur, _):
+                cur.execute("UPDATE tasks SET status = 'running', started_by = %s WHERE id = %s", (by, tid))
+                cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at) VALUES (%s, %s, 'work', 'qa', %s, NOW())", ("run-" + tid, tid, by))
+            return ["started %s" % tid], None
+        self.addCleanup(lambda: [l.release() for l in held if l])
+        tab = self.browser.new_page(viewport={"width": 1280, "height": 900}); self.addCleanup(tab.close)
+        tab.goto("http://127.0.0.1:%d/#v=next" % self.port); tab.wait_for_selector("#next [data-next]")
+        rows = tab.eval_on_selector_all("#next [data-next]", "es => es.map(e => [e.dataset.next, e.querySelector('td:last-child').textContent])")
+        self.assertEqual([i for i, _ in rows], [f, y, z, x])
+        with mock.patch.object(runner, "launch", launch), mock.patch.dict(os.environ, {"BOARD_STARTS": "unit"}):
+            did = runner.dispatch(self.store)
+        self.assertEqual([d["task"] for d in did], launched)
+        self.assertEqual([i for i, over in rows if not over], launched)
+        self.assertEqual(launched, [f, y])
+        self.assertEqual(dict(rows)[z], "the work-in-progress limit is reached: 2 of 2 tasks are in flight")
 
     def test_the_costs_view_groups_the_sessions_sizes_by_role_and_kind_of_task(self):
         """spec: page 3.12"""

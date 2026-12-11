@@ -70,7 +70,7 @@ h1{font-size:20px;font-weight:650;margin:0 0 4px;letter-spacing:.1px}h2{font-siz
 .orders .from{margin-left:10px;color:var(--dim);font-size:13px}.orders .linkish{margin-left:10px}
 /* why a task will or won't start by itself, on its card and in its drawer */
 .start{font-size:12px;color:var(--dim);margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.start i{font-style:normal;margin-right:4px}.start.yes{color:var(--ready)}
+.start i{font-style:normal;margin-right:4px}#drawer .start{display:block;-webkit-line-clamp:none;overflow:visible}.start.yes{color:var(--ready)}
 .chip{font-size:12px;color:var(--dim);flex:none}
 /* the graph */
 .canvas{position:relative;height:max(440px,calc(100vh - 250px));background:var(--sunk);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:grab;touch-action:none;
@@ -639,8 +639,8 @@ async function viewRunning() {
 async function viewNext() {
   const s = await get("/api/status");
   const why = q => q.kind === "fix" ? "fixes " + esc(q.fixes) : (q.answered ? "answered; " : "") + (q.kind === "orders" ? "standing orders " + esc(q.orders) : q.kind === "usage" ? "paused for usage" : "George queued it");
-  return "<h1>Next</h1><div class='sub'>" + s.in_flight + " of " + s.wip_limit + " tasks in flight. While a seat is free the pass starts these in this order: a review's fixes first, then the tasks you answered, then by priority line: your picks before what standing orders start, then the oldest. One passed over now says why, and the pass goes on to the next. It is worked out afresh each time.</div>" +
-    (s.queue.length ? "<table id='next'><tr><th>#</th><th>Task</th><th>Line</th><th>Why it starts</th><th>Starts as</th><th>Passed over now</th></tr>" + s.queue.map((q, i) => "<tr data-next='" + esc(q.task) + "'><td>" + (i + 1) + "</td><td>" + taskLink(q.task, q.task + " " + q.title) + "</td><td>" + (q.priority === null ? "" : "P" + q.priority) + "</td><td>" + why(q) + "</td><td>" + esc(q.by) + "</td><td>" + esc(q.held || q.wip || "") + "</td></tr>").join("") + "</table>"
+  return "<h1>Next</h1><div class='sub'>" + s.in_flight + " of " + s.wip_limit + " tasks in flight. While a seat is free the pass starts these in this order: a review's fixes first, then the tasks you answered, then by priority line: your picks before what standing orders start, then the oldest. What has nothing under Passed over now is what the next pass starts, a seat and the work-in-progress limit counted after each start before it; one passed over says why, and the pass goes on to the next. It is worked out afresh each time.</div>" +
+    (s.queue.length ? "<table id='next'><tr><th>#</th><th>Task</th><th>Line</th><th>Why it starts</th><th>Starts as</th><th>Passed over now</th></tr>" + s.queue.map((q, i) => "<tr data-next='" + esc(q.task) + "'" + (q.starts ? " class='starts'" : "") + "><td>" + (i + 1) + "</td><td>" + taskLink(q.task, q.task + " " + q.title) + "</td><td>" + (q.priority === null ? "" : "P" + q.priority) + "</td><td>" + why(q) + "</td><td>" + esc(q.by) + "</td><td>" + esc(q.held || q.wip || q.seat || "") + "</td></tr>").join("") + "</table>"
       : '<div class="empty">Nothing is queued to start: no fix, no pick of yours, and nothing standing orders let start.</div>');
 }
 async function viewCosts() {

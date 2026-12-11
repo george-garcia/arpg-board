@@ -67,4 +67,5 @@ The page reads the store, and every button runs a board command. It decides noth
   that it is not eligible and why. It is read from what the queue's pass reads.
 - 3.16 The Next view lists what the queue's pass would start, in the order the pass starts it, from the same function
   the pass reads, each with why it is there, whom it starts as and why it is passed over now, the work-in-progress
-  limit among the reasons.
+  limit, the seats and a role that can work it among the reasons, each counted as the starts before it in the same
+  pass leave them. One passed over by nothing is one the pass starts.
