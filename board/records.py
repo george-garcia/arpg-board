@@ -14,6 +14,7 @@ DEV = "~/dev"                  # where the page looks for the folders a folder s
 PAGES = "Docs/Reference"       # where the page looks for the game's pages
 CHECKS_FRESH = 600             # seconds the check names read from GitHub are kept before they are read again
 CHECKS_RETRY = 60              # and, when GitHub could not be read, before it is tried again
+CHECKS_WAIT = 20               # seconds board settings waits for GitHub's check names before it uses those kept before
 _CACHE_LOCK = threading.Lock()
 _DECIMAL = re.compile(r"[0-9]+(\.[0-9]*)?|\.[0-9]+")
 
@@ -168,7 +169,8 @@ def _bash(*args: str) -> subprocess.CompletedProcess:
 
 class Command(Kind):
     """A command bash can read (batch runs it with bash -c) whose first word, after any NAME=value, is a shell builtin
-    or keyword, a program on the PATH or a file in the game checkout; or none."""
+    or keyword, a program on the PATH, or a file in the game checkout or a path (/x, ~/x) that can be run; or none. A
+    first word that holds a variable or a $(...) is expanded only when it runs, so it is taken as it is."""
     name = "command"
     def problem(self, store, v):
         if v == "none": return None
@@ -182,15 +184,20 @@ class Command(Kind):
         words = [w for w in words if w not in ("(", "((")]
         while words and _ASSIGN.match(words[0]): words.pop(0)
         if not words: return None                               # only NAME=value: bash reads it, and it does nothing harmful
-        first = words[0]
-        if _bash("-c", 'type -t -- "$1"', "_", first).stdout.strip() in ("builtin", "keyword"): return None
+        word = words[0]
+        if _bash("-c", 'type -t -- "$1"', "_", word).stdout.strip() in ("builtin", "keyword"): return None
+        if "$" in word or "`" in word: return None            # $UNITY, "$HOME/x" or $(...): bash expands it only when it runs
+        first = os.path.expanduser(word)                       # ~/x and ~george/x, as bash expands them
         if "/" not in first or os.path.isabs(first):
             if shutil.which(first): return None
+            if os.path.isfile(first): return "its first word, %s, is a file that can't be run: it is not executable" % word
         else:
-            game = path_setting(store, "game_repo")
-            if game and os.path.isfile(os.path.join(game, first)): return None
-        return "its first word, %s, is not a shell builtin, a program on the PATH nor a file in the game checkout" % first
-    def takes(self, store): return "a command bash can read whose first word, after any NAME=value, is a shell builtin, a program on the PATH or a file in the game checkout; or none"
+            game = path_setting(store, "game_repo"); f = os.path.join(game or "", first)
+            if game and os.path.isfile(f):
+                if os.access(f, os.X_OK): return None
+                return "its first word, %s, is a file in the game checkout that can't be run: it is not executable (start it with bash %s)" % (word, word)
+        return "its first word, %s, is not a shell builtin, a program on the PATH nor a file in the game checkout" % word
+    def takes(self, store): return "a command bash can read whose first word, after any NAME=value, is a shell builtin, a program on the PATH, or a file in the game checkout or a /path or ~/path that can be run; or none"
 
 
 class Ledgers(Kind):
@@ -320,6 +327,18 @@ def checks_wait(seconds: float):
     token = _CHECKS_BY.set(time.monotonic() + seconds)
     try: yield
     finally: _CHECKS_BY.reset(token)
+
+
+def read_checks_ahead(store: Store) -> None:
+    """Start reading the check names of the game's and the board's repo, both at once, without waiting for either:
+    what reads them next waits for the read under way rather than starting its own, one after the other."""
+    folders = []
+    for repo in ("game_repo", "board_repo"):
+        try: f = path_setting(store, repo)
+        except Refused: continue
+        if f and os.path.isdir(f) and f not in folders: folders.append(f)
+    with checks_wait(0):
+        for f in folders: checks_at(f)
 
 
 def checks_at(path: str) -> tuple[list[str], str | None]:

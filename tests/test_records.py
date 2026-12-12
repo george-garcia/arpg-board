@@ -1,5 +1,5 @@
 """Decisions, rules, settings and import. Spec: docs/reference/specs/store.md, sections 7 and 8."""
-import json, os, tempfile
+import json, os, subprocess, tempfile, time
 
 from board import importer, records, tasks
 from board.store import Refused
@@ -169,7 +169,15 @@ class SettingKinds(RunnerCase):
         """spec: store 7.7"""
         self.saved("game_generate", "ls *.txt > Docs/Made.md"); self.saved("game_generate", "none")
         os.makedirs(os.path.join(self.game, "Tools")); open(os.path.join(self.game, "Tools", "gen.sh"), "w").close()
-        self.saved("game_generate", "Tools/gen.sh --all")
+        self.refused("game_generate", "Tools/gen.sh --all", "Tools/gen.sh, is a file in the game checkout that can't be run", "start it with bash Tools/gen.sh")
+        os.chmod(os.path.join(self.game, "Tools", "gen.sh"), 0o755); self.saved("game_generate", "Tools/gen.sh --all")
+        os.environ["HOME"] = self.tmp; os.makedirs(os.path.join(self.tmp, "Unity"))   # an editor under George's home, given as ~/
+        unity = os.path.join(self.tmp, "Unity", "Unity"); open(unity, "w").close()
+        self.refused("game_generate", "~/Unity/Unity -batchmode", "~/Unity/Unity, is a file that can't be run")
+        os.chmod(unity, 0o755); self.saved("game_generate", "~/Unity/Unity -batchmode -quit -executeMethod Gen.Run")
+        self.refused("game_generate", "~/Unity/Nope -batchmode", "its first word, ~/Unity/Nope, is not")
+        for v in ("$UNITY -batchmode -quit", '"$HOME/Unity/Unity" -batchmode', "$(which unity) -quit"):
+            self.saved("game_generate", v)               # a variable is expanded only when the batch runs it: taken as it is
         self.refused("game_generate", "lss -la", "its first word, lss, is not a shell builtin, a program on the PATH nor a file in the game checkout")
         for v in ("cd Tools && ./gen.sh", "FOO=1 BAR='a b' Tools/gen.sh", "(cd Tools; ./gen.sh)", "if true; then ls; fi", "export X=1; ls"):
             self.saved("game_generate", v)               # builtins, keywords and NAME=value come first in ordinary commands
@@ -203,3 +211,31 @@ class SettingKinds(RunnerCase):
         self.assertEqual((code, records.setting(self.store, "seats")), (1, "3")); self.assertIn("It takes a whole number from 1 to 8.", err)
         code, out, _ = board("settings", "seats", "")
         self.assertEqual((code, records.setting(self.store, "seats")), (1, "3"))
+
+    def test_a_slow_github_holds_up_board_settings_only_some_seconds(self):
+        """spec: store 7.6"""
+        import contextlib, io
+        from unittest import mock
+        from board import cli
+        gh = os.environ["FAKE_GH_DIR"]; os.makedirs(gh, exist_ok=True)
+        with open(os.path.join(gh, "main-checks.json"), "w") as f: json.dump(["Unity EditMode"], f)
+        board_repo = os.path.join(self.tmp, "board-repo"); os.makedirs(board_repo); subprocess.run(["git", "init", "-q", board_repo], check=True)
+        self.saved("board_repo", board_repo)
+        calls = os.path.join(self.tmp, "gh-calls")
+        os.environ.update(FAKE_GH_SLEEP="1", FAKE_GH_CALLS=calls)
+        self.addCleanup(os.environ.pop, "FAKE_GH_SLEEP", None); self.addCleanup(os.environ.pop, "FAKE_GH_CALLS", None)
+        def board(*argv):
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err): code = cli.main(list(argv))
+            return code, out.getvalue(), err.getvalue()
+        with mock.patch.object(records, "CHECKS_WAIT", 0.5):
+            began = time.monotonic(); code, out, _ = board("settings")
+            self.assertLess(time.monotonic() - began, 2.5)          # each repo's read takes three calls of a second each
+            self.assertEqual(code, 0); self.assertIn("still being read", out)
+            code, _, err = board("settings", "game_checks", "Unity EditMode")    # not yet read: only the checks set now
+            self.assertEqual(code, 1); self.assertIn("not among the checks set now: Unity EditMode", err)
+        for repo in (self.game, board_repo): records.checks_at(repo)          # the reads under way end
+        with open(calls) as f: started = [l.split()[0] for l in f if " pr list" in l]
+        self.assertEqual(sorted(started), sorted([self.game, board_repo]))      # both repos read at once, each once
+        code, out, _ = board("settings", "game_checks", "Unity EditMode")
+        self.assertEqual((code, records.setting(self.store, "game_checks")), (0, "Unity EditMode"))

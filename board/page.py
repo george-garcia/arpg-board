@@ -249,13 +249,7 @@ def costs(store: Store) -> dict:
 def settings(store: Store) -> dict:
     """Each setting with its kind and what it takes, so the page draws only what it can take; and each role's model
     and effort with theirs."""
-    folders = []
-    for repo in ("game_repo", "board_repo"):
-        try: folders.append(records.path_setting(store, repo))
-        except Refused: pass
-    with records.checks_wait(0):             # GitHub is read for both repos at once, then kept for some minutes
-        for f in folders:
-            if f and os.path.isdir(f): records.checks_at(f)
+    records.read_checks_ahead(store)         # GitHub is read for both repos at once, then kept for some minutes
     with records.checks_wait(CHECKS_WAIT):   # a slow GitHub: the names kept before, while the read goes on
         roles = [dict(name=n, **records.role_view(store, n)) for n, r in roster.load().items() if r["status"] != "person"]
         return {"settings": [records.view(store, n) for n in records.SETTINGS], "roles": roles, "efforts": list(records.EFFORTS)}

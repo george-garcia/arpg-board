@@ -320,6 +320,12 @@ def c_ledger(s, a):
 
 
 def c_settings(s, a):
+    if not a.name or isinstance(records.kind_of(a.name)[0], records.Checks):
+        records.read_checks_ahead(s)             # both repos read at once; a slow GitHub holds this up only CHECKS_WAIT seconds
+    with records.checks_wait(records.CHECKS_WAIT): _settings(s, a)
+
+
+def _settings(s, a):
     if a.name and a.value is not None:
         print("%s = %s" % (a.name, records.set_setting(s, a.name, a.value))); return
     if a.name:
