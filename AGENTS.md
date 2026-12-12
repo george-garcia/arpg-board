@@ -10,7 +10,7 @@
 |---|---|
 | `engdocs/design/board.md` | The design document. Read it before changing anything |
 | `engdocs/design/adr/` | One decision record per design decision, numbered, never edited after acceptance |
-| `docs/reference/specs/` | Normative specs. Every numbered rule is named by a test |
+| `docs/reference/specs/` | Specs: what the board does, rule by rule |
 | `docs/` | How to use the board: runbooks, generated reference, specs. `docs/index.md` lists every page |
 | `board/` | The code: `schema.sql`, the store, tasks, questions, records, the tree, import, the commands; the runner (`runner.py`, `locks.py`, `workspace.py`, `context.py`, `session.py`, `hooks.py`, and `usage.py`, the usage stop); reviews and landing (`reviews.py`, `landing.py`, `batch.py`, `update.py`, which brings the board's own checkout up to main); the page (`page.py`, `page.html`) and the context sizes of the sessions, as the page and the sizes command show them (`sizes.py`); rule records (`rules.py`, `export.py`, `rulecheck.py`); the PoE2 ledgers' entries (`ledgers.py`) and balance log entries (`balance.py`); what the board says to a session (`messages.py`) |
 | `roster.toml`, `skills/` | The roles (and any board commands a role's sessions are given), and each built role's craft skill |

@@ -15,7 +15,7 @@ from board.store import Refused, Store, now
 # so does what a session or a reviewer is given to read (adr/0034): a check reads words, not what they mean, so a
 # person who reads meaning sees each change.
 GEORGE_MERGES = {"game": ("ProjectSettings/", "Packages/", ".github/", ".claude/hooks/", ".claude/settings.json",
-                          "AGENTS.md", "CLAUDE.md", ".claude/skills/"),
+                          "AGENTS.md", "CLAUDE.md", ".claude/skills/", "Tools/ci/check_rule_tests.py"),
                  "board": ("board/hooks.py", "board/session.py", ".claude/hooks/", ".claude/settings.json", "service/", ".github/", "roster.toml",
                            "skills/", "AGENTS.md", "CLAUDE.md", "board/messages.py", "board/questions.py", "board/reviews.py")}
 PASSED = ("SUCCESS", "NEUTRAL", "SKIPPED")

@@ -69,6 +69,11 @@ task is decided by the runner, after the session has exited.
   reads the game there, and the rule check checks it. Every landing pass brings it up to main, holding its lock
   alone. George's own checkout is read for none of these and never moved. Tidy leaves the copy.
 
+- 2.9 When it makes a workspace the board puts a post-commit hook into the repo's git folder, which George's checkout
+  and every workspace share, that notes each commit a task's session makes (5.8); a post-commit hook of the repo's
+  own is kept and run after the board's. Tasks starting side by side put the hook there one at a time, each written
+  whole.
+
 ## 3. The session
 
 - 3.1 The session's system prompt is the role's identity, its skill files and, when the task has a kind of work,

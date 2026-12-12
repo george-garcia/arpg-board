@@ -1037,6 +1037,7 @@ class Landing(ReviewCase):
                  "board/reviews.py", "board/tree.py", "Docs/a.md")                    # what a session or a reviewer is given waits for him
         changed = [{"path": p} for p in given]
         self.assertEqual(landing.waits_for_george({"repo": "game"}, changed), [".claude/skills/qa/SKILL.md", "AGENTS.md", "CLAUDE.md"])
+        self.assertEqual(landing.waits_for_george({"repo": "game"}, [{"path": "Tools/ci/check_rule_tests.py"}]), ["Tools/ci/check_rule_tests.py"])
         self.assertEqual(landing.waits_for_george({"repo": "board"}, changed),
                          ["skills/qa/SKILL.md", "AGENTS.md", "CLAUDE.md", "roster.toml", "board/messages.py", "board/questions.py", "board/reviews.py"])
         other = self.reviewed("Change a page", by="autopilot", repo="board", file="c.txt")
