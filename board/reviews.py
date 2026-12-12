@@ -119,8 +119,8 @@ RECORDS = """
 ## What its sessions wrote on the board
 
 The sessions of this work also wrote these to the board's store. They are in no pull request, so this review is where
-they are judged: as you judge the files, against what was asked, the rules below, and where each kind of statement
-belongs (sections 1 and 2 of {prose}). A finding on one names its id in place of the file, with line 0.
+they are judged: as you judge the files, against what was asked and the rules below. A finding on one names its id
+in place of the file, with line 0.
 
 {list}
 """
@@ -252,7 +252,7 @@ def written(store: Store, task_ids: list[str]) -> str:
     from board import balance
     for e in store.all("SELECT * FROM balance_entries WHERE task_id IN (%s) ORDER BY created_at, code" % marks, *task_ids):
         items.append(RECORD_ENTRY.format(code=e["code"], id=e["id"], file=balance.name(e), text=balance.text(e).strip()))
-    return RECORDS.format(prose=os.path.join(ROOT, "docs", "reference", "specs", "prose.md"), list="\n\n".join(items)) if items else ""
+    return RECORDS.format(list="\n\n".join(items)) if items else ""
 
 
 def prompt(store: Store, task: dict, first: bool) -> str:

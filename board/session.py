@@ -18,7 +18,7 @@ DENY = ("Skill", "Workflow", "CronCreate", "CronDelete", "CronList", "RemoteTrig
         "Bash(git push*)", "Bash(git -C * push*)", "Bash(git worktree *)", "Bash(git remote *)", "Bash(git config *)",
         "Bash(gh *)", "Bash(sudo *)", "Bash(curl *)", "Bash(wget *)", "Bash(ssh *)", "Bash(scp *)", "Bash(systemctl *)",
         "Bash(systemd-run *)", "Bash(dolt *)", "Bash(claude *)",
-        # git's pre-commit check may not be skipped (runner 2.9)
+        # a session may not skip git's hooks
         "Bash(git commit*--no-verify*)", "Bash(git -C * commit*--no-verify*)", "Bash(git commit* -n*)", "Bash(git -C * commit* -n*)",
         "Bash(git -c *)", "Bash(git -C * -c *)")
 

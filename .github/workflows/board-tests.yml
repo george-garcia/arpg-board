@@ -62,9 +62,6 @@ jobs:
           git config --global user.email "ci@board"
           git config --global init.defaultBranch main
 
-      - name: Prose gate
-        run: python3 checks/prose_gate.py
-
       - name: Unit tests
         if: ${{ !cancelled() }}
         run: .venv/bin/python -m unittest discover -s tests -t .

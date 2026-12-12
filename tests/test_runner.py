@@ -406,7 +406,7 @@ class Starting(RunnerCase):
 
 class Workspaces(RunnerCase):
     def test_each_task_has_its_own_folder_and_branch_from_fresh_main(self):
-        """spec: runner 2.1; line: messages.py EARLIER_WORK"""
+        """spec: runner 2.1"""
         sh(self.tmp, "git clone -q origin.git other && cd other && echo new > new.txt && git add -A && git commit -qm new && git push -q origin main")
         t = self.task()
         out = self.run_task(t, [{"sh": COMMIT}])                               # it ends without saying how
@@ -551,45 +551,37 @@ class Workspaces(RunnerCase):
         landing.land(self.store)                                                      # and the next pass follows it
         self.assertEqual(sh(copy, "git rev-parse HEAD"), sh(other, "git rev-parse HEAD")); self.assertTrue(os.path.exists(os.path.join(copy, "Docs", "New.md")))
         self.assertEqual(sh(self.game, "git rev-parse HEAD"), mine); self.assertFalse(os.path.exists(os.path.join(self.game, "Docs", "New.md")))
-        reader = locks.share(locks.GAME_MAIN)                                         # a hook reading it holds the copy still
+        reader = locks.share(locks.GAME_MAIN)                                         # one reading it holds the copy still
         try:
             with mock.patch.object(workspace, "GAME_MAIN_WAIT", 0.3), self.assertRaises(Refused): workspace.game_main(self.store)
         finally:
             reader.release()
         self.assertEqual(workspace.tidy(self.store), ([], []))                        # tidy leaves it, and says nothing of it
 
-    def test_every_commit_runs_the_repos_prose_check_and_a_session_may_not_skip_it(self):
-        """spec: runner 2.9
-        line: workspace.py PRE_COMMIT_HOOK, PRE_COMMIT_MARK"""
-        os.makedirs(os.path.join(self.game, "Tools", "ci"))
-        check = os.path.join(self.game, "Tools", "ci", "pre-commit")
-        with open(check, "w") as f: f.write('#!/bin/sh\nif [ -f "$(git rev-parse --show-toplevel)/BROKEN" ]; then echo "the prose check fails" >&2; exit 1; fi\n')
-        os.chmod(check, 0o755)
-        sh(self.game, "git add -A && git commit -qm check && git push -q origin main")
-        t = self.task()
-        out = self.run_task(t, [{"sh": "touch BROKEN && git add -A && git commit -qm broken 2>&1; echo exit=$?"}, {"sh": "git log -1 --format=%s"}])
-        said = self.shell_log(out)
-        self.assertIn("the prose check fails", said[0]["out"]); self.assertIn("exit=1", said[0]["out"]); self.assertEqual(said[1]["out"].strip(), "check")
-        with open(os.path.join(self.game, ".git", "hooks", "pre-commit")) as f: hook = f.read()                # shared by every checkout of the repo
-        self.assertIn(workspace.PRE_COMMIT_MARK, hook); self.assertIn("Tools/ci/pre-commit", hook)
-        with open(os.path.join(os.environ["BOARD_STATE"], "runs", out["run"], "settings.json")) as f: deny = json.load(f)["permissions"]["deny"]
-        for way in ("git commit*--no-verify*", "git commit* -n*", "git -c *", "git -C * -c *"): self.assertIn("Bash(%s)" % way, deny)
-        with open(os.path.join(self.game, ".git", "hooks", "pre-commit"), "w") as f: f.write("#!/bin/sh\nexit 0\n")   # someone else's hook
-        with self.assertRaises(Refused) as r: workspace.pre_commit(self.game, "game")
-        self.assertIn("already has a pre-commit hook of its own", str(r.exception))
-        os.remove(os.path.join(self.game, ".git", "hooks", "pre-commit")); sh(self.game, "git config core.hooksPath elsewhere")
-        with self.assertRaises(Refused) as r: workspace.pre_commit(self.game, "game")
-        self.assertIn("core.hooksPath", str(r.exception))
+    def test_a_start_takes_away_the_pre_commit_hook_the_board_once_put_there_and_leaves_any_other(self):
+        hook = os.path.join(self.game, ".git", "hooks", "pre-commit")                # shared by every checkout of the repo
+        def put(text):
+            with open(hook, "w") as f: f.write(text)
+            os.chmod(hook, 0o755)
+        put(workspace.OLD_PRE_COMMIT[0])                                            # the game's, as the board wrote it
+        t = self.task(); out = self.run_task(t, [{"sh": COMMIT}, {"sh": DONE}])
+        self.assertEqual(out["ended"], "done", self.shell_log(out))
+        self.assertFalse(os.path.exists(hook))
+        put(workspace.OLD_PRE_COMMIT[1]); workspace.old_pre_commit(self.game)        # the board repo's, found in either repo
+        self.assertFalse(os.path.exists(hook))
+        for other in ("#!/bin/sh\nexit 0\n", workspace.OLD_PRE_COMMIT[0] + "echo more\n"):   # someone else's, or the board's changed since
+            put(other); workspace.old_pre_commit(self.game)
+            with open(hook) as f: self.assertEqual(f.read(), other)
+        os.remove(hook); workspace.old_pre_commit(self.game)                        # none there: nothing to do
+        sh(self.game, "git config core.hooksPath elsewhere"); workspace.old_pre_commit(self.game)   # nor is core.hooksPath refused
 
     def test_the_board_sees_a_sessions_commits_and_keeps_the_repos_own_post_commit_hook(self):
-        """spec: runner 2.9
-        line: workspace.py POST_COMMIT_HOOK"""
         hooks = os.path.join(self.game, ".git", "hooks")
         with open(os.path.join(hooks, "post-commit"), "w") as f: f.write('#!/bin/sh\necho own >> "$(git rev-parse --git-common-dir)/own-hook-ran"\n')
         os.chmod(os.path.join(hooks, "post-commit"), 0o755)
         t = self.task(); out = self.run_task(t, [{"context": 30000}, {"sh": COMMIT}, {"sh": DONE}])
         self.assertEqual(out["ended"], "done", self.shell_log(out))
-        with open(os.path.join(hooks, "post-commit")) as f: self.assertIn(workspace.PRE_COMMIT_MARK, f.read())
+        with open(os.path.join(hooks, "post-commit")) as f: self.assertIn(workspace.HOOK_MARK, f.read())
         with open(os.path.join(hooks, workspace.POST_COMMIT_KEPT)) as f: self.assertIn("echo own", f.read())
         with open(os.path.join(self.game, ".git", "own-hook-ran")) as f: self.assertEqual(f.read(), "own\n")    # it still runs
         sh(self.game, "echo x > x.txt && git add x.txt && git commit -qm x")                                          # George's own commit: not noted
@@ -600,8 +592,6 @@ class Workspaces(RunnerCase):
         with open(os.path.join(hooks, workspace.POST_COMMIT_KEPT)) as f: self.assertIn("echo own", f.read())
 
     def test_two_tasks_starting_in_one_repo_put_the_post_commit_hook_there_one_at_a_time(self):
-        """spec: runner 2.9
-        line: workspace.py POST_COMMIT_HOOK"""
         import threading
         hooks = os.path.join(self.game, ".git", "hooks"); own = '#!/bin/sh\necho lfs >> "$(git rev-parse --git-common-dir)/own-hook-ran"\n'
         with open(os.path.join(hooks, "post-commit"), "w") as f: f.write(own)
@@ -616,14 +606,13 @@ class Workspaces(RunnerCase):
         second[0].join(10)
         self.assertEqual(waited, [True])
         with open(os.path.join(hooks, workspace.POST_COMMIT_KEPT)) as f: self.assertEqual(f.read(), own)        # the repo's own, never the board's
-        with open(os.path.join(hooks, "post-commit")) as f: self.assertIn(workspace.PRE_COMMIT_MARK, f.read())
+        with open(os.path.join(hooks, "post-commit")) as f: self.assertIn(workspace.HOOK_MARK, f.read())
         self.assertEqual([n for n in os.listdir(hooks) if ".board-" in n], [])                                  # nothing half written left
-        with open(os.path.join(hooks, workspace.POST_COMMIT_KEPT), "w") as f: f.write(workspace.POST_COMMIT_HOOK % (workspace.PRE_COMMIT_MARK, workspace.PRE_COMMIT_MARK))
+        with open(os.path.join(hooks, workspace.POST_COMMIT_KEPT), "w") as f: f.write(workspace.POST_COMMIT_HOOK % (workspace.HOOK_MARK, workspace.HOOK_MARK))
         p = subprocess.run("echo y > y.txt && git add y.txt && git commit -qm y", shell=True, cwd=self.game, timeout=30)   # a board hook kept is never run again
         self.assertEqual(p.returncode, 0)
 
     def test_a_post_commit_hook_put_in_place_halfway_is_finished_by_the_next_task_to_start(self):
-        """spec: runner 2.9"""
         hooks = os.path.join(self.game, ".git", "hooks"); own = '#!/bin/sh\necho lfs >> "$(git rev-parse --git-common-dir)/own-hook-ran"\n'
         with open(os.path.join(hooks, "post-commit"), "w") as f: f.write(own)
         os.chmod(os.path.join(hooks, "post-commit"), 0o755)
@@ -631,7 +620,7 @@ class Workspaces(RunnerCase):
             workspace.post_commit(self.game)                                        # cut off after keeping the repo's own, before the board's is in place
         self.assertTrue(os.path.samefile(os.path.join(hooks, "post-commit"), os.path.join(hooks, workspace.POST_COMMIT_KEPT)))
         workspace.post_commit(self.game)                                            # the next start finishes it
-        with open(os.path.join(hooks, "post-commit")) as f: self.assertIn(workspace.PRE_COMMIT_MARK, f.read())
+        with open(os.path.join(hooks, "post-commit")) as f: self.assertIn(workspace.HOOK_MARK, f.read())
         with open(os.path.join(hooks, workspace.POST_COMMIT_KEPT)) as f: self.assertEqual(f.read(), own)
         t = self.task(); out = self.run_task(t, [{"sh": COMMIT}, {"sh": DONE}])
         self.assertEqual(out["ended"], "done", self.shell_log(out))
@@ -666,7 +655,7 @@ class TheSession(RunnerCase):
     def run_dir(self, out): return os.path.join(os.environ["BOARD_STATE"], "runs", out["run"])
 
     def test_the_system_prompt_is_the_role_its_skill_and_its_kind_of_work(self):
-        """spec: runner 3.1; spec: prose 1.1, 1.2, 1.5; line: messages.py SKILL_FILES, WORK_PAGE; line: roster.toml qa"""
+        """spec: runner 3.1"""
         out = self.run_task(self.task(work="copy"), [{"sh": DONE}])
         with open(os.path.join(self.run_dir(out), "system-prompt.md")) as f: prompt = f.read()
         self.assertTrue(prompt.startswith("You are the QA tester of George's ARPG studio.\n\nThe skill below names files"))
@@ -685,7 +674,7 @@ class TheSession(RunnerCase):
         with open(os.path.join(self.run_dir(plain), "system-prompt.md")) as f: self.assertNotIn("work is", f.read())
 
     def test_the_first_message_is_the_task_what_it_sits_under_georges_answers_and_his_rules(self):
-        """spec: runner 3.2; spec: prose 1.3, 1.6; line: messages.py FOOTER, UNDER, ANSWERED, RULES"""
+        """spec: runner 3.2"""
         from tests.test_questions import GOOD, TITLE
         root = self.task("Monsters D3b"); t = self.task("The 22 mod rows", parent=root)
         tasks.remove_wait(self.store, t, root) if self.store.one("SELECT 1 AS x FROM waits WHERE task_id = %s", t) else None
@@ -701,7 +690,6 @@ class TheSession(RunnerCase):
         self.assertTrue(text.rstrip().endswith(messages.FOOTER.format(task=t).splitlines()[-1]))
 
     def test_a_talk_is_the_task_and_the_question_waiting_for_george(self):
-        """line: messages.py TALK, WAITING"""
         from tests.test_questions import GOOD, TITLE
         from board import context
         t = self.task("The 22 mod rows"); questions.ask(self.store, t, TITLE, GOOD)
@@ -736,7 +724,7 @@ class TheSession(RunnerCase):
         return json.loads(p.stdout) if p.stdout.strip() else None
 
     def test_the_budget_hook_warns_past_the_warning_size_and_refuses_work_past_the_stop_size(self):
-        """spec: runner 3.5; line: messages.py OVER_BUDGET, PAST_STOP"""
+        """spec: runner 3.5"""
         self.assertIsNone(self.hook("budget", "PostToolUse", context=149999)); self.assertIsNone(self.hook("budget", "PreToolUse"))
         told = self.hook("budget", "PostToolUse", context=150000)
         self.assertEqual(told["hookSpecificOutput"], {"hookEventName": "PostToolUse", "additionalContext": messages.OVER_BUDGET.format(context=150000, limit=150000)})
@@ -751,7 +739,7 @@ class TheSession(RunnerCase):
         self.assertEqual(self.hook("budget", "PreToolUse", context=200000, d=full)["hookSpecificOutput"]["permissionDecision"], "deny")
 
     def test_the_stop_hook_reminds_three_times_while_no_ending_is_declared(self):
-        """spec: runner 3.6; line: messages.py STOP_NUDGE"""
+        """spec: runner 3.6"""
         t = self.task()
         with self.store.change("test") as (cur, _):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at) VALUES ('run-1', %s, 'work', 'qa', 'george', NOW())", (t,))
@@ -782,7 +770,7 @@ class TheSession(RunnerCase):
             with self.assertRaises(Refused): records.set_setting(self.store, name, value)
 
     def test_with_the_sandbox_on_shell_commands_are_confined_and_board_commands_run_outside_it(self):
-        """spec: runner 3.9, 3.10; line: messages.py ALONE, SANDBOXED"""
+        """spec: runner 3.9, 3.10"""
         from board import session
         records.set_setting(self.store, "sandbox", "on")
         out = self.run_task(self.task(), [{"sh": DONE}])
@@ -846,7 +834,7 @@ class TheSession(RunnerCase):
         self.assertEqual(argv[argv.index("--mcp-config") + 1], os.path.join(self.workspaces, with_mcp["task"], ".mcp.json"))
 
     def test_helper_sessions_past_the_cap_are_refused(self):
-        """spec: runner 3.8; line: messages.py HELPER_CAP"""
+        """spec: runner 3.8"""
         self.assertIsNone(self.hook("budget", "PreToolUse", "Agent", context=1000)); self.assertIsNone(self.hook("budget", "PreToolUse", "Agent"))
         no = self.hook("budget", "PreToolUse", "Agent")["hookSpecificOutput"]
         self.assertEqual((no["permissionDecision"], no["permissionDecisionReason"]), ("deny", messages.HELPER_CAP.format(cap=2)))
@@ -1048,7 +1036,7 @@ class AfterItExits(RunnerCase):
         self.assertEqual(runner._call_of(inside, calls), "b")
 
     def test_board_sizes_groups_the_runs_by_role_and_by_kind_of_task(self):
-        """spec: runner 5.10; line: sizes.py LIMITS, KIND_NAMES"""
+        """spec: runner 5.10"""
         t = self.task()
         rows = [  # role, kind, ended, peak, turns, warn_turn, commits after, stop_turn, refused, handoff
             ("engineering", "new", "done", 90000, 40, None, None, None, 0, None),
@@ -1202,7 +1190,7 @@ class StoppingAndCrashes(RunnerCase):
 
 class TheSchema(RunnerCase):
     def test_migrate_brings_an_older_store_up_and_a_new_store_is_current(self):
-        """spec: runner 7.1; line: migrations.py MIGRATIONS"""
+        """spec: runner 7.1"""
         self.assertEqual(migrations.version(self.store), migrations.CURRENT); self.assertEqual(migrations.migrate(self.store), [])
         cur = self.store.conn.cursor()                                         # make it the store as Phase 1 left it
         cur.execute("ALTER TABLE runs DROP CONSTRAINT run_ended_as")
@@ -1466,7 +1454,6 @@ open(%r, "w").write(said)
         self.assertIsNotNone(mine); mine.release()                                      # free once Claude has exited
 
     def test_as_opens_a_session_of_georges_own_with_a_roles_skill_and_no_task(self):
-        """line: roster.toml game-design"""
         os.environ["FAKE_ARGV_FILE"] = os.path.join(self.tmp, "argv.json")
         board = os.path.join(self.tmp, "boardrepo"); os.makedirs(board); records.set_setting(self.store, "board_repo", board)
         self.assertEqual(self.run_("as", "game-design")[0], 0)

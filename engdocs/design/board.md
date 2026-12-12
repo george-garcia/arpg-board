@@ -4,7 +4,7 @@
 |---|---|
 | Status | Accepted by George, 7 Dec 2026 |
 | Date | 2026-12-07 |
-| Decisions behind it | `adr/0001` to `adr/0031` |
+| Decisions behind it | `adr/0001` to `adr/0034` |
 
 Section 11 lists what George decided. `adr/0009` records what building the runner settled.
 
@@ -36,7 +36,7 @@ Each goal has a test that passes or fails. Phase verification runs these.
 | G7 | Start nothing by itself unless George switched it on | With standing orders off on every page, autopilot starts nothing for a day |
 | G8 | Ask George in full, and wait without holding a seat | A question refuses to file when it breaks the question rules; its session ends; its answer is in the task's next prompt |
 | G9 | Share the machine safely | Of three tasks started together, one needing the editor, one batch Unity and one neither, all run; a second editor task waits |
-| G10 | Keep behaviour out of prose | The prose gate fails on a skill that contains a board command |
+| G10 | Keep behaviour out of prose | A pull request that changes a skill waits for George's merge |
 | G11 | Create no bookkeeping | Every record in the store is one of the twelve kinds in section 4.1. Nothing else exists to filter out |
 | G12 | Survive a crash | Killing a session, or the runner that owns it, frees its seat and locks at once; within 5 minutes the task shows as crashed, is back to open and flagged, its workspace is intact, and George is alerted |
 | G13 | Show the true stage of every task | For each stage in section 4.5, a task put in that situation shows that stage on the board; no stage is stored |
@@ -357,7 +357,7 @@ runner or the whole machine went down.
 - The roster can give a role's sessions extra board commands. The producer has `new`, `wait`, `unwait`, `move`,
   `owner` and `rewrite`. George's commands can be given to no role.
 - `board as <role>` opens an ordinary session of George's own with a role's skill in context and no task.
-- Skills live in `skills/<role>/SKILL.md` in this repo, under the prose rules: craft only.
+- Skills live in `skills/<role>/SKILL.md` in this repo, craft only; George merges every change.
 
 ## 7. Interfaces
 
@@ -403,7 +403,6 @@ Every number is a setting, and each is enforced by code.
 | Session silent before it counts as stalled | 10 minutes | Watch script |
 | Crash to alert | 5 minutes at most | Watch script |
 | Records that aren't one of the twelve kinds | 0 | The schema has no place for them |
-| Rules without enforcing code | 0 | Prose gate |
 
 Measured: a task's session starts at about 16,000 tokens with its skill and task in context (8 Dec 2026).
 

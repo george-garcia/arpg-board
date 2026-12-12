@@ -227,7 +227,7 @@ class InTheGame(LedgerCase):
         self.assertEqual([x for x in landing.land(self.store) if "started" in x], [])           # nothing changed: no batch
 
     def test_a_tasks_entries_wait_for_it_and_a_ledger_reaches_the_game_alone_saying_how_an_entry_is_named(self):
-        """spec: ledgers 3.1, 3.3; line: export.py LEDGER_HEADER, LEDGER_NAMING, LEDGER_TABLE; line: batch.py WROTE"""
+        """spec: ledgers 3.1, 3.3"""
         t = self.task("Read the fog", owner="technical-art")
         ledgers.add(self.store, "rendering", "bug", "Not yet.", t)
         did = landing.land(self.store)

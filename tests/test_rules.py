@@ -51,7 +51,7 @@ class WhatARuleIs(RuleCase):
         self.assertIn("direction", rules.areas()); self.assertIn("lighting", rules.areas())
 
     def test_an_areas_page_is_a_view_of_its_rules_in_sections(self):
-        """spec: rules 1.2; line: export.py HEADER"""
+        """spec: rules 1.2"""
         self.rule(); self.rule(code="LT02", section="The key", text="One key per zone: the area's sun.", enforced="judged")
         self.rule(area="direction", code=None, section=None, text="Copy PoE2 before tuning.", enforced=None)
         files = export.pages(self.store)
@@ -134,7 +134,7 @@ class WhoChangesARule(RuleCase):
         self.assertIn("Five.", [h["text"] for h in rules.history(self.store, late)])                  # the words it was proposed in are kept
 
     def test_a_retired_rule_is_out_of_force_and_cant_be_retired_twice_and_its_history_is_kept(self):
-        """spec: rules 2.4; line: rules.py STATUSES"""
+        """spec: rules 2.4"""
         rid = self.rule()
         self.game_test("WallTorchTests.cs", "public void WallTorchesStayInTheirBand() { }\n")     # its test names it no more
         rules.retire(self.store, rid)
@@ -183,7 +183,7 @@ class WhenATaskLands(RuleCase):
         self.prs(t, state="MERGED")
 
     def test_a_pull_request_merged_by_hand_brings_in_only_the_rules_main_holds_and_the_rest_go_back_to_george(self):
-        """spec: rules 3.1; line: rules.py BUSY"""
+        """spec: rules 3.1"""
         from board import page
         u = self.task("Light the crypt", owner="lighting")
         self.run_task(u, [{"sh": "printf '// rule: LT31\\npublic void LampsCastNoShadow() { }\\n' > Assets/Tests/Lighting/LampTests.cs"},
@@ -330,7 +330,7 @@ class InTheGame(RuleCase):
         self.assertEqual(self.row(lt30)["status"], "proposed")                                                  # in force only once it lands
 
     def test_rules_reach_the_game_alone_when_no_pull_request_waits_and_a_page_with_no_rules_goes(self):
-        """spec: rules 4.2; line: batch.py WROTE"""
+        """spec: rules 4.2"""
         rid = self.rule()
         did = landing.land(self.store)
         self.assertIn("started with the rules pages alone", " ".join(did))
@@ -518,7 +518,7 @@ class SessionsAndReviews(RuleCase):
         self.assertNotIn("A hit rolls once", said)
 
     def test_the_reviewer_is_given_the_rules_and_the_tasks_own_proposals(self):
-        """spec: rules 5.2; line: reviews.py KEEP"""
+        """spec: rules 5.2"""
         self.rule(); t = self.task("Light it", owner="lighting")
         self.run_task(t, [{"sh": "board rule propose --area lighting --code LT30 --text 'Candles under the player.' --why 'w'"},
                           {"sh": "echo x > x.txt && git add -A && git commit -qm x && board check -- true"}, {"sh": DONE}])

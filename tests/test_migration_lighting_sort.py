@@ -123,7 +123,7 @@ class TheSortIsReconciled(StoreCase):
             R.GEORGE.clear(); R.GEORGE.update(kept)
 
     def test_a_record_names_the_file_that_holds_a_number_instead_of_copying_it(self):
-        """The game's Docs/Prose.md 2.2: a number stays in its data file. The bands are one record naming the zone's
+        """A number stays in its data file. The bands are one record naming the zone's
         bands.json, and the thresholds bands.json holds are named by their keys."""
         rows, where, _bad = D.place()
         self.assertEqual(where["B306"], ["record ME8"])
