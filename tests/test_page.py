@@ -287,7 +287,7 @@ class Showing(PageCase):
         with self.store.change("test") as (cur, _):     # autopilot started it, then its session was stopped for usage
             cur.execute("UPDATE tasks SET started_by = 'autopilot' WHERE id = %s", (a,))
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_at, ended_as) "
-                        "VALUES ('run-1', %s, 'work', 'qa', 'autopilot', NOW(), NOW(), 'usage')", (a,))
+                        "VALUES ('run-1', %s, 'work', 'qa', 'autopilot', UTC_TIMESTAMP(), UTC_TIMESTAMP(), 'usage')", (a,))
         start = lambda: self.call("GET", "/api/task?id=" + a)[1]["start"]
         self.assertEqual(start(), {"starts": True, "why": "paused for usage: it resumes as autopilot"})
         records.set_setting(self.store, "autopilot", "off")
@@ -296,7 +296,7 @@ class Showing(PageCase):
         records.set_setting(self.store, "autopilot", "on"); records.set_setting(self.store, "day_spend_cap", "1")
         with self.store.change("test") as (cur, _):
             cur.execute("INSERT INTO runs (id, task_id, kind, role, started_by, started_at, ended_at, cost_usd) "
-                        "VALUES ('run-2', %s, 'review', 'qa', 'autopilot', NOW(), NOW(), 2)", (a,))
+                        "VALUES ('run-2', %s, 'review', 'qa', 'autopilot', UTC_TIMESTAMP(), UTC_TIMESTAMP(), 2)", (a,))   # the store keeps UTC
         self.assertEqual(start()["starts"], False); self.assertIn("the day's spend cap is reached", start()["why"])
 
     def test_next_shows_only_what_the_pass_has_room_for_as_starting(self):

@@ -127,11 +127,12 @@ class SettingKinds(RunnerCase):
         with open(os.path.join(gh, "prs.json"), "w") as f:
             json.dump({"task/a": {"number": 1, "branch": "task/a", "statusCheckRollup": [{"name": "Core rules (.NET)", "conclusion": "SUCCESS"},
                                                                                         {"context": "legacy/ci", "state": "SUCCESS"}]}}, f)
-        with open(os.path.join(gh, "main-checks.json"), "w") as f: json.dump(["Unity EditMode", "Unity PlayMode"], f)
+        with open(os.path.join(gh, "main-checks.json"), "w") as f: json.dump(["Unity EditMode", "Unity PlayMode", "Unity ${{ inputs.platform }}"], f)
         self.saved("game_checks", "Unity PlayMode,Core rules (.NET) ,  legacy/ci", "Unity PlayMode, Core rules (.NET), legacy/ci")
         self.saved("game_checks", "none"); self.saved("board_repo", self.game); self.saved("board_checks", "Unity EditMode")
         msg = self.refused("game_checks", "Core rulez, Unity PlayMode", "GitHub has reported no such check on the game's repo: Core rulez", "It takes none, or checks")
         for name in ("Core rules (.NET)", "legacy/ci", "Unity EditMode", "Unity PlayMode"): self.assertIn(name, msg)
+        self.assertNotIn("inputs.platform", msg)                # a name GitHub left unexpanded is no check
         self.refused("game_checks", " , ", "It takes none")
         os.environ["FAKE_GH_FAIL"] = "1"                         # GitHub away: the names read a moment ago are kept for some minutes
         self.saved("game_checks", "Unity EditMode, Unity PlayMode")

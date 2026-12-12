@@ -250,7 +250,7 @@ def _read_checks(path: str) -> list[str]:
     for commit in (call("api", "repos/{owner}/{repo}/commits?sha=main&per_page=3") or [])[:3]:
         runs = call("api", "repos/{owner}/{repo}/commits/%s/check-runs?per_page=100" % commit["sha"]) or {}
         names |= {r.get("name") for r in runs.get("check_runs") or []}
-    return sorted(n for n in names if n and "," not in n)
+    return sorted(n for n in names if n and "," not in n and "${{" not in n)   # a name GitHub left unexpanded is no check a batch can wait for
 
 
 def check_names(store: Store, repo_setting: str) -> tuple[list[str], str | None]:
