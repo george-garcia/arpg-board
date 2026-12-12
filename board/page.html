@@ -118,7 +118,8 @@ h1{font-size:20px;font-weight:650;margin:0 0 4px;letter-spacing:.1px}h2{font-siz
 .actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
 .md{background:var(--raised);border:1px solid var(--line);border-radius:var(--r);padding:10px 16px;overflow-wrap:anywhere;line-height:1.6}.md p{margin:.5em 0}
 .md code{font:12.5px var(--mono);background:var(--sunk);padding:1px 5px;border-radius:4px}.md ul{margin:.3em 0;padding-left:20px}.md h4{margin:.8em 0 .3em;font-size:14px}
-.why{color:var(--problem);font-size:13px;margin:6px 0;padding-left:20px}#usage.warn{color:var(--problem)}
+.why{color:var(--problem);font-size:13px;margin:6px 0;padding-left:20px}.invalid,.notvalid .mono{color:var(--problem)}
+.settings input.num{width:110px}.settings .checks label{display:block;margin:2px 0}.settings .price{white-space:nowrap;color:var(--dim)}.settings .price input.num{width:80px}.settings select{max-width:420px}#usage.warn{color:var(--problem)}
 table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child>td{border-bottom:0}
 th{color:var(--dim);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;background:var(--raised)}tr:hover>td{background:#ffffff05}
@@ -662,13 +663,51 @@ function viewSizes(z) {
     " Not known: runs whose runner died and whose stream could not be read again, left out of the shares. Peaks are in tokens; a handoff is what the rest of a split used before its first commit.</div>" +
     (z.runs ? table("Sizes by role", z.roles) + table("Sizes by kind of task", z.kinds) : '<div class="empty">No work session has finished yet.</div>');
 }
+// Each setting is drawn by its kind, so only a value it takes can be picked: a list, boxes or number fields. Only a
+// command and the ledgers are typed. Saving runs board settings, which checks the value again and refuses a wrong one.
+function settingControl(x) {
+  const n = esc(x.name), save = ' <button data-save="' + n + '">Save</button>';
+  const opt = (v, label) => '<option value="' + esc(v) + '"' + (v === x.value ? " selected" : "") + ">" + esc(label || v) + "</option>";
+  if (x.kind === "choice" || x.kind === "model" || x.kind === "folder" || x.kind === "game page") {
+    const cs = x.choices.includes(x.value) ? x.choices : [x.value].concat(x.choices);
+    return '<select data-pick="' + n + '" aria-label="' + n + '">' + cs.map(c => opt(c, c + (x.choices.includes(c) ? "" : " (not valid)"))).join("") + "</select>";
+  }
+  if (x.kind === "number") {
+    const word = !!x.word && x.value === x.word;
+    return '<input type="number" class="num" data-setting="' + n + '" aria-label="' + n + '"' + (x.min !== null ? ' min="' + x.min + '"' : "") + (x.max !== null ? ' max="' + x.max + '"' : "") +
+      ' step="' + x.step + '" value="' + (word ? "" : esc(x.value)) + '"' + (word ? " disabled" : "") + ">" +
+      (x.word ? ' <label><input type="checkbox" data-word="' + n + '" value="' + esc(x.word) + '"' + (word ? " checked" : "") + "> " + esc(x.word) + "</label>" : "") + save;
+  }
+  if (x.kind === "prices") return x.parts.map((p, i) => '<label class="price">' + esc(p) + ' <input type="number" class="num" min="0" step="any" data-price="' + n + '" value="' + esc(x.values[i]) + '" aria-label="' + n + " " + esc(p) + '"></label>').join(" ") + save;
+  if (x.kind === "checks") {
+    const all = x.choices.concat(x.set.filter(c => !x.choices.includes(c)));
+    return '<div class="checks">' + all.map(c => '<label><input type="checkbox" data-check="' + n + '" value="' + esc(c) + '"' + (x.set.includes(c) ? " checked" : "") + "> " + esc(c) +
+      (x.choices.includes(c) ? "" : ' <span class="invalid">(not valid)</span>') + "</label>").join("") + "</div>" +
+      (x.unread ? '<div class="muted">GitHub could not be read, so only the checks set now are listed.</div>' : "") + '<span class="muted">None ticked is none.</span>' + save;
+  }
+  return '<input data-setting="' + n + '" value="' + esc(x.value) + '" size="34" aria-label="' + n + '">' + save;
+}
+function settingValue(name) {
+  const k = (state.settingKinds || {})[name], q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)], at = '="' + CSS.escape(name) + '"';
+  if (k === "number") { const w = q("[data-word" + at + "]"); if (w && w.checked) return w.value; }
+  if (k === "prices") return qa("[data-price" + at + "]").map(e => e.value.trim()).join(" ");
+  if (k === "checks") { const on = qa("[data-check" + at + "]:checked").map(e => e.value); return on.length ? on.join(", ") : "none"; }
+  return q("[data-setting" + at + "]").value.trim();
+}
 async function viewSettings() {
-  const s = await get("/api/settings");
-  return "<h1>Settings</h1><div class='sub'>Each change runs <span class='mono'>board settings</span> and is logged.</div><table><tr><th>Setting</th><th>Value</th><th></th><th>What it is</th></tr>" +
-    s.settings.map(x => "<tr><td class='mono'>" + esc(x.name) + '</td><td><input data-setting="' + esc(x.name) + '" value="' + esc(x.value) + '" size="34" aria-label="' + esc(x.name) + '"></td><td><button data-save="' + esc(x.name) + '">Save</button></td><td class="muted">' + esc(x.about) + "</td></tr>").join("") +
+  const s = await get("/api/settings"); state.settingKinds = {};
+  s.settings.forEach(x => { state.settingKinds[x.name] = x.kind; });
+  const every = {}; s.settings.forEach(x => { every[x.name] = x.value; });
+  const bad = p => p ? '<div class="invalid">Not valid: ' + esc(p) + "</div>" : "";
+  const pick = (r, field) => {
+    const v = r[field + "_pick"], cs = r[field + "_choices"].includes(v) ? r[field + "_choices"] : r[field + "_choices"].concat([v]);
+    return '<select data-pick="' + field + "." + esc(r.name) + '" aria-label="' + field + " for " + esc(r.name) + '">' + cs.map(c => '<option value="' + esc(c) + '"' + (c === v ? " selected" : "") + ">" +
+      esc(c === "inherit" ? "inherit (" + every[field] + ")" : c + (r[field + "_choices"].includes(c) ? "" : " (not valid)")) + "</option>").join("") + "</select>";
+  };
+  return "<h1>Settings</h1><div class='sub'>Each change runs <span class='mono'>board settings</span>, which refuses a value the setting can't take, and is logged.</div><table class='settings'><tr><th>Setting</th><th>Value</th><th>What it is</th></tr>" +
+    s.settings.map(x => "<tr data-row-setting='" + esc(x.name) + "'" + (x.problem ? " class='notvalid'" : "") + "><td class='mono'>" + esc(x.name) + "</td><td>" + settingControl(x) + '</td><td class="muted">' + esc(x.about) + bad(x.problem) + "</td></tr>").join("") +
     "</table><h2>Each role's model and effort</h2><table><tr><th>Role</th><th>Model</th><th>Effort</th><th></th></tr>" +
-    s.roles.map(r => "<tr><td>" + esc(r.name) + '</td><td><input data-setting="model.' + esc(r.name) + '" value="' + esc(r.model) + '" size="22" aria-label="model for ' + esc(r.name) + '"> <button data-save="model.' + esc(r.name) + '">Save</button></td><td><select data-effort="' + esc(r.name) + '" aria-label="effort for ' + esc(r.name) + '">' +
-      s.efforts.map(e => "<option" + (e === r.effort ? " selected" : "") + ">" + e + "</option>").join("") + "</select></td><td class='muted'>" + (r.model_own || r.effort_own ? "its own" : "") + "</td></tr>").join("") + "</table>";
+    s.roles.map(r => "<tr><td>" + esc(r.name) + "</td><td>" + pick(r, "model") + "</td><td>" + pick(r, "effort") + "</td><td class='muted'>" + (r.model_own || r.effort_own ? "its own" : "") + bad(r.model_problem) + bad(r.effort_problem) + "</td></tr>").join("") + "</table>";
 }
 async function viewRules() {
   const d = await get("/api/rules" + (state.arg ? "?area=" + encodeURIComponent(state.arg) : "")); state.proposals = d.proposals;
@@ -851,7 +890,7 @@ document.addEventListener("click", async e => {
     if (undecided.length) { fillToast(toast("board answer " + d.answer, ""), "Choose accept, refuse or leave waiting for " + undecided.join(", ") + " first: your answer decides each.", true); return card.querySelector('[data-put="' + undecided[0] + '"] input').focus(); }
     return act(argv, ["board answer", d.answer, "--text ..."].concat(argv.slice(4)).join(" "));
   }
-  if (d.save) { const v = document.querySelector('[data-setting="' + d.save + '"]').value.trim(); return act(["settings", d.save, v]); }
+  if (d.save) return act(["settings", d.save, settingValue(d.save)]);
   if (d.showlog) return showLog(d.showlog, $("#drawerlog"));
   if (d.before) { try { const b = await get("/api/before?id=" + d.before); fillToast(toast("what " + d.before + " said before it was reworded", ""), b.title + "\n\n" + b.body, false); } catch (x) {} return; }
 });
@@ -888,7 +927,8 @@ document.addEventListener("change", e => {
   if (d.prio) return act(["priority", d.prio, e.target.value]);
   if (d.needs) return saveNeeds(d.needs, [...document.querySelectorAll('#drawer [data-needs="' + d.needs + '"]:checked')].map(x => x.value));
   if (d.move) return act(["move", d.move, "--page", e.target.value]);
-  if (d.effort) return act(["settings", "effort." + d.effort, e.target.value]);
+  if (d.pick) return act(["settings", d.pick, e.target.value]);
+  if (d.word) { const f = document.querySelector('[data-setting="' + CSS.escape(d.word) + '"]'); if (f) f.disabled = e.target.checked; return; }
 });
 let framing = null;
 document.addEventListener("input", e => {

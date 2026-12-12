@@ -5,6 +5,7 @@ import pymysql
 
 from board.store import Store
 
+HERE = os.path.dirname(os.path.abspath(__file__))
 _server = None
 
 
@@ -49,12 +50,17 @@ class StoreCase(unittest.TestCase):
         self.addCleanup(self.store.close)
         for k in ("BOARD_RUN", "BOARD_TASK", "BOARD_ACTOR"):
             os.environ.pop(k, None)
+        gh = os.environ.get("BOARD_GH"); os.environ.setdefault("BOARD_GH", os.path.join(HERE, "fake_gh.py"))     # never GitHub itself
+        self.addCleanup(lambda: os.environ.pop("BOARD_GH", None) if gh is None else os.environ.update(BOARD_GH=gh))
         state = tempfile.mkdtemp(prefix="board-state-"); self.addCleanup(shutil.rmtree, state, True)
         was = os.environ.get("BOARD_STATE"); os.environ["BOARD_STATE"] = state      # its locks never George's
         self.addCleanup(lambda: os.environ.pop("BOARD_STATE", None) if was is None else os.environ.update(BOARD_STATE=was))
 
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+def put_setting(store, name, value):
+    """Write a setting as it is, unchecked, as a value that was valid once and no longer is would be held."""
+    with store.change("test.setting") as (cur, _):
+        cur.execute("REPLACE INTO settings (name, value, changed_at) VALUES (%s, %s, NOW())", (name, value))
 
 
 def sh(cwd, command):
@@ -87,8 +93,8 @@ class RunnerCase(StoreCase):
         with open(os.path.join(self.game, "Docs", "Reference", "PoE2CopyWork.md"), "w") as f: f.write("# Copy work\n\nCopy PoE2 exactly.\n")
         sh(self.game, "git add -A && git commit -qm start && git remote add origin %s && git push -q -u origin main" % self.origin)
         records.set_setting(self.store, "game_repo", self.game)
-        records.set_setting(self.store, "workspaces", self.workspaces)
-        records.set_setting(self.store, "board_repo", os.path.join(self.tmp, "no-board-checkout"))     # never George's own
+        os.makedirs(self.workspaces); records.set_setting(self.store, "workspaces", self.workspaces)
+        put_setting(self.store, "board_repo", os.path.join(self.tmp, "no-board-checkout"))     # never George's own, and no checkout at all
         self.steps([])
 
     def steps(self, steps):
@@ -115,4 +121,3 @@ class RunnerCase(StoreCase):
 
     def shell_log(self, out):
         with open(os.path.join(os.environ["BOARD_STATE"], "runs", out["run"], "sh.log")) as f: return [json.loads(l) for l in f]
-

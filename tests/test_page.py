@@ -320,8 +320,30 @@ class Showing(PageCase):
         self.assertEqual({s["name"] for s in d["settings"]}, set(records.SETTINGS))
         about = {s["name"]: s["about"] for s in d["settings"]}
         self.assertEqual((about["seats"], about["context_warn"]), ("sessions at once", "tokens of context at which a session is told to wrap up"))
-        self.assertIn({"name": "lighting", "model": "claude-opus-5-5", "model_own": False, "effort": "high", "effort_own": True}, d["roles"])
+        lighting = next(r for r in d["roles"] if r["name"] == "lighting")
+        self.assertEqual({k: lighting[k] for k in ("model", "model_own", "effort", "effort_own", "model_pick", "effort_pick")},
+                         {"model": "claude-opus-5-5", "model_own": False, "effort": "high", "effort_own": True, "model_pick": "inherit", "effort_pick": "high"})
         self.assertEqual(self.do("settings", "seats", "2")[1]["code"], 0); self.assertEqual(records.setting(self.store, "seats"), "2")
+
+    def test_settings_come_with_their_kinds_and_what_each_takes(self):
+        """spec: page 3.17, store 7.4"""
+        os.makedirs(os.environ["FAKE_GH_DIR"], exist_ok=True)
+        with open(os.path.join(os.environ["FAKE_GH_DIR"], "main-checks.json"), "w") as f: json.dump(["Core rules (.NET)", "Unity EditMode"], f)
+        d = {s["name"]: s for s in self.call("GET", "/api/settings")[1]["settings"]}
+        self.assertEqual({n: s["kind"] for n, s in d.items()}, {n: k[2].name for n, k in records.SETTINGS.items()})
+        self.assertEqual((d["seats"]["min"], d["seats"]["max"], d["seats"]["step"], d["seats"]["word"]), (1, 8, 1, None))
+        self.assertEqual((d["wip_limit"]["word"], d["day_spend_cap"]["word"], d["day_spend_cap"]["step"], d["context_warn"]["max"]), ("seats", "none", "any", None))
+        self.assertEqual((d["reviewer"]["choices"], d["model"]["choices"]), (["codex", "neon"], list(records.MODELS["claude"])))
+        self.assertEqual((d["codex_prices"]["parts"], d["codex_prices"]["values"]), (["input", "cached input", "output"], ["2", "0.10", "10"]))
+        self.assertEqual((d["game_checks"]["choices"], d["game_checks"]["unread"]), (["Core rules (.NET)", "Unity EditMode"], None))
+        self.assertEqual(d["game_checks"]["set"], ["Core rules (.NET)", "All suites (Unity EditMode and PlayMode)"])
+        self.assertIn("All suites (Unity EditMode and PlayMode)", d["game_checks"]["problem"])     # no longer reported: marked, and still used
+        self.assertEqual(d["game_repo"]["choices"][0], self.game); self.assertEqual(d["editor_checkout"]["choices"][-1], "none")
+        self.assertEqual(d["copy_page"]["choices"], ["Docs/Reference/PoE2CopyWork.md"])
+        self.assertEqual(d["design_page"]["choices"][0], "Docs/Reference/PoE2DesignWork.md"); self.assertIn("has no file", d["design_page"]["problem"])
+        self.assertIsNone(d["seats"]["problem"]); self.assertEqual(d["seats"]["takes"], "a whole number from 1 to 8")
+        qa = next(r for r in self.call("GET", "/api/settings")[1]["roles"] if r["name"] == "qa")
+        self.assertEqual((qa["model_choices"], qa["effort_choices"]), (["inherit", *records.MODELS["claude"]], ["inherit", *records.EFFORTS]))
 
 
 def contrast(fg, bg):
@@ -853,3 +875,47 @@ class InTheBrowser(PageCase):
         text = tab.inner_text("#main").lower()                                  # headings are upper-cased by the style
         for words in ("context_warn 150,000", "sizes by role", "reached the warning", "new work", "160,000", "100%", "done 1"):
             self.assertIn(words, text)
+
+    def test_the_settings_screen_offers_only_what_each_setting_takes(self):
+        """spec: page 3.17, 3.5"""
+        os.makedirs(os.environ["FAKE_GH_DIR"], exist_ok=True)
+        with open(os.path.join(os.environ["FAKE_GH_DIR"], "main-checks.json"), "w") as f:
+            json.dump(["Core rules (.NET)", "All suites (Unity EditMode and PlayMode)", "Unity EditMode"], f)
+        tab = self.browser.new_page(viewport={"width": 1400, "height": 900}); self.addCleanup(tab.close)
+        tab.goto("http://127.0.0.1:%d/#v=settings" % self.port); tab.wait_for_selector('#main [data-pick="reviewer"]')
+        opts = lambda sel: tab.eval_on_selector_all(sel + " option", "es => es.map(e => e.value)")
+        self.assertEqual(opts('select[data-pick="reviewer"]'), ["codex", "neon"])
+        self.assertEqual(opts('select[data-pick="model"]'), list(records.MODELS["claude"]))
+        self.assertEqual(opts('select[data-pick="effort"]'), list(records.EFFORTS))
+        self.assertEqual(opts('select[data-pick="model.qa"]'), ["inherit", *records.MODELS["claude"]])
+        self.assertEqual(tab.eval_on_selector('select[data-pick="effort.lighting"]', "e => e.value"), "high")
+        self.assertEqual(opts('select[data-pick="copy_page"]'), ["Docs/Reference/PoE2CopyWork.md"])
+        self.assertEqual(opts('select[data-pick="game_repo"]')[0], self.game); self.assertEqual(opts('select[data-pick="editor_checkout"]')[-1], "none")
+        seats = tab.locator('#main input[data-setting="seats"]')
+        self.assertEqual((seats.get_attribute("type"), seats.get_attribute("min"), seats.get_attribute("max")), ("number", "1", "8"))
+        self.assertTrue(tab.eval_on_selector('[data-word="wip_limit"]', "e => e.type === 'checkbox' && e.checked"))
+        self.assertTrue(tab.eval_on_selector('input[data-setting="wip_limit"]', "e => e.type === 'number' && e.disabled"))
+        self.assertEqual(tab.eval_on_selector_all('[data-price="codex_prices"]', "es => es.map(e => e.type + ' ' + e.value)"), ["number 2", "number 0.10", "number 10"])
+        self.assertEqual(tab.eval_on_selector_all('[data-check="game_checks"]', "es => es.map(e => e.type + (e.checked ? ' on ' : ' off ') + e.value)"),
+                         ["checkbox on All suites (Unity EditMode and PlayMode)", "checkbox on Core rules (.NET)", "checkbox off Unity EditMode"])
+        typed = tab.eval_on_selector_all("#main input:not([type]), #main input[type=text], #main textarea", "es => es.map(e => e.dataset.setting)")
+        self.assertEqual(sorted(typed), ["game_generate", "ledgers"])                     # only these are typed
+        def change(do, said):                         # a change, its toast, and the screen drawn again after it
+            tab.eval_on_selector("#main h1", "e => e.dataset.old = '1'"); do()
+            tab.wait_for_selector(".toast >> text=" + said); tab.wait_for_function("() => !document.querySelector('#main h1').dataset.old")
+        change(lambda: tab.select_option('select[data-pick="reviewer"]', "neon"), "reviewer = neon")
+        self.assertEqual(records.setting(self.store, "reviewer"), "neon")
+        change(lambda: tab.select_option('select[data-pick="model.qa"]', "claude-sonnet-5-5"), "model.qa = claude-sonnet-5-5")
+        tab.uncheck('[data-check="game_checks"][value="Core rules (.NET)"]'); tab.check('[data-check="game_checks"][value="Unity EditMode"]')
+        change(lambda: tab.click('[data-save="game_checks"]'), "game_checks = All suites")
+        self.assertEqual(records.setting(self.store, "game_checks"), "All suites (Unity EditMode and PlayMode), Unity EditMode")
+        tab.fill('[data-price="neon_prices"] >> nth=2', "12.5"); change(lambda: tab.click('[data-save="neon_prices"]'), "neon_prices = 3 0.15 12.5")
+        tab.uncheck('[data-word="wip_limit"]'); tab.fill('input[data-setting="wip_limit"]', "6"); change(lambda: tab.click('[data-save="wip_limit"]'), "wip_limit = 6")
+        tab.fill('input[data-setting="seats"]', "99")       # refused: the board's words, and the value held stays
+        change(lambda: tab.click('[data-save="seats"]'), "It takes a whole number from 1 to 8.")
+        self.assertEqual(records.setting(self.store, "seats"), "3"); tab.wait_for_selector(".toast.bad >> text=It takes a whole number from 1 to 8.")
+        tab.wait_for_function("() => document.querySelector('input[data-setting=\"seats\"]').value === '3'")
+        from tests.support import put_setting
+        put_setting(self.store, "model", "claude-opus-4"); tab.reload(); tab.wait_for_selector('#main [data-pick="model"]')
+        self.assertEqual(tab.eval_on_selector('select[data-pick="model"]', "e => e.value"), "claude-opus-4")      # held, used, and marked not valid
+        self.assertIn("Not valid: 'claude-opus-4' is not a value model can take", tab.locator('#main tr[data-row-setting="model"]').inner_text())

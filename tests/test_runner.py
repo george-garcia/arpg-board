@@ -5,7 +5,7 @@ from unittest import mock
 
 from board import cli, hooks, locks, messages, migrations, questions, records, reviews, roster, runner, tasks, workspace
 from board.store import Refused, now as store_now
-from tests.support import HERE, RunnerCase, sh
+from tests.support import HERE, RunnerCase, put_setting, sh
 
 ROOT = os.path.dirname(HERE)
 COMMIT = "echo work > work.txt && git add -A && git commit -qm work && board check -- test -f work.txt"
@@ -760,13 +760,13 @@ class TheSession(RunnerCase):
         self.assertEqual(flags(self.run_task(self.task(), [{"sh": DONE}])), ["400", "25", "claude-opus-5-5", "medium"])
         art = self.task("A wet floor", owner="technical-art")                  # a role that makes assets thinks harder
         self.assertEqual(flags(self.run_task(art, [{"sh": DONE}]))[2:], ["claude-opus-5-5", "high"])
-        for name, value in (("max_turns", "50"), ("task_spend_cap", "7.5"), ("model", "sonnet"), ("effort.qa", "low"), ("effort.technical-art", "inherit")):
+        for name, value in (("max_turns", "50"), ("task_spend_cap", "7.5"), ("model", "claude-sonnet-5-5"), ("effort.qa", "low"), ("effort.technical-art", "inherit")):
             records.set_setting(self.store, name, value)
-        self.assertEqual(flags(self.run_task(self.task("Another"), [{"sh": DONE}])), ["50", "7.5", "sonnet", "low"])
-        self.assertEqual(flags(self.run_task(self.task("A dry floor", owner="technical-art"), [{"sh": DONE}]))[2:], ["sonnet", "high"])
+        self.assertEqual(flags(self.run_task(self.task("Another"), [{"sh": DONE}])), ["50", "7.5", "claude-sonnet-5-5", "low"])
+        self.assertEqual(flags(self.run_task(self.task("A dry floor", owner="technical-art"), [{"sh": DONE}]))[2:], ["claude-sonnet-5-5", "high"])
         records.set_setting(self.store, "model.technical-art", "claude-fable-5-2"); records.set_setting(self.store, "effort.technical-art", "medium")
         self.assertEqual(records.role_settings(self.store, "technical-art"), {"model": "claude-fable-5-2", "model_own": True, "effort": "medium", "effort_own": True})
-        for name, value in (("effort.qa", "enormous"), ("effort.wizard", "high"), ("model.george", "opus"), ("colour.qa", "blue")):
+        for name, value in (("effort.qa", "enormous"), ("effort.wizard", "high"), ("model.george", "opus"), ("colour.qa", "blue"), ("model", "sonnet"), ("model.qa", "opus")):
             with self.assertRaises(Refused): records.set_setting(self.store, name, value)
 
     def test_with_the_sandbox_on_shell_commands_are_confined_and_board_commands_run_outside_it(self):
@@ -1409,7 +1409,7 @@ open(%r, "w").write(said)
 
     def test_as_holds_the_boards_code_shared_until_its_session_ends(self):
         """spec: reviews 5.3 (t-qxe5)"""
-        board = os.path.join(self.tmp, "boardrepo"); os.makedirs(board); records.set_setting(self.store, "board_repo", board)
+        board = os.path.join(self.tmp, "boardrepo"); os.makedirs(board); put_setting(self.store, "board_repo", board)
         seen = os.path.join(self.tmp, "seen.txt"); fake = os.path.join(self.tmp, "claude")
         with open(fake, "w") as f: f.write("""#!%s
 import fcntl, os
@@ -1435,7 +1435,7 @@ open(%r, "w").write(said)
 
     def test_an_as_whose_command_is_killed_holds_the_boards_code_until_claude_exits(self):
         """spec: reviews 5.3 (t-qxe5)"""
-        board = os.path.join(self.tmp, "boardrepo"); os.makedirs(board); records.set_setting(self.store, "board_repo", board)
+        board = os.path.join(self.tmp, "boardrepo"); os.makedirs(board); put_setting(self.store, "board_repo", board)
         pid = os.path.join(self.tmp, "claude.pid"); fake = os.path.join(self.tmp, "claude")
         with open(fake, "w") as f: f.write("#!/bin/sh\necho $$ > %s\nexec sleep 60\n" % shlex.quote(pid))
         os.chmod(fake, 0o755)
@@ -1455,7 +1455,7 @@ open(%r, "w").write(said)
 
     def test_as_opens_a_session_of_georges_own_with_a_roles_skill_and_no_task(self):
         os.environ["FAKE_ARGV_FILE"] = os.path.join(self.tmp, "argv.json")
-        board = os.path.join(self.tmp, "boardrepo"); os.makedirs(board); records.set_setting(self.store, "board_repo", board)
+        board = os.path.join(self.tmp, "boardrepo"); os.makedirs(board); put_setting(self.store, "board_repo", board)
         self.assertEqual(self.run_("as", "game-design")[0], 0)
         with open(os.environ["FAKE_ARGV_FILE"]) as f: self.assertEqual(json.load(f)["cwd"], board)      # the board's checkout, unless asked
         self.assertEqual(self.run_("as", "game-design", "--in", "game", "--work", "copy")[0], 0)

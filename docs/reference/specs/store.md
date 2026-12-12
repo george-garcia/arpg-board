@@ -6,7 +6,7 @@ description: What a task, a page and the other records are, and what the store a
 | | |
 |---|---|
 | Status | In force |
-| Last verified | 2026-12-07 |
+| Last verified | 2026-12-12 |
 | Implementation | `board/schema.sql`, `board/store.py`, `board/tasks.py`, `board/records.py`, `board/importer.py` |
 | Design | `engdocs/design/board.md`, section 4 |
 
@@ -75,6 +75,24 @@ Rules are records of their own, in `rules.md`.
 
 - 7.2 Decisions are numbered in order.
 - 7.3 A setting takes only a known name and a value that name allows.
+- 7.4 Each setting has a kind, declared in code beside its default, that says which values it takes: one of fixed
+  choices; a number in its range, or the one word it may take besides (seats or none); three prices of 0 or more; a
+  model of the engine its sessions run on; checks; a folder; a page of the game; a command; or the ledgers. A role's
+  own model and effort take the kind of the one for every role, or inherit.
+- 7.5 A value its kind does not take is refused, and nothing is written. The refusal says what the setting takes:
+  its choices, its range, or why the folder, page, check or command is refused. context_stop must stay above
+  context_warn: a change that would break that is refused.
+- 7.6 A checks setting takes none, or checks GitHub has reported on its repo, on the last commits of main and on
+  recent pull requests, in any order, with commas between; it is kept with ", " between. What GitHub reported is
+  kept for some minutes. When GitHub can't be read, the checks set now stay allowed and no other is.
+- 7.7 A folder setting takes a folder that exists, given as /path or ~/path and kept as given; the game's, the
+  board's and the editor's checkout take only a git checkout, and the editor's may be none. A page of the game is a
+  file the game repo has at main, named by its path inside it. A command's first word is a program on the PATH or a
+  file in the game checkout; or it is none.
+- 7.8 A value held that its kind no longer takes (a check renamed in CI, a model dropped from the list) is still
+  used as it is, and `board settings` and the page mark it not valid, with what it takes.
+- 7.9 `board settings` lists each setting with its kind and what it takes; `board settings <name>` shows its value
+  and what it takes.
 
 ## 8. Import
 

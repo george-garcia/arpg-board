@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """A stand-in for gh in the tests: pull requests kept in a file under FAKE_GH_DIR. FAKE_GH_FAIL makes it fail.
-A test changes a pull request by editing that file (state, checks, files, mergeStateStatus, mergeable)."""
+A test changes a pull request by editing that file (state, checks, files, mergeStateStatus, mergeable). The checks
+reported on main's last commit are the names in main-checks.json beside it."""
 import json, os, sys
 
 a = sys.argv[1:]; path = os.path.join(os.environ.get("FAKE_GH_DIR") or os.path.join(os.environ["BOARD_STATE"], "gh"), "prs.json")
@@ -44,6 +45,14 @@ elif a[:2] == ["run", "view"]:                     # a job's log: FAKE_GH_DIR/lo
     except OSError: logs = {}
     job = a[a.index("--job") + 1]
     print(logs.get(job, "the log of job %s" % job))
+elif a[:2] == ["pr", "list"]:                     # the pull requests, with what they asked for
+    fields = a[a.index("--json") + 1].split(",")
+    print(json.dumps([{f: p.get(f, DEFAULTS.get(f)) for f in fields} for p in prs.values()]))
+elif a[:1] == ["api"] and "/commits" in a[1]:      # main's last commit and its check runs: FAKE_GH_DIR/main-checks.json, their names
+    try:
+        with open(os.path.join(os.path.dirname(path), "main-checks.json")) as f: names = json.load(f)
+    except OSError: names = []
+    print(json.dumps({"check_runs": [{"name": n} for n in names]} if "/check-runs" in a[1] else [{"sha": "c0ffee"}]))
 elif a[:2] == ["pr", "update-branch"]:
     pr = find(a[2]); pr["mergeStateStatus"] = "CLEAN"; pr["did"].append("update-branch"); save()
 else:

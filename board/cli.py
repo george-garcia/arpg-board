@@ -320,16 +320,30 @@ def c_ledger(s, a):
 
 
 def c_settings(s, a):
-    if a.name and a.value: records.set_setting(s, a.name, a.value); print("%s = %s" % (a.name, a.value)); return
-    if a.name: print("%s = %s" % (a.name, records.setting(s, a.name))); return
+    if a.name and a.value is not None:
+        print("%s = %s" % (a.name, records.set_setting(s, a.name, a.value))); return
+    if a.name:
+        print("%s = %s" % (a.name, records.setting(s, a.name)))
+        print("It is %s. It takes %s." % (records.kind_of(a.name)[0].name, records.takes(s, a.name)))
+        bad = records.not_valid(s, a.name)
+        if bad: print("NOT VALID, and used as it is until it is changed: " + bad)
+        return
     rows = [(n, records.setting(s, n), records.SETTINGS[n][1]) for n in records.SETTINGS]
     wide = max(len(v) for _, v, _ in rows)
-    for n, v, what in rows: print("%-16s %-*s  %s" % (n, wide, v, what))
+    for n, v, what in rows:
+        print("%-16s %-*s  %s" % (n, wide, v, what))
+        print("%-16s %s: it takes %s." % ("", records.SETTINGS[n][2].name, records.takes(s, n)))
+        bad = records.not_valid(s, n)
+        if bad: print("%-16s NOT VALID, and used as it is until it is changed: %s" % ("", bad))
     print("\nEach role's model and effort (change one with: board settings effort.lighting high; undo with inherit):")
     for name, r in roster.load().items():
         if r["status"] == "person": continue
         rs = records.role_settings(s, name)
         print("  %-22s %-18s %-7s %s" % (name, rs["model"], rs["effort"], "its own" if rs["model_own"] or rs["effort_own"] else ""))
+        for field in ("model", "effort"):
+            bad = records.not_valid(s, "%s.%s" % (field, name))
+            if bad: print("  %-22s NOT VALID, and used as it is until it is changed: %s" % ("", bad))
+    print("  A role's own model takes %s; its own effort takes %s." % (records.takes(s, "model"), records.takes(s, "effort")) + " Either may be inherit.")
 
 def c_roster(s, a):
     roles = roster.load()
@@ -630,8 +644,8 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--text", required=True, help="what it says")
     c.add_argument("--about", help="the id of an earlier line this one is about, to close or move it; its row carries that id")
     c.add_argument("--from", dest="from_task", metavar="TASK", help="outside a session: the task it belongs to")
-    c = cmd("settings", c_settings, "Show the settings, or change one. A role's own model or effort is model.<role> or effort.<role>.")
-    c.add_argument("name", nargs="?"); c.add_argument("value", nargs="?")
+    c = cmd("settings", c_settings, "Show the settings, each with what it takes, or show or change one. Each setting has a kind (a choice, a number, prices, a model, checks, a folder, a game page, a command or the ledgers), and a value its kind does not take is refused. A role's own model or effort is model.<role> or effort.<role>.")
+    c.add_argument("name", nargs="?", help="a setting: with no value, its value and what it takes"); c.add_argument("value", nargs="?", help="its new value")
     cmd("roster", c_roster, "Show the roster of roles and check it.", store=False)
     c = cmd("start", c_start, "Start a task: one fresh session as its owner's role, in its own workspace. Only a ready task starts. When no seat is free, the work-in-progress limit is reached or what it needs is busy, it is queued and its place is said.")
     c.add_argument("task"); c.add_argument("--here", action="store_true", help="run in this terminal until the session ends, instead of in the background")

@@ -6,7 +6,7 @@ description: What the board's page shows, and what its buttons may do. Normative
 | | |
 |---|---|
 | Status | In force |
-| Last verified | 2026-12-11 |
+| Last verified | 2026-12-12 |
 | Implementation | `board/page.py`, `board/page.html` |
 | Design | `engdocs/design/board.md`, section 7 |
 
@@ -69,3 +69,9 @@ The page reads the store, and every button runs a board command. It decides noth
   the pass reads, each with why it is there, whom it starts as and why it is passed over now, the work-in-progress
   limit, the seats and a role that can work it among the reasons, each counted as the starts before it in the same
   pass leave them. One passed over by nothing is one the pass starts.
+- 3.17 The Settings view draws each setting by its kind (store 7.4), so only a value it takes can be picked: a
+  choice, a model, an effort, a folder and a page of the game as a list (a role's own model and effort with
+  inherit); checks as boxes; a number as a number field within its range, with the word it may take besides as a
+  box; prices as three number fields. Only a command and the ledgers are typed. A value held that is not valid is
+  marked so, with what it takes. Each save runs `board settings`; a refused one shows the refusal, and the value
+  held stays shown.
