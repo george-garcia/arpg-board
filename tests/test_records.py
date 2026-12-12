@@ -40,7 +40,7 @@ class Import(StoreCase):
         return f.name
 
     def test_an_import_is_one_change_and_keeps_where_tasks_came_from(self):
-        """spec: store 8.1; line: importer.py SPLIT_WHY, SPLIT_CHECKED"""
+        """spec: store 8.1"""
         r = importer.load(self.store, self.file())
         a, b = tasks.get(self.store, r["ids"]["ar-a"]), tasks.get(self.store, r["ids"]["ar-b"])
         self.assertEqual((a["status"], a["outcome"], a["source"], a["priority"]), ("closed", "Stage A done.", "ar-a, rpg-1", 2))

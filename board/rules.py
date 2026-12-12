@@ -56,7 +56,8 @@ def _check(store: Store, area, text, why, decision_id, code, applies_to, replace
 def _held(store: Store, enforced: str | None, code: str | None, folder: str, where: str) -> None:
     """A rule enforced by a test is refused unless the test holds it already: it has a code, a test file in the
     checkout of the game it will be held in defines the test, and that file names the rule. Then the rules pages the
-    batch writes never name a test the game lacks, which would fail every pull request's CI (Docs/Prose.md 2.6)."""
+    batch writes never name a test the game lacks, which would fail every pull request's CI (the game's
+    Tools/ci/check_rule_tests.py)."""
     kind, name = _enforced(enforced)
     if kind != "test": return
     if not code: raise Refused("a rule enforced by a test has a code (--code), which the test's file names as rule: <code>")
@@ -70,7 +71,7 @@ def _held(store: Store, enforced: str | None, code: str | None, folder: str, whe
 
 def _unnamed(store: Store, refs: list[str]) -> None:
     """A rule is not retired, nor replaced under another code, while a test on the game's main still names it: the
-    marker would name a rule not in force, which fails the game's batches (Docs/Prose.md 2.6)."""
+    marker would name a rule not in force, which fails the game's batches (the game's Tools/ci/check_rule_tests.py)."""
     from board import rulecheck, workspace
     _, marks = rulecheck.scan(workspace.game_main(store))
     for ref in refs:

@@ -1,8 +1,10 @@
 """The commands as George types them: what they print, and that a refusal exits 1 and writes nothing."""
-import contextlib, io, os, tempfile
+import contextlib, io, os, re, tempfile, unittest
 
-from board import cli, tasks
+from board import cli, messages, tasks
 from tests.support import StoreCase
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 class Commands(StoreCase):
@@ -95,3 +97,17 @@ class Commands(StoreCase):
         self.assertEqual(self.run_("rule", "add", "--text", "Copy before tuning.", "--decision", "d-1")[0], 0)
         self.assertEqual(self.run_("settings", "seats", "2")[1].strip(), "seats = 2")
         self.assertEqual(tasks.get(self.store, c)["owner"], "game-design")
+
+
+class Reference(unittest.TestCase):
+    def test_every_command_a_message_names_exists(self):
+        commands = set(next(a for a in cli.parser()._actions if a.dest == "command").choices)
+        named = set()
+        for name, text in vars(messages).items():
+            if name.isupper() and isinstance(text, str): named |= set(re.findall(r"\bboard (\w+)", text))
+        self.assertTrue(named and named <= commands, named - commands)
+        self.assertEqual(messages.FOOTER.format(task="t-4k2m").splitlines()[0], "This session works task t-4k2m. End it in one of three ways:")
+
+    def test_the_command_reference_is_fresh(self):
+        with open(os.path.join(ROOT, "docs", "reference", "cli.md"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), cli.reference(), "run: bin/board docs > docs/reference/cli.md")

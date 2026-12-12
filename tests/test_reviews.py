@@ -163,7 +163,7 @@ class Reviews(ReviewCase):
         self.assertFalse(locks.live(t))
 
     def test_the_reviewer_is_given_the_task_the_checks_and_what_is_still_open_and_a_bad_answer_changes_nothing(self):
-        """spec: reviews 2.2; line: reviews.py ASK, SCALE, EARLIER, ANSWERS, AGAIN, CHECK"""
+        """spec: reviews 2.2"""
         t = self.pushed()
         self.answers("I looked and it seems fine.", {"summary": "s", "findings": [finding("P1", "Wrong sign")], "earlier": []},
                      {"summary": "s", "findings": [{"severity": "high", "title": "x"}], "earlier": []})
@@ -340,7 +340,7 @@ class Reviews(ReviewCase):
 
 class Answers(ReviewCase):
     def test_a_review_of_a_task_that_split_judges_only_what_was_not_split_off(self):
-        """spec: reviews 2.11; line: reviews.py SPLIT, SPLIT_CHILD"""
+        """spec: reviews 2.11"""
         t, child = self.split_pushed()
         self.answers(CLEAN); reviews.review(self.store, t); said = self.asked()[0]["prompt"]
         self.assertIn(reviews.SPLIT.format(list=reviews.SPLIT_CHILD.format(
@@ -350,7 +350,7 @@ class Answers(ReviewCase):
         self.assertNotIn("## What was split off", self.asked()[0]["prompt"])
 
     def test_the_reviewer_judges_what_the_tasks_sessions_wrote_on_the_board(self):
-        """spec: reviews 2.15; line: reviews.py RECORDS, RECORD_RULE, NOT_NAMED"""
+        """spec: reviews 2.15"""
         from board import questions
         from tests.test_questions import GOOD, TITLE
         t = self.task("Add the stun assertion")
@@ -361,7 +361,7 @@ class Answers(ReviewCase):
         found = self.store.one("SELECT id FROM tasks WHERE title = 'Stun lasts a frame too long'")["id"]
         tasks.new(self.store, "Made by George", "Not a session's.", "qa")                  # George's own: not given
         self.answers(CLEAN); reviews.review(self.store, t); said = self.asked()[0]["prompt"]
-        self.assertIn(reviews.RECORDS.split("{prose}")[0], said)
+        self.assertIn(reviews.RECORDS.split("{list}")[0], said)
         self.assertIn(reviews.RECORD_TASK.format(id=found, how="filed", title="Stun lasts a frame too long", body="Seen in the combo test."), said)
         rule = self.store.one("SELECT id FROM rules WHERE code = 'CB09'")["id"]
         self.assertIn(reviews.RECORD_RULE.format(id=rule, area="combat", enforced=reviews.NOT_NAMED, text="A stun lasts 0.4 s.", why="The combo needs it."), said)
@@ -374,7 +374,7 @@ class Answers(ReviewCase):
         self.assertNotIn("## What its sessions wrote on the board", self.asked()[0]["prompt"])
 
     def test_a_fixing_session_answers_each_finding_by_its_id_before_it_is_done(self):
-        """spec: reviews 2.12; line: messages.py ANSWER_FINDINGS, NO_SPLIT_CHILDREN"""
+        """spec: reviews 2.12"""
         t = self.pushed()
         self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign"), finding("P2", "An edge case")], "earlier": []})
         fix = reviews.review(self.store, t)["fix_task"]; a, b = sorted(f["id"] for f in self.findings(t))
@@ -407,7 +407,7 @@ class Answers(ReviewCase):
         self.assertEqual(got, {a: ("open", "fixed", None), b: ("open", "not", "the edge is unreachable")})
 
     def test_a_finding_held_by_a_task_split_off_moves_to_it_and_one_held_by_any_other_task_is_refused(self):
-        """spec: reviews 2.13; line: messages.py HELD_FINDINGS; line: reviews.py HELD"""
+        """spec: reviews 2.13"""
         t, child = self.split_pushed()
         other = self.task("Something else entirely")
         self.answers({"summary": "s", "findings": [finding("P1", "The knockback is not asserted"), finding("P1", "Wrong sign")], "earlier": []})
@@ -472,7 +472,7 @@ class Answers(ReviewCase):
         self.assertEqual((f[held]["state"], f[held]["fix_task_id"], f[held]["answer"]), ("accepted", child, "held"))
 
     def test_the_reviewer_reads_each_answer_beside_its_finding_and_judges_it(self):
-        """spec: reviews 2.14, 2.6; line: reviews.py ANSWER_FIXED, ANSWER_NOT, NO_ANSWER"""
+        """spec: reviews 2.14, 2.6"""
         t = self.pushed()
         self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign"), finding("P1", "An edge case")], "earlier": []})
         fix = reviews.review(self.store, t)["fix_task"]; a, b = [f["id"] for f in self.findings(t) if "sign" in f["text"]][0], [f["id"] for f in self.findings(t) if "edge" in f["text"]][0]
@@ -488,7 +488,7 @@ class Answers(ReviewCase):
         self.assertIn("Detail of An edge case\n  " + reviews.NO_ANSWER, self.asked()[0]["prompt"])
 
     def test_a_fixing_session_is_given_each_earlier_round_what_the_review_after_it_said_and_what_its_fix_said(self):
-        """spec: reviews 2.16; line: messages.py EARLIER_ROUNDS, EARLIER_ROUND, NEXT_RESOLVED, NEXT_OPEN, FIX_SAID_NOTHING"""
+        """spec: reviews 2.16"""
         t = self.pushed()
         self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign"), finding("P1", "An edge case")], "earlier": []})
         first = reviews.review(self.store, t)["fix_task"]
@@ -516,7 +516,7 @@ class Answers(ReviewCase):
         self.assertNotIn("fixed in %s:" % third, given)
 
     def test_a_fixing_session_is_told_which_task_now_holds_an_earlier_finding_a_split_off_task_took(self):
-        """spec: reviews 2.16; line: messages.py NOW_HELD"""
+        """spec: reviews 2.16"""
         t, child = self.split_pushed()
         self.answers({"summary": "s", "findings": [finding("P1", "The knockback is not asserted"), finding("P1", "Wrong sign")], "earlier": []})
         fix = reviews.review(self.store, t)["fix_task"]
@@ -755,7 +755,7 @@ class Landing(ReviewCase):
         self.assertNotIn(later[:10], f["outcome"]); self.assertEqual(self.stage(fix), "Closed, not known if done")
 
     def test_a_fix_whose_commit_can_t_be_told_closes_as_not_known_never_as_not_done(self):
-        """spec: reviews 3.13; line: landing.py UNKNOWN"""
+        """spec: reviews 3.13"""
         t = self.pushed(); fix, pushed = self.legacy_fix(t)
         self.pr(t, state="MERGED", headRefOid=pushed)                               # squash-merged with the fix in it
         branch = self.row(t)["branch"]
@@ -831,7 +831,7 @@ class Landing(ReviewCase):
         self.assertEqual(json.loads(e["details"])["reopened"], [p1])
 
     def test_a_pull_request_merged_with_findings_open_leaves_each_in_one_follow_up_and_a_second_pass_files_nothing(self):
-        """spec: reviews 3.13; line: landing.py NOT_DONE"""
+        """spec: reviews 3.13"""
         t = self.pushed(); tasks.set_priority(self.store, t, 1)
         self.answers({"summary": "s", "findings": [finding("P1", "Wrong sign"), finding("P3", "A nicer name")], "earlier": []})
         fix = reviews.review(self.store, t)["fix_task"]; open_ = sorted(f["id"] for f in self.findings(t))
@@ -1024,18 +1024,21 @@ class Landing(ReviewCase):
     def test_a_pull_request_changing_a_sessions_hooks_or_the_settings_that_register_them_waits_for_george_in_both_repos(self):
         """spec: reviews 3.4"""
         records.set_setting(self.store, "board_repo", self.game)
-        hooks = self.reviewed("Change the prose hook", by="autopilot", repo="board", file="a.txt")
-        self.pr(hooks, files=[{"path": ".claude/hooks/prose.sh"}])
+        hooks = self.reviewed("Change a session hook", by="autopilot", repo="board", file="a.txt")
+        self.pr(hooks, files=[{"path": ".claude/hooks/start.sh"}])
         settings = self.reviewed("Point the settings at the hook", by="autopilot", repo="board", file="b.txt")
         self.pr(settings, files=[{"path": ".claude/settings.json"}])     # the settings register the hooks: a change can switch them off
         self.assertEqual(landing.land(self.store), [])
         self.assertEqual((self.stage(hooks), self.stage(settings)), ("Waiting for your merge", "Waiting for your merge"))
         for repo in ("game", "board"):
-            self.assertEqual(landing.waits_for_george({"repo": repo}, [{"path": ".claude/hooks/prose.sh"}, {"path": ".claude/settings.json"}, {"path": "Docs/a.md"}]),
-                             [".claude/hooks/prose.sh", ".claude/settings.json"])
-        changed = [{"path": p} for p in ("Tools/ci/check_prose.py", "Tools/ci/pre-commit", "Tools/ci/prose_lines.toml", "checks/prose_gate.py", "checks/pre-commit", "checks/lines.toml")]
-        self.assertEqual(landing.waits_for_george({"repo": "game"}, changed), ["Tools/ci/check_prose.py", "Tools/ci/pre-commit"])      # the check itself:
-        self.assertEqual(landing.waits_for_george({"repo": "board"}, changed), ["checks/prose_gate.py", "checks/pre-commit"])         # CI runs the branch's own
+            self.assertEqual(landing.waits_for_george({"repo": repo}, [{"path": ".claude/hooks/start.sh"}, {"path": ".claude/settings.json"}, {"path": "Docs/a.md"}]),
+                             [".claude/hooks/start.sh", ".claude/settings.json"])
+        given = ("skills/qa/SKILL.md", ".claude/skills/qa/SKILL.md", "AGENTS.md", "CLAUDE.md", "roster.toml", "board/messages.py", "board/questions.py",
+                 "board/reviews.py", "board/tree.py", "Docs/a.md")                    # what a session or a reviewer is given waits for him
+        changed = [{"path": p} for p in given]
+        self.assertEqual(landing.waits_for_george({"repo": "game"}, changed), [".claude/skills/qa/SKILL.md", "AGENTS.md", "CLAUDE.md"])
+        self.assertEqual(landing.waits_for_george({"repo": "board"}, changed),
+                         ["skills/qa/SKILL.md", "AGENTS.md", "CLAUDE.md", "roster.toml", "board/messages.py", "board/questions.py", "board/reviews.py"])
         other = self.reviewed("Change a page", by="autopilot", repo="board", file="c.txt")
         self.pr(other, files=[{"path": "Docs/a.md"}])
         did = landing.land(self.store)

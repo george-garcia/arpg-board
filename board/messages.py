@@ -1,8 +1,7 @@
 """Every message the board's code puts in front of an agent inside a session.
 
-A skill or prompt never tells an agent what to do with a task (docs/reference/specs/prose.md, rule 2.2). The few
-words an agent needs about the board's commands come from here and nowhere else, and tests/test_gate.py checks
-that every command named here exists.
+A skill or prompt never tells an agent what to do with a task. The few words an agent needs about the board's
+commands come from here and nowhere else, and tests/test_cli.py checks that every command named here exists.
 """
 
 RESUMED = """\

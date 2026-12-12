@@ -51,7 +51,7 @@ class TheUsageStop(UsageCase):
         self.assertEqual((u["windows"][0]["name"], u["windows"][0]["used"], u["stop"], u["stopped"]), ("seven_day", 0.42, 99, None))
 
     def test_a_reading_at_the_stop_ends_the_session_for_usage_and_its_task_waits_in_the_queue_unflagged(self):
-        """spec: runner 9.2, 9.4; line: cli.py WHY_QUEUED"""
+        """spec: runner 9.2, 9.4"""
         resets = int(time.time()) + 7200
         t = self.task(); out = self.run_task(t, [{"context": 1000}, {"rate": info(0.99, resets)}, {"sleep": 30}])
         row = self.row(t); run = self.run_row(out)
@@ -149,7 +149,7 @@ class Resuming(UsageCase):
         return t, out
 
     def test_a_task_stopped_for_usage_resumes_its_own_session_told_only_to_carry_on(self):
-        """spec: runner 9.5; line: messages.py RESUMED"""
+        """spec: runner 9.5"""
         t, first = self.paused()
         again = self.run_task(t, [{"sh": DONE}, {"cost": 0.30}])                 # Claude Code says 0.72: the 0.42 it carried, and this run's
         fake = self.fake(again); argv = fake["argv"]
@@ -336,7 +336,7 @@ class ItsSecondReview(UsageCase):
         self.assertFalse(runner._usage_asked.is_set())
 
     def test_a_task_autopilot_started_resumes_after_a_usage_pause_as_autopilots_whatever_its_orders_now(self):
-        """spec: runner 9.4; line: cli.py STILL"""
+        """spec: runner 9.4"""
         records.set_setting(self.store, "autopilot", "on")
         page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "run"); t = self.task(page=page)
         out = self.run_task(t, [{"context": 1000}, {"rate": info(0.99)}, {"sleep": 30}], by="autopilot")

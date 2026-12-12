@@ -112,7 +112,7 @@ class Showing(PageCase):
         self.assertEqual({x["id"]: x for x in d["roots"]}[root]["finished"], 3)          # opening the page's fold opens no task's
 
     def test_needs_you_lists_questions_problems_and_what_only_george_merges(self):
-        """spec: page 3.2; line: page.py PROBLEM_FLAGS, PROBLEM_STAGES"""
+        """spec: page 3.2"""
         asked = self.task("The hook"); q = questions.ask(self.store, asked, TITLE, GOOD)
         bad = self.task("Ended badly"); self.run_task(bad, [{"context": 1000}])
         self.assertTrue(self.row(bad)["flag"].startswith(page.PROBLEM_FLAGS))                       # the flag the runner writes is one the page knows
@@ -315,7 +315,7 @@ class Showing(PageCase):
         self.assertEqual((rows[one]["starts"], rows[one]["seat"]), (False, "no seat is free: all 1 are taken, 1 by the starts before it"))
 
     def test_settings_show_every_setting_and_each_roles_model(self):
-        """spec: page 3.5; line: records.py SETTINGS"""
+        """spec: page 3.5"""
         d = self.call("GET", "/api/settings")[1]
         self.assertEqual({s["name"] for s in d["settings"]}, set(records.SETTINGS))
         about = {s["name"]: s["about"] for s in d["settings"]}
@@ -613,7 +613,7 @@ class InTheBrowser(PageCase):
         self.assertTrue(self.inside(tab, card + " .needs", tab.locator(card).bounding_box()))
 
     def test_the_drawer_shows_a_tasks_needs_as_a_choice_that_runs_board_needs(self):
-        """spec: page 3.10; line: tasks.py SHARED, AREAS"""
+        """spec: page 3.10"""
         t = self.task("Editor trial"); page_id = tasks.get(self.store, t)["page_id"]
         tab = self.open(page_id); tab.click('[data-row="%s"]' % t); tab.wait_for_selector("#drawer.open h1")
         box = lambda n: '#drawer [data-needs="%s"][value="%s"]' % (t, n)

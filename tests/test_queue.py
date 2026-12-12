@@ -215,7 +215,7 @@ class QueueingAPage(QueueCase):
         self.assertEqual(self.launched, [])
 
     def test_unqueue_names_what_standing_orders_still_start_and_says_a_running_task_lost_its_mark(self):
-        """spec: runner 8.4; line: cli.py STILL"""
+        """spec: runner 8.4"""
         records.set_setting(self.store, "seats", "2")
         page = tasks.new_page(self.store, "Combat"); tasks.set_orders(self.store, page, "run")
         running = self.task("Running", page=page); done = self.task("Done", page=page); ready = self.task("Ready", page=page)
@@ -285,7 +285,7 @@ class QueueingAPage(QueueCase):
         self.assertNotIn(mine, self.queue())
 
     def test_switching_orders_off_keeps_georges_picks_and_the_autopilot_setting_holds_only_what_orders_start(self):
-        """spec: runner 1.7, 8.2, 8.5, 8.7; line: cli.py WHY_QUEUED"""
+        """spec: runner 1.7, 8.2, 8.5, 8.7"""
         records.set_setting(self.store, "seats", "1"); seat = locks.take_seat(1, task="t-else")
         records.set_setting(self.store, "autopilot", "on")
         page = tasks.new_page(self.store, "Combat")
@@ -380,7 +380,7 @@ class WhatTheQueueHolds(QueueCase):
         self.assertEqual(runner.started(runner.dispatch(self.store)), ["%s started from the queue: Changes it too" % other])
 
     def test_a_review_fix_goes_on_with_its_loop_whatever_the_marks_and_a_flag_holds_it(self):
-        """spec: runner 8.2, 8.4; spec: reviews 2.10; line: cli.py STILL"""
+        """spec: runner 8.2, 8.4; spec: reviews 2.10"""
         records.set_setting(self.store, "seats", "1"); records.set_setting(self.store, "wip_limit", "3")
         first = self.task("Reviewed"); self.run_("start", first); self.ends(first)
         seat = locks.take_seat(1, task="t-else"); self.addCleanup(seat.release)
@@ -813,7 +813,7 @@ class StartsInTheBackground(RunnerCase):
         self.assertEqual(tasks.get(self.store, t)["status"], "running")
 
     def test_a_runner_that_has_not_said_it_holds_a_seat_by_the_deadline_is_not_said_to_be_making_its_workspace(self):
-        """spec: runner 8.8; line: runner.py UNSEATED"""
+        """spec: runner 8.8"""
         records.set_setting(self.store, "seats", "2")
         first = self.task("First"); later = self.task("Later"); tasks.queue(self.store, first); tasks.queue(self.store, later)
         code = locks.take(locks.CODE); self.addCleanup(code.release)      # the checkout moves: a runner waits before it takes a seat

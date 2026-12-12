@@ -12,12 +12,12 @@ from board.store import Refused, Store, now
 
 # Paths whose changes always wait for George's own merge, even on a task autopilot started (design document, Q6). In
 # both repos a session's hooks wait for him, so do the settings that register them and say what it may not run, and
-# so does the prose check with what runs it at a commit: CI runs a pull request's own copy of the check, so a change
-# that weakened it would pass itself. The lists of lines the check holds are ordinary work, and stay off.
+# so does what a session or a reviewer is given to read (adr/0034): a check reads words, not what they mean, so a
+# person who reads meaning sees each change.
 GEORGE_MERGES = {"game": ("ProjectSettings/", "Packages/", ".github/", ".claude/hooks/", ".claude/settings.json",
-                          "Tools/ci/check_prose.py", "Tools/ci/pre-commit"),
+                          "AGENTS.md", "CLAUDE.md", ".claude/skills/"),
                  "board": ("board/hooks.py", "board/session.py", ".claude/hooks/", ".claude/settings.json", "service/", ".github/", "roster.toml",
-                           "checks/prose_gate.py", "checks/pre-commit")}
+                           "skills/", "AGENTS.md", "CLAUDE.md", "board/messages.py", "board/questions.py", "board/reviews.py")}
 PASSED = ("SUCCESS", "NEUTRAL", "SKIPPED")
 NOT_DONE = "Not done: "          # how the outcome of a fix closed by a merge before it was finished begins
 UNKNOWN = "Not known if done: "  # and of one whose pushed commit can't be checked against what merged

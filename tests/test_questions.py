@@ -36,7 +36,7 @@ class Rules(StoreCase):
             self.assertTrue(any(b.startswith("rule 1") for b in self.broken(title=bad)), bad)
 
     def test_the_sections_in_order_with_two_choices_and_tags(self):
-        """spec: questions 1.2; line: questions.py SECTIONS, TAGS"""
+        """spec: questions 1.2"""
         self.assertIn("rule 2: the section 'What waits' is missing", self.broken(body=GOOD.replace("What waits.", "Blocked:")))
         swapped = GOOD.replace("My recommendation.", "XX").replace("If you change your mind later.", "My recommendation.").replace("XX", "If you change your mind later.")
         self.assertTrue(any("out of order" in b for b in self.broken(body=swapped)))
@@ -65,7 +65,7 @@ class Asking(StoreCase):
     def stage(self): return tasks.Board(self.store).stage_of(self.t)
 
     def test_a_question_that_breaks_the_rules_writes_nothing(self):
-        """spec: questions 2.1; line: questions.py TEMPLATE"""
+        """spec: questions 2.1"""
         before = self.store.one("SELECT COUNT(*) AS n FROM events")["n"]
         with self.assertRaises(Refused) as r: questions.ask(self.store, self.t, "Walls", "Too short.")
         for part in ("rule 1", "rule 2: the section 'The problem' is missing", "rule 5", "The template"):
@@ -132,7 +132,7 @@ class ProposalsPutToGeorge(RuleCase):
     def events(self): return self.store.one("SELECT COUNT(*) AS n FROM events")["n"]
 
     def test_a_question_puts_only_waiting_proposals_and_every_waiting_one_it_names(self):
-        """spec: questions 1.6; line: messages.py PUT_IT_TO_GEORGE; line: questions.py PROPOSALS_RULE"""
+        """spec: questions 1.6"""
         a = self.propose("Candles stay low."); b = self.propose("Lanterns sway."); c = self.propose("Braziers smoke.")
         lt18 = self.rule()                                               # in force: a References line may name it freely
         rules.accept(self.store, c)
@@ -196,7 +196,7 @@ class ProposalsPutToGeorge(RuleCase):
                          (("proposed", False), ("proposed", False), "open"))
 
     def test_a_question_shows_the_words_of_each_proposal_and_how_it_stands(self):
-        """spec: questions 2.6; line: messages.py PUT_TO_GEORGE; line: questions.py STANDING"""
+        """spec: questions 2.6"""
         old = self.rule()
         a = self.propose("Candles stay low."); b = self.propose("Wall torches light their foot at twice the player's light.", replaces=old)
         q = questions.ask(self.store, self.t, TITLE, naming(a, b), [a, b])

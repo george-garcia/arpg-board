@@ -99,7 +99,7 @@ class WhoAddsOne(BalanceCase):
         self.assertEqual((self.entry(mine)["title"], self.entry(theirs)["body"]), ("George's word", "George's body\n"))
 
     def test_a_review_fix_corrects_the_entry_of_the_branch_it_fixes_and_the_reviewer_reads_it(self):
-        """spec: balance 2.1; spec: reviews 2.15; line: reviews.py RECORD_ENTRY"""
+        """spec: balance 2.1; spec: reviews 2.15"""
         other = self.task("Another"); theirs = balance.add(self.store, "Theirs", BODY, "theirs", other)
         t = self.task("Count freeze once"); mine = "BL-" + t[2:]
         self.run_task(t, [{"sh": ADD}, {"sh": "echo x > x.txt && git add -A && git commit -qm x && board check -- true"}, {"sh": DONE}])
@@ -160,7 +160,7 @@ class WhoAddsOne(BalanceCase):
 
 class InTheGame(BalanceCase):
     def test_a_session_adds_an_entry_and_its_batch_lands_it_on_the_games_main_without_another_tasks(self):
-        """spec: balance 3.1; line: balance.py HEADER"""
+        """spec: balance 3.1"""
         self.begin()
         george = balance.add(self.store, "Bosses hit harder", BODY, "bosses-hit-harder", on=datetime.date(2026, 12, 5))
         self.land_alone()                                                                                 # George's own go first, alone
@@ -186,7 +186,7 @@ class InTheGame(BalanceCase):
         self.assertEqual([x for x in landing.land(self.store) if "started" in x], [])                         # main has them all: no batch
 
     def test_the_log_reaches_the_game_alone_when_no_pull_request_waits(self):
-        """spec: balance 3.2; line: batch.py WROTE"""
+        """spec: balance 3.2"""
         self.begin(); balance.add(self.store, "Bosses hit harder", BODY, "bosses-hit-harder")
         did = landing.land(self.store)
         self.assertIn("started with the balance log alone", " ".join(did))

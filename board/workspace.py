@@ -9,7 +9,7 @@ from board.store import Refused, Store
 
 MAIN = "origin/main"
 GAME_MAIN = "game-main"     # the folder, among the workspaces, of the board's own copy of the game at main
-GAME_MAIN_WAIT = 120        # the seconds it waits for the hooks reading it to finish before it moves
+GAME_MAIN_WAIT = 120        # the seconds it waits for anyone reading it to finish before it moves
 
 
 class GitFailed(Exception):
@@ -43,14 +43,14 @@ def repo_of(store: Store, task: dict) -> str:
     return repo
 
 
-PRE_COMMIT = {"game": "Tools/ci/pre-commit", "board": "checks/pre-commit"}     # each repo's prose check at a commit
-PRE_COMMIT_MARK = "# Put here by the board."
-PRE_COMMIT_HOOK = """#!/bin/sh
+HOOK_MARK = "# Put here by the board."
+# The pre-commit hook the board put in each repo, word for word, until the prose check was retired (adr/0034).
+OLD_PRE_COMMIT = tuple("""#!/bin/sh
 %s Every commit in this repo runs the prose check of the checkout being committed; CI runs it again.
 hook="$(git rev-parse --show-toplevel)/%s"
 if [ -x "$hook" ]; then exec "$hook"; fi
 echo "This branch is from before the prose check ran at each commit ($hook is missing); CI still checks it." >&2
-"""
+""" % (HOOK_MARK, check) for check in ("Tools/ci/pre-commit", "checks/pre-commit"))
 
 
 POST_COMMIT_HOOK = """#!/bin/sh
@@ -84,14 +84,14 @@ def post_commit(repo: str) -> None:
     it there one at a time, and the hook is never missing or half written meanwhile."""
     common = git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
     hooks = os.path.join(common, "hooks")
-    path, want = os.path.join(hooks, "post-commit"), POST_COMMIT_HOOK % (PRE_COMMIT_MARK, PRE_COMMIT_MARK)
+    path, want = os.path.join(hooks, "post-commit"), POST_COMMIT_HOOK % (HOOK_MARK, HOOK_MARK)
     os.makedirs(hooks, exist_ok=True)
     with _hooks_lock(common):
         try:
             with open(path) as f: now = f.read()
         except OSError: now = None
         if now == want: return
-        if now is not None and PRE_COMMIT_MARK not in now:
+        if now is not None and HOOK_MARK not in now:
             kept = os.path.join(hooks, POST_COMMIT_KEPT)
             if os.path.lexists(kept) and not _same_file(path, kept):     # the same file: an install cut off before it published
                 raise Refused("%s has a post-commit hook of its own (%s) and one already kept beside the board's (%s); merge "
@@ -126,39 +126,23 @@ def _publish(path: str, text: str) -> None:
         if os.path.exists(tmp): os.remove(tmp)
 
 
-def pre_commit(repo: str, name: str) -> None:
-    """Make sure every commit in a repo runs its prose check first: a pre-commit hook in the repo's git folder, which
-    George's checkout and every workspace made from it share. The board writes and updates its own hook and never
-    overwrites anyone else's, nor one hidden by core.hooksPath: then it refuses, so the check is never quietly off."""
-    if _has_config(repo, "core.hooksPath"):
-        raise Refused("%s sets core.hooksPath, so the pre-commit hook that runs the prose check would not run; unset it "
-                      "(git config --unset core.hooksPath) or have the hooks there run %s" % (repo, PRE_COMMIT[name]))
+def old_pre_commit(repo: str) -> None:
+    """Take away the pre-commit hook the board once put in the repo's git folder, when it is exactly what the board
+    wrote (OLD_PRE_COMMIT, for either repo). Any other pre-commit hook is left alone."""
     common = git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    hooks = os.path.join(common, "hooks")
-    path, want = os.path.join(hooks, "pre-commit"), PRE_COMMIT_HOOK % (PRE_COMMIT_MARK, PRE_COMMIT[name])
-    os.makedirs(hooks, exist_ok=True)
+    path = os.path.join(common, "hooks", "pre-commit")
     with _hooks_lock(common):
         try:
             with open(path) as f: now = f.read()
-        except OSError: now = None
-        if now == want: return
-        if now is not None and PRE_COMMIT_MARK not in now:
-            raise Refused("%s already has a pre-commit hook of its own (%s), so the board can't put the prose check there; have "
-                          "it also run %s, or move it aside" % (repo, path, PRE_COMMIT[name]))
-        _publish(path, want)
-
-
-def _has_config(repo: str, key: str) -> bool:
-    return subprocess.run(["git", "config", "--get", key], cwd=repo, capture_output=True).returncode == 0
+        except OSError: return
+        if now in OLD_PRE_COMMIT: os.remove(path)
 
 
 def game_main(store: Store) -> str:
     """The board's own copy of the game, at main as GitHub has it: what a task in the board's repo reads of the game,
-    what the rule check reads, and where the board's prose hooks run the game's. It is made from the game's checkout
-    the first time and brought up to main each time it is asked for; George's own checkout is read for nothing and
-    never moved. It is moved only holding its lock alone, and the hooks share that lock while they read it, so a
-    check never reads it half moved. When GitHub can't be reached it stays where it was. Its folder is written down
-    on this machine, for the hooks to find."""
+    and what the rule check reads. It is made from the game's checkout the first time and brought up to main each
+    time it is asked for; George's own checkout is read for nothing and never moved. It is moved only holding its lock
+    alone. When GitHub can't be reached it stays where it was. Its folder is written down on this machine."""
     repo = records.path_setting(store, "game_repo")
     folder = os.path.join(records.path_setting(store, "workspaces"), GAME_MAIN)
     lock = locks.hold(locks.GAME_MAIN, GAME_MAIN_WAIT, what="bringing the board's copy of the game up to main")
@@ -183,7 +167,7 @@ def game_main(store: Store) -> str:
 def prepare(store: Store, board, task: dict) -> tuple[str, str]:
     """Make, or find again, the folder and branch a task's session works in. Returns (folder, branch)."""
     repo = repo_of(store, task)
-    pre_commit(repo, task.get("repo") or "game"); post_commit(repo)
+    old_pre_commit(repo); post_commit(repo)
     owner = branch_task(board, task["id"])
     branch = store.one("SELECT branch FROM tasks WHERE id = %s", owner["id"])["branch"] or "task/" + owner["id"]
     try:

@@ -1,4 +1,6 @@
 """The store's own rules: what the database refuses, whoever asks. Spec: docs/reference/specs/store.md."""
+import unittest
+
 import pymysql
 
 from board.store import Refused
@@ -71,3 +73,25 @@ class Schema(StoreCase):
             with self.store.change("test") as (cur, _):
                 cur.execute("INSERT INTO questions (id, task_id, title, body, state, asked_by, asked_at) "
                             "VALUES ('q-aaaa', 't-aaaa', 'Which?', 'body', 'answered', 'george', NOW())")
+
+
+class Roster(unittest.TestCase):
+    def test_the_roster_is_sound(self):
+        """spec: store 3.1"""
+        from board import roster
+        roles = roster.load()
+        self.assertEqual(roster.problems(roles), [])
+        self.assertEqual((roster.runs_as("vfx", roles), roster.runs_as("qa", roles), roster.runs_as("lighting", roles), roster.runs_as("audio", roles)),
+                         ("engineering", "qa", "lighting", None))
+        mat = roles["material-art"]
+        self.assertEqual((mat["status"], mat["skills"], mat["rules"], roster.runs_as("material-art", roles)), ("built", ["skills/material-art/SKILL.md"], ["materials"], "material-art"))
+        self.assertEqual(roster.problems({"x": {"status": "built", "identity": "A role."}}),
+                         ["x: a built role names its skill files, or none (skills = []) until its skill is written"])
+        self.assertEqual(roster.problems({"x": {"status": "built", "identity": "A role.", "skills": ""}}),
+                         ["x: a built role names its skill files, or none (skills = []) until its skill is written"])
+
+
+class Kinds(StoreCase):
+    def test_the_store_holds_the_twelve_kinds_and_no_other(self):
+        tables = sorted(list(r.values())[0] for r in self.store.all("SHOW TABLES"))
+        self.assertEqual(tables, ["balance_entries", "decisions", "events", "findings", "ledger_entries", "pages", "questions", "rules", "runs", "settings", "tasks", "waits"])
