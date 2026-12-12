@@ -71,7 +71,10 @@ The page reads the store, and every button runs a board command. It decides noth
   pass leave them. One passed over by nothing is one the pass starts.
 - 3.17 The Settings view draws each setting by its kind (store 7.4), so only a value it takes can be picked: a
   choice, a model, an effort, a folder and a page of the game as a list (a role's own model and effort with
-  inherit); checks as boxes; a number as a number field within its range, with the word it may take besides as a
-  box; prices as three number fields. Only a command and the ledgers are typed. A value held that is not valid is
-  marked so, with what it takes. Each save runs `board settings`; a refused one shows the refusal, and the value
-  held stays shown.
+  inherit, which says what it gives: the role's default where it has one, else the one for every role, and is shown
+  picked until George picks a value of the role's own); checks as boxes; a number as a number field within its
+  range, with the word it may take besides as a box; prices as three number fields. Only a command and the ledgers
+  are typed, and a page of the game outside the list; and a page of the game when the game's pages can't be listed.
+  A value held that is not valid is marked so, with what it takes. Each save runs `board settings`; a refused one
+  shows the refusal, and the value held stays shown. The view waits only a few seconds for GitHub's check names;
+  past that it uses those read before (or the checks set now), and the read goes on for the next time.

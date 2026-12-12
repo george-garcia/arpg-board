@@ -119,7 +119,7 @@ h1{font-size:20px;font-weight:650;margin:0 0 4px;letter-spacing:.1px}h2{font-siz
 .md{background:var(--raised);border:1px solid var(--line);border-radius:var(--r);padding:10px 16px;overflow-wrap:anywhere;line-height:1.6}.md p{margin:.5em 0}
 .md code{font:12.5px var(--mono);background:var(--sunk);padding:1px 5px;border-radius:4px}.md ul{margin:.3em 0;padding-left:20px}.md h4{margin:.8em 0 .3em;font-size:14px}
 .why{color:var(--problem);font-size:13px;margin:6px 0;padding-left:20px}.invalid,.notvalid .mono{color:var(--problem)}
-.settings input.num{width:110px}.settings .checks label{display:block;margin:2px 0}.settings .price{white-space:nowrap;color:var(--dim)}.settings .price input.num{width:80px}.settings select{max-width:420px}#usage.warn{color:var(--problem)}
+.settings input.num{width:110px}.settings .checks label{display:block;margin:2px 0}.settings .price{white-space:nowrap;color:var(--dim)}.settings .price input.num{width:80px}.settings select{max-width:420px}.settings details.other{margin-top:4px}#usage.warn{color:var(--problem)}
 table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child>td{border-bottom:0}
 th{color:var(--dim);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.5px;background:var(--raised)}tr:hover>td{background:#ffffff05}
@@ -668,9 +668,13 @@ function viewSizes(z) {
 function settingControl(x) {
   const n = esc(x.name), save = ' <button data-save="' + n + '">Save</button>';
   const opt = (v, label) => '<option value="' + esc(v) + '"' + (v === x.value ? " selected" : "") + ">" + esc(label || v) + "</option>";
+  const typed = (size, label) => '<input data-setting="' + n + '" value="' + esc(x.value) + '" size="' + size + '" aria-label="' + (label || n) + '">' + save;
+  if (x.kind === "game page" && x.typed) return typed(34) + '<div class="muted">The game\'s pages could not be listed, so its path is typed.</div>';
   if (x.kind === "choice" || x.kind === "model" || x.kind === "folder" || x.kind === "game page") {
     const cs = x.choices.includes(x.value) ? x.choices : [x.value].concat(x.choices);
-    return '<select data-pick="' + n + '" aria-label="' + n + '">' + cs.map(c => opt(c, c + (x.choices.includes(c) ? "" : " (not valid)"))).join("") + "</select>";
+    const list = '<select data-pick="' + n + '" aria-label="' + n + '">' + cs.map(c => opt(c, c + (x.choices.includes(c) ? "" : " (not valid)"))).join("") + "</select>";
+    // a page elsewhere in the game repo than the ones listed is typed
+    return x.kind !== "game page" ? list : list + '<details class="other"><summary class="muted">another file of the game</summary>' + typed(34, n + " typed") + "</details>";
   }
   if (x.kind === "number") {
     const word = !!x.word && x.value === x.word;
@@ -683,9 +687,9 @@ function settingControl(x) {
     const all = x.choices.concat(x.set.filter(c => !x.choices.includes(c)));
     return '<div class="checks">' + all.map(c => '<label><input type="checkbox" data-check="' + n + '" value="' + esc(c) + '"' + (x.set.includes(c) ? " checked" : "") + "> " + esc(c) +
       (x.choices.includes(c) ? "" : ' <span class="invalid">(not valid)</span>') + "</label>").join("") + "</div>" +
-      (x.unread ? '<div class="muted">GitHub could not be read, so only the checks set now are listed.</div>' : "") + '<span class="muted">None ticked is none.</span>' + save;
+      (x.unread ? '<div class="muted">' + esc(x.unread) + "; so only the checks set now are listed.</div>" : "") + '<span class="muted">None ticked is none.</span>' + save;
   }
-  return '<input data-setting="' + n + '" value="' + esc(x.value) + '" size="34" aria-label="' + n + '">' + save;
+  return typed(34);
 }
 function settingValue(name) {
   const k = (state.settingKinds || {})[name], q = s => document.querySelector(s), qa = s => [...document.querySelectorAll(s)], at = '="' + CSS.escape(name) + '"';
@@ -697,12 +701,11 @@ function settingValue(name) {
 async function viewSettings() {
   const s = await get("/api/settings"); state.settingKinds = {};
   s.settings.forEach(x => { state.settingKinds[x.name] = x.kind; });
-  const every = {}; s.settings.forEach(x => { every[x.name] = x.value; });
   const bad = p => p ? '<div class="invalid">Not valid: ' + esc(p) + "</div>" : "";
   const pick = (r, field) => {
     const v = r[field + "_pick"], cs = r[field + "_choices"].includes(v) ? r[field + "_choices"] : r[field + "_choices"].concat([v]);
     return '<select data-pick="' + field + "." + esc(r.name) + '" aria-label="' + field + " for " + esc(r.name) + '">' + cs.map(c => '<option value="' + esc(c) + '"' + (c === v ? " selected" : "") + ">" +
-      esc(c === "inherit" ? "inherit (" + every[field] + ")" : c + (r[field + "_choices"].includes(c) ? "" : " (not valid)")) + "</option>").join("") + "</select>";
+      esc(c === "inherit" ? "inherit (" + r[field + "_inherit"] + (r[field + "_inherit_default"] ? ", the role's default" : "") + ")" : c + (r[field + "_choices"].includes(c) ? "" : " (not valid)")) + "</option>").join("") + "</select>";
   };
   return "<h1>Settings</h1><div class='sub'>Each change runs <span class='mono'>board settings</span>, which refuses a value the setting can't take, and is logged.</div><table class='settings'><tr><th>Setting</th><th>Value</th><th>What it is</th></tr>" +
     s.settings.map(x => "<tr data-row-setting='" + esc(x.name) + "'" + (x.problem ? " class='notvalid'" : "") + "><td class='mono'>" + esc(x.name) + "</td><td>" + settingControl(x) + '</td><td class="muted">' + esc(x.about) + bad(x.problem) + "</td></tr>").join("") +

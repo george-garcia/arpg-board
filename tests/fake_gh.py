@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """A stand-in for gh in the tests: pull requests kept in a file under FAKE_GH_DIR. FAKE_GH_FAIL makes it fail.
 A test changes a pull request by editing that file (state, checks, files, mergeStateStatus, mergeable). The checks
-reported on main's last commit are the names in main-checks.json beside it."""
+reported on main's last commit are the names in main-checks.json beside it. FAKE_GH_SLEEP makes each call that slow,
+and FAKE_GH_CALLS names a file each call is written to."""
 import json, os, sys
 
 a = sys.argv[1:]; path = os.path.join(os.environ.get("FAKE_GH_DIR") or os.path.join(os.environ["BOARD_STATE"], "gh"), "prs.json")
+if os.environ.get("FAKE_GH_CALLS"):              # each call, where it ran and what it was, one line each
+    with open(os.environ["FAKE_GH_CALLS"], "a") as f: f.write(os.getcwd() + " " + " ".join(a[:2]) + "\n")
+if os.environ.get("FAKE_GH_SLEEP"):              # a slow GitHub: each call takes this many seconds
+    import time; time.sleep(float(os.environ["FAKE_GH_SLEEP"]))
 if os.environ.get("FAKE_GH_FAIL"): sys.exit("gh: could not reach GitHub")
 try:
     with open(path) as f: prs = json.load(f)

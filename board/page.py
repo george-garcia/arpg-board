@@ -15,6 +15,7 @@ from board.store import Refused, Store
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HTML = os.path.join(ROOT, "board", "page.html")
 PORT = 3313
+CHECKS_WAIT = 5                  # seconds the Settings view waits for GitHub's check names before it uses those kept before
 
 # What the page's buttons may run. Each is a board command; nothing else can be run from the page.
 ACTIONS = {"rule", "start", "stop", "answer", "flag", "unflag", "defer", "undefer", "owner", "priority", "orders", "work", "move",
@@ -252,11 +253,12 @@ def settings(store: Store) -> dict:
     for repo in ("game_repo", "board_repo"):
         try: folders.append(records.path_setting(store, repo))
         except Refused: pass
-    readers = [threading.Thread(target=records.checks_at, args=(f,), daemon=True) for f in folders if f and os.path.isdir(f)]
-    for r in readers: r.start()              # GitHub is read for both repos at once, then kept for some minutes
-    for r in readers: r.join(90)
-    roles = [dict(name=n, **records.role_view(store, n)) for n, r in roster.load().items() if r["status"] != "person"]
-    return {"settings": [records.view(store, n) for n in records.SETTINGS], "roles": roles, "efforts": list(records.EFFORTS)}
+    with records.checks_wait(0):             # GitHub is read for both repos at once, then kept for some minutes
+        for f in folders:
+            if f and os.path.isdir(f): records.checks_at(f)
+    with records.checks_wait(CHECKS_WAIT):   # a slow GitHub: the names kept before, while the read goes on
+        roles = [dict(name=n, **records.role_view(store, n)) for n, r in roster.load().items() if r["status"] != "person"]
+        return {"settings": [records.view(store, n) for n in records.SETTINGS], "roles": roles, "efforts": list(records.EFFORTS)}
 
 
 def roster_info() -> dict:

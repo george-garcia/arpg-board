@@ -1,5 +1,5 @@
 """The board's page: what it shows and what its buttons do. Spec: docs/reference/specs/page.md."""
-import http.client, json, os, threading
+import http.client, json, os, subprocess, threading, time
 from unittest import mock
 
 from board import landing, page, questions, records, reviews, store, tasks
@@ -322,7 +322,8 @@ class Showing(PageCase):
         self.assertEqual((about["seats"], about["context_warn"]), ("sessions at once", "tokens of context at which a session is told to wrap up"))
         lighting = next(r for r in d["roles"] if r["name"] == "lighting")
         self.assertEqual({k: lighting[k] for k in ("model", "model_own", "effort", "effort_own", "model_pick", "effort_pick")},
-                         {"model": "claude-opus-5-5", "model_own": False, "effort": "high", "effort_own": True, "model_pick": "inherit", "effort_pick": "high"})
+                         {"model": "claude-opus-5-5", "model_own": False, "effort": "high", "effort_own": True, "model_pick": "inherit", "effort_pick": "inherit"})
+        self.assertEqual((lighting["effort_inherit"], lighting["model_inherit"]), ("high", "claude-opus-5-5"))       # what inherit gives
         self.assertEqual(self.do("settings", "seats", "2")[1]["code"], 0); self.assertEqual(records.setting(self.store, "seats"), "2")
 
     def test_settings_come_with_their_kinds_and_what_each_takes(self):
@@ -344,6 +345,28 @@ class Showing(PageCase):
         self.assertIsNone(d["seats"]["problem"]); self.assertEqual(d["seats"]["takes"], "a whole number from 1 to 8")
         qa = next(r for r in self.call("GET", "/api/settings")[1]["roles"] if r["name"] == "qa")
         self.assertEqual((qa["model_choices"], qa["effort_choices"]), (["inherit", *records.MODELS["claude"]], ["inherit", *records.EFFORTS]))
+        bare = os.path.join(self.tmp, "bare-game"); os.makedirs(bare); subprocess.run(["git", "init", "-q", bare], check=True)
+        records.set_setting(self.store, "game_repo", bare)                        # its pages can't be listed: the page is typed
+        d = {s["name"]: s for s in self.call("GET", "/api/settings")[1]["settings"]}
+        self.assertEqual((d["copy_page"]["choices"], d["copy_page"]["typed"]), ([], True))
+
+    def test_a_slow_github_does_not_hold_up_settings(self):
+        """spec: page 3.17, store 7.6"""
+        os.makedirs(os.environ["FAKE_GH_DIR"], exist_ok=True)
+        with open(os.path.join(os.environ["FAKE_GH_DIR"], "main-checks.json"), "w") as f: json.dump(["Unity EditMode"], f)
+        calls = os.path.join(self.tmp, "gh-calls")
+        os.environ.update(FAKE_GH_SLEEP="1", FAKE_GH_CALLS=calls)
+        self.addCleanup(os.environ.pop, "FAKE_GH_SLEEP", None); self.addCleanup(os.environ.pop, "FAKE_GH_CALLS", None)
+        with mock.patch.object(page, "CHECKS_WAIT", 0.3):
+            began = time.monotonic(); d = {s["name"]: s for s in self.call("GET", "/api/settings")[1]["settings"]}
+            self.assertLess(time.monotonic() - began, 2.5)                          # a read takes three calls of a second each
+            again = {s["name"]: s for s in self.call("GET", "/api/settings")[1]["settings"]}
+        for got in (d, again):
+            self.assertIn("still being read", got["game_checks"]["unread"]); self.assertIsNone(got["game_checks"]["problem"])
+            self.assertEqual(got["game_checks"]["choices"], ["Core rules (.NET)", "All suites (Unity EditMode and PlayMode)"])   # the checks set now
+        self.assertEqual(records.checks_at(self.game), (["Unity EditMode"], None))  # waits for the read under way
+        with open(calls) as f: lists = [l for l in f if l.startswith(self.game + " pr list")]
+        self.assertEqual(len(lists), 1)                                             # one read of the game's repo, not one per caller
 
 
 def contrast(fg, bg):
@@ -888,7 +911,8 @@ class InTheBrowser(PageCase):
         self.assertEqual(opts('select[data-pick="model"]'), list(records.MODELS["claude"]))
         self.assertEqual(opts('select[data-pick="effort"]'), list(records.EFFORTS))
         self.assertEqual(opts('select[data-pick="model.qa"]'), ["inherit", *records.MODELS["claude"]])
-        self.assertEqual(tab.eval_on_selector('select[data-pick="effort.lighting"]', "e => e.value"), "high")
+        self.assertEqual(tab.eval_on_selector('select[data-pick="effort.lighting"]', "e => e.value + ' ' + e.selectedOptions[0].text"), "inherit inherit (high, the role's default)")
+        self.assertEqual(tab.eval_on_selector('select[data-pick="effort.qa"]', "e => e.selectedOptions[0].text"), "inherit (medium)")
         self.assertEqual(opts('select[data-pick="copy_page"]'), ["Docs/Reference/PoE2CopyWork.md"])
         self.assertEqual(opts('select[data-pick="game_repo"]')[0], self.game); self.assertEqual(opts('select[data-pick="editor_checkout"]')[-1], "none")
         seats = tab.locator('#main input[data-setting="seats"]')
@@ -898,8 +922,9 @@ class InTheBrowser(PageCase):
         self.assertEqual(tab.eval_on_selector_all('[data-price="codex_prices"]', "es => es.map(e => e.type + ' ' + e.value)"), ["number 2", "number 0.10", "number 10"])
         self.assertEqual(tab.eval_on_selector_all('[data-check="game_checks"]', "es => es.map(e => e.type + (e.checked ? ' on ' : ' off ') + e.value)"),
                          ["checkbox on All suites (Unity EditMode and PlayMode)", "checkbox on Core rules (.NET)", "checkbox off Unity EditMode"])
-        typed = tab.eval_on_selector_all("#main input:not([type]), #main input[type=text], #main textarea", "es => es.map(e => e.dataset.setting)")
+        typed = tab.eval_on_selector_all("#main input:not([type]), #main input[type=text], #main textarea", "es => es.filter(e => !e.closest('details.other')).map(e => e.dataset.setting)")
         self.assertEqual(sorted(typed), ["game_generate", "ledgers"])                     # only these are typed
+        self.assertEqual(tab.eval_on_selector_all("details.other input", "es => es.map(e => e.dataset.setting)"), ["copy_page", "design_page"])   # a page outside the list
         def change(do, said):                         # a change, its toast, and the screen drawn again after it
             tab.eval_on_selector("#main h1", "e => e.dataset.old = '1'"); do()
             tab.wait_for_selector(".toast >> text=" + said); tab.wait_for_function("() => !document.querySelector('#main h1').dataset.old")

@@ -119,6 +119,10 @@ class SettingKinds(RunnerCase):
         self.refused("model.qa", "claude-opus", "claude-opus-5-5", "or inherit"); self.refused("effort.lighting", "very", "xhigh, max, or inherit")
         records.set_setting(self.store, "model.qa", "inherit"); self.assertEqual(records.setting(self.store, "model.qa"), "claude-haiku-5-5")
         records.set_setting(self.store, "effort.lighting", "inherit"); self.assertEqual(records.setting(self.store, "effort.lighting"), "high")
+        lighting = records.role_view(self.store, "lighting")      # inherit is what George picked, and gives the role's default
+        self.assertEqual((lighting["effort_pick"], lighting["effort"], lighting["effort_inherit"], lighting["effort_inherit_default"]), ("inherit", "high", "high", True))
+        self.saved("effort.lighting", "low"); self.assertEqual(records.role_view(self.store, "lighting")["effort_pick"], "low")
+        qa = records.role_view(self.store, "qa"); self.assertEqual((qa["model_pick"], qa["model_inherit"], qa["model_inherit_default"]), ("inherit", "claude-haiku-5-5", False))
 
     def test_checks_are_those_github_has_reported_and_stay_as_set_when_it_cant_be_read(self):
         """spec: store 7.6"""
@@ -166,7 +170,10 @@ class SettingKinds(RunnerCase):
         self.saved("game_generate", "ls *.txt > Docs/Made.md"); self.saved("game_generate", "none")
         os.makedirs(os.path.join(self.game, "Tools")); open(os.path.join(self.game, "Tools", "gen.sh"), "w").close()
         self.saved("game_generate", "Tools/gen.sh --all")
-        self.refused("game_generate", "lss -la", "its first word, lss, is not a program on the PATH nor a file in the game checkout")
+        self.refused("game_generate", "lss -la", "its first word, lss, is not a shell builtin, a program on the PATH nor a file in the game checkout")
+        for v in ("cd Tools && ./gen.sh", "FOO=1 BAR='a b' Tools/gen.sh", "(cd Tools; ./gen.sh)", "if true; then ls; fi", "export X=1; ls"):
+            self.saved("game_generate", v)               # builtins, keywords and NAME=value come first in ordinary commands
+        self.refused("game_generate", "FOO=1 lss", "its first word, lss"); self.refused("game_generate", "ls &&", "bash can't read it")
         self.refused("game_generate", "Tools/nope.sh", "Tools/nope.sh"); self.refused("game_generate", "echo 'open", "quotes are not closed")
         self.refused("ledgers", "rendering", "name:letters")
 

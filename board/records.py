@@ -1,7 +1,7 @@
 """George's records: decisions (why, and when) and the board's settings. Rules are board/rules.py."""
 from __future__ import annotations
 
-import datetime, json, os, re, shlex, shutil, subprocess, threading, time
+import contextlib, contextvars, datetime, json, os, re, shlex, shutil, subprocess, threading, time
 
 from board import tasks
 from board.store import Refused, Store, now
@@ -155,25 +155,42 @@ class GamePage(Kind):
     def view(self, store, value):
         from board import workspace
         pages = [p for p in (_game_git(store, "ls-tree", "-r", "--name-only", workspace.MAIN, "--", PAGES) or "").splitlines() if p.endswith(".md")]
-        return {"choices": pages if value in pages else [value] + pages}
+        if not pages: return {"choices": [], "typed": True}       # the game's pages could not be listed: the page gives a typed field
+        return {"choices": pages if value in pages else [value] + pages, "typed": False}
+
+
+_ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+
+
+def _bash(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["bash", *args], capture_output=True, text=True, timeout=10)
 
 
 class Command(Kind):
-    """A shell command whose first word is a program on the PATH or a file in the game checkout; or none."""
+    """A command bash can read (batch runs it with bash -c) whose first word, after any NAME=value, is a shell builtin
+    or keyword, a program on the PATH or a file in the game checkout; or none."""
     name = "command"
     def problem(self, store, v):
         if v == "none": return None
-        try: words = shlex.split(v)
+        try:
+            lex = shlex.shlex(v, posix=True, punctuation_chars=True); lex.whitespace_split = True
+            words = list(lex)
         except ValueError: return "its quotes are not closed"
         if not words: return ""
+        p = _bash("-n", "-c", v)
+        if p.returncode != 0: return "bash can't read it: %s" % (p.stderr.strip().splitlines() or ["syntax error"])[-1]
+        words = [w for w in words if w not in ("(", "((")]
+        while words and _ASSIGN.match(words[0]): words.pop(0)
+        if not words: return None                               # only NAME=value: bash reads it, and it does nothing harmful
         first = words[0]
+        if _bash("-c", 'type -t -- "$1"', "_", first).stdout.strip() in ("builtin", "keyword"): return None
         if "/" not in first or os.path.isabs(first):
             if shutil.which(first): return None
         else:
             game = path_setting(store, "game_repo")
             if game and os.path.isfile(os.path.join(game, first)): return None
-        return "its first word, %s, is not a program on the PATH nor a file in the game checkout" % first
-    def takes(self, store): return "a command whose first word is a program on the PATH or a file in the game checkout, or none"
+        return "its first word, %s, is not a shell builtin, a program on the PATH nor a file in the game checkout" % first
+    def takes(self, store): return "a command bash can read whose first word, after any NAME=value, is a shell builtin, a program on the PATH or a file in the game checkout; or none"
 
 
 class Ledgers(Kind):
@@ -262,26 +279,63 @@ def check_names(store: Store, repo_setting: str) -> tuple[list[str], str | None]
     return checks_at(path)
 
 
-def checks_at(path: str) -> tuple[list[str], str | None]:
-    """check_names, for a checkout's folder."""
+def _checks_cache() -> str:
     from board import locks
-    cache = os.path.join(locks.state_dir(), "check-names.json")
+    return os.path.join(locks.state_dir(), "check-names.json")
+
+
+def _kept_checks() -> dict:
     try:
-        with open(cache) as f: kept = json.load(f)
-    except (OSError, ValueError): kept = {}
-    got = kept.get(path)
+        with open(_checks_cache()) as f: return json.load(f)
+    except (OSError, ValueError): return {}
+
+
+def _refresh_checks(path: str, done: threading.Event) -> None:
+    """Read a checkout's check names from GitHub and keep them; done is set, with what was read, when it ends."""
+    try:
+        try: names, err = _read_checks(path), None
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired) as e:
+            names, err = [], "the list could not be read from GitHub: %s" % (str(e).strip() or type(e).__name__)
+        done.got = (names, err)
+        with _CACHE_LOCK:
+            kept = _kept_checks(); kept[path] = {"at": time.time(), "names": names, "error": err}
+            cache = _checks_cache()
+            with open(cache + ".%d" % os.getpid(), "w") as f: json.dump(kept, f)
+            os.replace(cache + ".%d" % os.getpid(), cache)
+    except OSError: pass                                     # the cache could not be written: what was read is still given
+    finally:
+        with _CACHE_LOCK: _READING.pop(path, None)
+        done.set()
+
+
+_READING: dict[str, threading.Event] = {}            # the reads from GitHub under way in this process, by checkout
+_CHECKS_BY: contextvars.ContextVar[float | None] = contextvars.ContextVar("checks_by", default=None)
+
+
+@contextlib.contextmanager
+def checks_wait(seconds: float):
+    """Within it, a read of the check names from GitHub is waited for only until seconds from now; past that, the
+    names kept before are used, however old, and the read goes on in the background for the next time. The page
+    uses it, so a slow GitHub never holds up the Settings view."""
+    token = _CHECKS_BY.set(time.monotonic() + seconds)
+    try: yield
+    finally: _CHECKS_BY.reset(token)
+
+
+def checks_at(path: str) -> tuple[list[str], str | None]:
+    """check_names, for a checkout's folder. One read of a checkout is under way at a time: a second caller waits
+    for it rather than starting its own."""
+    got = _kept_checks().get(path)
     if got and time.time() - got["at"] < (CHECKS_RETRY if got["error"] else CHECKS_FRESH): return got["names"], got["error"]
-    try: names, err = _read_checks(path), None
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.TimeoutExpired) as e:
-        names, err = [], "the list could not be read from GitHub: %s" % (str(e).strip() or type(e).__name__)
     with _CACHE_LOCK:
-        try:
-            with open(cache) as f: kept = json.load(f)
-        except (OSError, ValueError): kept = {}
-        kept[path] = {"at": time.time(), "names": names, "error": err}
-        with open(cache + ".%d" % os.getpid(), "w") as f: json.dump(kept, f)
-        os.replace(cache + ".%d" % os.getpid(), cache)
-    return names, err
+        done = _READING.get(path)
+        if done is None:
+            done = _READING[path] = threading.Event()
+            threading.Thread(target=_refresh_checks, args=(path, done), daemon=True).start()
+    by = _CHECKS_BY.get()
+    if done.wait(None if by is None else max(0.0, by - time.monotonic())) and hasattr(done, "got"): return done.got
+    if got: return got["names"], got["error"]               # the names read before, while a new read goes on
+    return [], "the list is still being read from GitHub; open Settings again in a minute for it"
 
 
 def path_setting(store: Store, name: str) -> str | None:
@@ -383,11 +437,15 @@ def view(store: Store, name: str) -> dict:
 
 
 def role_view(store: Store, role: str) -> dict:
-    """A role's model and effort as the page draws them: each its own value or inherit, with its choices."""
+    """A role's model and effort as the page draws them: each the value George set for the role or inherit, with its
+    choices and what inherit gives (the role's default where it has one, else the one for every role)."""
     out = role_settings(store, role)
     for field in ("model", "effort"):
         name = "%s.%s" % (field, role); kind, _ = kind_of(name)
-        out[field + "_pick"] = out[field] if out[field + "_own"] else "inherit"
+        row = store.one("SELECT value FROM settings WHERE name = %s", name)
+        out[field + "_pick"] = row["value"] if row and row["value"] != "inherit" else "inherit"
+        out[field + "_inherit"] = ROLE_DEFAULTS[field].get(role) or setting(store, field)      # what inherit gives: the role's default first
+        out[field + "_inherit_default"] = role in ROLE_DEFAULTS[field]
         out[field + "_choices"] = ["inherit", *kind.view(store, out[field])["choices"]]
         out[field + "_problem"] = not_valid(store, name)
     return out
