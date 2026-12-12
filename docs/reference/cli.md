@@ -406,11 +406,16 @@ board ledger [-h] --kind KIND --text TEXT [--about ABOUT] [--from TASK]
 
 ## board settings
 
-Show the settings, or change one. A role's own model or effort is model.<role> or effort.<role>.
+Show the settings, each with what it takes, or show or change one. Each setting has a kind (a choice, a number, prices, a model, checks, a folder, a game page, a command or the ledgers), and a value its kind does not take is refused. A role's own model or effort is model.<role> or effort.<role>.
 
 ```
 board settings [-h] [name] [value]
 ```
+
+| Argument | What it is |
+|---|---|
+| `name` | a setting: with no value, its value and what it takes |
+| `value` | its new value |
 
 ## board roster
 

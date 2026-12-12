@@ -15,6 +15,7 @@ from board.store import Refused, Store
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HTML = os.path.join(ROOT, "board", "page.html")
 PORT = 3313
+CHECKS_WAIT = 5                  # seconds the Settings view waits for GitHub's check names before it uses those kept before
 
 # What the page's buttons may run. Each is a board command; nothing else can be run from the page.
 ACTIONS = {"rule", "start", "stop", "answer", "flag", "unflag", "defer", "undefer", "owner", "priority", "orders", "work", "move",
@@ -246,9 +247,12 @@ def costs(store: Store) -> dict:
 
 
 def settings(store: Store) -> dict:
-    roles = [dict(name=n, **records.role_settings(store, n)) for n, r in roster.load().items() if r["status"] != "person"]
-    return {"settings": [{"name": n, "value": records.setting(store, n), "about": records.SETTINGS[n][1]} for n in records.SETTINGS],
-            "roles": roles, "efforts": list(records.EFFORTS)}
+    """Each setting with its kind and what it takes, so the page draws only what it can take; and each role's model
+    and effort with theirs."""
+    records.read_checks_ahead(store)         # GitHub is read for both repos at once, then kept for some minutes
+    with records.checks_wait(CHECKS_WAIT):   # a slow GitHub: the names kept before, while the read goes on
+        roles = [dict(name=n, **records.role_view(store, n)) for n, r in roster.load().items() if r["status"] != "person"]
+        return {"settings": [records.view(store, n) for n in records.SETTINGS], "roles": roles, "efforts": list(records.EFFORTS)}
 
 
 def roster_info() -> dict:

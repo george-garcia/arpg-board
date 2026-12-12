@@ -232,6 +232,6 @@ git -C <editor checkout> show --stat refs/board/parked/t-4k2m
 
 ## Settings the runner reads
 
-`board settings` shows them all. Those that matter here: `seats`, `wip_limit`, `context_warn`, `context_stop`, `max_turns`,
+`board settings` shows them all, each with what it takes, and refuses a value a setting can't take. Those that matter here: `seats`, `wip_limit`, `context_warn`, `context_stop`, `max_turns`,
 `task_spend_cap`, `helper_sessions`, `model`, `effort`, `game_repo`, `workspaces`, `editor_checkout`, `copy_page`,
 `design_page`.
